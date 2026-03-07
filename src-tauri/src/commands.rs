@@ -6,17 +6,19 @@ use crate::{
     db::WorkspaceDatabase,
     error::{AppError, ErrorPayload},
     models::{
-        AppOverview, ProjectCreateRequest, ProjectSummary, TaskCreateRequest, TaskSummary,
-        WorkspaceCreateRequest, WorkspaceOpenRequest, WorkspaceStatus,
+        AppOverview, LabelCreateRequest, LabelSummary, MilestoneCreateRequest, MilestoneSummary,
+        ProjectCreateRequest, ProjectSummary, ProjectUpdateRequest, TaskCreateRequest,
+        TaskSearchRequest, TaskSummary, TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest,
+        TeamMemberSummary, WorkspaceCreateRequest, WorkspaceOpenRequest, WorkspaceStatus,
     },
     state::{AppState, WorkspaceContext},
 };
 
 #[tauri::command]
 pub fn workspace_status(state: State<'_, AppState>) -> Result<WorkspaceStatus, ErrorPayload> {
-    let project_count = state.with_workspace(|db| db.counts().map(|(projects, _)| projects));
-    let task_count = state.with_workspace(|db| db.counts().map(|(_, tasks)| tasks));
+    let counts = state.with_workspace(|db| db.counts());
     let workspace_path = state.workspace_path().map_err(ErrorPayload::from)?;
+    let (project_count, task_count) = counts.unwrap_or((0, 0));
 
     Ok(WorkspaceStatus {
         is_open: workspace_path.is_some(),
@@ -29,8 +31,8 @@ pub fn workspace_status(state: State<'_, AppState>) -> Result<WorkspaceStatus, E
             .with_workspace(|db| Ok(db.encrypted()))
             .unwrap_or(false),
         device_id: state.device_id.clone(),
-        project_count: project_count.unwrap_or(0),
-        task_count: task_count.unwrap_or(0),
+        project_count,
+        task_count,
     })
 }
 
@@ -88,12 +90,62 @@ pub fn project_create(
 }
 
 #[tauri::command]
+pub fn project_update(
+    state: State<'_, AppState>,
+    request: ProjectUpdateRequest,
+) -> Result<ProjectSummary, ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| db.update_project(request, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn project_archive(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<ProjectSummary, ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| db.archive_project(&project_id, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn project_delete(state: State<'_, AppState>, project_id: String) -> Result<(), ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| db.delete_project(&project_id, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
 pub fn task_list(
     state: State<'_, AppState>,
     project_id: String,
 ) -> Result<Vec<TaskSummary>, ErrorPayload> {
     state
         .with_workspace(|db| db.list_tasks(&project_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn task_tree(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<Vec<TaskTreeNode>, ErrorPayload> {
+    state
+        .with_workspace(|db| db.task_tree(&project_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn task_search(
+    state: State<'_, AppState>,
+    request: TaskSearchRequest,
+) -> Result<Vec<TaskSummary>, ErrorPayload> {
+    state
+        .with_workspace(|db| db.search_tasks(request))
         .map_err(ErrorPayload::from)
 }
 
@@ -105,6 +157,111 @@ pub fn task_create(
     let device_id = state.device_id.clone();
     state
         .with_workspace(|db| db.create_task(request, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn task_update(
+    state: State<'_, AppState>,
+    request: TaskUpdateRequest,
+) -> Result<TaskSummary, ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| db.update_task(request, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn task_delete(state: State<'_, AppState>, task_id: String) -> Result<(), ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| db.delete_task(&task_id, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn team_member_list(
+    state: State<'_, AppState>,
+) -> Result<Vec<TeamMemberSummary>, ErrorPayload> {
+    state
+        .with_workspace(|db| db.list_team_members())
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn team_member_create(
+    state: State<'_, AppState>,
+    request: TeamMemberCreateRequest,
+) -> Result<TeamMemberSummary, ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| db.create_team_member(request, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn team_member_delete(
+    state: State<'_, AppState>,
+    member_id: String,
+) -> Result<(), ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| db.delete_team_member(&member_id, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn label_list(state: State<'_, AppState>) -> Result<Vec<LabelSummary>, ErrorPayload> {
+    state
+        .with_workspace(|db| db.list_labels())
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn label_create(
+    state: State<'_, AppState>,
+    request: LabelCreateRequest,
+) -> Result<LabelSummary, ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| db.create_label(request, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn label_delete(state: State<'_, AppState>, label_id: String) -> Result<(), ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| db.delete_label(&label_id, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn milestone_list(state: State<'_, AppState>) -> Result<Vec<MilestoneSummary>, ErrorPayload> {
+    state
+        .with_workspace(|db| db.list_milestones())
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn milestone_create(
+    state: State<'_, AppState>,
+    request: MilestoneCreateRequest,
+) -> Result<MilestoneSummary, ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| db.create_milestone(request, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn milestone_delete(
+    state: State<'_, AppState>,
+    milestone_id: String,
+) -> Result<(), ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| db.delete_milestone(&milestone_id, &device_id))
         .map_err(ErrorPayload::from)
 }
 

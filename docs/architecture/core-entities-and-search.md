@@ -1,0 +1,98 @@
+# Core Entities and Search
+
+This document describes the Sprint 2 domain slice that now exists in the codebase. It is intended to give incoming contributors a stable map of the current backend contracts before the richer list, Kanban, and Gantt views are layered on top.
+
+## Scope Landed in Sprint 2
+
+- Projects can be created, updated, archived, listed, and soft-deleted.
+- Tasks can be created, updated, listed by project, soft-deleted, rendered as a hierarchy, and searched through FTS5.
+- Team members, labels, and milestones now exist as first-class persisted entities.
+- Sync-participating writes record deterministic `change_log` entries.
+- The frontend speaks to the Rust backend through explicit Tauri commands instead of direct file or database access.
+
+## Persisted Entities
+
+The initial migration defines these relevant sync-participating tables:
+
+- `projects`
+- `tasks`
+- `team_members`
+- `labels`
+- `milestones`
+- `task_dependencies`
+- `time_entries`
+- `task_labels`
+- `change_log`
+
+The migration also establishes local-only or future-facing tables that are intentionally present before their full UI surfaces exist:
+
+- `project_templates`
+- `recurring_task_rules`
+- `app_settings`
+- `timer_state`
+
+## Current Command Surface
+
+The current Tauri command families available to the frontend are:
+
+- `workspace_status`
+- `workspace_create`
+- `workspace_open`
+- `workspace_overview`
+- `project_list`
+- `project_create`
+- `project_update`
+- `project_archive`
+- `project_delete`
+- `task_list`
+- `task_tree`
+- `task_search`
+- `task_create`
+- `task_update`
+- `task_delete`
+- `team_member_list`
+- `team_member_create`
+- `team_member_delete`
+- `label_list`
+- `label_create`
+- `label_delete`
+- `milestone_list`
+- `milestone_create`
+- `milestone_delete`
+
+These commands are registered in [`src-tauri/src/lib.rs`](/Users/samirusani/Desktop/Codex/900Labs/900Project/src-tauri/src/lib.rs) and implemented in [`src-tauri/src/commands.rs`](/Users/samirusani/Desktop/Codex/900Labs/900Project/src-tauri/src/commands.rs).
+
+## Contract Notes
+
+- `TaskUpdateRequest` includes `project_id` and the backend rejects cross-project updates for an existing task. This is a guardrail for future sync/import safety.
+- `TaskTreeNode` is a flat row contract with `depth` and `path`, not a recursive nested tree payload. The UI is expected to render indentation from that flat result.
+- Label and milestone list commands currently return workspace-wide data. Project scoping happens in the caller where needed.
+- Task search uses FTS5 over title and description, backed by `tasks_fts` triggers in the main migration.
+
+## Change Log Behavior
+
+Current project, task, team member, label, and milestone mutations append to `change_log` with:
+
+- entity type
+- entity id
+- operation
+- field-change payload
+- device id
+- actor id
+- timestamp
+- version
+
+This is still an early foundation rather than a final merge engine, but the contract is already important: new sync-participating mutations should keep the existing logging discipline instead of bypassing it.
+
+## Frontend Shape
+
+The current UI shell in [`src/App.svelte`](/Users/samirusani/Desktop/Codex/900Labs/900Project/src/App.svelte) is a foundation console, not the final product surface. It exists to exercise the domain contracts end to end and should be treated as temporary product scaffolding.
+
+The current frontend responsibilities are:
+
+- workspace create/open flows
+- project creation and selection
+- task creation, search, and hierarchy rendering
+- supporting entity management for team members, labels, and milestones
+
+Sprint 3 should replace this utility-style surface with the actual list and Kanban workflows while preserving the same backend contracts where possible.
