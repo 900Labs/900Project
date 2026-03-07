@@ -55,11 +55,6 @@ interface ScheduledTask {
   end: Date;
 }
 
-interface ScheduledMilestone {
-  milestone: MilestoneSummary;
-  date: Date;
-}
-
 export function buildGanttModel(
   tasks: TaskSummary[],
   milestones: MilestoneSummary[],
