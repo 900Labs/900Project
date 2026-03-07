@@ -684,7 +684,9 @@ impl WorkspaceDatabase {
         device_id: &str,
     ) -> Result<TeamMemberSummary, AppError> {
         if request.name.trim().is_empty() {
-            return Err(AppError::InvalidInput("team member name is required".into()));
+            return Err(AppError::InvalidInput(
+                "team member name is required".into(),
+            ));
         }
 
         let id = Uuid::new_v4().to_string();
@@ -1096,7 +1098,9 @@ impl WorkspaceDatabase {
                     })
                 },
             )
-            .map_err(|_| AppError::InvalidInput(format!("milestone does not exist: {milestone_id}")))
+            .map_err(|_| {
+                AppError::InvalidInput(format!("milestone does not exist: {milestone_id}"))
+            })
     }
 
     fn open_read_connection(&self) -> Result<Connection, AppError> {
@@ -1193,11 +1197,7 @@ fn ensure_team_member_exists(connection: &Connection, member_id: &str) -> Result
     Ok(())
 }
 
-fn current_version(
-    connection: &Connection,
-    table: &str,
-    entity_id: &str,
-) -> Result<i64, AppError> {
+fn current_version(connection: &Connection, table: &str, entity_id: &str) -> Result<i64, AppError> {
     let sql = format!("SELECT version FROM {table} WHERE id = ?1 AND deleted_at IS NULL");
     connection
         .query_row(sql.as_str(), [entity_id], |row| row.get(0))

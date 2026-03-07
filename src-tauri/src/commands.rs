@@ -112,10 +112,7 @@ pub fn project_archive(
 }
 
 #[tauri::command]
-pub fn project_delete(
-    state: State<'_, AppState>,
-    project_id: String,
-) -> Result<(), ErrorPayload> {
+pub fn project_delete(state: State<'_, AppState>, project_id: String) -> Result<(), ErrorPayload> {
     let device_id = state.device_id.clone();
     state
         .with_workspace(|db| db.delete_project(&project_id, &device_id))
@@ -214,9 +211,7 @@ pub fn team_member_delete(
 }
 
 #[tauri::command]
-pub fn label_list(
-    state: State<'_, AppState>,
-) -> Result<Vec<LabelSummary>, ErrorPayload> {
+pub fn label_list(state: State<'_, AppState>) -> Result<Vec<LabelSummary>, ErrorPayload> {
     state
         .with_workspace(|db| db.list_labels())
         .map_err(ErrorPayload::from)
@@ -242,9 +237,7 @@ pub fn label_delete(state: State<'_, AppState>, label_id: String) -> Result<(), 
 }
 
 #[tauri::command]
-pub fn milestone_list(
-    state: State<'_, AppState>,
-) -> Result<Vec<MilestoneSummary>, ErrorPayload> {
+pub fn milestone_list(state: State<'_, AppState>) -> Result<Vec<MilestoneSummary>, ErrorPayload> {
     state
         .with_workspace(|db| db.list_milestones())
         .map_err(ErrorPayload::from)
