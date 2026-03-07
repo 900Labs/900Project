@@ -1,0 +1,29 @@
+[package]
+name = "nine-hundred-project"
+version = "0.1.0"
+description = "900Project desktop application"
+authors = ["900 Labs"]
+edition = "2021"
+
+[lib]
+name = "nine_hundred_project_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.0.2", features = [] }
+
+[dependencies]
+anyhow = "1.0.97"
+directories = "6.0.0"
+rusqlite = { version = "0.38.0", features = ["bundled-sqlcipher-vendored-openssl", "uuid", "serde_json"] }
+serde = { version = "1.0.219", features = ["derive"] }
+serde_json = "1.0.140"
+tauri = { version = "2.3.1", features = [] }
+tauri-plugin-dialog = "2.2.0"
+tauri-plugin-fs = "2.2.0"
+tauri-plugin-store = "2.2.0"
+thiserror = "2.0.12"
+uuid = { version = "1.16.0", features = ["serde", "v4"] }
+
+[dev-dependencies]
+tempfile = "3.19.1"

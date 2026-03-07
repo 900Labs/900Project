@@ -1,0 +1,27 @@
+# Node / frontend
+node_modules/
+.pnpm-store/
+dist/
+coverage/
+playwright-report/
+test-results/
+
+# Rust / Tauri
+target/
+src-tauri/target/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Env / local state
+.env
+.env.local
+*.log
+
+# Workspace data
+.900project/
+workspace-data/
+artifacts/

@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - "codex/**"
+  pull_request:
+
+jobs:
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install frontend dependencies
+        run: pnpm install --no-frozen-lockfile
+      - name: Svelte check
+        run: pnpm run check
+      - name: Lint frontend
+        run: pnpm run lint
+      - name: Test frontend
+        run: pnpm run test
+      - name: Build frontend
+        run: pnpm run build
+
+  rust:
+    name: Rust
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Cargo fmt
+        run: cargo fmt --check --manifest-path src-tauri/Cargo.toml
+      - name: Cargo check
+        run: cargo check --manifest-path src-tauri/Cargo.toml
+      - name: Cargo test
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+  tauri-smoke:
+    name: Tauri Smoke
+    runs-on: ubuntu-latest
+    needs:
+      - frontend
+      - rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install frontend dependencies
+        run: pnpm install --no-frozen-lockfile
+      - name: Build app shell
+        run: pnpm run tauri:build

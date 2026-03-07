@@ -1,0 +1,48 @@
+# 900Project Architecture Overview
+
+## Mission Fit
+
+900Project is not a generic PM clone. It is a desktop-native, offline-first project management application designed for developing-economy operating conditions: intermittent electricity, constrained hardware, unreliable internet, and strong demand for locally owned data.
+
+## System Shape
+
+The application follows a three-layer desktop architecture:
+
+1. **Svelte 5 frontend**
+   - Kanban, list, Gantt, dashboard, settings, reporting, and template flows.
+   - Local UI state and rendering.
+2. **Tauri IPC boundary**
+   - Explicit command surface between the frontend and Rust backend.
+   - Event-driven cross-view synchronization where needed.
+3. **Rust backend**
+   - Workspace lifecycle, database services, migrations, command handlers, export/import, PDF generation, and security-sensitive operations.
+
+## Data Foundations
+
+- Data is persisted in SQLite.
+- Encryption at rest uses SQLCipher.
+- Sync-participating mutations write to an append-only `change_log`.
+- Transfer and merge behavior is built around replayable operations, not file-copy semantics.
+- Some tables are deliberately local-only and must not leak into `.900proj` bundle sync semantics.
+
+## Non-Negotiable Product Constraints
+
+- Core workflows must function offline.
+- Data remains on the user's device.
+- PDF export is part of the core product, not a stretch goal.
+- Windows, Linux, and macOS are all supported.
+- Performance and installer size targets are product requirements.
+
+## Key Build Risks to Retire Early
+
+- Svelte DnD library choice under real PM-style card movement.
+- Virtualization strategy for large task sets.
+- Custom SVG Gantt rendering complexity and performance.
+- Rust-based PDF generation quality and performance.
+- Workspace encryption and migration ergonomics.
+
+## Implementation Staging
+
+- Sprint 0: repo bootstrap and architecture locks.
+- Sprint 1: workspace/database/command foundation.
+- Sprint 2 onward: feature surfaces layered on top of a stable local-first core.
