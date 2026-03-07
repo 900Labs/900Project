@@ -36,6 +36,7 @@ CARGO_TARGET_DIR=/tmp/900project-manual-check cargo check --manifest-path src-ta
 
 - The repo contract remains `pnpm`, but this machine did not initially have `pnpm` installed. Early bootstrap validation used `npm` without changing repo policy.
 - If frontend validation appears to hang in the Codex desktop execution environment, rerun the same commands in a normal terminal session before treating the result as a code failure. This has occurred intermittently even for simple Node-based commands.
+- Sprint 3 repeated the same behavior for `npm run build`, `npm run lint`, and `npm run test`, with timed subprocess runs printing only the command banner before stalling. Record that exact outcome in sprint notes when it happens.
 - Do not quietly remove or skip frontend validation from sprint closeout; record the behavior and keep the docs current if the environment constraint changes.
 
 ## Closeout Expectations

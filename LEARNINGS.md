@@ -22,3 +22,10 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - `actions/setup-node` with `cache: pnpm` requires a committed `pnpm-lock.yaml`. Until the repo actually carries that lockfile, keep CI install steps explicit and do not enable pnpm cache assumptions.
 - Linux CI for Tauri is not just Rust toolchain plus Node. `cargo check` itself will fail on Ubuntu runners without the GTK/WebKit/pkg-config dependencies installed first.
 - Tauri AppImage bundling needs an explicit square bundle icon in `tauri.conf.json`. A compile-time icon alone is not enough for Linux packaging, and a missing bundle icon will fail late in the smoke build after the binary already compiled.
+
+## Sprint 3 List and Kanban Workflow
+
+- Keep task workflow derivation in a helper module instead of letting `App.svelte` absorb all the ordering and filtering rules. The shared list/Kanban logic is already complex enough to deserve isolated tests.
+- For the current schema, the safest way to persist board movement is to treat `position` as a project-wide ordering field and replay deterministic `task_update` operations. That keeps `change_log` history correct without inventing a new backend command too early.
+- Parent-task validation must stay stricter than the UI. Even if the current interface only offers same-project parent choices, the backend still needs to reject self-parenting and cross-project parent references.
+- In this Codex desktop environment, `npm run build`, `npm run lint`, and `npm run test` can stall after printing only the startup banner, with no diagnostics. When that happens, capture the timeout explicitly in sprint notes instead of pretending the checks ran cleanly.

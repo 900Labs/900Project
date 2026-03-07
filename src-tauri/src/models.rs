@@ -119,6 +119,7 @@ pub struct TaskUpdateRequest {
     pub description: Option<String>,
     pub status: String,
     pub priority: String,
+    pub position: i64,
     pub assignee_id: Option<String>,
     pub start_date: Option<String>,
     pub due_date: Option<String>,

@@ -474,7 +474,12 @@ impl WorkspaceDatabase {
             let transaction = connection.transaction()?;
             ensure_project_exists(&transaction, &request.project_id)?;
             if let Some(parent_id) = request.parent_id.as_deref() {
-                ensure_task_exists(&transaction, parent_id)?;
+                let parent = self.fetch_task_in_transaction(&transaction, parent_id)?;
+                if parent.project_id != request.project_id {
+                    return Err(AppError::InvalidInput(
+                        "parent task must belong to the same project".into(),
+                    ));
+                }
             }
             if let Some(assignee_id) = request.assignee_id.as_deref() {
                 ensure_team_member_exists(&transaction, assignee_id)?;
@@ -516,6 +521,7 @@ impl WorkspaceDatabase {
                     "description": request.description,
                     "status": status,
                     "priority": priority,
+                    "position": next_position,
                     "assignee_id": request.assignee_id,
                     "start_date": request.start_date,
                     "due_date": request.due_date,
@@ -552,7 +558,15 @@ impl WorkspaceDatabase {
                 ));
             }
             if let Some(parent_id) = request.parent_id.as_deref() {
-                ensure_task_exists(&transaction, parent_id)?;
+                if parent_id == request.id {
+                    return Err(AppError::InvalidInput("task cannot parent itself".into()));
+                }
+                let parent = self.fetch_task_in_transaction(&transaction, parent_id)?;
+                if parent.project_id != existing.project_id {
+                    return Err(AppError::InvalidInput(
+                        "parent task must belong to the same project".into(),
+                    ));
+                }
             }
             if let Some(assignee_id) = request.assignee_id.as_deref() {
                 ensure_team_member_exists(&transaction, assignee_id)?;
@@ -568,20 +582,22 @@ impl WorkspaceDatabase {
                          description = ?3,
                          status = ?4,
                          priority = ?5,
-                         assignee_id = ?6,
-                         start_date = ?7,
-                         due_date = ?8,
-                         estimated_minutes = ?9,
-                         device_id = ?10,
-                         version = ?11,
-                         updated_at = ?12
-                     WHERE id = ?13 AND deleted_at IS NULL",
+                         position = ?6,
+                         assignee_id = ?7,
+                         start_date = ?8,
+                         due_date = ?9,
+                         estimated_minutes = ?10,
+                         device_id = ?11,
+                         version = ?12,
+                         updated_at = ?13
+                     WHERE id = ?14 AND deleted_at IS NULL",
                     params![
                         request.parent_id.as_deref(),
                         request.title.trim(),
                         request.description.as_deref(),
                         request.status.as_str(),
                         request.priority.as_str(),
+                        request.position,
                         request.assignee_id.as_deref(),
                         request.start_date.as_deref(),
                         request.due_date.as_deref(),
@@ -607,6 +623,7 @@ impl WorkspaceDatabase {
                     "description": request.description,
                     "status": request.status,
                     "priority": request.priority,
+                    "position": request.position,
                     "assignee_id": request.assignee_id,
                     "start_date": request.start_date,
                     "due_date": request.due_date,
@@ -1161,24 +1178,6 @@ fn ensure_project_exists(connection: &Connection, project_id: &str) -> Result<()
     Ok(())
 }
 
-fn ensure_task_exists(connection: &Connection, task_id: &str) -> Result<(), AppError> {
-    let exists: Option<String> = connection
-        .query_row(
-            "SELECT id FROM tasks WHERE id = ?1 AND deleted_at IS NULL",
-            [task_id],
-            |row| row.get(0),
-        )
-        .optional()?;
-
-    if exists.is_none() {
-        return Err(AppError::InvalidInput(format!(
-            "task does not exist: {task_id}"
-        )));
-    }
-
-    Ok(())
-}
-
 fn ensure_team_member_exists(connection: &Connection, member_id: &str) -> Result<(), AppError> {
     let exists: Option<String> = connection
         .query_row(
@@ -1429,6 +1428,7 @@ mod tests {
                 description: Some("With more detail".into()),
                 status: "in_progress".into(),
                 priority: "high".into(),
+                position: child.position,
                 assignee_id: Some(member.id),
                 start_date: None,
                 due_date: None,

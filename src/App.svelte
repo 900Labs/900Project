@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+
   import {
     archiveProject,
     createLabel,
@@ -27,6 +28,16 @@
     workspaceStatus
   } from "./lib/api";
   import { formatDateTime, formatNumber } from "./lib/format";
+  import {
+    buildBoardColumns,
+    buildVisibleTaskTree,
+    getTaskStatusLabel,
+    matchesTaskFilters,
+    planTaskMove,
+    TASK_STATUS_ORDER,
+    type TaskFilters,
+    type TaskMoveDirection
+  } from "./lib/task-board";
   import type {
     AppOverview,
     LabelSummary,
@@ -37,6 +48,13 @@
     TeamMemberSummary,
     WorkspaceStatus
   } from "./lib/types";
+
+  type TaskViewMode = "list" | "kanban";
+
+  const TASK_STATUS_OPTIONS = TASK_STATUS_ORDER.map((status) => ({
+    value: status,
+    label: getTaskStatusLabel(status)
+  }));
 
   let status: WorkspaceStatus | null = null;
   let overview: AppOverview | null = null;
@@ -74,7 +92,11 @@
   let taskAssigneeId = "";
   let taskEstimatedMinutes = "";
 
+  let taskViewMode: TaskViewMode = "kanban";
   let searchQuery = "";
+  let activeSearchQuery = "";
+  let statusFilter = "all";
+  let assigneeFilter = "all";
 
   let teamMemberName = "";
   let teamMemberEmail = "";
@@ -87,6 +109,38 @@
   let milestoneTitle = "";
   let milestoneDueDate = "";
   let milestoneStatus = "pending";
+
+  let selectedProject: ProjectSummary | null = null;
+  let selectedTask: TaskSummary | null = null;
+  let taskLookup = new Map<string, TaskSummary>();
+  let taskFilters: TaskFilters = {
+    assigneeId: "all",
+    status: "all",
+    searchIds: null
+  };
+  let boardColumns = buildBoardColumns([], taskFilters);
+  let visibleTaskTreeRows: TaskTreeNode[] = [];
+  let visibleMilestones: MilestoneSummary[] = [];
+  let visibleLabels: LabelSummary[] = [];
+  let matchingTaskCount = 0;
+
+  $: selectedProject = projects.find((project) => project.id === selectedProjectId) ?? null;
+  $: taskLookup = new Map(tasks.map((task) => [task.id, task]));
+  $: selectedTask = selectedTaskId ? taskLookup.get(selectedTaskId) ?? null : null;
+  $: taskFilters = {
+    assigneeId: assigneeFilter,
+    status: statusFilter,
+    searchIds: activeSearchQuery ? new Set(searchResults.map((task) => task.id)) : null
+  };
+  $: boardColumns = buildBoardColumns(tasks, taskFilters);
+  $: visibleTaskTreeRows = buildVisibleTaskTree(taskTreeRows, tasks, taskFilters);
+  $: visibleMilestones = selectedProjectId
+    ? milestones.filter((milestone) => milestone.project_id === selectedProjectId)
+    : milestones;
+  $: visibleLabels = selectedProjectId
+    ? labels.filter((label) => label.project_id === null || label.project_id === selectedProjectId)
+    : labels;
+  $: matchingTaskCount = tasks.filter((task) => matchesTaskFilters(task, taskFilters)).length;
 
   async function run(action: () => Promise<void>) {
     error = "";
@@ -119,6 +173,7 @@
       milestones = [];
       selectedProjectId = "";
       selectedTaskId = "";
+      activeSearchQuery = "";
       return;
     }
 
@@ -146,10 +201,10 @@
     selectedProjectId = projectId;
     tasks = await listTasks(projectId);
     taskTreeRows = await taskTree(projectId);
-    milestones = (await listMilestones()).filter((milestone) => milestone.project_id === projectId);
+    milestones = await listMilestones();
 
-    if (searchQuery.trim()) {
-      searchResults = await searchTasks({ query: searchQuery, project_id: projectId });
+    if (activeSearchQuery) {
+      searchResults = await searchTasks({ query: activeSearchQuery, project_id: projectId });
     } else {
       searchResults = [];
     }
@@ -250,7 +305,7 @@
     }
 
     await run(async () => {
-      await createTask({
+      const task = await createTask({
         project_id: selectedProjectId,
         parent_id: taskParentId || null,
         title: taskTitle,
@@ -266,36 +321,48 @@
       taskDueDate = "";
       taskEstimatedMinutes = "";
       taskParentId = "";
+      selectedTaskId = task.id;
       await refreshProjectData(selectedProjectId);
       await refreshStatus();
     });
   }
 
-  async function handleAdvanceTask(task: TaskSummary) {
-    const nextStatus =
-      task.status === "backlog"
-        ? "todo"
-        : task.status === "todo"
-          ? "in_progress"
-          : task.status === "in_progress"
-            ? "review"
-            : "done";
+  async function handleTaskMove(taskId: string, direction: TaskMoveDirection) {
+    if (!selectedProjectId) {
+      return;
+    }
+
+    const patches = planTaskMove(tasks, taskId, direction);
+
+    if (patches.length === 0) {
+      return;
+    }
 
     await run(async () => {
-      await updateTask({
-        id: task.id,
-        project_id: task.project_id,
-        parent_id: task.parent_id,
-        title: task.title,
-        description: task.description,
-        status: nextStatus,
-        priority: task.priority,
-        assignee_id: task.assignee_id,
-        start_date: task.start_date,
-        due_date: task.due_date,
-        estimated_minutes: task.estimated_minutes
-      });
-      await refreshProjectData(task.project_id);
+      for (const patch of patches) {
+        const task = taskLookup.get(patch.id);
+
+        if (!task) {
+          continue;
+        }
+
+        await updateTask({
+          id: task.id,
+          project_id: task.project_id,
+          parent_id: task.parent_id,
+          title: task.title,
+          description: task.description,
+          status: patch.status,
+          priority: task.priority,
+          position: patch.position,
+          assignee_id: task.assignee_id,
+          start_date: task.start_date,
+          due_date: task.due_date,
+          estimated_minutes: task.estimated_minutes
+        });
+      }
+
+      await refreshProjectData(selectedProjectId);
       await refreshStatus();
     });
   }
@@ -318,10 +385,17 @@
     }
 
     await run(async () => {
-      searchResults = searchQuery.trim()
-        ? await searchTasks({ query: searchQuery, project_id: selectedProjectId })
+      activeSearchQuery = searchQuery.trim();
+      searchResults = activeSearchQuery
+        ? await searchTasks({ query: activeSearchQuery, project_id: selectedProjectId })
         : [];
     });
+  }
+
+  function clearSearch() {
+    activeSearchQuery = "";
+    searchQuery = "";
+    searchResults = [];
   }
 
   async function handleCreateTeamMember() {
@@ -413,6 +487,18 @@
     return "Select to load";
   }
 
+  function assigneeLabel(assigneeId: string | null) {
+    if (!assigneeId) {
+      return "Unassigned";
+    }
+
+    return teamMembers.find((member) => member.id === assigneeId)?.name ?? "Unknown";
+  }
+
+  function canMoveTask(task: TaskSummary, direction: TaskMoveDirection) {
+    return planTaskMove(tasks, task.id, direction).length > 0;
+  }
+
   onMount(async () => {
     await run(refreshWorkspaceData);
   });
@@ -420,7 +506,10 @@
 
 <svelte:head>
   <title>900Project</title>
-  <meta name="description" content="Offline-first project management for developing economies." />
+  <meta
+    name="description"
+    content="Offline-first project management for developing economies."
+  />
 </svelte:head>
 
 <div class="shell">
@@ -429,8 +518,8 @@
       <p class="eyebrow">900 Labs</p>
       <h1>900Project</h1>
       <p class="lede">
-        Sprint 2 extends the workspace foundation into real core entities: projects, hierarchical
-        tasks, search, team members, labels, and milestones.
+        Sprint 3 turns the foundation console into a real delivery surface with shared task
+        filters, a hierarchy view, and a persisted Kanban workflow.
       </p>
     </div>
 
@@ -483,8 +572,8 @@
   <main class="content">
     <section class="hero">
       <div>
-        <p class="eyebrow">Sprint 2</p>
-        <h2>Core entities and search</h2>
+        <p class="eyebrow">Sprint 3</p>
+        <h2>Task list and Kanban workflow</h2>
       </div>
       <div class:open={status?.is_open} class="status-pill">
         {status?.is_open ? "Workspace open" : "No workspace open"}
@@ -517,6 +606,10 @@
           <div>
             <p class="eyebrow">Projects</p>
             <h2>Project roster</h2>
+          </div>
+          <div class="project-meta">
+            <strong>{selectedProject?.name ?? "No project selected"}</strong>
+            <small>{selectedProject?.description ?? "Select a project to load its workflow."}</small>
           </div>
         </div>
 
@@ -574,24 +667,29 @@
         </article>
 
         <article class="panel">
-          <p class="eyebrow">Search tasks</p>
-          <label>
-            Query
-            <input bind:value={searchQuery} placeholder="kickoff donor review" />
-          </label>
-          <button disabled={loading || !selectedProjectId} on:click={handleSearch}>Search</button>
-          {#if searchResults.length > 0}
-            <div class="task-list compact">
-              {#each searchResults as task}
-                <div class="task-row">
-                  <div>
-                    <strong>{task.title}</strong>
-                    <p>{task.status} · {task.priority}</p>
-                  </div>
-                </div>
-              {/each}
+          <p class="eyebrow">Project focus</p>
+          <div class="detail-grid">
+            <div>
+              <span>Status</span>
+              <strong>{selectedProject?.status ?? "Not selected"}</strong>
             </div>
-          {/if}
+            <div>
+              <span>Visible tasks</span>
+              <strong>{formatNumber(matchingTaskCount)}</strong>
+            </div>
+            <div>
+              <span>Milestones</span>
+              <strong>{formatNumber(visibleMilestones.length)}</strong>
+            </div>
+            <div>
+              <span>Budget</span>
+              <strong>
+                {selectedProject?.budget_amount !== null && selectedProject?.budget_currency
+                  ? `${formatNumber(selectedProject.budget_amount)} ${selectedProject.budget_currency}`
+                  : "Not set"}
+              </strong>
+            </div>
+          </div>
         </article>
       </div>
     </section>
@@ -601,102 +699,265 @@
         <div class="section-header">
           <div>
             <p class="eyebrow">Tasks</p>
-            <h2>Hierarchy and workflow</h2>
+            <h2>{selectedProject ? `${selectedProject.name} workflow` : "Task workspace"}</h2>
+          </div>
+          <div class="segmented">
+            <button class:selected={taskViewMode === "kanban"} on:click={() => (taskViewMode = "kanban")}>
+              Kanban
+            </button>
+            <button class:selected={taskViewMode === "list"} on:click={() => (taskViewMode = "list")}>
+              List
+            </button>
           </div>
         </div>
 
-        {#if taskTreeRows.length === 0}
-          <p class="empty">Create a project and add the first task.</p>
-        {:else}
-          <div class="task-list">
-            {#each taskTreeRows as row}
-              {@const matchingTask = tasks.find((task) => task.id === row.id)}
-              <div class="task-row">
-                <div style={`padding-left: ${row.depth * 1.25}rem`}>
-                  <strong>{row.title}</strong>
-                  <p>{row.status} · {row.priority} {row.due_date ? `· due ${row.due_date}` : ""}</p>
-                </div>
-                <div class="row-actions">
-                  <button
-                    on:click={() => {
-                      selectedTaskId = row.id;
-                    }}
-                  >
-                    Select
-                  </button>
-                  {#if matchingTask}
-                    <button on:click={() => handleAdvanceTask(matchingTask)}>Advance</button>
-                    <button on:click={() => handleDeleteTask(row.id)}>Delete</button>
-                  {/if}
-                </div>
-              </div>
-            {/each}
+        <div class="toolbar-grid">
+          <label class="toolbar-search">
+            Search tasks
+            <input bind:value={searchQuery} placeholder="kickoff donor review" />
+          </label>
+          <div class="toolbar-actions">
+            <button disabled={loading || !selectedProjectId} on:click={handleSearch}>Search</button>
+            <button class="secondary-button" disabled={!activeSearchQuery} on:click={clearSearch}>
+              Clear
+            </button>
           </div>
-        {/if}
-      </article>
-
-      <article class="panel">
-        <p class="eyebrow">Create task</p>
-        <label>
-          Title
-          <input bind:value={taskTitle} placeholder="Draft donor reporting backlog" />
-        </label>
-        <label>
-          Description
-          <textarea bind:value={taskDescription}></textarea>
-        </label>
-        <div class="two-up">
           <label>
-            Status
-            <select bind:value={taskStatus}>
-              <option value="backlog">Backlog</option>
-              <option value="todo">Todo</option>
-              <option value="in_progress">In Progress</option>
-              <option value="review">Review</option>
-              <option value="done">Done</option>
-            </select>
-          </label>
-          <label>
-            Priority
-            <select bind:value={taskPriority}>
-              <option value="low">Low</option>
-              <option value="medium">Medium</option>
-              <option value="high">High</option>
-            </select>
-          </label>
-        </div>
-        <div class="two-up">
-          <label>
-            Parent task
-            <select bind:value={taskParentId}>
-              <option value="">None</option>
-              {#each tasks as task}
-                <option value={task.id}>{task.title}</option>
+            Status filter
+            <select bind:value={statusFilter}>
+              <option value="all">All statuses</option>
+              {#each TASK_STATUS_OPTIONS as option}
+                <option value={option.value}>{option.label}</option>
               {/each}
             </select>
           </label>
           <label>
-            Assignee
-            <select bind:value={taskAssigneeId}>
-              <option value="">Unassigned</option>
+            Assignee filter
+            <select bind:value={assigneeFilter}>
+              <option value="all">Anyone</option>
+              <option value="unassigned">Unassigned</option>
               {#each teamMembers as member}
                 <option value={member.id}>{member.name}</option>
               {/each}
             </select>
           </label>
         </div>
-        <div class="two-up">
-          <label>
-            Due date
-            <input bind:value={taskDueDate} type="date" />
-          </label>
-          <label>
-            Estimated minutes
-            <input bind:value={taskEstimatedMinutes} inputmode="numeric" />
-          </label>
-        </div>
-        <button disabled={loading || !selectedProjectId} on:click={handleCreateTask}>Add task</button>
+
+        <p class="panel-note">
+          {#if activeSearchQuery}
+            Search for "{activeSearchQuery}" matched {formatNumber(searchResults.length)} tasks in this
+            project.
+          {:else}
+            Shared filters drive both the list and the Kanban view.
+          {/if}
+        </p>
+
+        {#if !selectedProjectId}
+          <p class="empty">Create or select a project to load its tasks.</p>
+        {:else if tasks.length === 0}
+          <p class="empty">Create the first task for this project.</p>
+        {:else if matchingTaskCount === 0}
+          <p class="empty">No tasks match the current search and filter combination.</p>
+        {:else if taskViewMode === "list"}
+          <div class="task-scroll">
+            <div class="task-list">
+              {#each visibleTaskTreeRows as row}
+                {@const task = taskLookup.get(row.id)}
+                <article class="task-row task-tree-row" class:selected={selectedTaskId === row.id}>
+                  <div class="task-primary" style={`padding-left: ${0.9 + row.depth * 1.25}rem`}>
+                    <strong>{row.title}</strong>
+                    <div class="task-meta">
+                      <span class="task-chip">{getTaskStatusLabel(row.status)}</span>
+                      <span>{row.priority}</span>
+                      <span>{assigneeLabel(row.assignee_id)}</span>
+                      <span>{row.due_date ? `Due ${row.due_date}` : "No due date"}</span>
+                    </div>
+                  </div>
+                  {#if task}
+                    <div class="row-actions">
+                      <button on:click={() => (selectedTaskId = task.id)}>Select</button>
+                      <button
+                        disabled={!canMoveTask(task, "left")}
+                        on:click={() => handleTaskMove(task.id, "left")}
+                      >
+                        Back
+                      </button>
+                      <button
+                        disabled={!canMoveTask(task, "right")}
+                        on:click={() => handleTaskMove(task.id, "right")}
+                      >
+                        Forward
+                      </button>
+                      <button on:click={() => handleDeleteTask(task.id)}>Delete</button>
+                    </div>
+                  {/if}
+                </article>
+              {/each}
+            </div>
+          </div>
+        {:else}
+          <div class="task-scroll">
+            <div class="kanban-board">
+              {#each boardColumns as column}
+                <section class="kanban-column">
+                  <header class="kanban-column-header">
+                    <div>
+                      <p class="eyebrow">{column.label}</p>
+                      <h3>{formatNumber(column.tasks.length)} tasks</h3>
+                    </div>
+                  </header>
+
+                  {#if column.tasks.length === 0}
+                    <p class="empty compact-empty">No tasks in this lane.</p>
+                  {:else}
+                    <div class="kanban-cards">
+                      {#each column.tasks as task}
+                        <article class="kanban-card" class:selected={selectedTaskId === task.id}>
+                          <div class="card-top">
+                            <div>
+                              <strong>{task.title}</strong>
+                              <p>{task.description ?? "No description yet."}</p>
+                            </div>
+                            <button class="secondary-button" on:click={() => (selectedTaskId = task.id)}>
+                              Select
+                            </button>
+                          </div>
+                          <div class="task-meta">
+                            <span class="task-chip">{task.priority}</span>
+                            <span>{assigneeLabel(task.assignee_id)}</span>
+                            <span>{task.due_date ? `Due ${task.due_date}` : "No due date"}</span>
+                          </div>
+                          <div class="row-actions board-actions">
+                            <button
+                              disabled={!canMoveTask(task, "up")}
+                              on:click={() => handleTaskMove(task.id, "up")}
+                            >
+                              Up
+                            </button>
+                            <button
+                              disabled={!canMoveTask(task, "down")}
+                              on:click={() => handleTaskMove(task.id, "down")}
+                            >
+                              Down
+                            </button>
+                            <button
+                              disabled={!canMoveTask(task, "left")}
+                              on:click={() => handleTaskMove(task.id, "left")}
+                            >
+                              Left
+                            </button>
+                            <button
+                              disabled={!canMoveTask(task, "right")}
+                              on:click={() => handleTaskMove(task.id, "right")}
+                            >
+                              Right
+                            </button>
+                          </div>
+                        </article>
+                      {/each}
+                    </div>
+                  {/if}
+                </section>
+              {/each}
+            </div>
+          </div>
+        {/if}
       </article>
+
+      <div class="stack">
+        <article class="panel">
+          <p class="eyebrow">Create task</p>
+          <label>
+            Title
+            <input bind:value={taskTitle} placeholder="Draft donor reporting backlog" />
+          </label>
+          <label>
+            Description
+            <textarea bind:value={taskDescription}></textarea>
+          </label>
+          <div class="two-up">
+            <label>
+              Status
+              <select bind:value={taskStatus}>
+                {#each TASK_STATUS_OPTIONS as option}
+                  <option value={option.value}>{option.label}</option>
+                {/each}
+              </select>
+            </label>
+            <label>
+              Priority
+              <select bind:value={taskPriority}>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+              </select>
+            </label>
+          </div>
+          <div class="two-up">
+            <label>
+              Parent task
+              <select bind:value={taskParentId}>
+                <option value="">None</option>
+                {#each tasks as task}
+                  <option value={task.id}>{task.title}</option>
+                {/each}
+              </select>
+            </label>
+            <label>
+              Assignee
+              <select bind:value={taskAssigneeId}>
+                <option value="">Unassigned</option>
+                {#each teamMembers as member}
+                  <option value={member.id}>{member.name}</option>
+                {/each}
+              </select>
+            </label>
+          </div>
+          <div class="two-up">
+            <label>
+              Due date
+              <input bind:value={taskDueDate} type="date" />
+            </label>
+            <label>
+              Estimated minutes
+              <input bind:value={taskEstimatedMinutes} inputmode="numeric" />
+            </label>
+          </div>
+          <button disabled={loading || !selectedProjectId} on:click={handleCreateTask}>Add task</button>
+        </article>
+
+        <article class="panel">
+          <p class="eyebrow">Selected task</p>
+          {#if selectedTask}
+            <h3>{selectedTask.title}</h3>
+            <p class="panel-note">{selectedTask.description ?? "No description provided yet."}</p>
+            <div class="detail-grid">
+              <div>
+                <span>Status</span>
+                <strong>{getTaskStatusLabel(selectedTask.status)}</strong>
+              </div>
+              <div>
+                <span>Priority</span>
+                <strong>{selectedTask.priority}</strong>
+              </div>
+              <div>
+                <span>Assignee</span>
+                <strong>{assigneeLabel(selectedTask.assignee_id)}</strong>
+              </div>
+              <div>
+                <span>Estimate</span>
+                <strong>
+                  {selectedTask.estimated_minutes !== null
+                    ? `${formatNumber(selectedTask.estimated_minutes)} min`
+                    : "Not estimated"}
+                </strong>
+              </div>
+            </div>
+          {:else}
+            <p class="empty">Select a task from the list or the board.</p>
+          {/if}
+        </article>
+      </div>
     </section>
 
     <section class="workspace-panel">
@@ -755,7 +1016,7 @@
         </div>
         <button disabled={loading} on:click={handleCreateLabel}>Add label</button>
         <div class="task-list compact">
-          {#each labels as label}
+          {#each visibleLabels as label}
             <div class="task-row">
               <div>
                 <strong>{label.name}</strong>
@@ -790,7 +1051,7 @@
           Add milestone
         </button>
         <div class="task-list compact">
-          {#each milestones as milestone}
+          {#each visibleMilestones as milestone}
             <div class="task-row">
               <div>
                 <strong>{milestone.title}</strong>
