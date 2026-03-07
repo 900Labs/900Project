@@ -29,3 +29,10 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - For the current schema, the safest way to persist board movement is to treat `position` as a project-wide ordering field and replay deterministic `task_update` operations. That keeps `change_log` history correct without inventing a new backend command too early.
 - Parent-task validation must stay stricter than the UI. Even if the current interface only offers same-project parent choices, the backend still needs to reject self-parenting and cross-project parent references.
 - In this Codex desktop environment, `npm run build`, `npm run lint`, and `npm run test` can stall after printing only the startup banner, with no diagnostics. When that happens, capture the timeout explicitly in sprint notes instead of pretending the checks ran cleanly.
+
+## Sprint 4 Read-only Gantt
+
+- Timeline math should live in a dedicated helper module from the start. Date normalization, zoom buckets, and range padding are too easy to break when they are mixed into the Svelte template.
+- A read-only Gantt does not need new backend commands if the underlying task contracts already carry `start_date`, `due_date`, and milestone dates. Prove the renderer first, then add interactive mutation APIs later.
+- Unscheduled tasks should stay visible in product messaging even when they are omitted from the timeline itself. Counting and calling them out is better than fabricating fake schedule bars.
+- Milestones need a real vertical band height based on milestone count. A single fixed milestone lane looks fine until the second milestone appears and starts overlapping.

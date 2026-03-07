@@ -28,6 +28,7 @@
     workspaceStatus
   } from "./lib/api";
   import { formatDateTime, formatNumber } from "./lib/format";
+  import { buildGanttModel, GANTT_ZOOM_LEVELS, type GanttZoom } from "./lib/gantt";
   import {
     buildBoardColumns,
     buildVisibleTaskTree,
@@ -49,7 +50,7 @@
     WorkspaceStatus
   } from "./lib/types";
 
-  type TaskViewMode = "list" | "kanban";
+  type TaskViewMode = "list" | "kanban" | "gantt";
 
   const TASK_STATUS_OPTIONS = TASK_STATUS_ORDER.map((status) => ({
     value: status,
@@ -93,6 +94,7 @@
   let taskEstimatedMinutes = "";
 
   let taskViewMode: TaskViewMode = "kanban";
+  let ganttZoom: GanttZoom = "week";
   let searchQuery = "";
   let activeSearchQuery = "";
   let statusFilter = "all";
@@ -122,7 +124,9 @@
   let visibleTaskTreeRows: TaskTreeNode[] = [];
   let visibleMilestones: MilestoneSummary[] = [];
   let visibleLabels: LabelSummary[] = [];
+  let filteredTasks: TaskSummary[] = [];
   let matchingTaskCount = 0;
+  let ganttModel = buildGanttModel([], [], taskFilters, ganttZoom);
 
   $: selectedProject = projects.find((project) => project.id === selectedProjectId) ?? null;
   $: taskLookup = new Map(tasks.map((task) => [task.id, task]));
@@ -140,7 +144,9 @@
   $: visibleLabels = selectedProjectId
     ? labels.filter((label) => label.project_id === null || label.project_id === selectedProjectId)
     : labels;
-  $: matchingTaskCount = tasks.filter((task) => matchesTaskFilters(task, taskFilters)).length;
+  $: filteredTasks = tasks.filter((task) => matchesTaskFilters(task, taskFilters));
+  $: matchingTaskCount = filteredTasks.length;
+  $: ganttModel = buildGanttModel(tasks, visibleMilestones, taskFilters, ganttZoom);
 
   async function run(action: () => Promise<void>) {
     error = "";
@@ -708,6 +714,9 @@
             <button class:selected={taskViewMode === "list"} on:click={() => (taskViewMode = "list")}>
               List
             </button>
+            <button class:selected={taskViewMode === "gantt"} on:click={() => (taskViewMode = "gantt")}>
+              Gantt
+            </button>
           </div>
         </div>
 
@@ -748,9 +757,22 @@
             Search for "{activeSearchQuery}" matched {formatNumber(searchResults.length)} tasks in this
             project.
           {:else}
-            Shared filters drive both the list and the Kanban view.
+            Shared filters drive the list, Kanban, and Gantt views.
           {/if}
         </p>
+
+        {#if taskViewMode === "gantt"}
+          <div class="zoom-toolbar">
+            <p class="eyebrow">Zoom</p>
+            <div class="segmented">
+              {#each GANTT_ZOOM_LEVELS as level}
+                <button class:selected={ganttZoom === level} on:click={() => (ganttZoom = level)}>
+                  {level}
+                </button>
+              {/each}
+            </div>
+          </div>
+        {/if}
 
         {#if !selectedProjectId}
           <p class="empty">Create or select a project to load its tasks.</p>
@@ -758,6 +780,118 @@
           <p class="empty">Create the first task for this project.</p>
         {:else if matchingTaskCount === 0}
           <p class="empty">No tasks match the current search and filter combination.</p>
+        {:else if taskViewMode === "gantt"}
+          {#if ganttModel.rows.length === 0 && ganttModel.milestones.length === 0}
+            <p class="empty">Add start dates, due dates, or milestone dates to render the timeline.</p>
+          {:else}
+            <div class="gantt-frame">
+              <div class="gantt-summary">
+                <strong>{formatNumber(ganttModel.rows.length)} scheduled tasks</strong>
+                <small>
+                  {ganttModel.unscheduledCount > 0
+                    ? `${formatNumber(ganttModel.unscheduledCount)} visible tasks still need dates.`
+                    : "Every visible task is scheduled."}
+                </small>
+              </div>
+
+              <div class="gantt-shell">
+                <div class="gantt-rows">
+                  <div class="gantt-row-label header">Task</div>
+                  {#if ganttModel.milestones.length > 0}
+                    <div class="gantt-row-label milestones">Milestones</div>
+                  {/if}
+                  {#each ganttModel.rows as row}
+                    <button
+                      class="gantt-row-label"
+                      class:selected={selectedTaskId === row.id}
+                      on:click={() => (selectedTaskId = row.id)}
+                    >
+                      <span>{row.title}</span>
+                      <small>{getTaskStatusLabel(row.status)}</small>
+                    </button>
+                  {/each}
+                </div>
+
+                <div class="gantt-canvas">
+                  <svg
+                    aria-label="Project timeline"
+                    height={ganttModel.height}
+                    viewBox={`0 0 ${ganttModel.width} ${ganttModel.height}`}
+                    width={ganttModel.width}
+                  >
+                    {#each ganttModel.headers as header}
+                      <rect
+                        fill="rgba(18, 42, 53, 0.92)"
+                        height={ganttModel.headerHeight}
+                        stroke="rgba(125, 161, 170, 0.18)"
+                        width={header.width}
+                        x={header.x}
+                        y="0"
+                      />
+                      <text class="gantt-header-label" x={header.x + 10} y="30">{header.label}</text>
+                      <line
+                        stroke="rgba(125, 161, 170, 0.1)"
+                        x1={header.x}
+                        x2={header.x}
+                        y1={ganttModel.headerHeight}
+                        y2={ganttModel.height}
+                      />
+                    {/each}
+
+                    {#if ganttModel.milestones.length > 0}
+                      <rect
+                        fill="rgba(10, 26, 34, 0.88)"
+                        height={ganttModel.milestoneHeight}
+                        width={ganttModel.width}
+                        x="0"
+                        y={ganttModel.headerHeight}
+                      />
+                      {#each ganttModel.milestones as milestone}
+                        <polygon
+                          fill="#f4c76c"
+                          points={`${milestone.x},${milestone.y - 8} ${milestone.x + 8},${milestone.y} ${milestone.x},${milestone.y + 8} ${milestone.x - 8},${milestone.y}`}
+                        />
+                        <text class="gantt-milestone-label" x={milestone.x + 12} y={milestone.y + 4}>
+                          {milestone.title}
+                        </text>
+                      {/each}
+                    {/if}
+
+                    {#each ganttModel.rows as row, index}
+                      <rect
+                        fill={index % 2 === 0 ? "rgba(10, 26, 34, 0.82)" : "rgba(7, 20, 27, 0.82)"}
+                        height={ganttModel.rowHeight}
+                        width={ganttModel.width}
+                        x="0"
+                        y={ganttModel.headerHeight + ganttModel.milestoneHeight + index * ganttModel.rowHeight}
+                      />
+                      <rect
+                        fill="url(#ganttBarGradient)"
+                        height="28"
+                        rx="14"
+                        ry="14"
+                        stroke={selectedTaskId === row.id ? "rgba(255, 255, 255, 0.8)" : "transparent"}
+                        stroke-width="2"
+                        width={row.width}
+                        x={row.x}
+                        y={row.y}
+                      />
+                      <text class="gantt-bar-label" x={row.x + 12} y={row.y + 18}>
+                        {row.startLabel} to {row.endLabel}
+                      </text>
+                    {/each}
+
+                    <defs>
+                      <linearGradient id="ganttBarGradient" x1="0%" x2="100%" y1="0%" y2="0%">
+                        <stop offset="0%" stop-color="#2aa7b5" />
+                        <stop offset="100%" stop-color="#7ecfbe" />
+                      </linearGradient>
+                    </defs>
+                  </svg>
+                </div>
+              </div>
+            </div>
+          {/if}
         {:else if taskViewMode === "list"}
           <div class="task-scroll">
             <div class="task-list">
