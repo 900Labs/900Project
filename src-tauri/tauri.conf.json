@@ -30,6 +30,11 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "icon": [
+      "icons/icon.png",
+      "icons/icon-128.png",
+      "icons/icon-512.png"
+    ],
     "category": "Productivity",
     "shortDescription": "Offline-first project management for developing economies.",
     "windows": {
