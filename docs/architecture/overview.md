@@ -47,4 +47,5 @@ The application follows a three-layer desktop architecture:
 - Sprint 1: workspace/database/command foundation.
 - Sprint 2: core entities, hierarchy, search, and supporting entity CRUD.
 - Sprint 3: shared task list and Kanban workflow on top of the stable local-first core.
-- Sprint 4 onward: Gantt, dashboard, export/import, and richer product slices layered on top of the stable core.
+- Sprint 4: read-only Gantt rendering on the same task and milestone contracts.
+- Sprint 5 onward: dashboard, export/import, reporting, and richer product slices layered on top of the stable core.

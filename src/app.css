@@ -217,7 +217,8 @@ small,
 .row-actions,
 .segmented,
 .toolbar-actions,
-.task-meta {
+.task-meta,
+.zoom-toolbar {
   display: flex;
   gap: 0.6rem;
   flex-wrap: wrap;
@@ -238,6 +239,11 @@ small,
 .toolbar-grid {
   grid-template-columns: minmax(14rem, 2fr) auto repeat(2, minmax(0, 1fr));
   align-items: end;
+}
+
+.zoom-toolbar {
+  align-items: center;
+  justify-content: space-between;
 }
 
 .toolbar-search {
@@ -415,6 +421,99 @@ small,
   background: rgba(15, 35, 44, 0.45);
 }
 
+.gantt-frame {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.gantt-summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: baseline;
+}
+
+.gantt-shell {
+  display: grid;
+  grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+  border-radius: 1.2rem;
+  overflow: hidden;
+  border: 1px solid rgba(125, 161, 170, 0.18);
+}
+
+.gantt-rows {
+  display: grid;
+  align-content: start;
+  background: rgba(8, 21, 27, 0.96);
+  border-right: 1px solid rgba(125, 161, 170, 0.18);
+}
+
+.gantt-row-label {
+  display: grid;
+  align-content: center;
+  gap: 0.2rem;
+  min-height: 44px;
+  padding: 0.85rem 1rem;
+  border-radius: 0;
+  border-bottom: 1px solid rgba(125, 161, 170, 0.08);
+  background: transparent;
+  color: #dbe9eb;
+  text-align: left;
+}
+
+.gantt-row-label:hover:enabled {
+  transform: none;
+  box-shadow: none;
+  background: rgba(18, 42, 53, 0.78);
+}
+
+.gantt-row-label.selected {
+  background: rgba(42, 167, 181, 0.16);
+}
+
+.gantt-row-label.header,
+.gantt-row-label.milestones {
+  font-weight: 700;
+  cursor: default;
+}
+
+.gantt-row-label.header:hover:enabled,
+.gantt-row-label.milestones:hover:enabled {
+  transform: none;
+  box-shadow: none;
+}
+
+.gantt-row-label.milestones {
+  min-height: 28px;
+  color: #f3d69a;
+}
+
+.gantt-row-label small {
+  color: #9bb4b9;
+}
+
+.gantt-canvas {
+  overflow: auto;
+  background: rgba(8, 21, 27, 0.92);
+}
+
+.gantt-header-label,
+.gantt-milestone-label,
+.gantt-bar-label {
+  fill: #dbe9eb;
+  font-family: inherit;
+  font-size: 0.75rem;
+}
+
+.gantt-milestone-label {
+  fill: #f4d792;
+}
+
+.gantt-bar-label {
+  fill: #062029;
+  font-weight: 700;
+}
+
 @media (max-width: 1320px) {
   .toolbar-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -422,6 +521,10 @@ small,
 
   .kanban-board {
     grid-template-columns: repeat(2, minmax(16rem, 1fr));
+  }
+
+  .gantt-shell {
+    grid-template-columns: 12rem minmax(0, 1fr);
   }
 }
 
@@ -460,5 +563,14 @@ small,
 
   .kanban-board {
     grid-template-columns: 1fr;
+  }
+
+  .gantt-shell {
+    grid-template-columns: 1fr;
+  }
+
+  .gantt-summary,
+  .zoom-toolbar {
+    display: grid;
   }
 }
