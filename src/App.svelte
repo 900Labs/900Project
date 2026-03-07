@@ -610,6 +610,7 @@
         {:else}
           <div class="task-list">
             {#each taskTreeRows as row}
+              {@const matchingTask = tasks.find((task) => task.id === row.id)}
               <div class="task-row">
                 <div style={`padding-left: ${row.depth * 1.25}rem`}>
                   <strong>{row.title}</strong>
@@ -623,7 +624,6 @@
                   >
                     Select
                   </button>
-                  {@const matchingTask = tasks.find((task) => task.id === row.id)}
                   {#if matchingTask}
                     <button on:click={() => handleAdvanceTask(matchingTask)}>Advance</button>
                     <button on:click={() => handleDeleteTask(row.id)}>Delete</button>
