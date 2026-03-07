@@ -32,6 +32,7 @@ export interface ProjectSummary {
   name: string;
   description: string | null;
   status: string;
+  template_id: string | null;
   budget_amount: number | null;
   budget_currency: string | null;
   created_at: number;
@@ -41,6 +42,7 @@ export interface ProjectSummary {
 export interface ProjectCreateRequest {
   name: string;
   description?: string | null;
+  template_id?: string | null;
   budget_amount?: number | null;
   budget_currency?: string | null;
 }
@@ -52,6 +54,16 @@ export interface ProjectUpdateRequest {
   status: string;
   budget_amount?: number | null;
   budget_currency?: string | null;
+}
+
+export interface ProjectDashboard {
+  project_id: string;
+  total_tasks: number;
+  completed_tasks: number;
+  in_progress_tasks: number;
+  overdue_tasks: number;
+  milestone_count: number;
+  tracked_duration_ms: number;
 }
 
 export interface TaskSummary {
@@ -163,4 +175,64 @@ export interface MilestoneCreateRequest {
   title: string;
   due_date?: string | null;
   status?: string | null;
+}
+
+export interface ProjectTemplateSummary {
+  id: string;
+  name: string;
+  description: string | null;
+  sector: string | null;
+  columns_json: string;
+  default_labels_json: string | null;
+}
+
+export interface AppSettingEntry {
+  key: string;
+  value: string;
+}
+
+export interface AppSettingUpsertRequest {
+  key: string;
+  value: string;
+}
+
+export interface TimerStateSummary {
+  task_id: string;
+  task_title: string;
+  member_id: string | null;
+  state: string;
+  started_at: number;
+  paused_at: number | null;
+  accumulated_ms: number;
+}
+
+export interface TimerStartRequest {
+  task_id: string;
+  member_id?: string | null;
+}
+
+export interface TimerStopRequest {
+  description?: string | null;
+}
+
+export interface TimeEntrySummary {
+  id: string;
+  task_id: string;
+  task_title: string;
+  member_id: string | null;
+  member_name: string | null;
+  started_at: number;
+  ended_at: number | null;
+  duration_ms: number;
+  description: string | null;
+}
+
+export interface ExportProjectPdfRequest {
+  project_id: string;
+  output_path: string;
+}
+
+export interface ExportArtifact {
+  path: string;
+  bytes_written: number;
 }

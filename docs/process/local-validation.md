@@ -30,6 +30,7 @@ Example:
 
 ```bash
 CARGO_TARGET_DIR=/tmp/900project-manual-check cargo check --manifest-path src-tauri/Cargo.toml
+CARGO_TARGET_DIR=/tmp/900project-manual-check cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
 ## Frontend Validation Notes

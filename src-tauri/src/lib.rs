@@ -26,6 +26,7 @@ pub fn run() {
             commands::project_update,
             commands::project_archive,
             commands::project_delete,
+            commands::project_dashboard,
             commands::task_list,
             commands::task_tree,
             commands::task_search,
@@ -41,6 +42,16 @@ pub fn run() {
             commands::milestone_list,
             commands::milestone_create,
             commands::milestone_delete,
+            commands::template_list,
+            commands::settings_list,
+            commands::settings_upsert,
+            commands::time_timer_state,
+            commands::time_entry_list,
+            commands::time_start,
+            commands::time_pause,
+            commands::time_resume,
+            commands::time_stop,
+            commands::export_project_pdf,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

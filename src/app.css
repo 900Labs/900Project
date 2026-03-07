@@ -226,7 +226,8 @@ small,
 
 .two-up,
 .detail-grid,
-.toolbar-grid {
+.toolbar-grid,
+.metric-grid {
   display: grid;
   gap: 0.8rem;
 }
@@ -234,6 +235,10 @@ small,
 .two-up,
 .detail-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.metric-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .toolbar-grid {
@@ -345,6 +350,26 @@ small,
   font-size: 0.84rem;
   text-transform: uppercase;
   letter-spacing: 0.08em;
+}
+
+.metric-tile {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.95rem;
+  border-radius: 1rem;
+  background: rgba(14, 33, 42, 0.84);
+  border: 1px solid rgba(125, 161, 170, 0.12);
+}
+
+.metric-tile span {
+  color: #90abb2;
+  font-size: 0.84rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.metric-tile strong {
+  font-size: 1.15rem;
 }
 
 .checkbox {
@@ -514,8 +539,26 @@ small,
   font-weight: 700;
 }
 
+.timer-banner {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.85rem 0.95rem;
+  border-radius: 1rem;
+  background: rgba(42, 167, 181, 0.16);
+  border: 1px solid rgba(42, 167, 181, 0.3);
+}
+
+.timer-banner.paused {
+  background: rgba(244, 199, 108, 0.16);
+  border-color: rgba(244, 199, 108, 0.3);
+}
+
 @media (max-width: 1320px) {
   .toolbar-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .metric-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -533,6 +576,7 @@ small,
   .workspace-panel,
   .overview,
   .toolbar-grid,
+  .metric-grid,
   .detail-grid,
   .two-up {
     grid-template-columns: 1fr;
