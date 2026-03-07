@@ -39,6 +39,7 @@ pub struct ProjectSummary {
     pub name: String,
     pub description: Option<String>,
     pub status: String,
+    pub template_id: Option<String>,
     pub budget_amount: Option<i64>,
     pub budget_currency: Option<String>,
     pub created_at: i64,
@@ -49,6 +50,7 @@ pub struct ProjectSummary {
 pub struct ProjectCreateRequest {
     pub name: String,
     pub description: Option<String>,
+    pub template_id: Option<String>,
     pub budget_amount: Option<i64>,
     pub budget_currency: Option<String>,
 }
@@ -61,6 +63,17 @@ pub struct ProjectUpdateRequest {
     pub status: String,
     pub budget_amount: Option<i64>,
     pub budget_currency: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ProjectDashboard {
+    pub project_id: String,
+    pub total_tasks: usize,
+    pub completed_tasks: usize,
+    pub in_progress_tasks: usize,
+    pub overdue_tasks: usize,
+    pub milestone_count: usize,
+    pub tracked_duration_ms: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -183,4 +196,73 @@ pub struct MilestoneCreateRequest {
     pub title: String,
     pub due_date: Option<String>,
     pub status: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ProjectTemplateSummary {
+    pub id: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub sector: Option<String>,
+    pub columns_json: String,
+    pub default_labels_json: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AppSettingEntry {
+    pub key: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct AppSettingUpsertRequest {
+    pub key: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TimerStateSummary {
+    pub task_id: String,
+    pub task_title: String,
+    pub member_id: Option<String>,
+    pub state: String,
+    pub started_at: i64,
+    pub paused_at: Option<i64>,
+    pub accumulated_ms: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct TimerStartRequest {
+    pub task_id: String,
+    pub member_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct TimerStopRequest {
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TimeEntrySummary {
+    pub id: String,
+    pub task_id: String,
+    pub task_title: String,
+    pub member_id: Option<String>,
+    pub member_name: Option<String>,
+    pub started_at: i64,
+    pub ended_at: Option<i64>,
+    pub duration_ms: i64,
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ExportProjectPdfRequest {
+    pub project_id: String,
+    pub output_path: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ExportArtifact {
+    pub path: String,
+    pub bytes_written: usize,
 }

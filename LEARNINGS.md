@@ -36,3 +36,13 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - A read-only Gantt does not need new backend commands if the underlying task contracts already carry `start_date`, `due_date`, and milestone dates. Prove the renderer first, then add interactive mutation APIs later.
 - Unscheduled tasks should stay visible in product messaging even when they are omitted from the timeline itself. Counting and calling them out is better than fabricating fake schedule bars.
 - Milestones need a real vertical band height based on milestone count. A single fixed milestone lane looks fine until the second milestone appears and starts overlapping.
+
+## Sprint 5 Time Tracking, Dashboard, Templates, and Export
+
+- Treat local-only tables as a product boundary, not just a schema detail. `timer_state`, `app_settings`, `project_templates`, and `recurring_task_rules` should keep distinct semantics from sync-participating history.
+- Project templates should apply inside the same transaction as project creation. If starter labels, tasks, or milestones are seeded separately, partial template application becomes an easy integrity bug.
+- Even local-only product flows benefit from deterministic history when they create sync-participating entities. Template-seeded tasks, labels, and milestones should still append `change_log` entries.
+- The first Rust PDF exporter can be intentionally plain if the contract is stable. Cross-platform deterministic output is more important right now than a high-fidelity layout engine.
+- Timer lifecycle tests need to cover the full start, pause, resume, and stop path. The edge cases mostly live in elapsed-time accumulation, not in the command registration layer.
+- In this Codex desktop environment, `npm run check`, `npm run lint`, and `npm run build` again stalled after their startup banners during Sprint 5. Keep treating CI as the reliable frontend validation source when local Node tooling shows that pattern.
+- For crowded local environments, isolating Rust validation with `CARGO_TARGET_DIR=/tmp/<unique-dir>` is materially more reliable than fighting stale Cargo build locks in the default target directory.

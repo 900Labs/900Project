@@ -14,16 +14,27 @@
     deleteProject,
     deleteTask,
     deleteTeamMember,
+    exportProjectPdf,
+    listAppSettings,
     listLabels,
     listMilestones,
+    listProjectTemplates,
     listProjects,
     listTasks,
     listTeamMembers,
     openWorkspace,
+    pauseTimer,
+    projectDashboard,
+    resumeTimer,
     searchTasks,
+    startTimer,
+    stopTimer,
     taskTree,
+    timeEntries,
+    timerState,
     updateProject,
     updateTask,
+    upsertAppSetting,
     workspaceOverview,
     workspaceStatus
   } from "./lib/api";
@@ -41,12 +52,17 @@
   } from "./lib/task-board";
   import type {
     AppOverview,
+    AppSettingEntry,
     LabelSummary,
     MilestoneSummary,
+    ProjectDashboard,
     ProjectSummary,
+    ProjectTemplateSummary,
     TaskSummary,
     TaskTreeNode,
     TeamMemberSummary,
+    TimerStateSummary,
+    TimeEntrySummary,
     WorkspaceStatus
   } from "./lib/types";
 
@@ -60,6 +76,8 @@
   let status: WorkspaceStatus | null = null;
   let overview: AppOverview | null = null;
   let projects: ProjectSummary[] = [];
+  let projectTemplates: ProjectTemplateSummary[] = [];
+  let appSettings: AppSettingEntry[] = [];
   let selectedProjectId = "";
   let selectedTaskId = "";
   let tasks: TaskSummary[] = [];
@@ -68,6 +86,9 @@
   let teamMembers: TeamMemberSummary[] = [];
   let labels: LabelSummary[] = [];
   let milestones: MilestoneSummary[] = [];
+  let projectDashboardSummary: ProjectDashboard | null = null;
+  let workspaceTimer: TimerStateSummary | null = null;
+  let recentTimeEntries: TimeEntrySummary[] = [];
   let error = "";
   let loading = false;
 
@@ -83,6 +104,7 @@
   let projectDescription = "";
   let projectBudgetAmount = "";
   let projectBudgetCurrency = "KES";
+  let selectedTemplateId = "";
 
   let taskTitle = "";
   let taskDescription = "";
@@ -111,6 +133,11 @@
   let milestoneTitle = "";
   let milestoneDueDate = "";
   let milestoneStatus = "pending";
+
+  let timerDescription = "";
+  let pdfOutputPath = "";
+  let settingKey = "locale";
+  let settingValue = "en";
 
   let selectedProject: ProjectSummary | null = null;
   let selectedTask: TaskSummary | null = null;
@@ -147,6 +174,12 @@
   $: filteredTasks = tasks.filter((task) => matchesTaskFilters(task, taskFilters));
   $: matchingTaskCount = filteredTasks.length;
   $: ganttModel = buildGanttModel(tasks, visibleMilestones, taskFilters, ganttZoom);
+  $: if (!selectedTemplateId && projectTemplates.length > 0) {
+    selectedTemplateId = projectTemplates[0].id;
+  }
+  $: if (selectedProject && status?.workspace_path) {
+    pdfOutputPath = buildPdfOutputPath(status.workspace_path, selectedProject.name);
+  }
 
   async function run(action: () => Promise<void>) {
     error = "";
@@ -171,12 +204,17 @@
     if (!status?.is_open) {
       overview = null;
       projects = [];
+      projectTemplates = [];
+      appSettings = [];
       tasks = [];
       taskTreeRows = [];
       searchResults = [];
       teamMembers = [];
       labels = [];
       milestones = [];
+      recentTimeEntries = [];
+      projectDashboardSummary = null;
+      workspaceTimer = null;
       selectedProjectId = "";
       selectedTaskId = "";
       activeSearchQuery = "";
@@ -185,6 +223,9 @@
 
     overview = await workspaceOverview();
     projects = await listProjects();
+    projectTemplates = await listProjectTemplates();
+    appSettings = await listAppSettings();
+    workspaceTimer = await timerState();
     teamMembers = await listTeamMembers();
     labels = await listLabels();
     milestones = await listMilestones();
@@ -200,6 +241,8 @@
       tasks = [];
       taskTreeRows = [];
       searchResults = [];
+      recentTimeEntries = [];
+      projectDashboardSummary = null;
     }
   }
 
@@ -208,6 +251,9 @@
     tasks = await listTasks(projectId);
     taskTreeRows = await taskTree(projectId);
     milestones = await listMilestones();
+    projectDashboardSummary = await projectDashboard(projectId);
+    recentTimeEntries = await timeEntries(projectId);
+    workspaceTimer = await timerState();
 
     if (activeSearchQuery) {
       searchResults = await searchTasks({ query: activeSearchQuery, project_id: projectId });
@@ -254,6 +300,7 @@
       const project = await createProject({
         name: projectName,
         description: projectDescription || null,
+        template_id: selectedTemplateId || null,
         budget_amount: projectBudgetAmount ? Number(projectBudgetAmount) : null,
         budget_currency: projectBudgetAmount ? projectBudgetCurrency : null
       });
@@ -485,6 +532,77 @@
     });
   }
 
+  async function handleStartTimer() {
+    if (!selectedTask) {
+      error = "Select a task before starting a timer.";
+      return;
+    }
+
+    await run(async () => {
+      workspaceTimer = await startTimer({
+        task_id: selectedTask.id,
+        member_id: selectedTask.assignee_id
+      });
+      if (selectedProjectId) {
+        await refreshProjectData(selectedProjectId);
+      }
+    });
+  }
+
+  async function handlePauseTimer() {
+    await run(async () => {
+      workspaceTimer = await pauseTimer();
+    });
+  }
+
+  async function handleResumeTimer() {
+    await run(async () => {
+      workspaceTimer = await resumeTimer();
+    });
+  }
+
+  async function handleStopTimer() {
+    await run(async () => {
+      await stopTimer({ description: timerDescription || null });
+      timerDescription = "";
+      workspaceTimer = await timerState();
+      if (selectedProjectId) {
+        await refreshProjectData(selectedProjectId);
+      }
+    });
+  }
+
+  async function handleSaveSetting() {
+    if (!settingKey.trim()) {
+      error = "Setting key is required.";
+      return;
+    }
+
+    await run(async () => {
+      await upsertAppSetting({ key: settingKey.trim(), value: settingValue });
+      await refreshWorkspaceData();
+    });
+  }
+
+  async function handleExportPdf() {
+    if (!selectedProjectId) {
+      error = "Select a project before exporting a PDF.";
+      return;
+    }
+
+    if (!pdfOutputPath.trim()) {
+      error = "PDF output path is required.";
+      return;
+    }
+
+    await run(async () => {
+      await exportProjectPdf({
+        project_id: selectedProjectId,
+        output_path: pdfOutputPath.trim()
+      });
+    });
+  }
+
   function projectTaskSummary(projectId: string) {
     if (projectId === selectedProjectId) {
       return `${tasks.length} loaded`;
@@ -503,6 +621,29 @@
 
   function canMoveTask(task: TaskSummary, direction: TaskMoveDirection) {
     return planTaskMove(tasks, task.id, direction).length > 0;
+  }
+
+  function templateName(templateId: string | null) {
+    if (!templateId) {
+      return "Custom";
+    }
+
+    return projectTemplates.find((template) => template.id === templateId)?.name ?? templateId;
+  }
+
+  function buildPdfOutputPath(workspacePath: string, projectName: string) {
+    const slug = projectName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    return `${workspacePath}.${slug || "project"}-summary.pdf`;
+  }
+
+  function formatDuration(durationMs: number) {
+    const totalMinutes = Math.max(0, Math.floor(durationMs / 60000));
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    if (hours === 0) {
+      return `${minutes} min`;
+    }
+    return `${hours}h ${minutes}m`;
   }
 
   onMount(async () => {
@@ -524,8 +665,8 @@
       <p class="eyebrow">900 Labs</p>
       <h1>900Project</h1>
       <p class="lede">
-        Sprint 3 turns the foundation console into a real delivery surface with shared task
-        filters, a hierarchy view, and a persisted Kanban workflow.
+        Sprint 5 adds template-backed project setup, time tracking, dashboard metrics, local app
+        settings, and offline PDF exports on top of the list, Kanban, and Gantt foundation.
       </p>
     </div>
 
@@ -578,8 +719,8 @@
   <main class="content">
     <section class="hero">
       <div>
-        <p class="eyebrow">Sprint 3</p>
-        <h2>Task list and Kanban workflow</h2>
+        <p class="eyebrow">Sprint 5</p>
+        <h2>Time tracking, dashboard, templates, and PDF export</h2>
       </div>
       <div class:open={status?.is_open} class="status-pill">
         {status?.is_open ? "Workspace open" : "No workspace open"}
@@ -635,7 +776,7 @@
             <div class="task-row">
               <div>
                 <strong>{project.name}</strong>
-                <p>{project.status} · {projectTaskSummary(project.id)}</p>
+                <p>{project.status} · {templateName(project.template_id)} · {projectTaskSummary(project.id)}</p>
                 <p>Updated {formatDateTime(project.updated_at)}</p>
               </div>
               <div class="row-actions">
@@ -659,6 +800,14 @@
             Description
             <textarea bind:value={projectDescription}></textarea>
           </label>
+          <label>
+            Template
+            <select bind:value={selectedTemplateId}>
+              {#each projectTemplates as template}
+                <option value={template.id}>{template.name}</option>
+              {/each}
+            </select>
+          </label>
           <div class="two-up">
             <label>
               Budget amount
@@ -673,19 +822,37 @@
         </article>
 
         <article class="panel">
-          <p class="eyebrow">Project focus</p>
+          <p class="eyebrow">Project dashboard</p>
+          <div class="metric-grid">
+            <div class="metric-tile">
+              <span>Template</span>
+              <strong>{selectedProject ? templateName(selectedProject.template_id) : "Not selected"}</strong>
+            </div>
+            <div class="metric-tile">
+              <span>Total tasks</span>
+              <strong>{formatNumber(projectDashboardSummary?.total_tasks ?? 0)}</strong>
+            </div>
+            <div class="metric-tile">
+              <span>Done</span>
+              <strong>{formatNumber(projectDashboardSummary?.completed_tasks ?? 0)}</strong>
+            </div>
+            <div class="metric-tile">
+              <span>In progress</span>
+              <strong>{formatNumber(projectDashboardSummary?.in_progress_tasks ?? 0)}</strong>
+            </div>
+            <div class="metric-tile">
+              <span>Overdue</span>
+              <strong>{formatNumber(projectDashboardSummary?.overdue_tasks ?? 0)}</strong>
+            </div>
+            <div class="metric-tile">
+              <span>Tracked time</span>
+              <strong>{formatDuration(projectDashboardSummary?.tracked_duration_ms ?? 0)}</strong>
+            </div>
+          </div>
           <div class="detail-grid">
             <div>
-              <span>Status</span>
-              <strong>{selectedProject?.status ?? "Not selected"}</strong>
-            </div>
-            <div>
-              <span>Visible tasks</span>
-              <strong>{formatNumber(matchingTaskCount)}</strong>
-            </div>
-            <div>
               <span>Milestones</span>
-              <strong>{formatNumber(visibleMilestones.length)}</strong>
+              <strong>{formatNumber(projectDashboardSummary?.milestone_count ?? visibleMilestones.length)}</strong>
             </div>
             <div>
               <span>Budget</span>
@@ -757,7 +924,8 @@
             Search for "{activeSearchQuery}" matched {formatNumber(searchResults.length)} tasks in this
             project.
           {:else}
-            Shared filters drive the list, Kanban, and Gantt views.
+            Shared filters drive the list, Kanban, and Gantt views while Sprint 5 layers time
+            tracking and reporting onto the same task model.
           {/if}
         </p>
 
@@ -1061,7 +1229,16 @@
         </article>
 
         <article class="panel">
-          <p class="eyebrow">Selected task</p>
+          <p class="eyebrow">Timer</p>
+          {#if workspaceTimer}
+            <div class="timer-banner" class:paused={workspaceTimer.state === "paused"}>
+              <strong>{workspaceTimer.task_title}</strong>
+              <small>
+                {workspaceTimer.state === "paused" ? "Paused" : "Running"} ·
+                {formatDuration(workspaceTimer.accumulated_ms)}
+              </small>
+            </div>
+          {/if}
           {#if selectedTask}
             <h3>{selectedTask.title}</h3>
             <p class="panel-note">{selectedTask.description ?? "No description provided yet."}</p>
@@ -1087,11 +1264,101 @@
                 </strong>
               </div>
             </div>
+            <label>
+              Time entry note
+              <input bind:value={timerDescription} placeholder="Pairing, field visit, donor prep" />
+            </label>
+            <div class="row-actions">
+              <button disabled={loading || !!workspaceTimer} on:click={handleStartTimer}>Start</button>
+              <button disabled={loading || workspaceTimer?.state !== "running"} on:click={handlePauseTimer}>
+                Pause
+              </button>
+              <button disabled={loading || workspaceTimer?.state !== "paused"} on:click={handleResumeTimer}>
+                Resume
+              </button>
+              <button disabled={loading || !workspaceTimer} on:click={handleStopTimer}>Stop</button>
+            </div>
           {:else}
             <p class="empty">Select a task from the list or the board.</p>
           {/if}
         </article>
+
+        <article class="panel">
+          <p class="eyebrow">Recent time entries</p>
+          {#if recentTimeEntries.length === 0}
+            <p class="empty">Tracked time appears here after the first completed timer.</p>
+          {:else}
+            <div class="task-list compact">
+              {#each recentTimeEntries as entry}
+                <div class="task-row">
+                  <div>
+                    <strong>{entry.task_title}</strong>
+                    <p>{formatDuration(entry.duration_ms)} · {entry.member_name ?? "Unassigned"}</p>
+                    <p>{formatDateTime(entry.started_at)}</p>
+                  </div>
+                  <small>{entry.description ?? "No note"}</small>
+                </div>
+              {/each}
+            </div>
+          {/if}
+        </article>
       </div>
+    </section>
+
+    <section class="workspace-panel">
+      <article class="panel">
+        <p class="eyebrow">Settings</p>
+        <div class="two-up">
+          <label>
+            Key
+            <input bind:value={settingKey} />
+          </label>
+          <label>
+            Value
+            <input bind:value={settingValue} />
+          </label>
+        </div>
+        <button disabled={loading || !status?.is_open} on:click={handleSaveSetting}>Save setting</button>
+        <div class="task-list compact">
+          {#each appSettings as setting}
+            <div class="task-row">
+              <div>
+                <strong>{setting.key}</strong>
+                <p>{setting.value}</p>
+              </div>
+            </div>
+          {/each}
+        </div>
+      </article>
+
+      <article class="panel">
+        <p class="eyebrow">PDF export</p>
+        <label>
+          Output path
+          <input bind:value={pdfOutputPath} placeholder="/path/to/export/project-summary.pdf" />
+        </label>
+        <button disabled={loading || !selectedProjectId} on:click={handleExportPdf}>
+          Export project summary
+        </button>
+        <p class="panel-note">
+          Generates a local Rust-rendered PDF for the selected project without requiring a browser
+          print pipeline.
+        </p>
+      </article>
+
+      <article class="panel">
+        <p class="eyebrow">Templates</p>
+        <div class="task-list compact">
+          {#each projectTemplates as template}
+            <div class="task-row">
+              <div>
+                <strong>{template.name}</strong>
+                <p>{template.sector ?? "general"} · {template.description ?? "No description"}</p>
+              </div>
+            </div>
+          {/each}
+        </div>
+      </article>
     </section>
 
     <section class="workspace-panel">

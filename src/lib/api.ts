@@ -1,12 +1,18 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   AppOverview,
+  AppSettingEntry,
+  AppSettingUpsertRequest,
+  ExportArtifact,
+  ExportProjectPdfRequest,
   LabelCreateRequest,
   LabelSummary,
   MilestoneCreateRequest,
   MilestoneSummary,
   ProjectCreateRequest,
+  ProjectDashboard,
   ProjectSummary,
+  ProjectTemplateSummary,
   ProjectUpdateRequest,
   TaskCreateRequest,
   TaskSearchRequest,
@@ -15,6 +21,10 @@ import type {
   TaskUpdateRequest,
   TeamMemberCreateRequest,
   TeamMemberSummary,
+  TimerStartRequest,
+  TimerStateSummary,
+  TimerStopRequest,
+  TimeEntrySummary,
   WorkspaceCreateRequest,
   WorkspaceOpenRequest,
   WorkspaceStatus
@@ -62,6 +72,10 @@ export async function archiveProject(projectId: string): Promise<ProjectSummary>
 
 export async function deleteProject(projectId: string): Promise<void> {
   return invoke("project_delete", { projectId });
+}
+
+export async function projectDashboard(projectId: string): Promise<ProjectDashboard> {
+  return invoke("project_dashboard", { projectId });
 }
 
 export async function listTasks(projectId: string): Promise<TaskSummary[]> {
@@ -130,4 +144,52 @@ export async function createMilestone(
 
 export async function deleteMilestone(milestoneId: string): Promise<void> {
   return invoke("milestone_delete", { milestoneId });
+}
+
+export async function listProjectTemplates(): Promise<ProjectTemplateSummary[]> {
+  return invoke("template_list");
+}
+
+export async function listAppSettings(): Promise<AppSettingEntry[]> {
+  return invoke("settings_list");
+}
+
+export async function upsertAppSetting(
+  request: AppSettingUpsertRequest
+): Promise<AppSettingEntry> {
+  return invoke("settings_upsert", { request });
+}
+
+export async function timerState(): Promise<TimerStateSummary | null> {
+  return invoke("time_timer_state");
+}
+
+export async function timeEntries(projectId: string): Promise<TimeEntrySummary[]> {
+  return invoke("time_entry_list", { projectId });
+}
+
+export async function startTimer(
+  request: TimerStartRequest
+): Promise<TimerStateSummary> {
+  return invoke("time_start", { request });
+}
+
+export async function pauseTimer(): Promise<TimerStateSummary> {
+  return invoke("time_pause");
+}
+
+export async function resumeTimer(): Promise<TimerStateSummary> {
+  return invoke("time_resume");
+}
+
+export async function stopTimer(
+  request: TimerStopRequest = {}
+): Promise<TimeEntrySummary> {
+  return invoke("time_stop", { request });
+}
+
+export async function exportProjectPdf(
+  request: ExportProjectPdfRequest
+): Promise<ExportArtifact> {
+  return invoke("export_project_pdf", { request });
 }

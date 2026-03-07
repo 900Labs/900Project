@@ -6,10 +6,13 @@ use crate::{
     db::WorkspaceDatabase,
     error::{AppError, ErrorPayload},
     models::{
-        AppOverview, LabelCreateRequest, LabelSummary, MilestoneCreateRequest, MilestoneSummary,
-        ProjectCreateRequest, ProjectSummary, ProjectUpdateRequest, TaskCreateRequest,
-        TaskSearchRequest, TaskSummary, TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest,
-        TeamMemberSummary, WorkspaceCreateRequest, WorkspaceOpenRequest, WorkspaceStatus,
+        AppOverview, AppSettingEntry, AppSettingUpsertRequest, ExportArtifact,
+        ExportProjectPdfRequest, LabelCreateRequest, LabelSummary, MilestoneCreateRequest,
+        MilestoneSummary, ProjectCreateRequest, ProjectDashboard, ProjectSummary,
+        ProjectTemplateSummary, ProjectUpdateRequest, TaskCreateRequest, TaskSearchRequest,
+        TaskSummary, TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberSummary,
+        TimeEntrySummary, TimerStartRequest, TimerStateSummary, TimerStopRequest,
+        WorkspaceCreateRequest, WorkspaceOpenRequest, WorkspaceStatus,
     },
     state::{AppState, WorkspaceContext},
 };
@@ -116,6 +119,16 @@ pub fn project_delete(state: State<'_, AppState>, project_id: String) -> Result<
     let device_id = state.device_id.clone();
     state
         .with_workspace(|db| db.delete_project(&project_id, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn project_dashboard(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<ProjectDashboard, ErrorPayload> {
+    state
+        .with_workspace(|db| db.project_dashboard(&project_id))
         .map_err(ErrorPayload::from)
 }
 
@@ -262,6 +275,97 @@ pub fn milestone_delete(
     let device_id = state.device_id.clone();
     state
         .with_workspace(|db| db.delete_milestone(&milestone_id, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn template_list(
+    state: State<'_, AppState>,
+) -> Result<Vec<ProjectTemplateSummary>, ErrorPayload> {
+    state
+        .with_workspace(WorkspaceDatabase::list_project_templates)
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn settings_list(state: State<'_, AppState>) -> Result<Vec<AppSettingEntry>, ErrorPayload> {
+    state
+        .with_workspace(WorkspaceDatabase::list_app_settings)
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn settings_upsert(
+    state: State<'_, AppState>,
+    request: AppSettingUpsertRequest,
+) -> Result<AppSettingEntry, ErrorPayload> {
+    state
+        .with_workspace(|db| db.upsert_app_setting(request))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn time_timer_state(
+    state: State<'_, AppState>,
+) -> Result<Option<TimerStateSummary>, ErrorPayload> {
+    state
+        .with_workspace(WorkspaceDatabase::timer_state)
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn time_entry_list(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<Vec<TimeEntrySummary>, ErrorPayload> {
+    state
+        .with_workspace(|db| db.list_time_entries(&project_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn time_start(
+    state: State<'_, AppState>,
+    request: TimerStartRequest,
+) -> Result<TimerStateSummary, ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| db.start_timer(request, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn time_pause(state: State<'_, AppState>) -> Result<TimerStateSummary, ErrorPayload> {
+    state
+        .with_workspace(WorkspaceDatabase::pause_timer)
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn time_resume(state: State<'_, AppState>) -> Result<TimerStateSummary, ErrorPayload> {
+    state
+        .with_workspace(WorkspaceDatabase::resume_timer)
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn time_stop(
+    state: State<'_, AppState>,
+    request: TimerStopRequest,
+) -> Result<TimeEntrySummary, ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| db.stop_timer(request, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn export_project_pdf(
+    state: State<'_, AppState>,
+    request: ExportProjectPdfRequest,
+) -> Result<ExportArtifact, ErrorPayload> {
+    state
+        .with_workspace(|db| db.export_project_pdf(request))
         .map_err(ErrorPayload::from)
 }
 

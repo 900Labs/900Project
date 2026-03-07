@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository is in active delivery and has completed the bootstrap plus the Sprint 3 workflow slice. The current product slice includes:
+The repository is in active delivery and has completed the bootstrap through the Sprint 5 local delivery slice. The current product slice includes:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -22,7 +22,10 @@ The repository is in active delivery and has completed the bootstrap plus the Sp
 5. Team member, label, and milestone management.
 6. A shared task workspace with hierarchical list, Kanban, and read-only Gantt views using one project-local task model.
 7. Project-scoped search, shared task filters, and persisted lane/order movement across workflow views.
-8. A working desktop UI for the current foundation slice while dashboard, export/import, and reporting views are still being built.
+8. Project templates with seeded starter tasks, milestones, and labels for Blank, Software Sprint, and NGO work.
+9. Workspace-local app settings and a single-active-timer workflow that writes durable `time_entries`.
+10. Project dashboards and Rust-generated PDF project summary export.
+11. A working desktop UI for the current foundation slice while export/import, conflict handling, and broader reporting views are still being built.
 
 ## Core Decisions Already Locked
 
@@ -60,12 +63,14 @@ The repository is in active delivery and has completed the bootstrap plus the Sp
 - [Core entities and search architecture](docs/architecture/core-entities-and-search.md)
 - [Task list and Kanban architecture](docs/architecture/task-list-and-kanban.md)
 - [Read-only Gantt architecture](docs/architecture/read-only-gantt.md)
+- [Time tracking, dashboard, and export architecture](docs/architecture/time-tracking-dashboard-and-export.md)
 - [Repository layout](docs/architecture/repo-layout.md)
 - [Local validation notes](docs/process/local-validation.md)
 - [Sprint workflow](docs/process/sprint-workflow.md)
 - [Sprint 2 implementation notes](docs/sprints/sprint-2-core-entities-search.md)
 - [Sprint 3 implementation notes](docs/sprints/sprint-3-list-kanban.md)
 - [Sprint 4 implementation notes](docs/sprints/sprint-4-readonly-gantt.md)
+- [Sprint 5 implementation notes](docs/sprints/sprint-5-time-tracking-dashboard.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
@@ -76,6 +81,7 @@ The repository is in active delivery and has completed the bootstrap plus the Sp
 - Sprint 3: shared task list and Kanban workflow surfaces.
 - Sprint 4: read-only Gantt rendering.
 - Sprint 5: time tracking, dashboard, templates, and PDF export.
+- Sprint 6: backup, `.900proj` export/import, and merge UX.
 
 ## Delivery Workflow
 
