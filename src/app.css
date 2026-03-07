@@ -17,7 +17,8 @@ body {
 
 button,
 input,
-textarea {
+textarea,
+select {
   font: inherit;
 }
 
@@ -37,7 +38,8 @@ button:disabled {
 }
 
 input,
-textarea {
+textarea,
+select {
   width: 100%;
   box-sizing: border-box;
   margin-top: 0.35rem;
@@ -190,6 +192,12 @@ small,
   flex-wrap: wrap;
 }
 
+.two-up {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+
 .project-tabs button {
   background: rgba(29, 61, 73, 0.86);
   color: #dbe9eb;
@@ -205,6 +213,10 @@ small,
   gap: 0.7rem;
 }
 
+.task-list.compact {
+  gap: 0.55rem;
+}
+
 .task-row {
   display: flex;
   justify-content: space-between;
@@ -217,6 +229,17 @@ small,
 .task-row p {
   margin: 0.2rem 0 0;
   color: #9bb4b9;
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  justify-content: end;
+}
+
+.row-actions button {
+  padding: 0.55rem 0.85rem;
 }
 
 .checkbox {
@@ -238,6 +261,10 @@ small,
   .shell,
   .workspace-panel,
   .overview {
+    grid-template-columns: 1fr;
+  }
+
+  .two-up {
     grid-template-columns: 1fr;
   }
 

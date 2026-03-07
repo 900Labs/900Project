@@ -1,6 +1,10 @@
 #!/bin/zsh
 set -euo pipefail
 
+if [[ -z "${CARGO_TARGET_DIR:-}" ]]; then
+  export CARGO_TARGET_DIR="${TMPDIR:-/tmp}/900project-verify-${$}"
+fi
+
 echo "==> Frontend checks"
 npm run check
 npm run lint

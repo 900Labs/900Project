@@ -1,0 +1,49 @@
+# Local Validation
+
+This document records the current local verification contract and the known environment-specific gotchas that contributors have already hit.
+
+## Baseline Command
+
+The baseline sprint closeout command is:
+
+```bash
+./scripts/verify-local.sh
+```
+
+The script runs:
+
+- `npm run check`
+- `npm run lint`
+- `npm run test`
+- `npm run build`
+- `cargo fmt --check --manifest-path src-tauri/Cargo.toml`
+- `cargo check --manifest-path src-tauri/Cargo.toml`
+- `cargo test --manifest-path src-tauri/Cargo.toml`
+
+## Rust Validation Notes
+
+- Rust validation can block on stale Cargo build-directory locks in this environment.
+- The verification script now forces Rust checks into an isolated `CARGO_TARGET_DIR` per run to avoid unrelated lock contention.
+- If you need to run commands manually, prefer setting `CARGO_TARGET_DIR` explicitly when there are other `cargo` sessions on the machine.
+
+Example:
+
+```bash
+CARGO_TARGET_DIR=/tmp/900project-manual-check cargo check --manifest-path src-tauri/Cargo.toml
+```
+
+## Frontend Validation Notes
+
+- The repo contract remains `pnpm`, but this machine did not initially have `pnpm` installed. Early bootstrap validation used `npm` without changing repo policy.
+- If frontend validation appears to hang in the Codex desktop execution environment, rerun the same commands in a normal terminal session before treating the result as a code failure. This has occurred intermittently even for simple Node-based commands.
+- Do not quietly remove or skip frontend validation from sprint closeout; record the behavior and keep the docs current if the environment constraint changes.
+
+## Closeout Expectations
+
+Before merging a sprint branch:
+
+1. Run the baseline verification script.
+2. Run any sprint-specific checks introduced by the sprint.
+3. Update the relevant docs.
+4. Add new learnings to `LEARNINGS.md`.
+5. Record any validation exceptions explicitly in the sprint notes.

@@ -30,6 +30,7 @@ All sprint work follows a branch-first workflow:
 5. Run the required validation checks before committing. The baseline local closeout command is `./scripts/verify-local.sh`.
 6. Commit with a human-readable message.
 7. Push the branch, squash merge into `main`, and delete the sprint branch.
+8. If an execution environment behaves differently from a normal terminal, record the difference in the sprint notes and `LEARNINGS.md` instead of letting the mismatch stay tribal knowledge.
 
 The project should always be understandable to incoming community maintainers without tribal knowledge.
 
@@ -41,6 +42,7 @@ The project should always be understandable to incoming community maintainers wi
 - Desktop shell: Tauri v2.
 - Database layer: SQLite with SQLCipher support.
 - Baseline sprint verification command: `./scripts/verify-local.sh`
+- Local validation notes: `docs/process/local-validation.md`
 
 ## Architectural Guardrails
 

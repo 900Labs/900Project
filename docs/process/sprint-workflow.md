@@ -24,6 +24,7 @@ This project is being built for open-source handoff. Every sprint must leave beh
 - Updated user-facing and developer-facing docs for changed behavior.
 - Enough implementation context for a new contributor to continue without rereading the original product brief.
 - A current `LEARNINGS.md` entry capturing mistakes, surprises, and decisions that should not be relearned.
+- A sprint note under `docs/sprints/` when the implementation scope or validation story is no longer obvious from the diff alone.
 
 ## Minimum Sprint Closeout Checks
 

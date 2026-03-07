@@ -16,6 +16,8 @@ This repo uses a single-application layout rather than a monorepo.
   - Architecture decision records that lock important choices early.
 - `docs/process/`
   - Delivery workflow, sprint policy, and other contributor handoff guides.
+- `docs/sprints/`
+  - Sprint-specific implementation notes, validation exceptions, and handoff context.
 - `.github/workflows/`
   - CI and release pipelines.
 - `tests/`
@@ -29,6 +31,7 @@ This repo uses a single-application layout rather than a monorepo.
 - Native/backend/data/security work lives under `src-tauri/`.
 - Cross-cutting decisions are documented under `docs/`.
 - Sprint process rules live under `docs/process/` and are treated as part of the source of truth.
+- Sprint execution notes live under `docs/sprints/` and should be added when a sprint changes the contributor contract or leaves behind non-obvious implementation context.
 
 ## Bootstrap Conventions
 

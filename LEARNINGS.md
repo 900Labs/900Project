@@ -11,3 +11,11 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - CI and local workflow must stay aligned with actual package-manager availability. If `pnpm` lockfile policy is not yet fully established, do not leave CI pinned to `--frozen-lockfile` on a missing lockfile.
 - `Cargo.lock` should be committed for this repo because it ships an application, not a reusable Rust library.
 - When bootstrapping open-source repos, contributor workflow docs are part of the product. Do not treat them as optional polish.
+
+## Sprint 2 Core Entities and Search
+
+- `TaskTreeNode` should stay a flat hierarchy-row payload with `depth` and `path`; do not silently switch frontend and backend between flat and nested tree shapes.
+- `TaskUpdateRequest` must include `project_id`, and the backend should validate that the update stays within the task's existing project. That check closes off an easy future sync/import integrity bug.
+- FTS `MATCH` input should be normalized before it hits SQLite. Passing user text straight into `MATCH` is fragile and makes search behavior harder to reason about.
+- Invalid Svelte block syntax can present as tooling weirdness instead of a clean compiler error. In this sprint, `{#if expr as value}` was wrong; `{@const value = expr}` followed by `{#if value}` was the correct shape.
+- In this Codex desktop execution environment, Node-based validation commands intermittently remained open without diagnostics, even when simple Rust checks completed normally. Treat that as an environment troubleshooting item, document it, and rerun the same commands in a normal terminal before assuming the repo is broken.

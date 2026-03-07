@@ -13,12 +13,14 @@
 
 ## Current Status
 
-The repository is in Sprint 0 / Sprint 1 bootstrap. The current priorities are:
+The repository is in active delivery and has completed the bootstrap plus the Sprint 2 core entity foundation. The current product slice includes:
 
-1. Establish the repo, tooling, and CI skeleton.
-2. Scaffold the Tauri + Svelte + Rust application.
-3. Implement the workspace, database, migration, and command foundations.
-4. Lock the non-negotiable architectural decisions from the build plan and addendum.
+1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
+2. Device identity persistence and append-only `change_log` recording.
+3. Project CRUD with archive and soft-delete behavior.
+4. Hierarchical task CRUD with recursive tree loading and FTS-backed search.
+5. Team member, label, and milestone management.
+6. A working desktop UI for the current foundation slice while list/Kanban/Gantt product views are still being built.
 
 ## Core Decisions Already Locked
 
@@ -53,17 +55,20 @@ The repository is in Sprint 0 / Sprint 1 bootstrap. The current priorities are:
 - [Contribution guide](CONTRIBUTING.md)
 - [Learnings log](LEARNINGS.md)
 - [Architecture overview](docs/architecture/overview.md)
+- [Core entities and search architecture](docs/architecture/core-entities-and-search.md)
 - [Repository layout](docs/architecture/repo-layout.md)
+- [Local validation notes](docs/process/local-validation.md)
 - [Sprint workflow](docs/process/sprint-workflow.md)
+- [Sprint 2 implementation notes](docs/sprints/sprint-2-core-entities-search.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
 
 ## Near-Term Milestones
 
-- Sprint 0: repo bootstrap, architecture locks, initial CI.
-- Sprint 1: workspace lifecycle, migrations, schema, command boundaries.
-- Sprint 2: projects, tasks, hierarchy, search, and core mutation logging.
+- Sprint 2: projects, tasks, hierarchy, search, and supporting entity foundations.
+- Sprint 3: task list and Kanban workflow surfaces.
+- Sprint 4: read-only Gantt rendering.
 
 ## Delivery Workflow
 
