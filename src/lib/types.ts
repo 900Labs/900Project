@@ -106,6 +106,7 @@ export interface TaskUpdateRequest {
   description?: string | null;
   status: string;
   priority: string;
+  position: number;
   assignee_id?: string | null;
   start_date?: string | null;
   due_date?: string | null;

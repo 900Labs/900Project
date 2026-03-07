@@ -13,14 +13,15 @@
 
 ## Current Status
 
-The repository is in active delivery and has completed the bootstrap plus the Sprint 2 core entity foundation. The current product slice includes:
+The repository is in active delivery and has completed the bootstrap plus the Sprint 3 workflow slice. The current product slice includes:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
 3. Project CRUD with archive and soft-delete behavior.
 4. Hierarchical task CRUD with recursive tree loading and FTS-backed search.
 5. Team member, label, and milestone management.
-6. A working desktop UI for the current foundation slice while list/Kanban/Gantt product views are still being built.
+6. A shared task workspace with hierarchical list and Kanban views, project-scoped search, and persisted lane/order movement.
+7. A working desktop UI for the current foundation slice while dashboard, Gantt, export/import, and reporting views are still being built.
 
 ## Core Decisions Already Locked
 
@@ -56,10 +57,12 @@ The repository is in active delivery and has completed the bootstrap plus the Sp
 - [Learnings log](LEARNINGS.md)
 - [Architecture overview](docs/architecture/overview.md)
 - [Core entities and search architecture](docs/architecture/core-entities-and-search.md)
+- [Task list and Kanban architecture](docs/architecture/task-list-and-kanban.md)
 - [Repository layout](docs/architecture/repo-layout.md)
 - [Local validation notes](docs/process/local-validation.md)
 - [Sprint workflow](docs/process/sprint-workflow.md)
 - [Sprint 2 implementation notes](docs/sprints/sprint-2-core-entities-search.md)
+- [Sprint 3 implementation notes](docs/sprints/sprint-3-list-kanban.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
@@ -67,7 +70,7 @@ The repository is in active delivery and has completed the bootstrap plus the Sp
 ## Near-Term Milestones
 
 - Sprint 2: projects, tasks, hierarchy, search, and supporting entity foundations.
-- Sprint 3: task list and Kanban workflow surfaces.
+- Sprint 3: shared task list and Kanban workflow surfaces.
 - Sprint 4: read-only Gantt rendering.
 
 ## Delivery Workflow
