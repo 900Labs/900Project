@@ -54,3 +54,13 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - `change_log` ancestry is useful even before full sync exists. Matching imported and local change-log entry IDs is enough to distinguish safe replay from edit-vs-edit and delete-vs-edit conflicts.
 - If a table is meant to be portable, its write path must participate in portability discipline. `time_entries` needed `change_log` writes before bundle history could be trustworthy.
 - Sprint 6 import logic is more maintainable when it treats local-only tables and sync-participating tables differently from the start, even if the first UI only exposes conflict reporting instead of full manual resolution.
+
+## Sprint 7 MVP Hardening
+
+- A workspace lock is only meaningful if the backend enforces it. Hiding locked data in the frontend is not enough because every existing Tauri command remains callable unless `AppState` blocks them centrally.
+- `app_settings` is flexible enough to hold lock configuration, but generic raw settings editing becomes risky once some keys carry security semantics. Prefer purpose-built settings UI once a key stops being a harmless preference.
+- Unused Tauri plugins and default capabilities are real attack-surface debt. If the frontend is not calling a plugin, remove it instead of leaving it enabled "just in case."
+- CI concurrency is worth adding early. Sprint branches can easily trigger duplicate push and PR runs otherwise, especially for the slower Tauri smoke build.
+- The repo can keep `pnpm` as the policy while still letting local verification fall back to `npm` in constrained environments, but that fallback needs to be explicit and documented so contributors do not mistake it for a tooling-policy change.
+- In this Codex desktop environment, `npm run test` and `npm run check` again stalled after printing only their startup banners during Sprint 7. Treat GitHub CI as the authoritative frontend signal when this specific local pattern repeats.
+- Rust validation should be serialized even with isolated target dirs. Running `cargo check` and `cargo test` in parallel still creates avoidable lock contention and slows the sprint closeout path.

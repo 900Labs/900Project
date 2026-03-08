@@ -6,21 +6,22 @@ use crate::{
     db::WorkspaceDatabase,
     error::{AppError, ErrorPayload},
     models::{
-        AppOverview, AppSettingEntry, AppSettingUpsertRequest, ExportArtifact,
-        ExportProjectBundleRequest, ExportProjectPdfRequest, ImportProjectBundleRequest,
-        ImportProjectBundleResult, LabelCreateRequest, LabelSummary, MilestoneCreateRequest,
-        MilestoneSummary, ProjectCreateRequest, ProjectDashboard, ProjectSummary,
-        ProjectTemplateSummary, ProjectUpdateRequest, TaskCreateRequest, TaskSearchRequest,
-        TaskSummary, TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberSummary,
-        TimeEntrySummary, TimerStartRequest, TimerStateSummary, TimerStopRequest,
-        WorkspaceBackupRequest, WorkspaceCreateRequest, WorkspaceOpenRequest, WorkspaceStatus,
+        AppLockConfigureRequest, AppLockStatus, AppLockUnlockRequest, AppOverview, AppSettingEntry,
+        AppSettingUpsertRequest, ExportArtifact, ExportProjectBundleRequest,
+        ExportProjectPdfRequest, ImportProjectBundleRequest, ImportProjectBundleResult,
+        LabelCreateRequest, LabelSummary, MilestoneCreateRequest, MilestoneSummary,
+        ProjectCreateRequest, ProjectDashboard, ProjectSummary, ProjectTemplateSummary,
+        ProjectUpdateRequest, TaskCreateRequest, TaskSearchRequest, TaskSummary, TaskTreeNode,
+        TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberSummary, TimeEntrySummary,
+        TimerStartRequest, TimerStateSummary, TimerStopRequest, WorkspaceBackupRequest,
+        WorkspaceCreateRequest, WorkspaceOpenRequest, WorkspaceStatus,
     },
     state::{AppState, WorkspaceContext},
 };
 
 #[tauri::command]
 pub fn workspace_status(state: State<'_, AppState>) -> Result<WorkspaceStatus, ErrorPayload> {
-    let counts = state.with_workspace(|db| db.counts());
+    let counts = state.with_workspace_any(|db| db.counts());
     let workspace_path = state.workspace_path().map_err(ErrorPayload::from)?;
     let (project_count, task_count) = counts.unwrap_or((0, 0));
 
@@ -32,7 +33,7 @@ pub fn workspace_status(state: State<'_, AppState>) -> Result<WorkspaceStatus, E
         }),
         workspace_path: workspace_path.map(|path| path.display().to_string()),
         encrypted: state
-            .with_workspace(|db| Ok(db.encrypted()))
+            .with_workspace_any(|db| Ok(db.encrypted()))
             .unwrap_or(false),
         device_id: state.device_id.clone(),
         project_count,
@@ -313,6 +314,50 @@ pub fn settings_upsert(
     state
         .with_workspace(|db| db.upsert_app_setting(request))
         .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn app_lock_status(state: State<'_, AppState>) -> Result<AppLockStatus, ErrorPayload> {
+    state.app_lock_status().map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn app_lock_configure(
+    state: State<'_, AppState>,
+    request: AppLockConfigureRequest,
+) -> Result<AppLockStatus, ErrorPayload> {
+    let status = state
+        .with_workspace_any(|db| db.configure_app_lock(request.clone()))
+        .map_err(ErrorPayload::from)?;
+
+    state
+        .configure_app_lock(request.enabled, request.pin_hash)
+        .map_err(ErrorPayload::from)?;
+
+    Ok(status)
+}
+
+#[tauri::command]
+pub fn app_lock_unlock(
+    state: State<'_, AppState>,
+    request: AppLockUnlockRequest,
+) -> Result<AppLockStatus, ErrorPayload> {
+    let is_valid = state
+        .with_workspace_any(|db| db.verify_app_lock_pin(&request.pin_hash))
+        .map_err(ErrorPayload::from)?;
+
+    if !is_valid {
+        return Err(ErrorPayload::from(AppError::InvalidInput(
+            "incorrect workspace pin".into(),
+        )));
+    }
+
+    state.unlock_app_lock(request).map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn app_lock_lock(state: State<'_, AppState>) -> Result<AppLockStatus, ErrorPayload> {
+    state.lock_workspace_session().map_err(ErrorPayload::from)
 }
 
 #[tauri::command]

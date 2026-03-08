@@ -12,10 +12,10 @@ The baseline sprint closeout command is:
 
 The script runs:
 
-- `npm run check`
-- `npm run lint`
-- `npm run test`
-- `npm run build`
+- `pnpm run check` when `pnpm` is available, otherwise `npm run check`
+- `pnpm run lint` when `pnpm` is available, otherwise `npm run lint`
+- `pnpm run test` when `pnpm` is available, otherwise `npm run test`
+- `pnpm run build` when `pnpm` is available, otherwise `npm run build`
 - `cargo fmt --check --manifest-path src-tauri/Cargo.toml`
 - `cargo check --manifest-path src-tauri/Cargo.toml`
 - `cargo test --manifest-path src-tauri/Cargo.toml`
