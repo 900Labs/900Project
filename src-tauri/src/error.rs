@@ -31,6 +31,12 @@ impl From<std::io::Error> for AppError {
     }
 }
 
+impl From<zip::result::ZipError> for AppError {
+    fn from(value: zip::result::ZipError) -> Self {
+        Self::Io(value.to_string())
+    }
+}
+
 impl From<anyhow::Error> for AppError {
     fn from(value: anyhow::Error) -> Self {
         Self::State(value.to_string())

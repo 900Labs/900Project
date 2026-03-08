@@ -21,6 +21,7 @@ pub fn run() {
             commands::workspace_create,
             commands::workspace_open,
             commands::workspace_overview,
+            commands::workspace_backup,
             commands::project_list,
             commands::project_create,
             commands::project_update,
@@ -52,6 +53,8 @@ pub fn run() {
             commands::time_resume,
             commands::time_stop,
             commands::export_project_pdf,
+            commands::export_project_bundle,
+            commands::import_project_bundle,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

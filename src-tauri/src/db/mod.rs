@@ -1,22 +1,32 @@
 use std::{
+    collections::{HashMap, HashSet},
     fs,
+    io::{Read, Write},
     path::{Path, PathBuf},
     sync::Mutex,
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use rusqlite::{params, Connection, OpenFlags, OptionalExtension, Row, Transaction};
+use rusqlite::{
+    backup::Backup, params, Connection, OpenFlags, OptionalExtension, Row, Transaction,
+};
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
+use zip::{write::SimpleFileOptions, CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::{
     error::AppError,
     models::{
-        AppOverview, AppSettingEntry, AppSettingUpsertRequest, ExportArtifact,
-        ExportProjectPdfRequest, LabelCreateRequest, LabelSummary, MilestoneCreateRequest,
-        MilestoneSummary, ProjectCreateRequest, ProjectDashboard, ProjectSummary,
-        ProjectTemplateSummary, ProjectUpdateRequest, TaskCreateRequest, TaskSearchRequest,
-        TaskSummary, TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberSummary,
-        TimeEntrySummary, TimerStartRequest, TimerStateSummary, TimerStopRequest,
+        AppOverview, AppSettingEntry, AppSettingUpsertRequest, ChangeLogEntryRecord,
+        ConflictSummary, ExportArtifact, ExportManifest, ExportProjectBundleRequest,
+        ExportProjectPdfRequest, ImportProjectBundleRequest, ImportProjectBundleResult,
+        LabelCreateRequest, LabelRecord, LabelSummary, ManifestFileEntry, MilestoneCreateRequest,
+        MilestoneRecord, MilestoneSummary, ProjectBundlePayload, ProjectCreateRequest,
+        ProjectDashboard, ProjectRecord, ProjectSummary, ProjectTemplateSummary,
+        ProjectUpdateRequest, TaskCreateRequest, TaskDependencyRecord, TaskLabelRecord, TaskRecord,
+        TaskSearchRequest, TaskSummary, TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest,
+        TeamMemberRecord, TeamMemberSummary, TimeEntryRecord, TimeEntrySummary, TimerStartRequest,
+        TimerStateSummary, TimerStopRequest, WorkspaceBackupRequest,
     },
 };
 
@@ -1269,6 +1279,22 @@ impl WorkspaceDatabase {
                     device_id
                 ],
             )?;
+            append_change_log(
+                &transaction,
+                "time_entries",
+                &entry_id,
+                "insert",
+                Some(&serde_json::json!({
+                    "task_id": current.task_id,
+                    "member_id": current.member_id,
+                    "started_at": started_at,
+                    "ended_at": now,
+                    "duration_ms": duration_ms,
+                    "description": request.description,
+                })),
+                device_id,
+                1,
+            )?;
             transaction.execute("DELETE FROM timer_state WHERE id = 'workspace-active'", [])?;
             transaction.commit()?;
         }
@@ -1339,6 +1365,270 @@ impl WorkspaceDatabase {
         Ok(ExportArtifact {
             path: output_path.display().to_string(),
             bytes_written: bytes.len(),
+        })
+    }
+
+    pub fn workspace_backup(
+        &self,
+        request: WorkspaceBackupRequest,
+    ) -> Result<ExportArtifact, AppError> {
+        let output_path = PathBuf::from(&request.output_path);
+        if let Some(parent) = output_path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+
+        let mut destination = open_connection(
+            &output_path,
+            self.encrypted,
+            self.passphrase.as_deref(),
+            false,
+        )?;
+        apply_pragmas(&destination)?;
+
+        let source = self
+            .writer
+            .lock()
+            .map_err(|_| AppError::State("database mutex poisoned".into()))?;
+        let backup = Backup::new(&source, &mut destination)?;
+        backup.run_to_completion(25, Duration::from_millis(20), None)?;
+
+        Ok(ExportArtifact {
+            path: output_path.display().to_string(),
+            bytes_written: fs::metadata(&output_path)?.len() as usize,
+        })
+    }
+
+    pub fn export_project_bundle(
+        &self,
+        request: ExportProjectBundleRequest,
+    ) -> Result<ExportArtifact, AppError> {
+        let payload = self.build_project_bundle_payload(&request.project_id)?;
+        let payload_bytes = serde_json::to_vec_pretty(&payload)
+            .map_err(|error| AppError::State(error.to_string()))?;
+        let manifest = ExportManifest {
+            format_version: 1,
+            schema_version: 1,
+            project_id: payload.project.id.clone(),
+            project_name: payload.project.name.clone(),
+            exported_at: now_ms(),
+            files: vec![ManifestFileEntry {
+                path: "payload.json".into(),
+                sha256: sha256_hex(&payload_bytes),
+                bytes: payload_bytes.len(),
+            }],
+        };
+        let manifest_bytes = serde_json::to_vec_pretty(&manifest)
+            .map_err(|error| AppError::State(error.to_string()))?;
+
+        let output_path = PathBuf::from(&request.output_path);
+        if let Some(parent) = output_path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+
+        write_bundle_archive(&output_path, &manifest_bytes, &payload_bytes)?;
+
+        Ok(ExportArtifact {
+            path: output_path.display().to_string(),
+            bytes_written: fs::metadata(&output_path)?.len() as usize,
+        })
+    }
+
+    pub fn import_project_bundle(
+        &self,
+        request: ImportProjectBundleRequest,
+    ) -> Result<ImportProjectBundleResult, AppError> {
+        let (manifest, payload) = read_bundle_archive(&request.input_path)?;
+        if manifest.project_id != payload.project.id {
+            return Err(AppError::InvalidInput(
+                "bundle manifest project id does not match payload".into(),
+            ));
+        }
+
+        self.merge_project_bundle(payload)
+    }
+
+    fn build_project_bundle_payload(
+        &self,
+        project_id: &str,
+    ) -> Result<ProjectBundlePayload, AppError> {
+        let connection = self.open_read_connection()?;
+        let project = fetch_project_record(&connection, project_id)?;
+        let tasks = list_task_records(&connection, project_id)?;
+        let task_ids = tasks
+            .iter()
+            .map(|task| task.id.clone())
+            .collect::<HashSet<_>>();
+        let team_members = list_team_member_records_for_tasks(&connection, &task_ids)?;
+        let member_ids = team_members
+            .iter()
+            .map(|member| member.id.clone())
+            .collect::<HashSet<_>>();
+        let task_dependencies = list_task_dependency_records(&connection, &task_ids)?;
+        let milestones = list_milestone_records(&connection, project_id)?;
+        let labels = list_label_records(&connection, project_id)?;
+        let task_labels = list_task_label_records(&connection, &task_ids)?;
+        let label_ids = labels
+            .iter()
+            .map(|label| label.id.clone())
+            .collect::<HashSet<_>>();
+        let time_entries = list_time_entry_records(&connection, &task_ids)?;
+        let time_entry_ids = time_entries
+            .iter()
+            .map(|entry| entry.id.clone())
+            .collect::<HashSet<_>>();
+        let dependency_ids = task_dependencies
+            .iter()
+            .map(|dependency| dependency.id.clone())
+            .collect::<HashSet<_>>();
+        let milestone_ids = milestones
+            .iter()
+            .map(|milestone| milestone.id.clone())
+            .collect::<HashSet<_>>();
+        let change_log = list_change_log_records(
+            &connection,
+            project_id,
+            &task_ids,
+            &member_ids,
+            &label_ids,
+            &milestone_ids,
+            &dependency_ids,
+            &time_entry_ids,
+        )?;
+
+        Ok(ProjectBundlePayload {
+            project,
+            team_members,
+            tasks,
+            task_dependencies,
+            milestones,
+            labels,
+            task_labels,
+            time_entries,
+            change_log,
+        })
+    }
+
+    fn merge_project_bundle(
+        &self,
+        payload: ProjectBundlePayload,
+    ) -> Result<ImportProjectBundleResult, AppError> {
+        let mut connection = self
+            .writer
+            .lock()
+            .map_err(|_| AppError::State("database mutex poisoned".into()))?;
+        let transaction = connection.transaction()?;
+        let incoming_history = group_change_log_records(&payload.change_log);
+        let mut conflicts = Vec::new();
+        let mut applied_entity_count = 0_usize;
+        let mut skipped_entity_count = 0_usize;
+        let mut imported_change_log_count = 0_usize;
+
+        merge_project_record(
+            &transaction,
+            &payload.project,
+            incoming_history.get(&history_key("projects", &payload.project.id)),
+            &mut conflicts,
+            &mut applied_entity_count,
+            &mut skipped_entity_count,
+            &mut imported_change_log_count,
+        )?;
+
+        for member in &payload.team_members {
+            merge_team_member_record(
+                &transaction,
+                member,
+                incoming_history.get(&history_key("team_members", &member.id)),
+                &mut conflicts,
+                &mut applied_entity_count,
+                &mut skipped_entity_count,
+                &mut imported_change_log_count,
+            )?;
+        }
+
+        for label in &payload.labels {
+            merge_label_record(
+                &transaction,
+                label,
+                incoming_history.get(&history_key("labels", &label.id)),
+                &mut conflicts,
+                &mut applied_entity_count,
+                &mut skipped_entity_count,
+                &mut imported_change_log_count,
+            )?;
+        }
+
+        for task in &payload.tasks {
+            merge_task_record(
+                &transaction,
+                task,
+                incoming_history.get(&history_key("tasks", &task.id)),
+                &mut conflicts,
+                &mut applied_entity_count,
+                &mut skipped_entity_count,
+                &mut imported_change_log_count,
+            )?;
+        }
+
+        for task_label in &payload.task_labels {
+            upsert_task_label_record(&transaction, task_label)?;
+        }
+
+        for milestone in &payload.milestones {
+            merge_milestone_record(
+                &transaction,
+                milestone,
+                incoming_history.get(&history_key("milestones", &milestone.id)),
+                &mut conflicts,
+                &mut applied_entity_count,
+                &mut skipped_entity_count,
+                &mut imported_change_log_count,
+            )?;
+        }
+
+        for dependency in &payload.task_dependencies {
+            merge_task_dependency_record(
+                &transaction,
+                dependency,
+                incoming_history.get(&history_key("task_dependencies", &dependency.id)),
+                &mut conflicts,
+                &mut applied_entity_count,
+                &mut skipped_entity_count,
+                &mut imported_change_log_count,
+            )?;
+        }
+
+        for entry in &payload.time_entries {
+            merge_time_entry_record(
+                &transaction,
+                entry,
+                incoming_history.get(&history_key("time_entries", &entry.id)),
+                &mut conflicts,
+                &mut applied_entity_count,
+                &mut skipped_entity_count,
+                &mut imported_change_log_count,
+            )?;
+        }
+
+        if !conflicts.is_empty() {
+            return Ok(ImportProjectBundleResult {
+                project_id: payload.project.id,
+                project_name: payload.project.name,
+                applied_entity_count: 0,
+                skipped_entity_count: 0,
+                imported_change_log_count: 0,
+                conflicts,
+            });
+        }
+
+        transaction.commit()?;
+
+        Ok(ImportProjectBundleResult {
+            project_id: payload.project.id,
+            project_name: payload.project.name,
+            applied_entity_count,
+            skipped_entity_count,
+            imported_change_log_count,
+            conflicts,
         })
     }
 
@@ -1476,6 +1766,1079 @@ impl WorkspaceDatabase {
         apply_pragmas(&connection)?;
         Ok(connection)
     }
+}
+
+enum MergeDecision {
+    ApplyFrom(usize),
+    Skip,
+    Conflict(String),
+}
+
+fn history_key(entity_type: &str, entity_id: &str) -> String {
+    format!("{entity_type}:{entity_id}")
+}
+
+fn group_change_log_records(
+    entries: &[ChangeLogEntryRecord],
+) -> HashMap<String, Vec<ChangeLogEntryRecord>> {
+    let mut grouped = HashMap::new();
+    for entry in entries {
+        grouped
+            .entry(history_key(&entry.entity_type, &entry.entity_id))
+            .or_insert_with(Vec::new)
+            .push(entry.clone());
+    }
+    for history in grouped.values_mut() {
+        history.sort_by_key(|entry| (entry.version, entry.timestamp));
+    }
+    grouped
+}
+
+fn decide_merge(
+    local_history: &[ChangeLogEntryRecord],
+    incoming_history: &[ChangeLogEntryRecord],
+    local_exists: bool,
+) -> MergeDecision {
+    if incoming_history.is_empty() {
+        return if local_exists {
+            MergeDecision::Skip
+        } else {
+            MergeDecision::ApplyFrom(0)
+        };
+    }
+
+    if local_history.is_empty() {
+        return if local_exists {
+            MergeDecision::Conflict("no_common_ancestor".into())
+        } else {
+            MergeDecision::ApplyFrom(0)
+        };
+    }
+
+    let local_index_by_id = local_history
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| (entry.id.as_str(), index))
+        .collect::<HashMap<_, _>>();
+    let mut lca = None;
+    for (incoming_index, entry) in incoming_history.iter().enumerate().rev() {
+        if let Some(local_index) = local_index_by_id.get(entry.id.as_str()) {
+            lca = Some((*local_index, incoming_index));
+            break;
+        }
+    }
+
+    let Some((local_index, incoming_index)) = lca else {
+        return MergeDecision::Conflict("no_common_ancestor".into());
+    };
+
+    let local_after = &local_history[local_index + 1..];
+    let incoming_after = &incoming_history[incoming_index + 1..];
+
+    match (local_after.is_empty(), incoming_after.is_empty()) {
+        (true, true) => MergeDecision::Skip,
+        (true, false) => MergeDecision::ApplyFrom(incoming_index + 1),
+        (false, true) => MergeDecision::Skip,
+        (false, false) => {
+            let local_latest = local_after.last().expect("local_after non-empty");
+            let incoming_latest = incoming_after.last().expect("incoming_after non-empty");
+            if local_latest.operation == "delete" || incoming_latest.operation == "delete" {
+                MergeDecision::Conflict("delete_vs_edit".into())
+            } else {
+                MergeDecision::Conflict("edit_vs_edit".into())
+            }
+        }
+    }
+}
+
+fn local_version_from_history(
+    local_history: &[ChangeLogEntryRecord],
+    fallback_version: Option<i64>,
+) -> Option<i64> {
+    local_history
+        .last()
+        .map(|entry| entry.version)
+        .or(fallback_version)
+}
+
+fn merge_entity<F>(
+    connection: &Connection,
+    entity_type: &str,
+    entity_id: &str,
+    incoming_version: i64,
+    incoming_history: Option<&Vec<ChangeLogEntryRecord>>,
+    local_exists: bool,
+    local_version: Option<i64>,
+    apply_record: F,
+    conflicts: &mut Vec<ConflictSummary>,
+    applied_entity_count: &mut usize,
+    skipped_entity_count: &mut usize,
+    imported_change_log_count: &mut usize,
+) -> Result<(), AppError>
+where
+    F: FnOnce(&Connection) -> Result<(), AppError>,
+{
+    let incoming_history = incoming_history.cloned().unwrap_or_default();
+    let local_history = fetch_change_log_history(connection, entity_type, entity_id)?;
+    match decide_merge(&local_history, &incoming_history, local_exists) {
+        MergeDecision::ApplyFrom(index) => {
+            apply_record(connection)?;
+            for entry in incoming_history.iter().skip(index) {
+                insert_change_log_record(connection, entry)?;
+                *imported_change_log_count += 1;
+            }
+            *applied_entity_count += 1;
+        }
+        MergeDecision::Skip => {
+            *skipped_entity_count += 1;
+        }
+        MergeDecision::Conflict(reason) => {
+            conflicts.push(ConflictSummary {
+                entity_type: entity_type.into(),
+                entity_id: entity_id.into(),
+                reason,
+                local_version: local_version_from_history(&local_history, local_version),
+                incoming_version,
+            });
+        }
+    }
+
+    Ok(())
+}
+
+fn merge_project_record(
+    connection: &Connection,
+    project: &ProjectRecord,
+    incoming_history: Option<&Vec<ChangeLogEntryRecord>>,
+    conflicts: &mut Vec<ConflictSummary>,
+    applied_entity_count: &mut usize,
+    skipped_entity_count: &mut usize,
+    imported_change_log_count: &mut usize,
+) -> Result<(), AppError> {
+    let local_version = existing_entity_version(connection, "projects", &project.id)?;
+    merge_entity(
+        connection,
+        "projects",
+        &project.id,
+        project.version,
+        incoming_history,
+        local_version.is_some(),
+        local_version,
+        |connection| upsert_project_record(connection, project),
+        conflicts,
+        applied_entity_count,
+        skipped_entity_count,
+        imported_change_log_count,
+    )
+}
+
+fn merge_team_member_record(
+    connection: &Connection,
+    member: &TeamMemberRecord,
+    incoming_history: Option<&Vec<ChangeLogEntryRecord>>,
+    conflicts: &mut Vec<ConflictSummary>,
+    applied_entity_count: &mut usize,
+    skipped_entity_count: &mut usize,
+    imported_change_log_count: &mut usize,
+) -> Result<(), AppError> {
+    let local_version = existing_entity_version(connection, "team_members", &member.id)?;
+    merge_entity(
+        connection,
+        "team_members",
+        &member.id,
+        member.version,
+        incoming_history,
+        local_version.is_some(),
+        local_version,
+        |connection| upsert_team_member_record(connection, member),
+        conflicts,
+        applied_entity_count,
+        skipped_entity_count,
+        imported_change_log_count,
+    )
+}
+
+fn merge_label_record(
+    connection: &Connection,
+    label: &LabelRecord,
+    incoming_history: Option<&Vec<ChangeLogEntryRecord>>,
+    conflicts: &mut Vec<ConflictSummary>,
+    applied_entity_count: &mut usize,
+    skipped_entity_count: &mut usize,
+    imported_change_log_count: &mut usize,
+) -> Result<(), AppError> {
+    let local_version = existing_entity_version(connection, "labels", &label.id)?;
+    merge_entity(
+        connection,
+        "labels",
+        &label.id,
+        label.version,
+        incoming_history,
+        local_version.is_some(),
+        local_version,
+        |connection| upsert_label_record(connection, label),
+        conflicts,
+        applied_entity_count,
+        skipped_entity_count,
+        imported_change_log_count,
+    )
+}
+
+fn merge_task_record(
+    connection: &Connection,
+    task: &TaskRecord,
+    incoming_history: Option<&Vec<ChangeLogEntryRecord>>,
+    conflicts: &mut Vec<ConflictSummary>,
+    applied_entity_count: &mut usize,
+    skipped_entity_count: &mut usize,
+    imported_change_log_count: &mut usize,
+) -> Result<(), AppError> {
+    let local_version = existing_entity_version(connection, "tasks", &task.id)?;
+    merge_entity(
+        connection,
+        "tasks",
+        &task.id,
+        task.version,
+        incoming_history,
+        local_version.is_some(),
+        local_version,
+        |connection| upsert_task_record(connection, task),
+        conflicts,
+        applied_entity_count,
+        skipped_entity_count,
+        imported_change_log_count,
+    )
+}
+
+fn merge_milestone_record(
+    connection: &Connection,
+    milestone: &MilestoneRecord,
+    incoming_history: Option<&Vec<ChangeLogEntryRecord>>,
+    conflicts: &mut Vec<ConflictSummary>,
+    applied_entity_count: &mut usize,
+    skipped_entity_count: &mut usize,
+    imported_change_log_count: &mut usize,
+) -> Result<(), AppError> {
+    let local_version = existing_entity_version(connection, "milestones", &milestone.id)?;
+    merge_entity(
+        connection,
+        "milestones",
+        &milestone.id,
+        milestone.version,
+        incoming_history,
+        local_version.is_some(),
+        local_version,
+        |connection| upsert_milestone_record(connection, milestone),
+        conflicts,
+        applied_entity_count,
+        skipped_entity_count,
+        imported_change_log_count,
+    )
+}
+
+fn merge_task_dependency_record(
+    connection: &Connection,
+    dependency: &TaskDependencyRecord,
+    incoming_history: Option<&Vec<ChangeLogEntryRecord>>,
+    conflicts: &mut Vec<ConflictSummary>,
+    applied_entity_count: &mut usize,
+    skipped_entity_count: &mut usize,
+    imported_change_log_count: &mut usize,
+) -> Result<(), AppError> {
+    let local_version = existing_entity_version(connection, "task_dependencies", &dependency.id)?;
+    merge_entity(
+        connection,
+        "task_dependencies",
+        &dependency.id,
+        dependency.version,
+        incoming_history,
+        local_version.is_some(),
+        local_version,
+        |connection| upsert_task_dependency_record(connection, dependency),
+        conflicts,
+        applied_entity_count,
+        skipped_entity_count,
+        imported_change_log_count,
+    )
+}
+
+fn merge_time_entry_record(
+    connection: &Connection,
+    entry: &TimeEntryRecord,
+    incoming_history: Option<&Vec<ChangeLogEntryRecord>>,
+    conflicts: &mut Vec<ConflictSummary>,
+    applied_entity_count: &mut usize,
+    skipped_entity_count: &mut usize,
+    imported_change_log_count: &mut usize,
+) -> Result<(), AppError> {
+    let local_version = existing_entity_version(connection, "time_entries", &entry.id)?;
+    merge_entity(
+        connection,
+        "time_entries",
+        &entry.id,
+        entry.version,
+        incoming_history,
+        local_version.is_some(),
+        local_version,
+        |connection| upsert_time_entry_record(connection, entry),
+        conflicts,
+        applied_entity_count,
+        skipped_entity_count,
+        imported_change_log_count,
+    )
+}
+
+fn existing_entity_version(
+    connection: &Connection,
+    table: &str,
+    entity_id: &str,
+) -> Result<Option<i64>, AppError> {
+    let sql = format!("SELECT version FROM {table} WHERE id = ?1");
+    connection
+        .query_row(sql.as_str(), [entity_id], |row| row.get(0))
+        .optional()
+        .map_err(Into::into)
+}
+
+fn fetch_change_log_history(
+    connection: &Connection,
+    entity_type: &str,
+    entity_id: &str,
+) -> Result<Vec<ChangeLogEntryRecord>, AppError> {
+    let mut statement = connection.prepare(
+        "SELECT id, entity_type, entity_id, operation, field_changes, device_id, actor_id, timestamp, version
+         FROM change_log
+         WHERE entity_type = ?1 AND entity_id = ?2
+         ORDER BY version ASC, timestamp ASC",
+    )?;
+    let rows = statement.query_map(params![entity_type, entity_id], map_change_log_record)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+}
+
+fn insert_change_log_record(
+    connection: &Connection,
+    entry: &ChangeLogEntryRecord,
+) -> Result<(), AppError> {
+    connection.execute(
+        "INSERT OR IGNORE INTO change_log (
+            id, entity_type, entity_id, operation, field_changes, device_id, actor_id, timestamp, version
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        params![
+            entry.id,
+            entry.entity_type,
+            entry.entity_id,
+            entry.operation,
+            entry.field_changes,
+            entry.device_id,
+            entry.actor_id,
+            entry.timestamp,
+            entry.version
+        ],
+    )?;
+    Ok(())
+}
+
+fn write_bundle_archive(
+    output_path: &Path,
+    manifest_bytes: &[u8],
+    payload_bytes: &[u8],
+) -> Result<(), AppError> {
+    let file = fs::File::create(output_path)?;
+    let mut archive = ZipWriter::new(file);
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    archive.start_file("manifest.json", options)?;
+    archive.write_all(manifest_bytes)?;
+    archive.start_file("payload.json", options)?;
+    archive.write_all(payload_bytes)?;
+    archive.finish()?;
+    Ok(())
+}
+
+fn read_bundle_archive(
+    input_path: &str,
+) -> Result<(ExportManifest, ProjectBundlePayload), AppError> {
+    let file = fs::File::open(input_path)?;
+    let mut archive = ZipArchive::new(file)?;
+
+    let manifest_bytes = read_zip_entry(&mut archive, "manifest.json")?;
+    let payload_bytes = read_zip_entry(&mut archive, "payload.json")?;
+    let manifest: ExportManifest = serde_json::from_slice(&manifest_bytes)
+        .map_err(|error| AppError::InvalidInput(error.to_string()))?;
+    let payload_entry = manifest
+        .files
+        .iter()
+        .find(|entry| entry.path == "payload.json")
+        .ok_or_else(|| AppError::InvalidInput("bundle manifest is missing payload.json".into()))?;
+    if payload_entry.sha256 != sha256_hex(&payload_bytes) {
+        return Err(AppError::InvalidInput(
+            "bundle checksum validation failed for payload.json".into(),
+        ));
+    }
+    let payload: ProjectBundlePayload = serde_json::from_slice(&payload_bytes)
+        .map_err(|error| AppError::InvalidInput(error.to_string()))?;
+    Ok((manifest, payload))
+}
+
+fn read_zip_entry<R: Read + std::io::Seek>(
+    archive: &mut ZipArchive<R>,
+    name: &str,
+) -> Result<Vec<u8>, AppError> {
+    let mut entry = archive.by_name(name)?;
+    let mut bytes = Vec::new();
+    entry.read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    let digest = hasher.finalize();
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn fetch_project_record(
+    connection: &Connection,
+    project_id: &str,
+) -> Result<ProjectRecord, AppError> {
+    connection
+        .query_row(
+            "SELECT id, name, description, status, template_id, budget_amount, budget_currency, metadata,
+                    device_id, version, deleted_at, created_by, updated_by, created_at, updated_at
+             FROM projects
+             WHERE id = ?1",
+            [project_id],
+            |row| {
+                Ok(ProjectRecord {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    description: row.get(2)?,
+                    status: row.get(3)?,
+                    template_id: row.get(4)?,
+                    budget_amount: row.get(5)?,
+                    budget_currency: row.get(6)?,
+                    metadata: row.get(7)?,
+                    device_id: row.get(8)?,
+                    version: row.get(9)?,
+                    deleted_at: row.get(10)?,
+                    created_by: row.get(11)?,
+                    updated_by: row.get(12)?,
+                    created_at: row.get(13)?,
+                    updated_at: row.get(14)?,
+                })
+            },
+        )
+        .map_err(|_| AppError::InvalidInput(format!("project does not exist: {project_id}")))
+}
+
+fn list_task_records(
+    connection: &Connection,
+    project_id: &str,
+) -> Result<Vec<TaskRecord>, AppError> {
+    let mut statement = connection.prepare(
+        "SELECT id, project_id, parent_id, title, description, status, priority, position, assignee_id,
+                start_date, due_date, estimated_minutes, metadata, device_id, version, deleted_at,
+                created_by, updated_by, created_at, updated_at
+         FROM tasks
+         WHERE project_id = ?1
+         ORDER BY position ASC, created_at ASC",
+    )?;
+    let rows = statement.query_map([project_id], |row| {
+        Ok(TaskRecord {
+            id: row.get(0)?,
+            project_id: row.get(1)?,
+            parent_id: row.get(2)?,
+            title: row.get(3)?,
+            description: row.get(4)?,
+            status: row.get(5)?,
+            priority: row.get(6)?,
+            position: row.get(7)?,
+            assignee_id: row.get(8)?,
+            start_date: row.get(9)?,
+            due_date: row.get(10)?,
+            estimated_minutes: row.get(11)?,
+            metadata: row.get(12)?,
+            device_id: row.get(13)?,
+            version: row.get(14)?,
+            deleted_at: row.get(15)?,
+            created_by: row.get(16)?,
+            updated_by: row.get(17)?,
+            created_at: row.get(18)?,
+            updated_at: row.get(19)?,
+        })
+    })?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+}
+
+fn list_team_member_records_for_tasks(
+    connection: &Connection,
+    task_ids: &HashSet<String>,
+) -> Result<Vec<TeamMemberRecord>, AppError> {
+    if task_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let ids = task_ids.iter().cloned().collect::<Vec<_>>();
+    let placeholders = repeat_vars(ids.len());
+    let sql = format!(
+        "SELECT DISTINCT tm.id, tm.name, tm.email, tm.role, tm.avatar_color, tm.metadata, tm.device_id,
+                tm.version, tm.deleted_at, tm.created_by, tm.updated_by, tm.created_at
+         FROM team_members tm
+         INNER JOIN tasks t ON t.assignee_id = tm.id
+         WHERE t.id IN ({placeholders})"
+    );
+    let mut statement = connection.prepare(sql.as_str())?;
+    let rows = statement.query_map(rusqlite::params_from_iter(ids), |row| {
+        Ok(TeamMemberRecord {
+            id: row.get(0)?,
+            name: row.get(1)?,
+            email: row.get(2)?,
+            role: row.get(3)?,
+            avatar_color: row.get(4)?,
+            metadata: row.get(5)?,
+            device_id: row.get(6)?,
+            version: row.get(7)?,
+            deleted_at: row.get(8)?,
+            created_by: row.get(9)?,
+            updated_by: row.get(10)?,
+            created_at: row.get(11)?,
+        })
+    })?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+}
+
+fn list_task_dependency_records(
+    connection: &Connection,
+    task_ids: &HashSet<String>,
+) -> Result<Vec<TaskDependencyRecord>, AppError> {
+    if task_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let ids = task_ids.iter().cloned().collect::<Vec<_>>();
+    let placeholders = repeat_vars(ids.len());
+    let sql = format!(
+        "SELECT id, predecessor_id, successor_id, dependency_type, lag_minutes, device_id, version,
+                deleted_at, created_by, updated_by
+         FROM task_dependencies
+         WHERE predecessor_id IN ({placeholders}) OR successor_id IN ({placeholders})"
+    );
+    let params = ids
+        .iter()
+        .cloned()
+        .chain(ids.iter().cloned())
+        .collect::<Vec<_>>();
+    let mut statement = connection.prepare(sql.as_str())?;
+    let rows = statement.query_map(rusqlite::params_from_iter(params), |row| {
+        Ok(TaskDependencyRecord {
+            id: row.get(0)?,
+            predecessor_id: row.get(1)?,
+            successor_id: row.get(2)?,
+            dependency_type: row.get(3)?,
+            lag_minutes: row.get(4)?,
+            device_id: row.get(5)?,
+            version: row.get(6)?,
+            deleted_at: row.get(7)?,
+            created_by: row.get(8)?,
+            updated_by: row.get(9)?,
+        })
+    })?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+}
+
+fn list_milestone_records(
+    connection: &Connection,
+    project_id: &str,
+) -> Result<Vec<MilestoneRecord>, AppError> {
+    let mut statement = connection.prepare(
+        "SELECT id, project_id, title, due_date, status, device_id, version, deleted_at, created_by, updated_by, created_at
+         FROM milestones
+         WHERE project_id = ?1
+         ORDER BY created_at ASC",
+    )?;
+    let rows = statement.query_map([project_id], |row| {
+        Ok(MilestoneRecord {
+            id: row.get(0)?,
+            project_id: row.get(1)?,
+            title: row.get(2)?,
+            due_date: row.get(3)?,
+            status: row.get(4)?,
+            device_id: row.get(5)?,
+            version: row.get(6)?,
+            deleted_at: row.get(7)?,
+            created_by: row.get(8)?,
+            updated_by: row.get(9)?,
+            created_at: row.get(10)?,
+        })
+    })?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+}
+
+fn list_label_records(
+    connection: &Connection,
+    project_id: &str,
+) -> Result<Vec<LabelRecord>, AppError> {
+    let mut statement = connection.prepare(
+        "SELECT id, name, color, project_id, device_id, version, deleted_at, created_by, updated_by, created_at, updated_at
+         FROM labels
+         WHERE project_id = ?1
+         ORDER BY created_at ASC",
+    )?;
+    let rows = statement.query_map([project_id], |row| {
+        Ok(LabelRecord {
+            id: row.get(0)?,
+            name: row.get(1)?,
+            color: row.get(2)?,
+            project_id: row.get(3)?,
+            device_id: row.get(4)?,
+            version: row.get(5)?,
+            deleted_at: row.get(6)?,
+            created_by: row.get(7)?,
+            updated_by: row.get(8)?,
+            created_at: row.get(9)?,
+            updated_at: row.get(10)?,
+        })
+    })?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+}
+
+fn list_task_label_records(
+    connection: &Connection,
+    task_ids: &HashSet<String>,
+) -> Result<Vec<TaskLabelRecord>, AppError> {
+    if task_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let ids = task_ids.iter().cloned().collect::<Vec<_>>();
+    let placeholders = repeat_vars(ids.len());
+    let sql = format!(
+        "SELECT task_id, label_id, device_id, version, deleted_at, created_by, updated_by, created_at, updated_at
+         FROM task_labels
+         WHERE task_id IN ({placeholders})
+         ORDER BY created_at ASC"
+    );
+    let mut statement = connection.prepare(sql.as_str())?;
+    let rows = statement.query_map(rusqlite::params_from_iter(ids), |row| {
+        Ok(TaskLabelRecord {
+            task_id: row.get(0)?,
+            label_id: row.get(1)?,
+            device_id: row.get(2)?,
+            version: row.get(3)?,
+            deleted_at: row.get(4)?,
+            created_by: row.get(5)?,
+            updated_by: row.get(6)?,
+            created_at: row.get(7)?,
+            updated_at: row.get(8)?,
+        })
+    })?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+}
+
+fn list_time_entry_records(
+    connection: &Connection,
+    task_ids: &HashSet<String>,
+) -> Result<Vec<TimeEntryRecord>, AppError> {
+    if task_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let ids = task_ids.iter().cloned().collect::<Vec<_>>();
+    let placeholders = repeat_vars(ids.len());
+    let sql = format!(
+        "SELECT id, task_id, member_id, started_at, ended_at, duration_ms, description, metadata,
+                device_id, version, deleted_at, created_by, updated_by
+         FROM time_entries
+         WHERE task_id IN ({placeholders})
+         ORDER BY started_at ASC"
+    );
+    let mut statement = connection.prepare(sql.as_str())?;
+    let rows = statement.query_map(rusqlite::params_from_iter(ids), |row| {
+        Ok(TimeEntryRecord {
+            id: row.get(0)?,
+            task_id: row.get(1)?,
+            member_id: row.get(2)?,
+            started_at: row.get(3)?,
+            ended_at: row.get(4)?,
+            duration_ms: row.get(5)?,
+            description: row.get(6)?,
+            metadata: row.get(7)?,
+            device_id: row.get(8)?,
+            version: row.get(9)?,
+            deleted_at: row.get(10)?,
+            created_by: row.get(11)?,
+            updated_by: row.get(12)?,
+        })
+    })?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+}
+
+fn list_change_log_records(
+    connection: &Connection,
+    project_id: &str,
+    task_ids: &HashSet<String>,
+    member_ids: &HashSet<String>,
+    label_ids: &HashSet<String>,
+    milestone_ids: &HashSet<String>,
+    dependency_ids: &HashSet<String>,
+    time_entry_ids: &HashSet<String>,
+) -> Result<Vec<ChangeLogEntryRecord>, AppError> {
+    let project_id = project_id.to_string();
+    let mut statement = connection.prepare(
+        "SELECT id, entity_type, entity_id, operation, field_changes, device_id, actor_id, timestamp, version
+         FROM change_log
+         ORDER BY timestamp ASC, version ASC",
+    )?;
+    let rows = statement.query_map([], map_change_log_record)?;
+    rows.filter_map(|row| match row {
+        Ok(entry)
+            if (entry.entity_type == "projects" && entry.entity_id == project_id)
+                || (entry.entity_type == "tasks" && task_ids.contains(&entry.entity_id))
+                || (entry.entity_type == "team_members"
+                    && member_ids.contains(&entry.entity_id))
+                || (entry.entity_type == "labels" && label_ids.contains(&entry.entity_id))
+                || (entry.entity_type == "milestones"
+                    && milestone_ids.contains(&entry.entity_id))
+                || (entry.entity_type == "task_dependencies"
+                    && dependency_ids.contains(&entry.entity_id))
+                || (entry.entity_type == "time_entries"
+                    && time_entry_ids.contains(&entry.entity_id)) =>
+        {
+            Some(Ok(entry))
+        }
+        Ok(_) => None,
+        Err(error) => Some(Err(error)),
+    })
+    .collect::<Result<Vec<_>, _>>()
+    .map_err(Into::into)
+}
+
+fn upsert_project_record(connection: &Connection, record: &ProjectRecord) -> Result<(), AppError> {
+    connection.execute(
+        "INSERT INTO projects (
+            id, name, description, status, template_id, budget_amount, budget_currency, metadata,
+            device_id, version, deleted_at, created_by, updated_by, created_at, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+         ON CONFLICT(id) DO UPDATE SET
+            name = excluded.name,
+            description = excluded.description,
+            status = excluded.status,
+            template_id = excluded.template_id,
+            budget_amount = excluded.budget_amount,
+            budget_currency = excluded.budget_currency,
+            metadata = excluded.metadata,
+            device_id = excluded.device_id,
+            version = excluded.version,
+            deleted_at = excluded.deleted_at,
+            created_by = excluded.created_by,
+            updated_by = excluded.updated_by,
+            created_at = excluded.created_at,
+            updated_at = excluded.updated_at",
+        params![
+            record.id,
+            record.name,
+            record.description,
+            record.status,
+            record.template_id,
+            record.budget_amount,
+            record.budget_currency,
+            record.metadata,
+            record.device_id,
+            record.version,
+            record.deleted_at,
+            record.created_by,
+            record.updated_by,
+            record.created_at,
+            record.updated_at
+        ],
+    )?;
+    Ok(())
+}
+
+fn upsert_team_member_record(
+    connection: &Connection,
+    record: &TeamMemberRecord,
+) -> Result<(), AppError> {
+    connection.execute(
+        "INSERT INTO team_members (
+            id, name, email, role, avatar_color, metadata, device_id, version, deleted_at,
+            created_by, updated_by, created_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+         ON CONFLICT(id) DO UPDATE SET
+            name = excluded.name,
+            email = excluded.email,
+            role = excluded.role,
+            avatar_color = excluded.avatar_color,
+            metadata = excluded.metadata,
+            device_id = excluded.device_id,
+            version = excluded.version,
+            deleted_at = excluded.deleted_at,
+            created_by = excluded.created_by,
+            updated_by = excluded.updated_by,
+            created_at = excluded.created_at",
+        params![
+            record.id,
+            record.name,
+            record.email,
+            record.role,
+            record.avatar_color,
+            record.metadata,
+            record.device_id,
+            record.version,
+            record.deleted_at,
+            record.created_by,
+            record.updated_by,
+            record.created_at
+        ],
+    )?;
+    Ok(())
+}
+
+fn upsert_task_record(connection: &Connection, record: &TaskRecord) -> Result<(), AppError> {
+    connection.execute(
+        "INSERT INTO tasks (
+            id, project_id, parent_id, title, description, status, priority, position, assignee_id,
+            start_date, due_date, estimated_minutes, metadata, device_id, version, deleted_at,
+            created_by, updated_by, created_at, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)
+         ON CONFLICT(id) DO UPDATE SET
+            project_id = excluded.project_id,
+            parent_id = excluded.parent_id,
+            title = excluded.title,
+            description = excluded.description,
+            status = excluded.status,
+            priority = excluded.priority,
+            position = excluded.position,
+            assignee_id = excluded.assignee_id,
+            start_date = excluded.start_date,
+            due_date = excluded.due_date,
+            estimated_minutes = excluded.estimated_minutes,
+            metadata = excluded.metadata,
+            device_id = excluded.device_id,
+            version = excluded.version,
+            deleted_at = excluded.deleted_at,
+            created_by = excluded.created_by,
+            updated_by = excluded.updated_by,
+            created_at = excluded.created_at,
+            updated_at = excluded.updated_at",
+        params![
+            record.id,
+            record.project_id,
+            record.parent_id,
+            record.title,
+            record.description,
+            record.status,
+            record.priority,
+            record.position,
+            record.assignee_id,
+            record.start_date,
+            record.due_date,
+            record.estimated_minutes,
+            record.metadata,
+            record.device_id,
+            record.version,
+            record.deleted_at,
+            record.created_by,
+            record.updated_by,
+            record.created_at,
+            record.updated_at
+        ],
+    )?;
+    Ok(())
+}
+
+fn upsert_task_dependency_record(
+    connection: &Connection,
+    record: &TaskDependencyRecord,
+) -> Result<(), AppError> {
+    connection.execute(
+        "INSERT INTO task_dependencies (
+            id, predecessor_id, successor_id, dependency_type, lag_minutes, device_id, version,
+            deleted_at, created_by, updated_by
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+         ON CONFLICT(id) DO UPDATE SET
+            predecessor_id = excluded.predecessor_id,
+            successor_id = excluded.successor_id,
+            dependency_type = excluded.dependency_type,
+            lag_minutes = excluded.lag_minutes,
+            device_id = excluded.device_id,
+            version = excluded.version,
+            deleted_at = excluded.deleted_at,
+            created_by = excluded.created_by,
+            updated_by = excluded.updated_by",
+        params![
+            record.id,
+            record.predecessor_id,
+            record.successor_id,
+            record.dependency_type,
+            record.lag_minutes,
+            record.device_id,
+            record.version,
+            record.deleted_at,
+            record.created_by,
+            record.updated_by
+        ],
+    )?;
+    Ok(())
+}
+
+fn upsert_milestone_record(
+    connection: &Connection,
+    record: &MilestoneRecord,
+) -> Result<(), AppError> {
+    connection.execute(
+        "INSERT INTO milestones (
+            id, project_id, title, due_date, status, device_id, version, deleted_at, created_by,
+            updated_by, created_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+         ON CONFLICT(id) DO UPDATE SET
+            project_id = excluded.project_id,
+            title = excluded.title,
+            due_date = excluded.due_date,
+            status = excluded.status,
+            device_id = excluded.device_id,
+            version = excluded.version,
+            deleted_at = excluded.deleted_at,
+            created_by = excluded.created_by,
+            updated_by = excluded.updated_by,
+            created_at = excluded.created_at",
+        params![
+            record.id,
+            record.project_id,
+            record.title,
+            record.due_date,
+            record.status,
+            record.device_id,
+            record.version,
+            record.deleted_at,
+            record.created_by,
+            record.updated_by,
+            record.created_at
+        ],
+    )?;
+    Ok(())
+}
+
+fn upsert_label_record(connection: &Connection, record: &LabelRecord) -> Result<(), AppError> {
+    connection.execute(
+        "INSERT INTO labels (
+            id, name, color, project_id, device_id, version, deleted_at, created_by, updated_by,
+            created_at, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+         ON CONFLICT(id) DO UPDATE SET
+            name = excluded.name,
+            color = excluded.color,
+            project_id = excluded.project_id,
+            device_id = excluded.device_id,
+            version = excluded.version,
+            deleted_at = excluded.deleted_at,
+            created_by = excluded.created_by,
+            updated_by = excluded.updated_by,
+            created_at = excluded.created_at,
+            updated_at = excluded.updated_at",
+        params![
+            record.id,
+            record.name,
+            record.color,
+            record.project_id,
+            record.device_id,
+            record.version,
+            record.deleted_at,
+            record.created_by,
+            record.updated_by,
+            record.created_at,
+            record.updated_at
+        ],
+    )?;
+    Ok(())
+}
+
+fn upsert_time_entry_record(
+    connection: &Connection,
+    record: &TimeEntryRecord,
+) -> Result<(), AppError> {
+    connection.execute(
+        "INSERT INTO time_entries (
+            id, task_id, member_id, started_at, ended_at, duration_ms, description, metadata,
+            device_id, version, deleted_at, created_by, updated_by
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+         ON CONFLICT(id) DO UPDATE SET
+            task_id = excluded.task_id,
+            member_id = excluded.member_id,
+            started_at = excluded.started_at,
+            ended_at = excluded.ended_at,
+            duration_ms = excluded.duration_ms,
+            description = excluded.description,
+            metadata = excluded.metadata,
+            device_id = excluded.device_id,
+            version = excluded.version,
+            deleted_at = excluded.deleted_at,
+            created_by = excluded.created_by,
+            updated_by = excluded.updated_by",
+        params![
+            record.id,
+            record.task_id,
+            record.member_id,
+            record.started_at,
+            record.ended_at,
+            record.duration_ms,
+            record.description,
+            record.metadata,
+            record.device_id,
+            record.version,
+            record.deleted_at,
+            record.created_by,
+            record.updated_by
+        ],
+    )?;
+    Ok(())
+}
+
+fn upsert_task_label_record(
+    connection: &Connection,
+    record: &TaskLabelRecord,
+) -> Result<(), AppError> {
+    connection.execute(
+        "INSERT INTO task_labels (
+            task_id, label_id, device_id, version, deleted_at, created_by, updated_by, created_at, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+         ON CONFLICT(task_id, label_id) DO UPDATE SET
+            device_id = excluded.device_id,
+            version = excluded.version,
+            deleted_at = excluded.deleted_at,
+            created_by = excluded.created_by,
+            updated_by = excluded.updated_by,
+            created_at = excluded.created_at,
+            updated_at = excluded.updated_at",
+        params![
+            record.task_id,
+            record.label_id,
+            record.device_id,
+            record.version,
+            record.deleted_at,
+            record.created_by,
+            record.updated_by,
+            record.created_at,
+            record.updated_at
+        ],
+    )?;
+    Ok(())
+}
+
+fn map_change_log_record(row: &Row<'_>) -> rusqlite::Result<ChangeLogEntryRecord> {
+    Ok(ChangeLogEntryRecord {
+        id: row.get(0)?,
+        entity_type: row.get(1)?,
+        entity_id: row.get(2)?,
+        operation: row.get(3)?,
+        field_changes: row.get(4)?,
+        device_id: row.get(5)?,
+        actor_id: row.get(6)?,
+        timestamp: row.get(7)?,
+        version: row.get(8)?,
+    })
+}
+
+fn repeat_vars(count: usize) -> String {
+    std::iter::repeat("?")
+        .take(count)
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn map_project_summary(row: &Row<'_>) -> rusqlite::Result<ProjectSummary> {
@@ -1989,10 +3352,11 @@ mod tests {
 
     use super::WorkspaceDatabase;
     use crate::models::{
-        AppSettingUpsertRequest, ExportProjectPdfRequest, LabelCreateRequest,
-        MilestoneCreateRequest, ProjectCreateRequest, ProjectUpdateRequest, TaskCreateRequest,
-        TaskSearchRequest, TaskUpdateRequest, TeamMemberCreateRequest, TimerStartRequest,
-        TimerStopRequest,
+        AppSettingUpsertRequest, ExportProjectBundleRequest, ExportProjectPdfRequest,
+        ImportProjectBundleRequest, LabelCreateRequest, MilestoneCreateRequest,
+        ProjectCreateRequest, ProjectUpdateRequest, TaskCreateRequest, TaskSearchRequest,
+        TaskUpdateRequest, TeamMemberCreateRequest, TimerStartRequest, TimerStopRequest,
+        WorkspaceBackupRequest,
     };
 
     #[test]
@@ -2216,6 +3580,253 @@ mod tests {
                 .len()
                 > 0
         );
+    }
+
+    #[test]
+    fn backs_up_and_round_trips_project_bundle() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let source_workspace = temp_dir.path().join("source.sqlite");
+        let target_workspace = temp_dir.path().join("target.sqlite");
+        let source = WorkspaceDatabase::create(&source_workspace, false, None).expect("source db");
+        let target = WorkspaceDatabase::create(&target_workspace, false, None).expect("target db");
+
+        let project = source
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Transfer".into(),
+                    description: Some("Cross-device import".into()),
+                    template_id: Some("ngo".into()),
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-a",
+            )
+            .expect("create project");
+        let task = source
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Bundle me".into(),
+                    description: Some("Portable".into()),
+                    status: Some("todo".into()),
+                    priority: Some("high".into()),
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: Some(15),
+                },
+                "device-a",
+            )
+            .expect("create task");
+        source
+            .start_timer(
+                TimerStartRequest {
+                    task_id: task.id.clone(),
+                    member_id: None,
+                },
+                "device-a",
+            )
+            .expect("start timer");
+        source
+            .stop_timer(
+                TimerStopRequest {
+                    description: Some("portable work".into()),
+                },
+                "device-a",
+            )
+            .expect("stop timer");
+
+        let backup_path = temp_dir.path().join("backup.sqlite");
+        let backup = source
+            .workspace_backup(WorkspaceBackupRequest {
+                output_path: backup_path.display().to_string(),
+            })
+            .expect("workspace backup");
+        assert!(backup.bytes_written > 0);
+
+        let bundle_path = temp_dir.path().join("transfer.900proj");
+        let artifact = source
+            .export_project_bundle(ExportProjectBundleRequest {
+                project_id: project.id.clone(),
+                output_path: bundle_path.display().to_string(),
+            })
+            .expect("export bundle");
+        assert!(artifact.bytes_written > 0);
+
+        let result = target
+            .import_project_bundle(ImportProjectBundleRequest {
+                input_path: bundle_path.display().to_string(),
+            })
+            .expect("import bundle");
+        assert!(result.conflicts.is_empty());
+        assert!(result.applied_entity_count > 0);
+
+        let imported_projects = target.list_projects().expect("list imported projects");
+        assert_eq!(imported_projects.len(), 1);
+        let imported_tasks = target.list_tasks(&project.id).expect("list imported tasks");
+        assert!(imported_tasks
+            .iter()
+            .any(|candidate| candidate.id == task.id));
+        let imported_entries = target
+            .list_time_entries(&project.id)
+            .expect("list imported entries");
+        assert_eq!(imported_entries.len(), 1);
+    }
+
+    #[test]
+    fn detects_edit_and_delete_conflicts_during_import() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let source_workspace = temp_dir.path().join("source.sqlite");
+        let target_workspace = temp_dir.path().join("target.sqlite");
+        let source = WorkspaceDatabase::create(&source_workspace, false, None).expect("source db");
+        let target = WorkspaceDatabase::create(&target_workspace, false, None).expect("target db");
+
+        let project = source
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Conflicts".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-a",
+            )
+            .expect("create project");
+        let task = source
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Conflicting task".into(),
+                    description: None,
+                    status: Some("todo".into()),
+                    priority: Some("medium".into()),
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-a",
+            )
+            .expect("create task");
+
+        let initial_bundle = temp_dir.path().join("initial.900proj");
+        source
+            .export_project_bundle(ExportProjectBundleRequest {
+                project_id: project.id.clone(),
+                output_path: initial_bundle.display().to_string(),
+            })
+            .expect("export initial bundle");
+        target
+            .import_project_bundle(ImportProjectBundleRequest {
+                input_path: initial_bundle.display().to_string(),
+            })
+            .expect("import initial bundle");
+
+        source
+            .update_task(
+                TaskUpdateRequest {
+                    id: task.id.clone(),
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Source changed".into(),
+                    description: Some("source".into()),
+                    status: "in_progress".into(),
+                    priority: "high".into(),
+                    position: task.position,
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-a",
+            )
+            .expect("update source task");
+        let updated_bundle = temp_dir.path().join("updated.900proj");
+        source
+            .export_project_bundle(ExportProjectBundleRequest {
+                project_id: project.id.clone(),
+                output_path: updated_bundle.display().to_string(),
+            })
+            .expect("export updated bundle");
+
+        target
+            .update_task(
+                TaskUpdateRequest {
+                    id: task.id.clone(),
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Target changed".into(),
+                    description: Some("target".into()),
+                    status: "review".into(),
+                    priority: "high".into(),
+                    position: task.position,
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-b",
+            )
+            .expect("update target task");
+        let edit_conflict = target
+            .import_project_bundle(ImportProjectBundleRequest {
+                input_path: updated_bundle.display().to_string(),
+            })
+            .expect("import edit conflict bundle");
+        assert!(edit_conflict
+            .conflicts
+            .iter()
+            .any(|conflict| conflict.reason == "edit_vs_edit"));
+
+        let clean_target_workspace = temp_dir.path().join("delete-target.sqlite");
+        let clean_target =
+            WorkspaceDatabase::create(&clean_target_workspace, false, None).expect("clean target");
+        clean_target
+            .import_project_bundle(ImportProjectBundleRequest {
+                input_path: initial_bundle.display().to_string(),
+            })
+            .expect("seed clean target");
+        clean_target
+            .update_task(
+                TaskUpdateRequest {
+                    id: task.id.clone(),
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Target live edit".into(),
+                    description: Some("target edit".into()),
+                    status: "in_progress".into(),
+                    priority: "high".into(),
+                    position: task.position,
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-b",
+            )
+            .expect("edit clean target task");
+        source
+            .delete_task(&task.id, "device-a")
+            .expect("delete source task");
+        let deleted_bundle = temp_dir.path().join("deleted.900proj");
+        source
+            .export_project_bundle(ExportProjectBundleRequest {
+                project_id: project.id.clone(),
+                output_path: deleted_bundle.display().to_string(),
+            })
+            .expect("export deleted bundle");
+        let delete_conflict = clean_target
+            .import_project_bundle(ImportProjectBundleRequest {
+                input_path: deleted_bundle.display().to_string(),
+            })
+            .expect("import delete conflict bundle");
+        assert!(delete_conflict
+            .conflicts
+            .iter()
+            .any(|conflict| conflict.reason == "delete_vs_edit"));
     }
 }
 

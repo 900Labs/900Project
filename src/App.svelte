@@ -3,6 +3,7 @@
 
   import {
     archiveProject,
+    backupWorkspace,
     createLabel,
     createMilestone,
     createProject,
@@ -14,7 +15,9 @@
     deleteProject,
     deleteTask,
     deleteTeamMember,
+    exportProjectBundle,
     exportProjectPdf,
+    importProjectBundle,
     listAppSettings,
     listLabels,
     listMilestones,
@@ -55,6 +58,7 @@
     AppSettingEntry,
     LabelSummary,
     MilestoneSummary,
+    ImportProjectBundleResult,
     ProjectDashboard,
     ProjectSummary,
     ProjectTemplateSummary,
@@ -136,6 +140,10 @@
 
   let timerDescription = "";
   let pdfOutputPath = "";
+  let backupOutputPath = "";
+  let bundleOutputPath = "";
+  let bundleInputPath = "";
+  let lastImportResult: ImportProjectBundleResult | null = null;
   let settingKey = "locale";
   let settingValue = "en";
 
@@ -179,6 +187,8 @@
   }
   $: if (selectedProject && status?.workspace_path) {
     pdfOutputPath = buildPdfOutputPath(status.workspace_path, selectedProject.name);
+    backupOutputPath = buildBackupOutputPath(status.workspace_path);
+    bundleOutputPath = buildBundleOutputPath(status.workspace_path, selectedProject.name);
   }
 
   async function run(action: () => Promise<void>) {
@@ -603,6 +613,48 @@
     });
   }
 
+  async function handleBackupWorkspace() {
+    if (!backupOutputPath.trim()) {
+      error = "Backup output path is required.";
+      return;
+    }
+
+    await run(async () => {
+      await backupWorkspace({ output_path: backupOutputPath.trim() });
+    });
+  }
+
+  async function handleExportBundle() {
+    if (!selectedProjectId) {
+      error = "Select a project before exporting a bundle.";
+      return;
+    }
+
+    if (!bundleOutputPath.trim()) {
+      error = "Bundle output path is required.";
+      return;
+    }
+
+    await run(async () => {
+      await exportProjectBundle({
+        project_id: selectedProjectId,
+        output_path: bundleOutputPath.trim()
+      });
+    });
+  }
+
+  async function handleImportBundle() {
+    if (!bundleInputPath.trim()) {
+      error = "Bundle input path is required.";
+      return;
+    }
+
+    await run(async () => {
+      lastImportResult = await importProjectBundle({ input_path: bundleInputPath.trim() });
+      await refreshWorkspaceData();
+    });
+  }
+
   function projectTaskSummary(projectId: string) {
     if (projectId === selectedProjectId) {
       return `${tasks.length} loaded`;
@@ -634,6 +686,15 @@
   function buildPdfOutputPath(workspacePath: string, projectName: string) {
     const slug = projectName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
     return `${workspacePath}.${slug || "project"}-summary.pdf`;
+  }
+
+  function buildBackupOutputPath(workspacePath: string) {
+    return `${workspacePath}.backup.sqlite`;
+  }
+
+  function buildBundleOutputPath(workspacePath: string, projectName: string) {
+    const slug = projectName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    return `${workspacePath}.${slug || "project"}.900proj`;
   }
 
   function formatDuration(durationMs: number) {
@@ -1347,6 +1408,35 @@
       </article>
 
       <article class="panel">
+        <p class="eyebrow">Backup and transfer</p>
+        <label>
+          Workspace backup path
+          <input bind:value={backupOutputPath} placeholder="/path/to/workspace.backup.sqlite" />
+        </label>
+        <button disabled={loading || !status?.is_open} on:click={handleBackupWorkspace}>
+          Backup workspace
+        </button>
+        <label>
+          `.900proj` export path
+          <input bind:value={bundleOutputPath} placeholder="/path/to/project.900proj" />
+        </label>
+        <button disabled={loading || !selectedProjectId} on:click={handleExportBundle}>
+          Export project bundle
+        </button>
+        <label>
+          `.900proj` import path
+          <input bind:value={bundleInputPath} placeholder="/path/to/project.900proj" />
+        </label>
+        <button disabled={loading || !status?.is_open} on:click={handleImportBundle}>
+          Import project bundle
+        </button>
+        <p class="panel-note">
+          Sprint 6 bundles use a zip-backed `.900proj` format with manifest and checksum
+          validation before any import writes are attempted.
+        </p>
+      </article>
+
+      <article class="panel">
         <p class="eyebrow">Templates</p>
         <div class="task-list compact">
           {#each projectTemplates as template}
@@ -1358,6 +1448,51 @@
             </div>
           {/each}
         </div>
+      </article>
+    </section>
+
+    <section class="workspace-panel">
+      <article class="panel">
+        <p class="eyebrow">Import report</p>
+        {#if lastImportResult}
+          <div class="detail-grid">
+            <div>
+              <span>Project</span>
+              <strong>{lastImportResult.project_name}</strong>
+            </div>
+            <div>
+              <span>Applied entities</span>
+              <strong>{formatNumber(lastImportResult.applied_entity_count)}</strong>
+            </div>
+            <div>
+              <span>Skipped entities</span>
+              <strong>{formatNumber(lastImportResult.skipped_entity_count)}</strong>
+            </div>
+            <div>
+              <span>Imported history</span>
+              <strong>{formatNumber(lastImportResult.imported_change_log_count)}</strong>
+            </div>
+          </div>
+          {#if lastImportResult.conflicts.length === 0}
+            <p class="panel-note">Import completed with no detected conflicts.</p>
+          {:else}
+            <div class="task-list compact">
+              {#each lastImportResult.conflicts as conflict}
+                <div class="task-row">
+                  <div>
+                    <strong>{conflict.entity_type} · {conflict.entity_id}</strong>
+                    <p>{conflict.reason}</p>
+                  </div>
+                  <small>
+                    local {conflict.local_version ?? "none"} / incoming {conflict.incoming_version}
+                  </small>
+                </div>
+              {/each}
+            </div>
+          {/if}
+        {:else}
+          <p class="empty">Bundle import results and conflict summaries appear here.</p>
+        {/if}
       </article>
     </section>
 

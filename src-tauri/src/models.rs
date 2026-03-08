@@ -266,3 +266,214 @@ pub struct ExportArtifact {
     pub path: String,
     pub bytes_written: usize,
 }
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct WorkspaceBackupRequest {
+    pub output_path: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ExportProjectBundleRequest {
+    pub project_id: String,
+    pub output_path: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ImportProjectBundleRequest {
+    pub input_path: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ManifestFileEntry {
+    pub path: String,
+    pub sha256: String,
+    pub bytes: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExportManifest {
+    pub format_version: u32,
+    pub schema_version: u32,
+    pub project_id: String,
+    pub project_name: String,
+    pub exported_at: i64,
+    pub files: Vec<ManifestFileEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectRecord {
+    pub id: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub status: String,
+    pub template_id: Option<String>,
+    pub budget_amount: Option<i64>,
+    pub budget_currency: Option<String>,
+    pub metadata: String,
+    pub device_id: String,
+    pub version: i64,
+    pub deleted_at: Option<i64>,
+    pub created_by: Option<String>,
+    pub updated_by: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TeamMemberRecord {
+    pub id: String,
+    pub name: String,
+    pub email: Option<String>,
+    pub role: String,
+    pub avatar_color: Option<String>,
+    pub metadata: String,
+    pub device_id: String,
+    pub version: i64,
+    pub deleted_at: Option<i64>,
+    pub created_by: Option<String>,
+    pub updated_by: Option<String>,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TaskRecord {
+    pub id: String,
+    pub project_id: String,
+    pub parent_id: Option<String>,
+    pub title: String,
+    pub description: Option<String>,
+    pub status: String,
+    pub priority: String,
+    pub position: i64,
+    pub assignee_id: Option<String>,
+    pub start_date: Option<String>,
+    pub due_date: Option<String>,
+    pub estimated_minutes: Option<i64>,
+    pub metadata: String,
+    pub device_id: String,
+    pub version: i64,
+    pub deleted_at: Option<i64>,
+    pub created_by: Option<String>,
+    pub updated_by: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TaskDependencyRecord {
+    pub id: String,
+    pub predecessor_id: String,
+    pub successor_id: String,
+    pub dependency_type: String,
+    pub lag_minutes: i64,
+    pub device_id: String,
+    pub version: i64,
+    pub deleted_at: Option<i64>,
+    pub created_by: Option<String>,
+    pub updated_by: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MilestoneRecord {
+    pub id: String,
+    pub project_id: String,
+    pub title: String,
+    pub due_date: Option<String>,
+    pub status: String,
+    pub device_id: String,
+    pub version: i64,
+    pub deleted_at: Option<i64>,
+    pub created_by: Option<String>,
+    pub updated_by: Option<String>,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LabelRecord {
+    pub id: String,
+    pub name: String,
+    pub color: String,
+    pub project_id: Option<String>,
+    pub device_id: String,
+    pub version: i64,
+    pub deleted_at: Option<i64>,
+    pub created_by: Option<String>,
+    pub updated_by: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TaskLabelRecord {
+    pub task_id: String,
+    pub label_id: String,
+    pub device_id: String,
+    pub version: i64,
+    pub deleted_at: Option<i64>,
+    pub created_by: Option<String>,
+    pub updated_by: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TimeEntryRecord {
+    pub id: String,
+    pub task_id: String,
+    pub member_id: Option<String>,
+    pub started_at: i64,
+    pub ended_at: Option<i64>,
+    pub duration_ms: Option<i64>,
+    pub description: Option<String>,
+    pub metadata: String,
+    pub device_id: String,
+    pub version: i64,
+    pub deleted_at: Option<i64>,
+    pub created_by: Option<String>,
+    pub updated_by: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChangeLogEntryRecord {
+    pub id: String,
+    pub entity_type: String,
+    pub entity_id: String,
+    pub operation: String,
+    pub field_changes: Option<String>,
+    pub device_id: String,
+    pub actor_id: Option<String>,
+    pub timestamp: i64,
+    pub version: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectBundlePayload {
+    pub project: ProjectRecord,
+    pub team_members: Vec<TeamMemberRecord>,
+    pub tasks: Vec<TaskRecord>,
+    pub task_dependencies: Vec<TaskDependencyRecord>,
+    pub milestones: Vec<MilestoneRecord>,
+    pub labels: Vec<LabelRecord>,
+    pub task_labels: Vec<TaskLabelRecord>,
+    pub time_entries: Vec<TimeEntryRecord>,
+    pub change_log: Vec<ChangeLogEntryRecord>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ConflictSummary {
+    pub entity_type: String,
+    pub entity_id: String,
+    pub reason: String,
+    pub local_version: Option<i64>,
+    pub incoming_version: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ImportProjectBundleResult {
+    pub project_id: String,
+    pub project_name: String,
+    pub applied_entity_count: usize,
+    pub skipped_entity_count: usize,
+    pub imported_change_log_count: usize,
+    pub conflicts: Vec<ConflictSummary>,
+}
