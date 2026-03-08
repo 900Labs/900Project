@@ -1,0 +1,83 @@
+# Backup, Export/Import, and Merge Architecture
+
+## Scope
+
+Sprint 6 adds the first portable project transfer path and the first merge-aware import path:
+
+1. Workspace backup through SQLite's backup API.
+2. `.900proj` project bundle export.
+3. Bundle import with checksum validation.
+4. Change-log-aware conflict detection for divergent histories.
+
+This is the first concrete step from "sync-ready" architecture toward real multi-device portability.
+
+## Backup Model
+
+- Workspace backup is implemented inside the Rust backend, not by copying the SQLite file from the UI.
+- The workspace runs in WAL mode, so a naive file copy of only the main database file is not a safe backup strategy.
+- The current backup flow uses SQLite's online backup API and preserves the workspace's encryption mode.
+
+## Bundle Format
+
+- `.900proj` is a ZIP archive.
+- The current archive contains:
+  - `manifest.json`
+  - `payload.json`
+- `manifest.json` stores:
+  - bundle format version
+  - schema version
+  - project identity
+  - export timestamp
+  - file checksum metadata
+- `payload.json` stores the exported project state for sync-participating records plus relevant `change_log` history.
+
+## Exported Data Boundaries
+
+- Sync-participating records are included:
+  - project
+  - tasks
+  - task dependencies
+  - milestones
+  - labels
+  - task labels
+  - referenced team members
+  - time entries
+  - relevant `change_log`
+- Local-only records are excluded:
+  - `project_templates`
+  - `recurring_task_rules`
+  - `app_settings`
+  - `timer_state`
+
+## Merge Model
+
+- Import uses change-log ancestry rather than version comparison alone.
+- The current merge algorithm groups histories by `(entity_type, entity_id)` and looks for the last common change-log entry ID between local and incoming history.
+- Outcomes:
+  - no local history: apply incoming entity
+  - common ancestor and only incoming advanced: apply incoming entity and replay missing history
+  - common ancestor and only local advanced: keep local entity and skip import for that record
+  - both advanced after the common ancestor: surface a conflict
+- Conflict categories currently surfaced:
+  - `edit_vs_edit`
+  - `delete_vs_edit`
+  - `no_common_ancestor`
+
+## Import Semantics
+
+- Manifest and checksum validation happen before import writes.
+- If any conflicts are detected, the current import returns a conflict report and does not commit partial writes.
+- If no conflicts are detected, import upserts the bundle records and inserts any missing `change_log` entries.
+- This gives Sprint 6 a safe transfer path and a reviewable merge report without pretending manual resolution is finished.
+
+## Command Surface Added In Sprint 6
+
+- `workspace_backup`
+- `export_project_bundle`
+- `import_project_bundle`
+
+## Follow-on Work
+
+- Manual conflict resolution UI is still intentionally thin.
+- Attachments are not in the bundle yet because the attachment system does not exist yet.
+- Future sync and bundle work should keep the same local-only table boundary and avoid collapsing temporary local state into portable history.

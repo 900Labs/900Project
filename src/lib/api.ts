@@ -3,8 +3,11 @@ import type {
   AppOverview,
   AppSettingEntry,
   AppSettingUpsertRequest,
+  ExportProjectBundleRequest,
   ExportArtifact,
   ExportProjectPdfRequest,
+  ImportProjectBundleRequest,
+  ImportProjectBundleResult,
   LabelCreateRequest,
   LabelSummary,
   MilestoneCreateRequest,
@@ -25,6 +28,7 @@ import type {
   TimerStateSummary,
   TimerStopRequest,
   TimeEntrySummary,
+  WorkspaceBackupRequest,
   WorkspaceCreateRequest,
   WorkspaceOpenRequest,
   WorkspaceStatus
@@ -48,6 +52,12 @@ export async function openWorkspace(
 
 export async function workspaceOverview(): Promise<AppOverview> {
   return invoke("workspace_overview");
+}
+
+export async function backupWorkspace(
+  request: WorkspaceBackupRequest
+): Promise<ExportArtifact> {
+  return invoke("workspace_backup", { request });
 }
 
 export async function listProjects(): Promise<ProjectSummary[]> {
@@ -192,4 +202,16 @@ export async function exportProjectPdf(
   request: ExportProjectPdfRequest
 ): Promise<ExportArtifact> {
   return invoke("export_project_pdf", { request });
+}
+
+export async function exportProjectBundle(
+  request: ExportProjectBundleRequest
+): Promise<ExportArtifact> {
+  return invoke("export_project_bundle", { request });
+}
+
+export async function importProjectBundle(
+  request: ImportProjectBundleRequest
+): Promise<ImportProjectBundleResult> {
+  return invoke("import_project_bundle", { request });
 }

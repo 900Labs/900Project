@@ -7,12 +7,13 @@ use crate::{
     error::{AppError, ErrorPayload},
     models::{
         AppOverview, AppSettingEntry, AppSettingUpsertRequest, ExportArtifact,
-        ExportProjectPdfRequest, LabelCreateRequest, LabelSummary, MilestoneCreateRequest,
+        ExportProjectBundleRequest, ExportProjectPdfRequest, ImportProjectBundleRequest,
+        ImportProjectBundleResult, LabelCreateRequest, LabelSummary, MilestoneCreateRequest,
         MilestoneSummary, ProjectCreateRequest, ProjectDashboard, ProjectSummary,
         ProjectTemplateSummary, ProjectUpdateRequest, TaskCreateRequest, TaskSearchRequest,
         TaskSummary, TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberSummary,
         TimeEntrySummary, TimerStartRequest, TimerStateSummary, TimerStopRequest,
-        WorkspaceCreateRequest, WorkspaceOpenRequest, WorkspaceStatus,
+        WorkspaceBackupRequest, WorkspaceCreateRequest, WorkspaceOpenRequest, WorkspaceStatus,
     },
     state::{AppState, WorkspaceContext},
 };
@@ -71,6 +72,16 @@ pub fn workspace_open(
 pub fn workspace_overview(state: State<'_, AppState>) -> Result<AppOverview, ErrorPayload> {
     state
         .with_workspace(|db| db.overview())
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn workspace_backup(
+    state: State<'_, AppState>,
+    request: WorkspaceBackupRequest,
+) -> Result<ExportArtifact, ErrorPayload> {
+    state
+        .with_workspace(|db| db.workspace_backup(request))
         .map_err(ErrorPayload::from)
 }
 
@@ -366,6 +377,26 @@ pub fn export_project_pdf(
 ) -> Result<ExportArtifact, ErrorPayload> {
     state
         .with_workspace(|db| db.export_project_pdf(request))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn export_project_bundle(
+    state: State<'_, AppState>,
+    request: ExportProjectBundleRequest,
+) -> Result<ExportArtifact, ErrorPayload> {
+    state
+        .with_workspace(|db| db.export_project_bundle(request))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn import_project_bundle(
+    state: State<'_, AppState>,
+    request: ImportProjectBundleRequest,
+) -> Result<ImportProjectBundleResult, ErrorPayload> {
+    state
+        .with_workspace(|db| db.import_project_bundle(request))
         .map_err(ErrorPayload::from)
 }
 

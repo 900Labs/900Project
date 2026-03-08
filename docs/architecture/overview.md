@@ -49,4 +49,5 @@ The application follows a three-layer desktop architecture:
 - Sprint 3: shared task list and Kanban workflow on top of the stable local-first core.
 - Sprint 4: read-only Gantt rendering on the same task and milestone contracts.
 - Sprint 5: time tracking, project templates, dashboard metrics, settings, and Rust-side PDF export.
-- Sprint 6 onward: backup/export/import, conflict handling, reporting, and richer product slices layered on top of the stable core.
+- Sprint 6: workspace backup, `.900proj` bundle transfer, checksum validation, and conflict detection on top of the stable core.
+- Sprint 7 onward: MVP hardening, release packaging, broader reporting, and richer product slices layered on top of the stable core.

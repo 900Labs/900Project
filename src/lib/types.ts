@@ -236,3 +236,33 @@ export interface ExportArtifact {
   path: string;
   bytes_written: number;
 }
+
+export interface WorkspaceBackupRequest {
+  output_path: string;
+}
+
+export interface ExportProjectBundleRequest {
+  project_id: string;
+  output_path: string;
+}
+
+export interface ImportProjectBundleRequest {
+  input_path: string;
+}
+
+export interface ConflictSummary {
+  entity_type: string;
+  entity_id: string;
+  reason: string;
+  local_version: number | null;
+  incoming_version: number;
+}
+
+export interface ImportProjectBundleResult {
+  project_id: string;
+  project_name: string;
+  applied_entity_count: number;
+  skipped_entity_count: number;
+  imported_change_log_count: number;
+  conflicts: ConflictSummary[];
+}

@@ -46,3 +46,11 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Timer lifecycle tests need to cover the full start, pause, resume, and stop path. The edge cases mostly live in elapsed-time accumulation, not in the command registration layer.
 - In this Codex desktop environment, `npm run check`, `npm run lint`, and `npm run build` again stalled after their startup banners during Sprint 5. Keep treating CI as the reliable frontend validation source when local Node tooling shows that pattern.
 - For crowded local environments, isolating Rust validation with `CARGO_TARGET_DIR=/tmp/<unique-dir>` is materially more reliable than fighting stale Cargo build locks in the default target directory.
+
+## Sprint 6 Backup, Export/Import, and Merge UX
+
+- Backup must respect SQLite's live-WAL reality. A backend-owned SQLite backup path is safer than copying only the main database file.
+- Bundle validation should happen before any import writes. A simple manifest plus payload checksum catches a large class of transfer corruption cheaply.
+- `change_log` ancestry is useful even before full sync exists. Matching imported and local change-log entry IDs is enough to distinguish safe replay from edit-vs-edit and delete-vs-edit conflicts.
+- If a table is meant to be portable, its write path must participate in portability discipline. `time_entries` needed `change_log` writes before bundle history could be trustworthy.
+- Sprint 6 import logic is more maintainable when it treats local-only tables and sync-participating tables differently from the start, even if the first UI only exposes conflict reporting instead of full manual resolution.
