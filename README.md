@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository is in active delivery and has completed the bootstrap through the Sprint 5 local delivery slice. The current product slice includes:
+The repository is in active delivery and has completed the bootstrap through the Sprint 7 MVP hardening slice. The current product slice includes:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -27,7 +27,10 @@ The repository is in active delivery and has completed the bootstrap through the
 10. Project dashboards and Rust-generated PDF project summary export.
 11. Workspace backup plus `.900proj` project bundle export/import with manifest and checksum validation.
 12. Change-log-aware conflict detection that surfaces edit-vs-edit and delete-vs-edit import conflicts.
-13. A working desktop UI for the current foundation slice while richer conflict resolution, broader reporting, and release hardening are still being built.
+13. Backend-enforced workspace locking with a PIN-hash-backed local lock state.
+14. Reduced desktop permissions and unused plugin removal in the default Tauri shell.
+15. Initial English/French shell localization and locale-aware Gantt header rendering.
+16. CI concurrency control plus a manual cross-platform release build workflow.
 
 ## Core Decisions Already Locked
 
@@ -67,14 +70,17 @@ The repository is in active delivery and has completed the bootstrap through the
 - [Read-only Gantt architecture](docs/architecture/read-only-gantt.md)
 - [Time tracking, dashboard, and export architecture](docs/architecture/time-tracking-dashboard-and-export.md)
 - [Backup, export/import, and merge architecture](docs/architecture/backup-export-import-and-merge.md)
+- [MVP hardening and release foundations](docs/architecture/mvp-hardening-and-release.md)
 - [Repository layout](docs/architecture/repo-layout.md)
 - [Local validation notes](docs/process/local-validation.md)
+- [Release process](docs/process/release.md)
 - [Sprint workflow](docs/process/sprint-workflow.md)
 - [Sprint 2 implementation notes](docs/sprints/sprint-2-core-entities-search.md)
 - [Sprint 3 implementation notes](docs/sprints/sprint-3-list-kanban.md)
 - [Sprint 4 implementation notes](docs/sprints/sprint-4-readonly-gantt.md)
 - [Sprint 5 implementation notes](docs/sprints/sprint-5-time-tracking-dashboard.md)
 - [Sprint 6 implementation notes](docs/sprints/sprint-6-backup-export-import.md)
+- [Sprint 7 implementation notes](docs/sprints/sprint-7-mvp-hardening.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
@@ -86,7 +92,7 @@ The repository is in active delivery and has completed the bootstrap through the
 - Sprint 4: read-only Gantt rendering.
 - Sprint 5: time tracking, dashboard, templates, and PDF export.
 - Sprint 6: backup, `.900proj` export/import, and merge UX.
-- Sprint 7: MVP hardening, packaging, release automation, and v1.0 RC.
+- Sprint 7: MVP hardening, packaging, release automation, and v1.0 RC foundations.
 
 ## Delivery Workflow
 

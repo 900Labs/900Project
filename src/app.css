@@ -199,6 +199,11 @@ small,
   color: #b6f0d4;
 }
 
+.status-pill.locked {
+  background: rgba(244, 199, 108, 0.18);
+  color: #f5dd9d;
+}
+
 .section-header {
   display: flex;
   justify-content: space-between;
@@ -551,6 +556,10 @@ small,
 .timer-banner.paused {
   background: rgba(244, 199, 108, 0.16);
   border-color: rgba(244, 199, 108, 0.3);
+}
+
+.lock-panel {
+  max-width: 34rem;
 }
 
 @media (max-width: 1320px) {

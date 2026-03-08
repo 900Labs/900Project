@@ -1,4 +1,5 @@
 import { matchesTaskFilters, sortTasksByPosition, type TaskFilters } from "./task-board";
+import { normalizeLocale, type SupportedLocale } from "./i18n";
 import type { MilestoneSummary, TaskSummary } from "./types";
 
 export const GANTT_ZOOM_LEVELS = ["day", "week", "month"] as const;
@@ -59,7 +60,8 @@ export function buildGanttModel(
   tasks: TaskSummary[],
   milestones: MilestoneSummary[],
   filters: TaskFilters,
-  zoom: GanttZoom
+  zoom: GanttZoom,
+  locale: SupportedLocale = "en"
 ): GanttModel {
   const visibleTasks = sortTasksByPosition(tasks).filter((task) => matchesTaskFilters(task, filters));
   const scheduledTasks = visibleTasks.flatMap((task) => {
@@ -95,7 +97,7 @@ export function buildGanttModel(
   ]);
   const rangeStart = clampRangeStart(earliestDate, zoom);
   const rangeEnd = clampRangeEnd(latestDate, zoom);
-  const headers = buildHeaders(rangeStart, rangeEnd, zoom);
+  const headers = buildHeaders(rangeStart, rangeEnd, zoom, locale);
   const milestoneHeight =
     scheduledMilestones.length > 0 ? scheduledMilestones.length * MILESTONE_ROW_HEIGHT : 0;
   const rows = scheduledTasks.map((entry, index) => ({
@@ -129,7 +131,12 @@ export function buildGanttModel(
   };
 }
 
-function buildHeaders(start: Date, end: Date, zoom: GanttZoom): GanttHeaderCell[] {
+function buildHeaders(
+  start: Date,
+  end: Date,
+  zoom: GanttZoom,
+  locale: SupportedLocale
+): GanttHeaderCell[] {
   const cells: GanttHeaderCell[] = [];
   let cursor = start;
   let index = 0;
@@ -137,7 +144,7 @@ function buildHeaders(start: Date, end: Date, zoom: GanttZoom): GanttHeaderCell[
   while (cursor <= end) {
     cells.push({
       key: `${zoom}-${toIsoDate(cursor)}-${index}`,
-      label: formatHeaderLabel(cursor, zoom),
+      label: formatHeaderLabel(cursor, zoom, locale),
       x: LEFT_PADDING + index * cellWidth(zoom),
       width: cellWidth(zoom)
     });
@@ -230,20 +237,26 @@ function cellWidth(zoom: GanttZoom): number {
   return 110;
 }
 
-function formatHeaderLabel(date: Date, zoom: GanttZoom): string {
+function formatHeaderLabel(date: Date, zoom: GanttZoom, locale: SupportedLocale): string {
+  const normalizedLocale = normalizeLocale(locale);
   if (zoom === "month") {
-    return new Intl.DateTimeFormat("en", { month: "short", year: "numeric", timeZone: "UTC" }).format(date);
+    return new Intl.DateTimeFormat(normalizedLocale, {
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC"
+    }).format(date);
   }
 
   if (zoom === "week") {
-    return `Week of ${new Intl.DateTimeFormat("en", {
+    const prefix = normalizedLocale === "fr" ? "Semaine du" : "Week of";
+    return `${prefix} ${new Intl.DateTimeFormat(normalizedLocale, {
       month: "short",
       day: "numeric",
       timeZone: "UTC"
     }).format(date)}`;
   }
 
-  return new Intl.DateTimeFormat("en", {
+  return new Intl.DateTimeFormat(normalizedLocale, {
     month: "short",
     day: "numeric",
     timeZone: "UTC"

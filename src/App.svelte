@@ -3,6 +3,7 @@
 
   import {
     archiveProject,
+    configureAppLock,
     backupWorkspace,
     createLabel,
     createMilestone,
@@ -17,7 +18,9 @@
     deleteTeamMember,
     exportProjectBundle,
     exportProjectPdf,
+    getAppLockStatus,
     importProjectBundle,
+    lockAppLock,
     listAppSettings,
     listLabels,
     listMilestones,
@@ -35,6 +38,7 @@
     taskTree,
     timeEntries,
     timerState,
+    unlockAppLock,
     updateProject,
     updateTask,
     upsertAppSetting,
@@ -43,6 +47,7 @@
   } from "./lib/api";
   import { formatDateTime, formatNumber } from "./lib/format";
   import { buildGanttModel, GANTT_ZOOM_LEVELS, type GanttZoom } from "./lib/gantt";
+  import { LOCALE_OPTIONS, normalizeLocale, translate, type SupportedLocale } from "./lib/i18n";
   import {
     buildBoardColumns,
     buildVisibleTaskTree,
@@ -54,6 +59,7 @@
     type TaskMoveDirection
   } from "./lib/task-board";
   import type {
+    AppLockStatus,
     AppOverview,
     AppSettingEntry,
     LabelSummary,
@@ -82,6 +88,7 @@
   let projects: ProjectSummary[] = [];
   let projectTemplates: ProjectTemplateSummary[] = [];
   let appSettings: AppSettingEntry[] = [];
+  let appLockStatus: AppLockStatus = { enabled: false, locked: false };
   let selectedProjectId = "";
   let selectedTaskId = "";
   let tasks: TaskSummary[] = [];
@@ -144,8 +151,10 @@
   let bundleOutputPath = "";
   let bundleInputPath = "";
   let lastImportResult: ImportProjectBundleResult | null = null;
-  let settingKey = "locale";
-  let settingValue = "en";
+  let currentLocale: SupportedLocale = "en";
+  let appLockEnabled = false;
+  let appLockPin = "";
+  let unlockPin = "";
 
   let selectedProject: ProjectSummary | null = null;
   let selectedTask: TaskSummary | null = null;
@@ -161,7 +170,7 @@
   let visibleLabels: LabelSummary[] = [];
   let filteredTasks: TaskSummary[] = [];
   let matchingTaskCount = 0;
-  let ganttModel = buildGanttModel([], [], taskFilters, ganttZoom);
+  let ganttModel = buildGanttModel([], [], taskFilters, ganttZoom, currentLocale);
 
   $: selectedProject = projects.find((project) => project.id === selectedProjectId) ?? null;
   $: taskLookup = new Map(tasks.map((task) => [task.id, task]));
@@ -181,7 +190,7 @@
     : labels;
   $: filteredTasks = tasks.filter((task) => matchesTaskFilters(task, taskFilters));
   $: matchingTaskCount = filteredTasks.length;
-  $: ganttModel = buildGanttModel(tasks, visibleMilestones, taskFilters, ganttZoom);
+  $: ganttModel = buildGanttModel(tasks, visibleMilestones, taskFilters, ganttZoom, currentLocale);
   $: if (!selectedTemplateId && projectTemplates.length > 0) {
     selectedTemplateId = projectTemplates[0].id;
   }
@@ -210,8 +219,30 @@
 
   async function refreshWorkspaceData() {
     await refreshStatus();
+    appLockStatus = await getAppLockStatus();
+    appLockEnabled = appLockStatus.enabled;
 
     if (!status?.is_open) {
+      overview = null;
+      projects = [];
+      projectTemplates = [];
+      appSettings = [];
+      tasks = [];
+      taskTreeRows = [];
+      searchResults = [];
+      teamMembers = [];
+      labels = [];
+      milestones = [];
+      recentTimeEntries = [];
+      projectDashboardSummary = null;
+      workspaceTimer = null;
+      selectedProjectId = "";
+      selectedTaskId = "";
+      activeSearchQuery = "";
+      return;
+    }
+
+    if (appLockStatus.locked) {
       overview = null;
       projects = [];
       projectTemplates = [];
@@ -235,6 +266,9 @@
     projects = await listProjects();
     projectTemplates = await listProjectTemplates();
     appSettings = await listAppSettings();
+    currentLocale = normalizeLocale(
+      appSettings.find((setting) => setting.key === "locale")?.value ?? currentLocale
+    );
     workspaceTimer = await timerState();
     teamMembers = await listTeamMembers();
     labels = await listLabels();
@@ -582,14 +616,46 @@
     });
   }
 
-  async function handleSaveSetting() {
-    if (!settingKey.trim()) {
-      error = "Setting key is required.";
+  async function handleSaveLocale() {
+    await run(async () => {
+      await upsertAppSetting({ key: "locale", value: currentLocale });
+      await refreshWorkspaceData();
+    });
+  }
+
+  async function handleConfigureWorkspaceLock() {
+    if (appLockEnabled && !appLockPin.trim()) {
+      error = "Workspace PIN is required.";
       return;
     }
 
     await run(async () => {
-      await upsertAppSetting({ key: settingKey.trim(), value: settingValue });
+      const pinHash = appLockEnabled ? await hashPin(appLockPin.trim()) : null;
+      appLockStatus = await configureAppLock({
+        enabled: appLockEnabled,
+        pin_hash: pinHash
+      });
+      appLockPin = "";
+      await refreshWorkspaceData();
+    });
+  }
+
+  async function handleUnlockWorkspace() {
+    if (!unlockPin.trim()) {
+      error = "Workspace PIN is required.";
+      return;
+    }
+
+    await run(async () => {
+      appLockStatus = await unlockAppLock({ pin_hash: await hashPin(unlockPin.trim()) });
+      unlockPin = "";
+      await refreshWorkspaceData();
+    });
+  }
+
+  async function handleLockWorkspace() {
+    await run(async () => {
+      appLockStatus = await lockAppLock();
       await refreshWorkspaceData();
     });
   }
@@ -697,6 +763,18 @@
     return `${workspacePath}.${slug || "project"}.900proj`;
   }
 
+  function t(key: Parameters<typeof translate>[1]) {
+    return translate(currentLocale, key);
+  }
+
+  function formatLocalizedNumber(value: number) {
+    return formatNumber(value, currentLocale);
+  }
+
+  function formatLocalizedDateTime(value: number | null) {
+    return formatDateTime(value, currentLocale);
+  }
+
   function formatDuration(durationMs: number) {
     const totalMinutes = Math.max(0, Math.floor(durationMs / 60000));
     const hours = Math.floor(totalMinutes / 60);
@@ -705,6 +783,11 @@
       return `${minutes} min`;
     }
     return `${hours}h ${minutes}m`;
+  }
+
+  async function hashPin(pin: string) {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(pin));
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
   }
 
   onMount(async () => {
@@ -725,48 +808,45 @@
     <div>
       <p class="eyebrow">900 Labs</p>
       <h1>900Project</h1>
-      <p class="lede">
-        Sprint 5 adds template-backed project setup, time tracking, dashboard metrics, local app
-        settings, and offline PDF exports on top of the list, Kanban, and Gantt foundation.
-      </p>
+      <p class="lede">{t("sidebar.lede")}</p>
     </div>
 
     <section class="panel">
-      <h2>Create workspace</h2>
+      <h2>{t("workspace.create")}</h2>
       <label>
-        SQLite path
+        {t("workspace.sqlitePath")}
         <input bind:value={createPath} placeholder="/path/to/workspace/900project.sqlite" />
       </label>
       <label class="checkbox">
         <input bind:checked={createEncrypted} type="checkbox" />
-        Encrypt with SQLCipher
+        {t("workspace.encrypt")}
       </label>
       {#if createEncrypted}
         <label>
-          Passphrase
+          {t("workspace.passphrase")}
           <input bind:value={createPassphrase} type="password" />
         </label>
       {/if}
-      <button disabled={loading} on:click={handleCreateWorkspace}>Create</button>
+      <button disabled={loading} on:click={handleCreateWorkspace}>{t("common.create")}</button>
     </section>
 
     <section class="panel">
-      <h2>Open workspace</h2>
+      <h2>{t("workspace.open")}</h2>
       <label>
-        SQLite path
+        {t("workspace.sqlitePath")}
         <input bind:value={openPath} placeholder="/path/to/workspace/900project.sqlite" />
       </label>
       <label class="checkbox">
         <input bind:checked={openEncrypted} type="checkbox" />
-        Encrypted workspace
+        {t("workspace.encrypt")}
       </label>
       {#if openEncrypted}
         <label>
-          Passphrase
+          {t("workspace.passphrase")}
           <input bind:value={openPassphrase} type="password" />
         </label>
       {/if}
-      <button disabled={loading} on:click={handleOpenWorkspace}>Open</button>
+      <button disabled={loading} on:click={handleOpenWorkspace}>{t("common.open")}</button>
     </section>
 
     {#if error}
@@ -780,33 +860,56 @@
   <main class="content">
     <section class="hero">
       <div>
-        <p class="eyebrow">Sprint 5</p>
-        <h2>Time tracking, dashboard, templates, and PDF export</h2>
+        <p class="eyebrow">Sprint 7</p>
+        <h2>{t("hero.title")}</h2>
       </div>
-      <div class:open={status?.is_open} class="status-pill">
-        {status?.is_open ? "Workspace open" : "No workspace open"}
+      <div class:locked={appLockStatus.locked} class:open={status?.is_open && !appLockStatus.locked} class="status-pill">
+        {#if appLockStatus.locked}
+          {t("common.locked")}
+        {:else}
+          {status?.is_open ? t("status.open") : t("status.closed")}
+        {/if}
       </div>
     </section>
 
     <section class="grid overview">
       <article class="card">
-        <h3>Device ID</h3>
-        <p>{status?.device_id ?? "Loading..."}</p>
+        <h3>{t("overview.deviceId")}</h3>
+        <p>{status?.device_id ?? t("common.loading")}</p>
       </article>
       <article class="card">
-        <h3>Workspace</h3>
+        <h3>{t("overview.workspace")}</h3>
         <p>{status?.workspace_name ?? "Not open"}</p>
         <small>{status?.workspace_path ?? "Create or open a workspace to start."}</small>
       </article>
       <article class="card">
-        <h3>Projects</h3>
-        <p>{overview ? formatNumber(overview.total_projects) : "0"}</p>
+        <h3>{t("overview.projects")}</h3>
+        <p>{overview ? formatLocalizedNumber(overview.total_projects) : "0"}</p>
       </article>
       <article class="card">
-        <h3>Tasks</h3>
-        <p>{overview ? formatNumber(overview.total_tasks) : "0"}</p>
+        <h3>{t("overview.tasks")}</h3>
+        <p>{overview ? formatLocalizedNumber(overview.total_tasks) : "0"}</p>
       </article>
     </section>
+
+    {#if appLockStatus.locked}
+      <section class="workspace-panel">
+        <article class="panel lock-panel">
+          <p class="eyebrow">{t("common.locked")}</p>
+          <h2>{t("lock.title")}</h2>
+          <p class="panel-note">{t("lock.body")}</p>
+          <label>
+            {t("lock.pin")}
+            <input bind:value={unlockPin} type="password" />
+          </label>
+          <div class="row-actions">
+            <button disabled={loading || !status?.is_open} on:click={handleUnlockWorkspace}>
+              {t("lock.unlock")}
+            </button>
+          </div>
+        </article>
+      </section>
+    {:else}
 
     <section class="workspace-panel">
       <article class="panel data-panel">
@@ -838,7 +941,7 @@
               <div>
                 <strong>{project.name}</strong>
                 <p>{project.status} · {templateName(project.template_id)} · {projectTaskSummary(project.id)}</p>
-                <p>Updated {formatDateTime(project.updated_at)}</p>
+                <p>Updated {formatLocalizedDateTime(project.updated_at)}</p>
               </div>
               <div class="row-actions">
                 <button on:click={() => handleArchiveProject(project.id)}>Archive</button>
@@ -891,19 +994,19 @@
             </div>
             <div class="metric-tile">
               <span>Total tasks</span>
-              <strong>{formatNumber(projectDashboardSummary?.total_tasks ?? 0)}</strong>
+              <strong>{formatLocalizedNumber(projectDashboardSummary?.total_tasks ?? 0)}</strong>
             </div>
             <div class="metric-tile">
               <span>Done</span>
-              <strong>{formatNumber(projectDashboardSummary?.completed_tasks ?? 0)}</strong>
+              <strong>{formatLocalizedNumber(projectDashboardSummary?.completed_tasks ?? 0)}</strong>
             </div>
             <div class="metric-tile">
               <span>In progress</span>
-              <strong>{formatNumber(projectDashboardSummary?.in_progress_tasks ?? 0)}</strong>
+              <strong>{formatLocalizedNumber(projectDashboardSummary?.in_progress_tasks ?? 0)}</strong>
             </div>
             <div class="metric-tile">
               <span>Overdue</span>
-              <strong>{formatNumber(projectDashboardSummary?.overdue_tasks ?? 0)}</strong>
+              <strong>{formatLocalizedNumber(projectDashboardSummary?.overdue_tasks ?? 0)}</strong>
             </div>
             <div class="metric-tile">
               <span>Tracked time</span>
@@ -913,13 +1016,13 @@
           <div class="detail-grid">
             <div>
               <span>Milestones</span>
-              <strong>{formatNumber(projectDashboardSummary?.milestone_count ?? visibleMilestones.length)}</strong>
+              <strong>{formatLocalizedNumber(projectDashboardSummary?.milestone_count ?? visibleMilestones.length)}</strong>
             </div>
             <div>
               <span>Budget</span>
               <strong>
                 {selectedProject?.budget_amount !== null && selectedProject?.budget_currency
-                  ? `${formatNumber(selectedProject.budget_amount)} ${selectedProject.budget_currency}`
+                  ? `${formatLocalizedNumber(selectedProject.budget_amount)} ${selectedProject.budget_currency}`
                   : "Not set"}
               </strong>
             </div>
@@ -982,7 +1085,7 @@
 
         <p class="panel-note">
           {#if activeSearchQuery}
-            Search for "{activeSearchQuery}" matched {formatNumber(searchResults.length)} tasks in this
+            Search for "{activeSearchQuery}" matched {formatLocalizedNumber(searchResults.length)} tasks in this
             project.
           {:else}
             Shared filters drive the list, Kanban, and Gantt views while Sprint 5 layers time
@@ -1015,10 +1118,10 @@
           {:else}
             <div class="gantt-frame">
               <div class="gantt-summary">
-                <strong>{formatNumber(ganttModel.rows.length)} scheduled tasks</strong>
+                <strong>{formatLocalizedNumber(ganttModel.rows.length)} scheduled tasks</strong>
                 <small>
                   {ganttModel.unscheduledCount > 0
-                    ? `${formatNumber(ganttModel.unscheduledCount)} visible tasks still need dates.`
+                    ? `${formatLocalizedNumber(ganttModel.unscheduledCount)} visible tasks still need dates.`
                     : "Every visible task is scheduled."}
                 </small>
               </div>
@@ -1166,7 +1269,7 @@
                   <header class="kanban-column-header">
                     <div>
                       <p class="eyebrow">{column.label}</p>
-                      <h3>{formatNumber(column.tasks.length)} tasks</h3>
+                      <h3>{formatLocalizedNumber(column.tasks.length)} tasks</h3>
                     </div>
                   </header>
 
@@ -1320,7 +1423,7 @@
                 <span>Estimate</span>
                 <strong>
                   {selectedTask.estimated_minutes !== null
-                    ? `${formatNumber(selectedTask.estimated_minutes)} min`
+                    ? `${formatLocalizedNumber(selectedTask.estimated_minutes)} min`
                     : "Not estimated"}
                 </strong>
               </div>
@@ -1355,7 +1458,7 @@
                   <div>
                     <strong>{entry.task_title}</strong>
                     <p>{formatDuration(entry.duration_ms)} · {entry.member_name ?? "Unassigned"}</p>
-                    <p>{formatDateTime(entry.started_at)}</p>
+                    <p>{formatLocalizedDateTime(entry.started_at)}</p>
                   </div>
                   <small>{entry.description ?? "No note"}</small>
                 </div>
@@ -1368,18 +1471,43 @@
 
     <section class="workspace-panel">
       <article class="panel">
-        <p class="eyebrow">Settings</p>
+        <p class="eyebrow">{t("settings.title")}</p>
         <div class="two-up">
           <label>
-            Key
-            <input bind:value={settingKey} />
+            {t("settings.language")}
+            <select bind:value={currentLocale}>
+              {#each LOCALE_OPTIONS as option}
+                <option value={option.value}>{option.label}</option>
+              {/each}
+            </select>
           </label>
-          <label>
-            Value
-            <input bind:value={settingValue} />
+          <label class="checkbox">
+            <input bind:checked={appLockEnabled} type="checkbox" />
+            {t("settings.workspaceLock")}
           </label>
         </div>
-        <button disabled={loading || !status?.is_open} on:click={handleSaveSetting}>Save setting</button>
+        <p class="panel-note">{t("settings.languageHelp")}</p>
+        <button disabled={loading || !status?.is_open} on:click={handleSaveLocale}>{t("common.save")}</button>
+        <p class="panel-note">{t("settings.workspaceLockHelp")}</p>
+        {#if appLockStatus.enabled}
+          <p class="panel-note">{t("lock.enabled")}</p>
+        {/if}
+        <label>
+          {t("lock.pin")}
+          <input bind:value={appLockPin} type="password" />
+        </label>
+        <div class="row-actions">
+          <button disabled={loading || !status?.is_open} on:click={handleConfigureWorkspaceLock}>
+            {appLockEnabled ? t("lock.enable") : t("lock.disable")}
+          </button>
+          <button
+            class="secondary-button"
+            disabled={loading || !status?.is_open || !appLockStatus.enabled}
+            on:click={handleLockWorkspace}
+          >
+            {t("lock.lockNow")}
+          </button>
+        </div>
         <div class="task-list compact">
           {#each appSettings as setting}
             <div class="task-row">
@@ -1462,15 +1590,15 @@
             </div>
             <div>
               <span>Applied entities</span>
-              <strong>{formatNumber(lastImportResult.applied_entity_count)}</strong>
+              <strong>{formatLocalizedNumber(lastImportResult.applied_entity_count)}</strong>
             </div>
             <div>
               <span>Skipped entities</span>
-              <strong>{formatNumber(lastImportResult.skipped_entity_count)}</strong>
+              <strong>{formatLocalizedNumber(lastImportResult.skipped_entity_count)}</strong>
             </div>
             <div>
               <span>Imported history</span>
-              <strong>{formatNumber(lastImportResult.imported_change_log_count)}</strong>
+              <strong>{formatLocalizedNumber(lastImportResult.imported_change_log_count)}</strong>
             </div>
           </div>
           {#if lastImportResult.conflicts.length === 0}
@@ -1599,5 +1727,6 @@
         </div>
       </article>
     </section>
+    {/if}
   </main>
 </div>

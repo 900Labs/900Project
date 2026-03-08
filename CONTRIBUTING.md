@@ -43,6 +43,7 @@ The project should always be understandable to incoming community maintainers wi
 - Database layer: SQLite with SQLCipher support.
 - Baseline sprint verification command: `./scripts/verify-local.sh`
 - Local validation notes: `docs/process/local-validation.md`
+- Release workflow notes: `docs/process/release.md`
 
 ## Architectural Guardrails
 

@@ -17,16 +17,17 @@ use zip::{write::SimpleFileOptions, CompressionMethod, ZipArchive, ZipWriter};
 use crate::{
     error::AppError,
     models::{
-        AppOverview, AppSettingEntry, AppSettingUpsertRequest, ChangeLogEntryRecord,
-        ConflictSummary, ExportArtifact, ExportManifest, ExportProjectBundleRequest,
-        ExportProjectPdfRequest, ImportProjectBundleRequest, ImportProjectBundleResult,
-        LabelCreateRequest, LabelRecord, LabelSummary, ManifestFileEntry, MilestoneCreateRequest,
-        MilestoneRecord, MilestoneSummary, ProjectBundlePayload, ProjectCreateRequest,
-        ProjectDashboard, ProjectRecord, ProjectSummary, ProjectTemplateSummary,
-        ProjectUpdateRequest, TaskCreateRequest, TaskDependencyRecord, TaskLabelRecord, TaskRecord,
-        TaskSearchRequest, TaskSummary, TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest,
-        TeamMemberRecord, TeamMemberSummary, TimeEntryRecord, TimeEntrySummary, TimerStartRequest,
-        TimerStateSummary, TimerStopRequest, WorkspaceBackupRequest,
+        AppLockConfigureRequest, AppLockStatus, AppOverview, AppSettingEntry,
+        AppSettingUpsertRequest, ChangeLogEntryRecord, ConflictSummary, ExportArtifact,
+        ExportManifest, ExportProjectBundleRequest, ExportProjectPdfRequest,
+        ImportProjectBundleRequest, ImportProjectBundleResult, LabelCreateRequest, LabelRecord,
+        LabelSummary, ManifestFileEntry, MilestoneCreateRequest, MilestoneRecord, MilestoneSummary,
+        ProjectBundlePayload, ProjectCreateRequest, ProjectDashboard, ProjectRecord,
+        ProjectSummary, ProjectTemplateSummary, ProjectUpdateRequest, TaskCreateRequest,
+        TaskDependencyRecord, TaskLabelRecord, TaskRecord, TaskSearchRequest, TaskSummary,
+        TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberRecord,
+        TeamMemberSummary, TimeEntryRecord, TimeEntrySummary, TimerStartRequest, TimerStateSummary,
+        TimerStopRequest, WorkspaceBackupRequest,
     },
 };
 
@@ -1139,6 +1140,84 @@ impl WorkspaceDatabase {
             key: request.key.trim().into(),
             value: request.value,
         })
+    }
+
+    pub fn app_lock_status(&self) -> Result<AppLockStatus, AppError> {
+        let connection = self.open_read_connection()?;
+        let enabled = read_app_setting(&connection, "app_lock.enabled")?
+            .map(|value| value == "true")
+            .unwrap_or(false);
+
+        Ok(AppLockStatus {
+            enabled,
+            locked: enabled,
+        })
+    }
+
+    pub fn app_lock_pin_hash(&self) -> Result<Option<String>, AppError> {
+        let connection = self.open_read_connection()?;
+        read_app_setting(&connection, "app_lock.pin_hash")
+    }
+
+    pub fn configure_app_lock(
+        &self,
+        request: AppLockConfigureRequest,
+    ) -> Result<AppLockStatus, AppError> {
+        if request.enabled
+            && request
+                .pin_hash
+                .as_deref()
+                .is_none_or(|value| value.trim().is_empty())
+        {
+            return Err(AppError::InvalidInput(
+                "a pin hash is required when enabling app lock".into(),
+            ));
+        }
+
+        let mut connection = self
+            .writer
+            .lock()
+            .map_err(|_| AppError::State("database mutex poisoned".into()))?;
+        let transaction = connection.transaction()?;
+        upsert_app_setting_value(
+            &transaction,
+            "app_lock.enabled",
+            if request.enabled { "true" } else { "false" },
+        )?;
+
+        if request.enabled {
+            upsert_app_setting_value(
+                &transaction,
+                "app_lock.pin_hash",
+                request.pin_hash.as_deref().unwrap_or_default(),
+            )?;
+        } else {
+            transaction.execute(
+                "DELETE FROM app_settings WHERE key = ?1",
+                ["app_lock.pin_hash"],
+            )?;
+        }
+
+        transaction.commit()?;
+
+        Ok(AppLockStatus {
+            enabled: request.enabled,
+            locked: request.enabled,
+        })
+    }
+
+    pub fn verify_app_lock_pin(&self, candidate_hash: &str) -> Result<bool, AppError> {
+        let connection = self.open_read_connection()?;
+        let enabled = read_app_setting(&connection, "app_lock.enabled")?
+            .map(|value| value == "true")
+            .unwrap_or(false);
+
+        if !enabled {
+            return Ok(true);
+        }
+
+        let stored_hash = read_app_setting(&connection, "app_lock.pin_hash")?.unwrap_or_default();
+        Ok(!stored_hash.is_empty() && stored_hash == candidate_hash)
     }
 
     pub fn timer_state(&self) -> Result<Option<TimerStateSummary>, AppError> {
@@ -3245,6 +3324,32 @@ fn fetch_timer_state(connection: &Connection) -> Result<Option<TimerStateSummary
         .map_err(Into::into)
 }
 
+fn read_app_setting(connection: &Connection, key: &str) -> Result<Option<String>, AppError> {
+    connection
+        .query_row(
+            "SELECT value FROM app_settings WHERE key = ?1",
+            [key],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(Into::into)
+}
+
+fn upsert_app_setting_value(
+    connection: &Connection,
+    key: &str,
+    value: &str,
+) -> Result<(), AppError> {
+    connection.execute(
+        "INSERT INTO app_settings (key, value)
+         VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![key, value],
+    )?;
+
+    Ok(())
+}
+
 fn render_simple_pdf(lines: &[String]) -> Vec<u8> {
     let mut content = String::from("BT\n/F1 12 Tf\n50 790 Td\n16 TL\n");
     for (index, line) in lines.iter().enumerate() {
@@ -3352,11 +3457,11 @@ mod tests {
 
     use super::WorkspaceDatabase;
     use crate::models::{
-        AppSettingUpsertRequest, ExportProjectBundleRequest, ExportProjectPdfRequest,
-        ImportProjectBundleRequest, LabelCreateRequest, MilestoneCreateRequest,
-        ProjectCreateRequest, ProjectUpdateRequest, TaskCreateRequest, TaskSearchRequest,
-        TaskUpdateRequest, TeamMemberCreateRequest, TimerStartRequest, TimerStopRequest,
-        WorkspaceBackupRequest,
+        AppLockConfigureRequest, AppSettingUpsertRequest, ExportProjectBundleRequest,
+        ExportProjectPdfRequest, ImportProjectBundleRequest, LabelCreateRequest,
+        MilestoneCreateRequest, ProjectCreateRequest, ProjectUpdateRequest, TaskCreateRequest,
+        TaskSearchRequest, TaskUpdateRequest, TeamMemberCreateRequest, TimerStartRequest,
+        TimerStopRequest, WorkspaceBackupRequest,
     };
 
     #[test]
@@ -3580,6 +3685,16 @@ mod tests {
                 .len()
                 > 0
         );
+
+        let lock_status = db
+            .configure_app_lock(AppLockConfigureRequest {
+                enabled: true,
+                pin_hash: Some("hash-1".into()),
+            })
+            .expect("enable app lock");
+        assert!(lock_status.enabled);
+        assert!(db.verify_app_lock_pin("hash-1").expect("verify stored pin"));
+        assert!(!db.verify_app_lock_pin("wrong").expect("reject wrong pin"));
     }
 
     #[test]

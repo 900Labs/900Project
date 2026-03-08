@@ -5,6 +5,8 @@ use thiserror::Error;
 pub enum AppError {
     #[error("workspace is not open")]
     WorkspaceNotOpen,
+    #[error("workspace is locked")]
+    WorkspaceLocked,
     #[error("workspace path already exists: {0}")]
     WorkspaceExists(String),
     #[error("encrypted workspaces require a passphrase")]

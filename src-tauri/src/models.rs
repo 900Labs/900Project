@@ -221,6 +221,23 @@ pub struct AppSettingUpsertRequest {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct AppLockStatus {
+    pub enabled: bool,
+    pub locked: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct AppLockConfigureRequest {
+    pub enabled: bool,
+    pub pin_hash: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct AppLockUnlockRequest {
+    pub pin_hash: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct TimerStateSummary {
     pub task_id: String,
     pub task_title: String,

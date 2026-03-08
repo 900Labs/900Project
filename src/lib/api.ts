@@ -1,5 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  AppLockConfigureRequest,
+  AppLockStatus,
+  AppLockUnlockRequest,
   AppOverview,
   AppSettingEntry,
   AppSettingUpsertRequest,
@@ -168,6 +171,26 @@ export async function upsertAppSetting(
   request: AppSettingUpsertRequest
 ): Promise<AppSettingEntry> {
   return invoke("settings_upsert", { request });
+}
+
+export async function getAppLockStatus(): Promise<AppLockStatus> {
+  return invoke("app_lock_status");
+}
+
+export async function configureAppLock(
+  request: AppLockConfigureRequest
+): Promise<AppLockStatus> {
+  return invoke("app_lock_configure", { request });
+}
+
+export async function unlockAppLock(
+  request: AppLockUnlockRequest
+): Promise<AppLockStatus> {
+  return invoke("app_lock_unlock", { request });
+}
+
+export async function lockAppLock(): Promise<AppLockStatus> {
+  return invoke("app_lock_lock");
 }
 
 export async function timerState(): Promise<TimerStateSummary | null> {

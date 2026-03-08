@@ -196,6 +196,20 @@ export interface AppSettingUpsertRequest {
   value: string;
 }
 
+export interface AppLockStatus {
+  enabled: boolean;
+  locked: boolean;
+}
+
+export interface AppLockConfigureRequest {
+  enabled: boolean;
+  pin_hash?: string | null;
+}
+
+export interface AppLockUnlockRequest {
+  pin_hash: string;
+}
+
 export interface TimerStateSummary {
   task_id: string;
   task_title: string;
