@@ -117,6 +117,60 @@ export interface ProjectBudgetSnapshot {
   allocations: BudgetAllocationSummary[];
 }
 
+export interface BurndownPoint {
+  date: string;
+  remaining_tasks: number;
+}
+
+export interface BurnupPoint {
+  date: string;
+  scope_total: number;
+  completed_total: number;
+}
+
+export interface VelocityBucket {
+  week_start: string;
+  week_end: string;
+  completed_task_count: number;
+  completed_estimated_minutes: number;
+}
+
+export interface UtilizationSummary {
+  member_id: string | null;
+  member_name: string;
+  tracked_minutes: number;
+  available_minutes: number;
+  utilization_ratio: number;
+}
+
+export interface CalendarEventSummary {
+  id: string;
+  source_type: string;
+  source_id: string;
+  title: string;
+  date: string;
+  status: string;
+  assignee_name: string | null;
+  priority: string | null;
+}
+
+export interface ProjectReportSnapshot {
+  project_id: string;
+  project_name: string;
+  project_status: string;
+  generated_at: number;
+  dashboard: ProjectDashboard;
+  budget_amount: number | null;
+  budget_currency: string | null;
+  funded_minor: number;
+  burndown: BurndownPoint[];
+  burnup: BurnupPoint[];
+  velocity: VelocityBucket[];
+  utilization: UtilizationSummary[];
+  calendar_events: CalendarEventSummary[];
+  whatsapp_share_text: string;
+}
+
 export interface TaskSummary {
   id: string;
   project_id: string;
@@ -346,6 +400,11 @@ export interface TimeEntrySummary {
 }
 
 export interface ExportProjectPdfRequest {
+  project_id: string;
+  output_path: string;
+}
+
+export interface ExportProjectReportCsvRequest {
   project_id: string;
   output_path: string;
 }

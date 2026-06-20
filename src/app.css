@@ -563,6 +563,147 @@ small,
   cursor: ew-resize;
 }
 
+.calendar-frame,
+.report-grid {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.calendar-frame {
+  overflow-x: auto;
+}
+
+.calendar-header,
+.report-card-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: baseline;
+}
+
+.calendar-weekdays,
+.calendar-grid {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.calendar-weekdays {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  color: #90abb2;
+  font-size: 0.84rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  min-width: 46rem;
+}
+
+.calendar-grid {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  min-width: 46rem;
+}
+
+.calendar-day {
+  min-height: 10rem;
+  padding: 0.8rem;
+  border-radius: 1rem;
+  background: rgba(12, 30, 38, 0.88);
+  border: 1px solid rgba(125, 161, 170, 0.12);
+  display: grid;
+  gap: 0.7rem;
+  align-content: start;
+}
+
+.calendar-day.outside-month {
+  opacity: 0.52;
+}
+
+.calendar-day.today {
+  border-color: rgba(126, 207, 190, 0.55);
+  box-shadow: 0 0 0 1px rgba(126, 207, 190, 0.2);
+}
+
+.calendar-day-header,
+.calendar-events,
+.utilization-block {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.calendar-event {
+  text-align: left;
+  border-radius: 0.9rem;
+  padding: 0.7rem 0.8rem;
+  background: rgba(27, 60, 72, 0.86);
+  color: #dbe9eb;
+}
+
+.calendar-event:hover:enabled {
+  transform: none;
+}
+
+.calendar-event small {
+  color: #b8cdd1;
+}
+
+.calendar-event.milestone {
+  background: rgba(244, 199, 108, 0.2);
+}
+
+.calendar-event.start {
+  background: rgba(42, 167, 181, 0.18);
+}
+
+.calendar-event.due {
+  background: rgba(240, 123, 98, 0.2);
+}
+
+.report-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.report-card {
+  display: grid;
+  gap: 0.7rem;
+  padding: 0.95rem;
+  border-radius: 1rem;
+  background: rgba(14, 33, 42, 0.84);
+  border: 1px solid rgba(125, 161, 170, 0.12);
+}
+
+.report-chart {
+  width: 100%;
+  height: auto;
+}
+
+.report-chart path {
+  fill: none;
+  stroke: #7ecfbe;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.report-chart path.secondary {
+  stroke: rgba(244, 199, 108, 0.9);
+}
+
+.report-columns {
+  align-items: start;
+}
+
+.utilization-bar {
+  height: 0.5rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(8, 21, 27, 0.8);
+}
+
+.utilization-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(135deg, #2aa7b5 0%, #7ecfbe 100%);
+}
+
 .timer-banner {
   display: grid;
   gap: 0.2rem;
@@ -596,6 +737,10 @@ small,
 
   .gantt-shell {
     grid-template-columns: 12rem minmax(0, 1fr);
+  }
+
+  .report-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -644,5 +789,13 @@ small,
   .gantt-summary,
   .zoom-toolbar {
     display: grid;
+  }
+
+  .report-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .calendar-day {
+    min-height: auto;
   }
 }

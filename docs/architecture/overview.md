@@ -53,4 +53,5 @@ The application follows a three-layer desktop architecture:
 - Sprint 7: MVP hardening, backend-enforced workspace locking, tighter shell permissions, initial i18n, and release workflow scaffolding.
 - Sprint 8: interactive Gantt editing, dependency authoring, critical-path highlighting, and zoom-to-fit on top of the shared task model.
 - Sprint 9: project budgets, donor allocations, and local recurring task generation layered on top of the stable core and existing bundle/change-log model.
-- Sprint 10 onward: broader reporting, calendars, and richer product slices layered on top of the stable core.
+- Sprint 10: project reporting, calendar views, offline CSV export, and WhatsApp-ready share text layered on top of the stable core.
+- Sprint 11 onward: attachments, broader i18n/RTL, and richer product slices layered on top of the stable core.

@@ -13,6 +13,7 @@ import type {
   ExportProjectBundleRequest,
   ExportArtifact,
   ExportProjectPdfRequest,
+  ExportProjectReportCsvRequest,
   ImportProjectBundleRequest,
   ImportProjectBundleResult,
   LabelCreateRequest,
@@ -22,6 +23,7 @@ import type {
   ProjectBudgetSnapshot,
   ProjectCreateRequest,
   ProjectDashboard,
+  ProjectReportSnapshot,
   ProjectSummary,
   ProjectTemplateSummary,
   RecurringTaskRuleCreateRequest,
@@ -98,6 +100,12 @@ export async function deleteProject(projectId: string): Promise<void> {
 
 export async function projectDashboard(projectId: string): Promise<ProjectDashboard> {
   return invoke("project_dashboard", { projectId });
+}
+
+export async function projectReportSnapshot(
+  projectId: string
+): Promise<ProjectReportSnapshot> {
+  return invoke("report_project_snapshot", { projectId });
 }
 
 export async function projectBudgetSnapshot(
@@ -292,6 +300,18 @@ export async function exportProjectPdf(
   request: ExportProjectPdfRequest
 ): Promise<ExportArtifact> {
   return invoke("export_project_pdf", { request });
+}
+
+export async function exportProjectReportCsv(
+  request: ExportProjectReportCsvRequest
+): Promise<ExportArtifact> {
+  return invoke("report_project_csv_export", { request });
+}
+
+export async function exportProjectReportPdf(
+  request: ExportProjectPdfRequest
+): Promise<ExportArtifact> {
+  return invoke("report_project_pdf_export", { request });
 }
 
 export async function exportProjectBundle(

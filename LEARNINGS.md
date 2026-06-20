@@ -79,3 +79,10 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - If money affects merge/export behavior, treat it like any other sync-participating entity instead of burying it under project metadata. Dedicated `budget_categories` and `budget_allocations` tables make integer-only budget math and donor-link history much easier to reason about than ad hoc JSON.
 - Date-based recurrence is easier to keep deterministic than timestamp-based recurrence for this product. ISO `YYYY-MM-DD` rule anchors line up with existing task date fields and avoid timezone noise in offline desktop catch-up logic.
 - In this Codex desktop environment, Sprint 9 again hit the same frontend validation stall on `npm run check`: the command printed the startup banner for `svelte-check --tsconfig ./tsconfig.json` and then produced no diagnostics before manual interruption. Keep CI as the authoritative frontend signal when this pattern repeats.
+
+## Sprint 10 Reporting and Calendar
+
+- Report reconstruction is easier to keep deterministic when it treats `change_log` as the source of truth for scope and completion history instead of trying to infer trend lines from the current `tasks` table alone.
+- Calendar month views should project start dates, due dates, and milestones as separate dated events. Reusing Gantt-style spans in the month grid adds complexity quickly and makes small-screen rendering worse.
+- Keep reporting assumptions explicit in docs when the schema does not yet model work calendars or sprint boundaries. The current utilization report uses a fixed 28-day window and weekday `8h/day` capacity, and the velocity report groups by final completion week for tasks that are still done.
+- In this Codex desktop environment, Sprint 10 repeated the local Node tooling hang on `npm exec tsc -- -p tsconfig.json --noEmit`, which produced no diagnostics before manual interruption. Treat frontend CI and normal-terminal reruns as the reliable verification path when this pattern appears.

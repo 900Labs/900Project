@@ -29,6 +29,7 @@ pub fn run() {
             commands::project_archive,
             commands::project_delete,
             commands::project_dashboard,
+            commands::report_project_snapshot,
             commands::project_budget_snapshot,
             commands::project_budget_category_create,
             commands::project_budget_category_delete,
@@ -65,6 +66,8 @@ pub fn run() {
             commands::time_resume,
             commands::time_stop,
             commands::export_project_pdf,
+            commands::report_project_csv_export,
+            commands::report_project_pdf_export,
             commands::export_project_bundle,
             commands::import_project_bundle,
         ])

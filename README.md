@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository is in active delivery and has completed the bootstrap through the Sprint 9 recurrence and budget slice. The current product slice includes:
+The repository is in active delivery and has completed the bootstrap through the Sprint 10 reporting and calendar slice. The current product slice includes:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -24,7 +24,7 @@ The repository is in active delivery and has completed the bootstrap through the
 7. Project-scoped search, shared task filters, and persisted lane/order movement across workflow views.
 8. Project templates with seeded starter tasks, milestones, and labels for Blank, Software Sprint, and NGO work.
 9. Workspace-local app settings and a single-active-timer workflow that writes durable `time_entries`.
-10. Project dashboards and Rust-generated PDF project summary export.
+10. Project dashboards plus Rust-generated PDF report export.
 11. Workspace backup plus `.900proj` project bundle export/import with manifest and checksum validation.
 12. Change-log-aware conflict detection that surfaces edit-vs-edit and delete-vs-edit import conflicts.
 13. Backend-enforced workspace locking with a PIN-hash-backed local lock state.
@@ -34,6 +34,9 @@ The repository is in active delivery and has completed the bootstrap through the
 17. Dependency authoring, critical-path highlighting, drag-to-move, drag-to-resize, and zoom-to-fit inside the shared project timeline.
 18. Project budget planning with category budgets, donor-linked allocations, and bundle-portable budget history.
 19. Local recurring task rules with duplicate-safe catch-up generation on workspace open and generated-task provenance.
+20. Local project reporting with burndown, burnup, weekly velocity, 28-day utilization, and WhatsApp-ready summary text.
+21. A filtered month calendar view derived from task start dates, due dates, and milestones.
+22. Offline CSV report export that packages summary, trend, utilization, and calendar sections from local data only.
 
 ## Core Decisions Already Locked
 
@@ -76,6 +79,7 @@ The repository is in active delivery and has completed the bootstrap through the
 - [Backup, export/import, and merge architecture](docs/architecture/backup-export-import-and-merge.md)
 - [MVP hardening and release foundations](docs/architecture/mvp-hardening-and-release.md)
 - [Recurrence and budget architecture](docs/architecture/recurrence-and-budgets.md)
+- [Reporting and calendar architecture](docs/architecture/reporting-and-calendar.md)
 - [Repository layout](docs/architecture/repo-layout.md)
 - [Local validation notes](docs/process/local-validation.md)
 - [Release process](docs/process/release.md)
@@ -88,13 +92,13 @@ The repository is in active delivery and has completed the bootstrap through the
 - [Sprint 7 implementation notes](docs/sprints/sprint-7-mvp-hardening.md)
 - [Sprint 8 implementation notes](docs/sprints/sprint-8-interactive-gantt.md)
 - [Sprint 9 implementation notes](docs/sprints/sprint-9-recurrence-and-budgets.md)
+- [Sprint 10 implementation notes](docs/sprints/sprint-10-reporting-and-calendar.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
 
 ## Near-Term Milestones
 
-- Sprint 10: advanced reporting and calendar flows.
 - Sprint 11: attachments, expanded i18n, RTL, and v1.1 release.
 
 ## Delivery Workflow

@@ -56,7 +56,8 @@ These features intentionally share the existing task and project model instead o
   - dashboard totals
   - milestone snapshot
   - top task snapshot
-- The first exporter is intentionally simple but cross-platform deterministic. Richer report layouts can replace the renderer later without changing the command contract.
+- The first exporter was intentionally simple but cross-platform deterministic.
+- Sprint 10 keeps the same Rust-first export philosophy while layering fuller report content, CSV export, and calendar/reporting flows in a separate architecture slice rather than rewriting timer or dashboard storage.
 
 ## Command Surface Added In Sprint 5
 

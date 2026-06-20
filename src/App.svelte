@@ -26,6 +26,7 @@
     deleteTeamMember,
     exportProjectBundle,
     exportProjectPdf,
+    exportProjectReportCsv,
     getAppLockStatus,
     importProjectBundle,
     lockAppLock,
@@ -42,6 +43,7 @@
     projectBudgetSnapshot,
     pauseTimer,
     projectDashboard,
+    projectReportSnapshot,
     resumeTimer,
     searchTasks,
     startTimer,
@@ -57,6 +59,12 @@
     workspaceStatus
   } from "./lib/api";
   import { summarizeBudgetDonors } from "./lib/budget";
+  import {
+    buildCalendarMonth,
+    buildCalendarWeekdayLabels,
+    currentCalendarMonthAnchor,
+    shiftCalendarMonth
+  } from "./lib/calendar";
   import { formatDate, formatDateTime, formatNumber } from "./lib/format";
   import {
     applyTaskDateDelta,
@@ -77,16 +85,27 @@
     type TaskFilters,
     type TaskMoveDirection
   } from "./lib/task-board";
+  import {
+    buildTrendPath,
+    burndownValues,
+    burnupCompletedValues,
+    burnupScopeValues,
+    formatUtilizationPercent,
+    peakVelocity,
+    upcomingCalendarEvents
+  } from "./lib/reporting";
   import { describeRecurringRule } from "./lib/recurrence";
   import type {
     AppLockStatus,
     AppOverview,
+    CalendarEventSummary,
     AppSettingEntry,
     ProjectBudgetSnapshot,
     LabelSummary,
     MilestoneSummary,
     ImportProjectBundleResult,
     ProjectDashboard,
+    ProjectReportSnapshot,
     ProjectSummary,
     ProjectTemplateSummary,
     RecurringTaskRuleSummary,
@@ -99,7 +118,7 @@
     WorkspaceStatus
   } from "./lib/types";
 
-  type TaskViewMode = "list" | "kanban" | "gantt";
+  type TaskViewMode = "list" | "kanban" | "gantt" | "calendar";
 
   const TASK_STATUS_OPTIONS = TASK_STATUS_ORDER.map((status) => ({
     value: status,
@@ -122,6 +141,7 @@
   let labels: LabelSummary[] = [];
   let milestones: MilestoneSummary[] = [];
   let projectDashboardSummary: ProjectDashboard | null = null;
+  let projectReportSummary: ProjectReportSnapshot | null = null;
   let projectBudgetSummary: ProjectBudgetSnapshot | null = null;
   let recurringTaskRules: RecurringTaskRuleSummary[] = [];
   let workspaceTimer: TimerStateSummary | null = null;
@@ -199,11 +219,13 @@
 
   let timerDescription = "";
   let pdfOutputPath = "";
+  let reportCsvOutputPath = "";
   let backupOutputPath = "";
   let bundleOutputPath = "";
   let bundleInputPath = "";
   let lastImportResult: ImportProjectBundleResult | null = null;
   let currentLocale: SupportedLocale = "en";
+  let calendarMonthAnchor = currentCalendarMonthAnchor();
   let appLockEnabled = false;
   let appLockPin = "";
   let unlockPin = "";
@@ -226,7 +248,16 @@
   let matchingTaskCount = 0;
   let ganttPreviewTasks: TaskSummary[] = [];
   let ganttModel = buildGanttModel([], [], [], taskFilters, ganttZoom, currentLocale);
+  let calendarModel = buildCalendarMonth([], [], [], taskFilters, calendarMonthAnchor, currentLocale);
+  let calendarWeekdayLabels = buildCalendarWeekdayLabels(currentLocale);
   let donorBudgetSummaries = summarizeBudgetDonors(null);
+  let burndownPath = "";
+  let burnupCompletedPath = "";
+  let burnupScopePath = "";
+  let upcomingReportEvents: CalendarEventSummary[] = [];
+  let latestBurndownRemaining = 0;
+  let latestBurnupScope = 0;
+  let latestBurnupCompleted = 0;
 
   $: selectedProject = projects.find((project) => project.id === selectedProjectId) ?? null;
   $: taskLookup = new Map(tasks.map((task) => [task.id, task]));
@@ -268,6 +299,47 @@
     ganttZoom,
     currentLocale
   );
+  $: calendarModel = buildCalendarMonth(
+    tasks,
+    visibleMilestones,
+    teamMembers,
+    taskFilters,
+    calendarMonthAnchor,
+    currentLocale
+  );
+  $: calendarWeekdayLabels = buildCalendarWeekdayLabels(currentLocale);
+  $: burndownPath = buildTrendPath(
+    burndownValues(projectReportSummary?.burndown ?? []),
+    220,
+    72
+  );
+  $: burnupCompletedPath = buildTrendPath(
+    burnupCompletedValues(projectReportSummary?.burnup ?? []),
+    220,
+    72
+  );
+  $: burnupScopePath = buildTrendPath(
+    burnupScopeValues(projectReportSummary?.burnup ?? []),
+    220,
+    72
+  );
+  $: upcomingReportEvents = upcomingCalendarEvents(
+    projectReportSummary?.calendar_events ?? [],
+    currentLocalIsoDate(),
+    14
+  );
+  $: latestBurndownRemaining =
+    projectReportSummary && projectReportSummary.burndown.length > 0
+      ? projectReportSummary.burndown[projectReportSummary.burndown.length - 1]?.remaining_tasks ?? 0
+      : 0;
+  $: latestBurnupScope =
+    projectReportSummary && projectReportSummary.burnup.length > 0
+      ? projectReportSummary.burnup[projectReportSummary.burnup.length - 1]?.scope_total ?? 0
+      : 0;
+  $: latestBurnupCompleted =
+    projectReportSummary && projectReportSummary.burnup.length > 0
+      ? projectReportSummary.burnup[projectReportSummary.burnup.length - 1]?.completed_total ?? 0
+      : 0;
   $: if (!selectedTemplateId && projectTemplates.length > 0) {
     selectedTemplateId = projectTemplates[0].id;
   }
@@ -286,6 +358,7 @@
   }
   $: if (selectedProject && status?.workspace_path) {
     pdfOutputPath = buildPdfOutputPath(status.workspace_path, selectedProject.name);
+    reportCsvOutputPath = buildReportCsvOutputPath(status.workspace_path, selectedProject.name);
     backupOutputPath = buildBackupOutputPath(status.workspace_path);
     bundleOutputPath = buildBundleOutputPath(status.workspace_path, selectedProject.name);
   }
@@ -326,6 +399,7 @@
       milestones = [];
       recentTimeEntries = [];
       projectDashboardSummary = null;
+      projectReportSummary = null;
       projectBudgetSummary = null;
       recurringTaskRules = [];
       workspaceTimer = null;
@@ -349,6 +423,7 @@
       milestones = [];
       recentTimeEntries = [];
       projectDashboardSummary = null;
+      projectReportSummary = null;
       projectBudgetSummary = null;
       recurringTaskRules = [];
       workspaceTimer = null;
@@ -384,6 +459,7 @@
       searchResults = [];
       recentTimeEntries = [];
       projectDashboardSummary = null;
+      projectReportSummary = null;
       projectBudgetSummary = null;
       recurringTaskRules = [];
     }
@@ -391,15 +467,40 @@
 
   async function refreshProjectData(projectId: string) {
     selectedProjectId = projectId;
-    tasks = await listTasks(projectId);
-    taskDependencies = await listTaskDependencies(projectId);
-    taskTreeRows = await taskTree(projectId);
-    milestones = await listMilestones();
-    projectDashboardSummary = await projectDashboard(projectId);
-    projectBudgetSummary = await projectBudgetSnapshot(projectId);
-    recurringTaskRules = await listRecurringTaskRules(projectId);
-    recentTimeEntries = await timeEntries(projectId);
-    workspaceTimer = await timerState();
+    const [
+      nextTasks,
+      nextDependencies,
+      nextTree,
+      nextMilestones,
+      nextDashboard,
+      nextReport,
+      nextBudget,
+      nextRecurringRules,
+      nextTimeEntries,
+      nextTimer
+    ] = await Promise.all([
+      listTasks(projectId),
+      listTaskDependencies(projectId),
+      taskTree(projectId),
+      listMilestones(),
+      projectDashboard(projectId),
+      projectReportSnapshot(projectId),
+      projectBudgetSnapshot(projectId),
+      listRecurringTaskRules(projectId),
+      timeEntries(projectId),
+      timerState()
+    ]);
+
+    tasks = nextTasks;
+    taskDependencies = nextDependencies;
+    taskTreeRows = nextTree;
+    milestones = nextMilestones;
+    projectDashboardSummary = nextDashboard;
+    projectReportSummary = nextReport;
+    projectBudgetSummary = nextBudget;
+    recurringTaskRules = nextRecurringRules;
+    recentTimeEntries = nextTimeEntries;
+    workspaceTimer = nextTimer;
 
     if (activeSearchQuery) {
       searchResults = await searchTasks({ query: activeSearchQuery, project_id: projectId });
@@ -958,6 +1059,25 @@
     });
   }
 
+  async function handleExportReportCsv() {
+    if (!selectedProjectId) {
+      error = "Select a project before exporting a report CSV.";
+      return;
+    }
+
+    if (!reportCsvOutputPath.trim()) {
+      error = "Report CSV output path is required.";
+      return;
+    }
+
+    await run(async () => {
+      await exportProjectReportCsv({
+        project_id: selectedProjectId,
+        output_path: reportCsvOutputPath.trim()
+      });
+    });
+  }
+
   async function handleBackupWorkspace() {
     if (!backupOutputPath.trim()) {
       error = "Backup output path is required.";
@@ -1085,7 +1205,12 @@
 
   function buildPdfOutputPath(workspacePath: string, projectName: string) {
     const slug = projectName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-    return `${workspacePath}.${slug || "project"}-summary.pdf`;
+    return `${workspacePath}.${slug || "project"}-report.pdf`;
+  }
+
+  function buildReportCsvOutputPath(workspacePath: string, projectName: string) {
+    const slug = projectName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    return `${workspacePath}.${slug || "project"}-report.csv`;
   }
 
   function buildBackupOutputPath(workspacePath: string) {
@@ -1117,6 +1242,19 @@
 
   function formatLocalizedDate(value: string | null) {
     return formatDate(value, currentLocale);
+  }
+
+  function calendarEventLabel(sourceType: string) {
+    switch (sourceType) {
+      case "task_start":
+        return "Task start";
+      case "task_due":
+        return "Task due";
+      case "milestone":
+        return "Milestone";
+      default:
+        return "Event";
+    }
   }
 
   function formatDuration(durationMs: number) {
@@ -1411,6 +1549,12 @@
             <button class:selected={taskViewMode === "gantt"} on:click={() => (taskViewMode = "gantt")}>
               Gantt
             </button>
+            <button
+              class:selected={taskViewMode === "calendar"}
+              on:click={() => (taskViewMode = "calendar")}
+            >
+              Calendar
+            </button>
           </div>
         </div>
 
@@ -1451,8 +1595,8 @@
             Search for "{activeSearchQuery}" matched {formatLocalizedNumber(searchResults.length)} tasks in this
             project.
           {:else}
-            Shared filters drive the list, Kanban, and Gantt views while Sprint 8 adds
-            dependency authoring and direct schedule editing on the same task model.
+            Shared filters drive the list, Kanban, Gantt, and calendar views while Sprint 10
+            layers reporting and dated planning on top of the same task model.
           {/if}
         </p>
 
@@ -1468,6 +1612,30 @@
                 {/each}
               </div>
               <button class="secondary-button" on:click={zoomToFitGantt}>Fit</button>
+            </div>
+          </div>
+        {:else if taskViewMode === "calendar"}
+          <div class="zoom-toolbar">
+            <p class="eyebrow">Month</p>
+            <div class="row-actions">
+              <button
+                class="secondary-button"
+                on:click={() => (calendarMonthAnchor = shiftCalendarMonth(calendarMonthAnchor, -1))}
+              >
+                Prev
+              </button>
+              <button
+                class="secondary-button"
+                on:click={() => (calendarMonthAnchor = currentCalendarMonthAnchor())}
+              >
+                Today
+              </button>
+              <button
+                class="secondary-button"
+                on:click={() => (calendarMonthAnchor = shiftCalendarMonth(calendarMonthAnchor, 1))}
+              >
+                Next
+              </button>
             </div>
           </div>
         {/if}
@@ -1640,6 +1808,56 @@
                     </defs>
                   </svg>
                 </div>
+              </div>
+            </div>
+          {/if}
+        {:else if taskViewMode === "calendar"}
+          {#if !calendarModel.weeks.some((week) => week.some((day) => day.events.length > 0))}
+            <p class="empty">Add task start dates, due dates, or milestone dates to populate the calendar.</p>
+          {:else}
+            <div class="calendar-frame">
+              <div class="calendar-header">
+                <strong>{calendarModel.monthLabel}</strong>
+                <small>{formatLocalizedNumber(matchingTaskCount)} filtered tasks visible in this month view.</small>
+              </div>
+              <div class="calendar-weekdays">
+                {#each calendarWeekdayLabels as label}
+                  <div>{label}</div>
+                {/each}
+              </div>
+              <div class="calendar-grid">
+                {#each calendarModel.weeks as week}
+                  {#each week as day}
+                    <article class="calendar-day" class:outside-month={!day.inMonth} class:today={day.isToday}>
+                      <div class="calendar-day-header">
+                        <strong>{day.dayNumber}</strong>
+                        {#if day.isToday}
+                          <span class="task-chip">Today</span>
+                        {/if}
+                      </div>
+                      <div class="calendar-events">
+                        {#each day.events as event}
+                          <button
+                            class="calendar-event"
+                            class:milestone={event.source_type === "milestone"}
+                            class:start={event.source_type === "task_start"}
+                            class:due={event.source_type === "task_due"}
+                            on:click={() =>
+                              event.source_type !== "milestone" && (selectedTaskId = event.source_id)}
+                          >
+                            <strong>{event.title}</strong>
+                            <small>
+                              {calendarEventLabel(event.source_type)}
+                              {#if event.assignee_name}
+                                · {event.assignee_name}
+                              {/if}
+                            </small>
+                          </button>
+                        {/each}
+                      </div>
+                    </article>
+                  {/each}
+                {/each}
               </div>
             </div>
           {/if}
@@ -2192,6 +2410,144 @@
 
     <section class="workspace-panel">
       <article class="panel">
+        <p class="eyebrow">Reports</p>
+        {#if !selectedProjectId || !projectReportSummary}
+          <p class="empty">Select a project to review burndown, burnup, velocity, and utilization.</p>
+        {:else}
+          <div class="metric-grid">
+            <div class="metric-tile">
+              <span>Peak velocity</span>
+              <strong>{formatLocalizedNumber(peakVelocity(projectReportSummary.velocity))} tasks/week</strong>
+            </div>
+            <div class="metric-tile">
+              <span>Upcoming dated items</span>
+              <strong>{formatLocalizedNumber(upcomingReportEvents.length)}</strong>
+            </div>
+            <div class="metric-tile">
+              <span>Funded budget</span>
+              <strong>
+                {projectReportSummary.budget_currency
+                  ? `${formatLocalizedNumber(projectReportSummary.funded_minor)} ${projectReportSummary.budget_currency}`
+                  : formatLocalizedNumber(projectReportSummary.funded_minor)}
+              </strong>
+            </div>
+          </div>
+
+          <div class="report-grid">
+            <article class="report-card">
+              <div class="report-card-header">
+                <strong>Burndown</strong>
+                <small>{formatLocalizedNumber(latestBurndownRemaining)} remaining</small>
+              </div>
+              {#if burndownPath}
+                <svg aria-label="Burndown chart" class="report-chart" viewBox="0 0 220 72">
+                  <path d={burndownPath} />
+                </svg>
+              {:else}
+                <p class="empty">Burndown appears after task history is recorded.</p>
+              {/if}
+            </article>
+
+            <article class="report-card">
+              <div class="report-card-header">
+                <strong>Burnup</strong>
+                <small>
+                  {formatLocalizedNumber(latestBurnupCompleted)} of
+                  {formatLocalizedNumber(latestBurnupScope)} completed
+                </small>
+              </div>
+              {#if burnupCompletedPath && burnupScopePath}
+                <svg aria-label="Burnup chart" class="report-chart" viewBox="0 0 220 72">
+                  <path class="secondary" d={burnupScopePath} />
+                  <path d={burnupCompletedPath} />
+                </svg>
+              {:else}
+                <p class="empty">Burnup appears after task history is recorded.</p>
+              {/if}
+            </article>
+          </div>
+
+          <div class="two-up report-columns">
+            <div class="task-list compact">
+              {#each projectReportSummary.velocity as bucket}
+                <div class="task-row">
+                  <div>
+                    <strong>{formatLocalizedDate(bucket.week_start)} to {formatLocalizedDate(bucket.week_end)}</strong>
+                    <p>
+                      {formatLocalizedNumber(bucket.completed_task_count)} tasks ·
+                      {formatLocalizedNumber(bucket.completed_estimated_minutes)} estimated minutes
+                    </p>
+                  </div>
+                </div>
+              {/each}
+            </div>
+
+            <div class="task-list compact">
+              {#if projectReportSummary.utilization.length === 0}
+                <p class="empty">Utilization populates after completed time entries exist.</p>
+              {:else}
+                {#each projectReportSummary.utilization as summary}
+                  <div class="task-row">
+                    <div class="utilization-block">
+                      <strong>{summary.member_name}</strong>
+                      <p>
+                        {formatLocalizedNumber(summary.tracked_minutes)} tracked /
+                        {formatLocalizedNumber(summary.available_minutes)} available minutes
+                      </p>
+                      <div class="utilization-bar">
+                        <span style={`width: ${Math.min(100, summary.utilization_ratio * 100)}%`}></span>
+                      </div>
+                    </div>
+                    <strong>{formatUtilizationPercent(summary.utilization_ratio)}</strong>
+                  </div>
+                {/each}
+              {/if}
+            </div>
+          </div>
+        {/if}
+      </article>
+
+      <article class="panel">
+        <p class="eyebrow">Calendar share</p>
+        {#if !selectedProjectId || !projectReportSummary}
+          <p class="empty">Select a project to prepare calendar-based exports and WhatsApp updates.</p>
+        {:else}
+          <label>
+            Report CSV path
+            <input bind:value={reportCsvOutputPath} placeholder="/path/to/project-report.csv" />
+          </label>
+          <button disabled={loading || !selectedProjectId} on:click={handleExportReportCsv}>
+            Export report CSV
+          </button>
+          <p class="panel-note">
+            Sprint 10 reporting stays fully offline and reuses only local task, time-entry, milestone, and
+            budget data.
+          </p>
+          <div class="task-list compact">
+            {#if upcomingReportEvents.length === 0}
+              <p class="empty">No dated task or milestone events fall in the next 14 days.</p>
+            {:else}
+              {#each upcomingReportEvents as event}
+                <div class="task-row">
+                  <div>
+                    <strong>{event.title}</strong>
+                    <p>{formatLocalizedDate(event.date)} · {calendarEventLabel(event.source_type)}</p>
+                    <p>{event.assignee_name ?? "No assignee"} · {event.status}</p>
+                  </div>
+                </div>
+              {/each}
+            {/if}
+          </div>
+          <label>
+            WhatsApp share preview
+            <textarea readonly>{projectReportSummary.whatsapp_share_text}</textarea>
+          </label>
+        {/if}
+      </article>
+    </section>
+
+    <section class="workspace-panel">
+      <article class="panel">
         <p class="eyebrow">{t("settings.title")}</p>
         <div class="two-up">
           <label>
@@ -2242,16 +2598,16 @@
       </article>
 
       <article class="panel">
-        <p class="eyebrow">PDF export</p>
+        <p class="eyebrow">Project report PDF</p>
         <label>
           Output path
-          <input bind:value={pdfOutputPath} placeholder="/path/to/export/project-summary.pdf" />
+          <input bind:value={pdfOutputPath} placeholder="/path/to/export/project-report.pdf" />
         </label>
         <button disabled={loading || !selectedProjectId} on:click={handleExportPdf}>
-          Export project summary
+          Export project report PDF
         </button>
         <p class="panel-note">
-          Generates a local Rust-rendered PDF for the selected project without requiring a browser
+          Generates the offline Rust-rendered Sprint 10 report PDF without requiring a browser
           print pipeline.
         </p>
       </article>
