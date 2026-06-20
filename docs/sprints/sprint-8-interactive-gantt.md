@@ -12,6 +12,7 @@ Turn the Sprint 4 read-only timeline into an editable scheduling surface with de
 - Added drag-to-move and drag-to-resize interactions that persist date changes through `task_update`.
 - Added zoom-to-fit selection and first-class `start_date` entry during task creation.
 - Added an explicit shared `svelte.config.js` plus committed `pnpm-lock.yaml` to stabilize frontend validation across local and CI environments.
+- Pinned the Tauri JS packages to the same `2.10` minor line as the Rust crate resolved in `Cargo.lock` so the smoke build no longer fails on package-version mismatch.
 - Updated the architecture and sprint documentation for the new scheduling layer.
 
 ## Validation
