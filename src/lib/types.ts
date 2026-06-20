@@ -335,6 +335,27 @@ export interface MilestoneCreateRequest {
   status?: string | null;
 }
 
+export interface AttachmentSummary {
+  id: string;
+  project_id: string;
+  task_id: string | null;
+  task_title: string | null;
+  file_name: string;
+  media_type: string | null;
+  byte_size: number;
+  sha256: string;
+  storage_path: string;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface AttachmentCreateRequest {
+  project_id: string;
+  task_id?: string | null;
+  source_path: string;
+  file_name?: string | null;
+}
+
 export interface ProjectTemplateSummary {
   id: string;
   name: string;

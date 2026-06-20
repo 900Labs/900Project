@@ -1,3 +1,4 @@
+import { translateTaskStatus, type SupportedLocale } from "./i18n";
 import type { TaskSummary, TaskTreeNode } from "./types";
 
 export const TASK_STATUS_ORDER = [
@@ -7,14 +8,6 @@ export const TASK_STATUS_ORDER = [
   "review",
   "done"
 ] as const;
-
-const TASK_STATUS_LABELS: Record<string, string> = {
-  backlog: "Backlog",
-  todo: "Todo",
-  in_progress: "In Progress",
-  review: "Review",
-  done: "Done"
-};
 
 export type TaskMoveDirection = "up" | "down" | "left" | "right";
 
@@ -36,8 +29,11 @@ export interface TaskMovePatch {
   position: number;
 }
 
-export function getTaskStatusLabel(status: string): string {
-  return TASK_STATUS_LABELS[status] ?? status.replaceAll("_", " ");
+export function getTaskStatusLabel(
+  status: string,
+  locale: SupportedLocale = "en"
+): string {
+  return translateTaskStatus(locale, status);
 }
 
 export function sortTasksByPosition(tasks: TaskSummary[]): TaskSummary[] {
@@ -76,7 +72,8 @@ export function matchesTaskFilters(task: TaskSummary, filters: TaskFilters): boo
 
 export function buildBoardColumns(
   tasks: TaskSummary[],
-  filters: TaskFilters
+  filters: TaskFilters,
+  locale: SupportedLocale = "en"
 ): TaskBoardColumn[] {
   const filteredTasks = sortTasksByPosition(tasks).filter((task) =>
     matchesTaskFilters(task, filters)
@@ -87,7 +84,7 @@ export function buildBoardColumns(
 
   return [...TASK_STATUS_ORDER, ...extraStatuses].map((status) => ({
     status,
-    label: getTaskStatusLabel(status),
+    label: getTaskStatusLabel(status, locale),
     tasks: filteredTasks.filter((task) => task.status === status)
   }));
 }

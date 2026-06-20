@@ -19,27 +19,29 @@ use crate::{
     error::AppError,
     models::{
         AppLockConfigureRequest, AppLockStatus, AppOverview, AppSettingEntry,
-        AppSettingUpsertRequest, BudgetAllocationCreateRequest, BudgetAllocationRecord,
-        BudgetAllocationSummary, BudgetCategoryCreateRequest, BudgetCategoryRecord,
-        BudgetCategorySummary, BurndownPoint, BurnupPoint, CalendarEventSummary,
-        ChangeLogEntryRecord, ConflictSummary, ExportArtifact, ExportManifest,
-        ExportProjectBundleRequest, ExportProjectPdfRequest, ExportProjectReportCsvRequest,
-        ImportProjectBundleRequest, ImportProjectBundleResult, LabelCreateRequest, LabelRecord,
-        LabelSummary, ManifestFileEntry, MilestoneCreateRequest, MilestoneRecord, MilestoneSummary,
-        ProjectBudgetSnapshot, ProjectBundlePayload, ProjectCreateRequest, ProjectDashboard,
-        ProjectRecord, ProjectReportSnapshot, ProjectSummary, ProjectTemplateSummary,
-        ProjectUpdateRequest, RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary,
-        TaskCreateRequest, TaskDependencyCreateRequest, TaskDependencyRecord,
-        TaskDependencySummary, TaskLabelRecord, TaskRecord, TaskSearchRequest, TaskSummary,
-        TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberRecord,
-        TeamMemberSummary, TimeEntryRecord, TimeEntrySummary, TimerStartRequest, TimerStateSummary,
-        TimerStopRequest, UtilizationSummary, VelocityBucket, WorkspaceBackupRequest,
+        AppSettingUpsertRequest, AttachmentCreateRequest, AttachmentRecord, AttachmentSummary,
+        BudgetAllocationCreateRequest, BudgetAllocationRecord, BudgetAllocationSummary,
+        BudgetCategoryCreateRequest, BudgetCategoryRecord, BudgetCategorySummary, BurndownPoint,
+        BurnupPoint, CalendarEventSummary, ChangeLogEntryRecord, ConflictSummary, ExportArtifact,
+        ExportManifest, ExportProjectBundleRequest, ExportProjectPdfRequest,
+        ExportProjectReportCsvRequest, ImportProjectBundleRequest, ImportProjectBundleResult,
+        LabelCreateRequest, LabelRecord, LabelSummary, ManifestFileEntry, MilestoneCreateRequest,
+        MilestoneRecord, MilestoneSummary, ProjectBudgetSnapshot, ProjectBundlePayload,
+        ProjectCreateRequest, ProjectDashboard, ProjectRecord, ProjectReportSnapshot,
+        ProjectSummary, ProjectTemplateSummary, ProjectUpdateRequest,
+        RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary, TaskCreateRequest,
+        TaskDependencyCreateRequest, TaskDependencyRecord, TaskDependencySummary, TaskLabelRecord,
+        TaskRecord, TaskSearchRequest, TaskSummary, TaskTreeNode, TaskUpdateRequest,
+        TeamMemberCreateRequest, TeamMemberRecord, TeamMemberSummary, TimeEntryRecord,
+        TimeEntrySummary, TimerStartRequest, TimerStateSummary, TimerStopRequest,
+        UtilizationSummary, VelocityBucket, WorkspaceBackupRequest,
     },
 };
 
 const MIGRATION_0001: &str = include_str!("../../migrations/0001_initial.sql");
 const MIGRATION_0002: &str = include_str!("../../migrations/0002_recurrence_budgets.sql");
-const LATEST_SCHEMA_VERSION: i64 = 2;
+const MIGRATION_0003: &str = include_str!("../../migrations/0003_attachments.sql");
+const LATEST_SCHEMA_VERSION: i64 = 3;
 
 pub struct WorkspaceDatabase {
     path: PathBuf,
@@ -1200,6 +1202,175 @@ impl WorkspaceDatabase {
         Ok(())
     }
 
+    pub fn list_attachments(&self, project_id: &str) -> Result<Vec<AttachmentSummary>, AppError> {
+        let connection = self.open_read_connection()?;
+        ensure_project_exists(&connection, project_id)?;
+        let attachment_root = attachment_storage_root(&self.path);
+        let mut statement = connection.prepare(
+            "SELECT a.id, a.project_id, a.task_id, t.title, a.file_name, a.media_type, a.byte_size,
+                    a.sha256, a.created_at, a.updated_at
+             FROM attachments a
+             LEFT JOIN tasks t ON t.id = a.task_id
+             WHERE a.project_id = ?1
+               AND a.deleted_at IS NULL
+             ORDER BY a.created_at DESC",
+        )?;
+        let rows = statement.query_map([project_id], |row| {
+            let sha256 = row.get::<_, String>(7)?;
+            Ok(AttachmentSummary {
+                id: row.get(0)?,
+                project_id: row.get(1)?,
+                task_id: row.get(2)?,
+                task_title: row.get(3)?,
+                file_name: row.get(4)?,
+                media_type: row.get(5)?,
+                byte_size: row.get(6)?,
+                storage_path: attachment_blob_path(&attachment_root, &sha256)
+                    .display()
+                    .to_string(),
+                sha256,
+                created_at: row.get(8)?,
+                updated_at: row.get(9)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn create_attachment(
+        &self,
+        request: AttachmentCreateRequest,
+        device_id: &str,
+    ) -> Result<AttachmentSummary, AppError> {
+        if request.source_path.trim().is_empty() {
+            return Err(AppError::InvalidInput(
+                "attachment source path is required".into(),
+            ));
+        }
+
+        let source_path = PathBuf::from(request.source_path.trim());
+        if !source_path.is_file() {
+            return Err(AppError::InvalidInput(format!(
+                "attachment source file does not exist: {}",
+                source_path.display()
+            )));
+        }
+
+        let file_name = request
+            .file_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(ToOwned::to_owned)
+            .or_else(|| {
+                source_path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().trim().to_string())
+                    .filter(|value| !value.is_empty())
+            })
+            .ok_or_else(|| AppError::InvalidInput("attachment file name is required".into()))?;
+        let bytes = fs::read(&source_path)?;
+        let sha256 = sha256_hex(&bytes);
+        let media_type = infer_media_type(&source_path);
+        write_attachment_blob(&self.path, &sha256, &bytes)?;
+
+        let id = Uuid::new_v4().to_string();
+        let now = now_ms();
+        {
+            let mut connection = self
+                .writer
+                .lock()
+                .map_err(|_| AppError::State("database mutex poisoned".into()))?;
+            let transaction = connection.transaction()?;
+            ensure_project_exists(&transaction, &request.project_id)?;
+            if let Some(task_id) = request.task_id.as_deref() {
+                let task_project_id: String = transaction
+                    .query_row(
+                        "SELECT project_id FROM tasks WHERE id = ?1",
+                        [task_id],
+                        |row| row.get(0),
+                    )
+                    .map_err(|_| {
+                        AppError::InvalidInput(format!("attachment task does not exist: {task_id}"))
+                    })?;
+                if task_project_id != request.project_id {
+                    return Err(AppError::InvalidInput(
+                        "attachment task must belong to the selected project".into(),
+                    ));
+                }
+            }
+            transaction.execute(
+                "INSERT INTO attachments (
+                    id, project_id, task_id, file_name, media_type, byte_size, sha256, device_id,
+                    version, deleted_at, created_by, updated_by, created_at, updated_at
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1, NULL, NULL, NULL, ?9, ?9)",
+                params![
+                    id,
+                    request.project_id.as_str(),
+                    request.task_id.as_deref(),
+                    file_name.as_str(),
+                    media_type.as_deref(),
+                    bytes.len() as i64,
+                    sha256.as_str(),
+                    device_id,
+                    now
+                ],
+            )?;
+            append_change_log(
+                &transaction,
+                "attachments",
+                &id,
+                "insert",
+                Some(&serde_json::json!({
+                    "project_id": request.project_id,
+                    "task_id": request.task_id,
+                    "file_name": file_name,
+                    "media_type": media_type,
+                    "byte_size": bytes.len(),
+                    "sha256": sha256
+                })),
+                device_id,
+                1,
+            )?;
+            transaction.commit()?;
+        }
+
+        self.fetch_attachment(&id)
+    }
+
+    pub fn delete_attachment(&self, attachment_id: &str, device_id: &str) -> Result<(), AppError> {
+        let mut connection = self
+            .writer
+            .lock()
+            .map_err(|_| AppError::State("database mutex poisoned".into()))?;
+        let transaction = connection.transaction()?;
+        let version = current_version(&transaction, "attachments", attachment_id)? + 1;
+        let now = now_ms();
+        ensure_update_applied(
+            transaction.execute(
+                "UPDATE attachments
+                 SET deleted_at = ?1,
+                     device_id = ?2,
+                     version = ?3,
+                     updated_at = ?4
+                 WHERE id = ?5 AND deleted_at IS NULL",
+                params![now, device_id, version, now, attachment_id],
+            )?,
+            "attachment",
+            attachment_id,
+        )?;
+        append_change_log(
+            &transaction,
+            "attachments",
+            attachment_id,
+            "delete",
+            Some(&serde_json::json!({ "deleted_at": now })),
+            device_id,
+            version,
+        )?;
+        transaction.commit()?;
+        Ok(())
+    }
+
     pub fn project_dashboard(&self, project_id: &str) -> Result<ProjectDashboard, AppError> {
         let connection = self.open_read_connection()?;
         ensure_project_exists(&connection, project_id)?;
@@ -2228,17 +2399,47 @@ impl WorkspaceDatabase {
         let payload = self.build_project_bundle_payload(&request.project_id)?;
         let payload_bytes = serde_json::to_vec_pretty(&payload)
             .map_err(|error| AppError::State(error.to_string()))?;
+        let mut bundle_files = BTreeMap::new();
+        bundle_files.insert("payload.json".to_string(), payload_bytes);
+        for attachment in payload
+            .attachments
+            .iter()
+            .filter(|record| record.deleted_at.is_none())
+        {
+            let archive_path = attachment_archive_path(&attachment.sha256);
+            if bundle_files.contains_key(&archive_path) {
+                continue;
+            }
+            let blob_path =
+                attachment_blob_path(&attachment_storage_root(&self.path), &attachment.sha256);
+            let blob = fs::read(&blob_path).map_err(|_| {
+                AppError::InvalidInput(format!(
+                    "attachment blob missing from local store: {}",
+                    blob_path.display()
+                ))
+            })?;
+            if sha256_hex(&blob) != attachment.sha256 {
+                return Err(AppError::InvalidInput(format!(
+                    "attachment blob checksum mismatch in local store: {}",
+                    attachment.file_name
+                )));
+            }
+            bundle_files.insert(archive_path, blob);
+        }
         let manifest = ExportManifest {
             format_version: 1,
             schema_version: LATEST_SCHEMA_VERSION as u32,
             project_id: payload.project.id.clone(),
             project_name: payload.project.name.clone(),
             exported_at: now_ms(),
-            files: vec![ManifestFileEntry {
-                path: "payload.json".into(),
-                sha256: sha256_hex(&payload_bytes),
-                bytes: payload_bytes.len(),
-            }],
+            files: bundle_files
+                .iter()
+                .map(|(path, bytes)| ManifestFileEntry {
+                    path: path.clone(),
+                    sha256: sha256_hex(bytes),
+                    bytes: bytes.len(),
+                })
+                .collect(),
         };
         let manifest_bytes = serde_json::to_vec_pretty(&manifest)
             .map_err(|error| AppError::State(error.to_string()))?;
@@ -2248,7 +2449,7 @@ impl WorkspaceDatabase {
             fs::create_dir_all(parent)?;
         }
 
-        write_bundle_archive(&output_path, &manifest_bytes, &payload_bytes)?;
+        write_bundle_archive(&output_path, &manifest_bytes, &bundle_files)?;
 
         Ok(ExportArtifact {
             path: output_path.display().to_string(),
@@ -2260,14 +2461,14 @@ impl WorkspaceDatabase {
         &self,
         request: ImportProjectBundleRequest,
     ) -> Result<ImportProjectBundleResult, AppError> {
-        let (manifest, payload) = read_bundle_archive(&request.input_path)?;
+        let (manifest, payload, attachment_files) = read_bundle_archive(&request.input_path)?;
         if manifest.project_id != payload.project.id {
             return Err(AppError::InvalidInput(
                 "bundle manifest project id does not match payload".into(),
             ));
         }
 
-        self.merge_project_bundle(payload)
+        self.merge_project_bundle(payload, attachment_files)
     }
 
     fn build_project_bundle_payload(
@@ -2305,6 +2506,11 @@ impl WorkspaceDatabase {
             .map(|label| label.id.clone())
             .collect::<HashSet<_>>();
         let time_entries = list_time_entry_records(&connection, &task_ids)?;
+        let attachments = list_attachment_records(&connection, project_id)?;
+        let attachment_ids = attachments
+            .iter()
+            .map(|attachment| attachment.id.clone())
+            .collect::<HashSet<_>>();
         let time_entry_ids = time_entries
             .iter()
             .map(|entry| entry.id.clone())
@@ -2328,6 +2534,7 @@ impl WorkspaceDatabase {
             &milestone_ids,
             &dependency_ids,
             &time_entry_ids,
+            &attachment_ids,
         )?;
 
         Ok(ProjectBundlePayload {
@@ -2341,6 +2548,7 @@ impl WorkspaceDatabase {
             labels,
             task_labels,
             time_entries,
+            attachments,
             change_log,
         })
     }
@@ -2348,6 +2556,7 @@ impl WorkspaceDatabase {
     fn merge_project_bundle(
         &self,
         payload: ProjectBundlePayload,
+        attachment_files: BTreeMap<String, Vec<u8>>,
     ) -> Result<ImportProjectBundleResult, AppError> {
         let mut connection = self
             .writer
@@ -2470,6 +2679,18 @@ impl WorkspaceDatabase {
             )?;
         }
 
+        for attachment in &payload.attachments {
+            merge_attachment_record(
+                &transaction,
+                attachment,
+                incoming_history.get(&history_key("attachments", &attachment.id)),
+                &mut conflicts,
+                &mut applied_entity_count,
+                &mut skipped_entity_count,
+                &mut imported_change_log_count,
+            )?;
+        }
+
         if !conflicts.is_empty() {
             return Ok(ImportProjectBundleResult {
                 project_id: payload.project.id,
@@ -2479,6 +2700,27 @@ impl WorkspaceDatabase {
                 imported_change_log_count: 0,
                 conflicts,
             });
+        }
+
+        for attachment in payload
+            .attachments
+            .iter()
+            .filter(|record| record.deleted_at.is_none())
+        {
+            let archive_path = attachment_archive_path(&attachment.sha256);
+            let bytes = attachment_files.get(&archive_path).ok_or_else(|| {
+                AppError::InvalidInput(format!(
+                    "bundle is missing attachment payload for {}",
+                    attachment.file_name
+                ))
+            })?;
+            if sha256_hex(bytes) != attachment.sha256 {
+                return Err(AppError::InvalidInput(format!(
+                    "attachment checksum mismatch for {}",
+                    attachment.file_name
+                )));
+            }
+            write_attachment_blob(&self.path, &attachment.sha256, bytes)?;
         }
 
         transaction.commit()?;
@@ -2725,6 +2967,41 @@ impl WorkspaceDatabase {
             )
             .map_err(|_| {
                 AppError::InvalidInput(format!("milestone does not exist: {milestone_id}"))
+            })
+    }
+
+    fn fetch_attachment(&self, attachment_id: &str) -> Result<AttachmentSummary, AppError> {
+        let connection = self.open_read_connection()?;
+        let attachment_root = attachment_storage_root(&self.path);
+        connection
+            .query_row(
+                "SELECT a.id, a.project_id, a.task_id, t.title, a.file_name, a.media_type,
+                        a.byte_size, a.sha256, a.created_at, a.updated_at
+                 FROM attachments a
+                 LEFT JOIN tasks t ON t.id = a.task_id
+                 WHERE a.id = ?1 AND a.deleted_at IS NULL",
+                [attachment_id],
+                |row| {
+                    let sha256 = row.get::<_, String>(7)?;
+                    Ok(AttachmentSummary {
+                        id: row.get(0)?,
+                        project_id: row.get(1)?,
+                        task_id: row.get(2)?,
+                        task_title: row.get(3)?,
+                        file_name: row.get(4)?,
+                        media_type: row.get(5)?,
+                        byte_size: row.get(6)?,
+                        storage_path: attachment_blob_path(&attachment_root, &sha256)
+                            .display()
+                            .to_string(),
+                        sha256,
+                        created_at: row.get(8)?,
+                        updated_at: row.get(9)?,
+                    })
+                },
+            )
+            .map_err(|_| {
+                AppError::InvalidInput(format!("attachment does not exist: {attachment_id}"))
             })
     }
 
@@ -3124,6 +3401,32 @@ fn merge_time_entry_record(
     )
 }
 
+fn merge_attachment_record(
+    connection: &Connection,
+    attachment: &AttachmentRecord,
+    incoming_history: Option<&Vec<ChangeLogEntryRecord>>,
+    conflicts: &mut Vec<ConflictSummary>,
+    applied_entity_count: &mut usize,
+    skipped_entity_count: &mut usize,
+    imported_change_log_count: &mut usize,
+) -> Result<(), AppError> {
+    let local_version = existing_entity_version(connection, "attachments", &attachment.id)?;
+    merge_entity(
+        connection,
+        "attachments",
+        &attachment.id,
+        attachment.version,
+        incoming_history,
+        local_version.is_some(),
+        local_version,
+        |connection| upsert_attachment_record(connection, attachment),
+        conflicts,
+        applied_entity_count,
+        skipped_entity_count,
+        imported_change_log_count,
+    )
+}
+
 fn existing_entity_version(
     connection: &Connection,
     table: &str,
@@ -3177,42 +3480,56 @@ fn insert_change_log_record(
 fn write_bundle_archive(
     output_path: &Path,
     manifest_bytes: &[u8],
-    payload_bytes: &[u8],
+    bundle_files: &BTreeMap<String, Vec<u8>>,
 ) -> Result<(), AppError> {
     let file = fs::File::create(output_path)?;
     let mut archive = ZipWriter::new(file);
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
     archive.start_file("manifest.json", options)?;
     archive.write_all(manifest_bytes)?;
-    archive.start_file("payload.json", options)?;
-    archive.write_all(payload_bytes)?;
+    for (path, bytes) in bundle_files {
+        archive.start_file(path, options)?;
+        archive.write_all(bytes)?;
+    }
     archive.finish()?;
     Ok(())
 }
 
 fn read_bundle_archive(
     input_path: &str,
-) -> Result<(ExportManifest, ProjectBundlePayload), AppError> {
+) -> Result<
+    (
+        ExportManifest,
+        ProjectBundlePayload,
+        BTreeMap<String, Vec<u8>>,
+    ),
+    AppError,
+> {
     let file = fs::File::open(input_path)?;
     let mut archive = ZipArchive::new(file)?;
 
     let manifest_bytes = read_zip_entry(&mut archive, "manifest.json")?;
-    let payload_bytes = read_zip_entry(&mut archive, "payload.json")?;
     let manifest: ExportManifest = serde_json::from_slice(&manifest_bytes)
         .map_err(|error| AppError::InvalidInput(error.to_string()))?;
-    let payload_entry = manifest
-        .files
-        .iter()
-        .find(|entry| entry.path == "payload.json")
-        .ok_or_else(|| AppError::InvalidInput("bundle manifest is missing payload.json".into()))?;
-    if payload_entry.sha256 != sha256_hex(&payload_bytes) {
-        return Err(AppError::InvalidInput(
-            "bundle checksum validation failed for payload.json".into(),
-        ));
+
+    let mut bundle_files = BTreeMap::new();
+    for entry in &manifest.files {
+        let bytes = read_zip_entry(&mut archive, &entry.path)?;
+        if entry.sha256 != sha256_hex(&bytes) {
+            return Err(AppError::InvalidInput(format!(
+                "bundle checksum validation failed for {}",
+                entry.path
+            )));
+        }
+        bundle_files.insert(entry.path.clone(), bytes);
     }
+
+    let payload_bytes = bundle_files
+        .get("payload.json")
+        .ok_or_else(|| AppError::InvalidInput("bundle manifest is missing payload.json".into()))?;
     let payload: ProjectBundlePayload = serde_json::from_slice(&payload_bytes)
         .map_err(|error| AppError::InvalidInput(error.to_string()))?;
-    Ok((manifest, payload))
+    Ok((manifest, payload, bundle_files))
 }
 
 fn read_zip_entry<R: Read + std::io::Seek>(
@@ -3230,6 +3547,62 @@ fn sha256_hex(bytes: &[u8]) -> String {
     hasher.update(bytes);
     let digest = hasher.finalize();
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn attachment_storage_root(workspace_path: &Path) -> PathBuf {
+    PathBuf::from(format!("{}.attachments", workspace_path.display()))
+}
+
+fn attachment_blob_path(root: &Path, sha256: &str) -> PathBuf {
+    let prefix = sha256.get(0..2).unwrap_or("xx");
+    root.join("blobs").join(prefix).join(sha256)
+}
+
+fn attachment_archive_path(sha256: &str) -> String {
+    format!("attachments/{sha256}")
+}
+
+fn write_attachment_blob(
+    workspace_path: &Path,
+    sha256: &str,
+    bytes: &[u8],
+) -> Result<(), AppError> {
+    let path = attachment_blob_path(&attachment_storage_root(workspace_path), sha256);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    if path.exists() {
+        let existing = fs::read(&path)?;
+        if sha256_hex(&existing) == sha256 {
+            return Ok(());
+        }
+    }
+    fs::write(path, bytes)?;
+    Ok(())
+}
+
+fn infer_media_type(path: &Path) -> Option<String> {
+    let extension = path.extension()?.to_string_lossy().to_ascii_lowercase();
+    let media_type = match extension.as_str() {
+        "pdf" => "application/pdf",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "svg" => "image/svg+xml",
+        "txt" => "text/plain",
+        "csv" => "text/csv",
+        "json" => "application/json",
+        "doc" => "application/msword",
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "xls" => "application/vnd.ms-excel",
+        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "ppt" => "application/vnd.ms-powerpoint",
+        "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "zip" => "application/zip",
+        _ => return None,
+    };
+
+    Some(media_type.to_string())
 }
 
 fn fetch_project_record(
@@ -3507,6 +3880,38 @@ fn list_time_entry_records(
     rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
 }
 
+fn list_attachment_records(
+    connection: &Connection,
+    project_id: &str,
+) -> Result<Vec<AttachmentRecord>, AppError> {
+    let mut statement = connection.prepare(
+        "SELECT id, project_id, task_id, file_name, media_type, byte_size, sha256, device_id,
+                version, deleted_at, created_by, updated_by, created_at, updated_at
+         FROM attachments
+         WHERE project_id = ?1
+         ORDER BY created_at ASC",
+    )?;
+    let rows = statement.query_map([project_id], |row| {
+        Ok(AttachmentRecord {
+            id: row.get(0)?,
+            project_id: row.get(1)?,
+            task_id: row.get(2)?,
+            file_name: row.get(3)?,
+            media_type: row.get(4)?,
+            byte_size: row.get(5)?,
+            sha256: row.get(6)?,
+            device_id: row.get(7)?,
+            version: row.get(8)?,
+            deleted_at: row.get(9)?,
+            created_by: row.get(10)?,
+            updated_by: row.get(11)?,
+            created_at: row.get(12)?,
+            updated_at: row.get(13)?,
+        })
+    })?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+}
+
 fn list_change_log_records(
     connection: &Connection,
     project_id: &str,
@@ -3518,6 +3923,7 @@ fn list_change_log_records(
     milestone_ids: &HashSet<String>,
     dependency_ids: &HashSet<String>,
     time_entry_ids: &HashSet<String>,
+    attachment_ids: &HashSet<String>,
 ) -> Result<Vec<ChangeLogEntryRecord>, AppError> {
     let project_id = project_id.to_string();
     let mut statement = connection.prepare(
@@ -3542,7 +3948,9 @@ fn list_change_log_records(
                 || (entry.entity_type == "task_dependencies"
                     && dependency_ids.contains(&entry.entity_id))
                 || (entry.entity_type == "time_entries"
-                    && time_entry_ids.contains(&entry.entity_id)) =>
+                    && time_entry_ids.contains(&entry.entity_id))
+                || (entry.entity_type == "attachments"
+                    && attachment_ids.contains(&entry.entity_id)) =>
         {
             Some(Ok(entry))
         }
@@ -3920,6 +4328,49 @@ fn upsert_time_entry_record(
     Ok(())
 }
 
+fn upsert_attachment_record(
+    connection: &Connection,
+    record: &AttachmentRecord,
+) -> Result<(), AppError> {
+    connection.execute(
+        "INSERT INTO attachments (
+            id, project_id, task_id, file_name, media_type, byte_size, sha256, device_id,
+            version, deleted_at, created_by, updated_by, created_at, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+         ON CONFLICT(id) DO UPDATE SET
+            project_id = excluded.project_id,
+            task_id = excluded.task_id,
+            file_name = excluded.file_name,
+            media_type = excluded.media_type,
+            byte_size = excluded.byte_size,
+            sha256 = excluded.sha256,
+            device_id = excluded.device_id,
+            version = excluded.version,
+            deleted_at = excluded.deleted_at,
+            created_by = excluded.created_by,
+            updated_by = excluded.updated_by,
+            created_at = excluded.created_at,
+            updated_at = excluded.updated_at",
+        params![
+            record.id,
+            record.project_id,
+            record.task_id,
+            record.file_name,
+            record.media_type,
+            record.byte_size,
+            record.sha256,
+            record.device_id,
+            record.version,
+            record.deleted_at,
+            record.created_by,
+            record.updated_by,
+            record.created_at,
+            record.updated_at
+        ],
+    )?;
+    Ok(())
+}
+
 fn upsert_task_label_record(
     connection: &Connection,
     record: &TaskLabelRecord,
@@ -4123,6 +4574,10 @@ fn run_migrations(connection: &Connection) -> Result<(), AppError> {
     }
     if current_version < 2 {
         connection.execute_batch(MIGRATION_0002)?;
+        connection.pragma_update(None, "user_version", 2_i64)?;
+    }
+    if current_version < 3 {
+        connection.execute_batch(MIGRATION_0003)?;
         connection.pragma_update(None, "user_version", LATEST_SCHEMA_VERSION)?;
     }
     seed_project_templates(connection)?;
@@ -4138,7 +4593,7 @@ fn seed_project_templates(connection: &Connection) -> Result<(), AppError> {
         &str,
         Option<&str>,
         serde_json::Value,
-    ); 3] = [
+    ); 6] = [
         (
             "blank",
             "Blank",
@@ -4190,6 +4645,69 @@ fn seed_project_templates(connection: &Connection) -> Result<(), AppError> {
                 "starter_milestones": [
                     {"title":"Field launch", "status":"pending"},
                     {"title":"Donor submission", "status":"pending"}
+                ]
+            }),
+        ),
+        (
+            "construction",
+            "Construction Delivery",
+            Some("Site planning, procurement, and handover scaffolding."),
+            Some("construction"),
+            r#"["backlog","todo","in_progress","review","done"]"#,
+            Some(
+                r##"[{"name":"Site","color":"#f4c76c"},{"name":"Procurement","color":"#2aa7b5"},{"name":"Safety","color":"#e76f51"}]"##,
+            ),
+            serde_json::json!({
+                "starter_tasks": [
+                    {"title":"Site mobilization", "status":"todo", "priority":"high"},
+                    {"title":"Material procurement", "status":"in_progress", "priority":"high"},
+                    {"title":"Quality inspection", "status":"review", "priority":"medium"}
+                ],
+                "starter_milestones": [
+                    {"title":"Foundation complete", "status":"pending"},
+                    {"title":"Client handover", "status":"pending"}
+                ]
+            }),
+        ),
+        (
+            "agriculture",
+            "Agriculture Program",
+            Some("Season planning, field execution, and harvest reporting."),
+            Some("agriculture"),
+            r#"["backlog","todo","in_progress","review","done"]"#,
+            Some(
+                r##"[{"name":"Field","color":"#2aa7b5"},{"name":"Input","color":"#7ecfbe"},{"name":"Harvest","color":"#f4c76c"}]"##,
+            ),
+            serde_json::json!({
+                "starter_tasks": [
+                    {"title":"Season kickoff", "status":"todo", "priority":"high"},
+                    {"title":"Field monitoring", "status":"in_progress", "priority":"medium"},
+                    {"title":"Yield review", "status":"review", "priority":"medium"}
+                ],
+                "starter_milestones": [
+                    {"title":"Planting complete", "status":"pending"},
+                    {"title":"Harvest report", "status":"pending"}
+                ]
+            }),
+        ),
+        (
+            "government",
+            "Government Delivery",
+            Some("Approval gates, implementation tracking, and public reporting."),
+            Some("government"),
+            r#"["backlog","todo","in_progress","review","done"]"#,
+            Some(
+                r##"[{"name":"Approval","color":"#f4c76c"},{"name":"Policy","color":"#7ecfbe"},{"name":"Field","color":"#2aa7b5"}]"##,
+            ),
+            serde_json::json!({
+                "starter_tasks": [
+                    {"title":"Stakeholder alignment", "status":"todo", "priority":"high"},
+                    {"title":"Implementation rollout", "status":"in_progress", "priority":"medium"},
+                    {"title":"Public status brief", "status":"review", "priority":"medium"}
+                ],
+                "starter_milestones": [
+                    {"title":"Approval received", "status":"pending"},
+                    {"title":"Public launch", "status":"pending"}
                 ]
             }),
         ),
@@ -5538,10 +6056,10 @@ mod tests {
 
     use super::{format_iso_date, WorkspaceDatabase};
     use crate::models::{
-        AppLockConfigureRequest, AppSettingUpsertRequest, BudgetAllocationCreateRequest,
-        BudgetCategoryCreateRequest, ExportProjectBundleRequest, ExportProjectPdfRequest,
-        ExportProjectReportCsvRequest, ImportProjectBundleRequest, LabelCreateRequest,
-        MilestoneCreateRequest, ProjectCreateRequest, ProjectUpdateRequest,
+        AppLockConfigureRequest, AppSettingUpsertRequest, AttachmentCreateRequest,
+        BudgetAllocationCreateRequest, BudgetCategoryCreateRequest, ExportProjectBundleRequest,
+        ExportProjectPdfRequest, ExportProjectReportCsvRequest, ImportProjectBundleRequest,
+        LabelCreateRequest, MilestoneCreateRequest, ProjectCreateRequest, ProjectUpdateRequest,
         RecurringTaskRuleCreateRequest, TaskCreateRequest, TaskDependencyCreateRequest,
         TaskSearchRequest, TaskUpdateRequest, TeamMemberCreateRequest, TimerStartRequest,
         TimerStopRequest, WorkspaceBackupRequest,
@@ -5712,6 +6230,13 @@ mod tests {
         assert!(templates
             .iter()
             .any(|template| template.id == "software-sprint"));
+        assert!(templates
+            .iter()
+            .any(|template| template.id == "construction"));
+        assert!(templates
+            .iter()
+            .any(|template| template.id == "agriculture"));
+        assert!(templates.iter().any(|template| template.id == "government"));
 
         let project = db
             .create_project(
@@ -6189,6 +6714,113 @@ mod tests {
             .list_time_entries(&project.id)
             .expect("list imported entries");
         assert_eq!(imported_entries.len(), 1);
+    }
+
+    #[test]
+    fn stores_content_addressed_attachments_and_exports_them_in_bundles() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let source_workspace = temp_dir.path().join("source.sqlite");
+        let target_workspace = temp_dir.path().join("target.sqlite");
+        let source = WorkspaceDatabase::create(&source_workspace, false, None).expect("source db");
+        let target = WorkspaceDatabase::create(&target_workspace, false, None).expect("target db");
+
+        let project = source
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Attachments".into(),
+                    description: Some("Portable files".into()),
+                    template_id: Some("government".into()),
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-a",
+            )
+            .expect("create project");
+        let task = source
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Review permit pack".into(),
+                    description: None,
+                    status: Some("todo".into()),
+                    priority: Some("high".into()),
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-a",
+            )
+            .expect("create task");
+
+        let source_file = temp_dir.path().join("permit-pack.txt");
+        fs::write(&source_file, "permit-pack-v1").expect("write source attachment");
+
+        source
+            .create_attachment(
+                AttachmentCreateRequest {
+                    project_id: project.id.clone(),
+                    task_id: Some(task.id.clone()),
+                    source_path: source_file.display().to_string(),
+                    file_name: Some("permit-pack.txt".into()),
+                },
+                "device-a",
+            )
+            .expect("create task attachment");
+        source
+            .create_attachment(
+                AttachmentCreateRequest {
+                    project_id: project.id.clone(),
+                    task_id: None,
+                    source_path: source_file.display().to_string(),
+                    file_name: Some("permit-pack-copy.txt".into()),
+                },
+                "device-a",
+            )
+            .expect("create project attachment");
+
+        let attachments = source
+            .list_attachments(&project.id)
+            .expect("list attachments");
+        assert_eq!(attachments.len(), 2);
+        assert_eq!(attachments[0].sha256, attachments[1].sha256);
+        assert!(fs::metadata(&attachments[0].storage_path).is_ok());
+
+        let bundle_path = temp_dir.path().join("attachments.900proj");
+        source
+            .export_project_bundle(ExportProjectBundleRequest {
+                project_id: project.id.clone(),
+                output_path: bundle_path.display().to_string(),
+            })
+            .expect("export attachment bundle");
+
+        let (_manifest, payload, bundle_files) =
+            super::read_bundle_archive(bundle_path.to_str().expect("bundle path str"))
+                .expect("read bundle archive");
+        assert_eq!(payload.attachments.len(), 2);
+        assert_eq!(
+            bundle_files
+                .keys()
+                .filter(|path| path.starts_with("attachments/"))
+                .count(),
+            1
+        );
+
+        let import_result = target
+            .import_project_bundle(ImportProjectBundleRequest {
+                input_path: bundle_path.display().to_string(),
+            })
+            .expect("import attachment bundle");
+        assert!(import_result.conflicts.is_empty());
+
+        let imported_attachments = target
+            .list_attachments(&project.id)
+            .expect("list imported attachments");
+        assert_eq!(imported_attachments.len(), 2);
+        assert!(imported_attachments
+            .iter()
+            .all(|attachment| fs::metadata(&attachment.storage_path).is_ok()));
     }
 
     #[test]

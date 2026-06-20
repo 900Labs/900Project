@@ -372,6 +372,29 @@ pub struct MilestoneCreateRequest {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct AttachmentSummary {
+    pub id: String,
+    pub project_id: String,
+    pub task_id: Option<String>,
+    pub task_title: Option<String>,
+    pub file_name: String,
+    pub media_type: Option<String>,
+    pub byte_size: i64,
+    pub sha256: String,
+    pub storage_path: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct AttachmentCreateRequest {
+    pub project_id: String,
+    pub task_id: Option<String>,
+    pub source_path: String,
+    pub file_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct ProjectTemplateSummary {
     pub id: String,
     pub name: String,
@@ -668,6 +691,24 @@ pub struct TimeEntryRecord {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AttachmentRecord {
+    pub id: String,
+    pub project_id: String,
+    pub task_id: Option<String>,
+    pub file_name: String,
+    pub media_type: Option<String>,
+    pub byte_size: i64,
+    pub sha256: String,
+    pub device_id: String,
+    pub version: i64,
+    pub deleted_at: Option<i64>,
+    pub created_by: Option<String>,
+    pub updated_by: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChangeLogEntryRecord {
     pub id: String,
     pub entity_type: String,
@@ -694,6 +735,8 @@ pub struct ProjectBundlePayload {
     pub labels: Vec<LabelRecord>,
     pub task_labels: Vec<TaskLabelRecord>,
     pub time_entries: Vec<TimeEntryRecord>,
+    #[serde(default)]
+    pub attachments: Vec<AttachmentRecord>,
     pub change_log: Vec<ChangeLogEntryRecord>,
 }
 

@@ -23,4 +23,4 @@ frontend_runner build
 echo "==> Rust checks"
 cargo fmt --check --manifest-path src-tauri/Cargo.toml
 cargo check --manifest-path src-tauri/Cargo.toml
-cargo test --manifest-path src-tauri/Cargo.toml
+cargo test --lib --bins --tests --manifest-path src-tauri/Cargo.toml

@@ -6,6 +6,8 @@ import type {
   AppOverview,
   AppSettingEntry,
   AppSettingUpsertRequest,
+  AttachmentCreateRequest,
+  AttachmentSummary,
   BudgetAllocationCreateRequest,
   BudgetAllocationSummary,
   BudgetCategoryCreateRequest,
@@ -232,6 +234,20 @@ export async function createMilestone(
 
 export async function deleteMilestone(milestoneId: string): Promise<void> {
   return invoke("milestone_delete", { milestoneId });
+}
+
+export async function listAttachments(projectId: string): Promise<AttachmentSummary[]> {
+  return invoke("attachment_list", { projectId });
+}
+
+export async function createAttachment(
+  request: AttachmentCreateRequest
+): Promise<AttachmentSummary> {
+  return invoke("attachment_create", { request });
+}
+
+export async function deleteAttachment(attachmentId: string): Promise<void> {
+  return invoke("attachment_delete", { attachmentId });
 }
 
 export async function listProjectTemplates(): Promise<ProjectTemplateSummary[]> {

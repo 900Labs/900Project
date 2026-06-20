@@ -23,6 +23,7 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 - The current archive contains:
   - `manifest.json`
   - `payload.json`
+  - `attachments/<sha256>` entries for each unique live attachment blob referenced by the payload
 - `manifest.json` stores:
   - bundle format version
   - schema version
@@ -44,6 +45,7 @@ This is the first concrete step from "sync-ready" architecture toward real multi
   - task labels
   - referenced team members
   - time entries
+  - attachments
   - relevant `change_log`
 - Local-only records are excluded:
   - `project_templates`
@@ -71,6 +73,7 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 - Manifest and checksum validation happen before import writes.
 - If any conflicts are detected, the current import returns a conflict report and does not commit partial writes.
 - If no conflicts are detected, import upserts the bundle records and inserts any missing `change_log` entries.
+- When live attachments are present, import also restores their deduplicated content-addressed blobs into the local workspace attachment store before committing the transaction.
 - This gives Sprint 6 a safe transfer path and a reviewable merge report without pretending manual resolution is finished.
 
 ## Command Surface Added In Sprint 6
@@ -79,8 +82,13 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 - `export_project_bundle`
 - `import_project_bundle`
 
+## Sprint 11 Extension: Attachments
+
+- Attachment metadata now participates in bundle export/import as ordinary sync-participating records.
+- Binary content is stored outside SQLite in a workspace-local content-addressed blob store and included in bundles only once per unique SHA-256 hash.
+- Deleted attachment rows still preserve history through `change_log`, but only live attachment blobs are packed into the archive.
+
 ## Follow-on Work
 
 - Manual conflict resolution UI is still intentionally thin.
-- Attachments are not in the bundle yet because the attachment system does not exist yet.
 - Future sync and bundle work should keep the same local-only table boundary and avoid collapsing temporary local state into portable history.

@@ -1,14 +1,33 @@
 import { describe, expect, it } from "vitest";
 
-import { normalizeLocale, translate } from "./i18n";
+import {
+  localeDirection,
+  localizeTemplateName,
+  normalizeLocale,
+  translate,
+  translateTaskStatus
+} from "./i18n";
 
 describe("i18n", () => {
-  it("normalizes unsupported locales to english", () => {
-    expect(normalizeLocale("sw")).toBe("en");
+  it("normalizes locale variants and unsupported locales", () => {
+    expect(normalizeLocale("sw-TZ")).toBe("sw");
+    expect(normalizeLocale("pt-BR")).toBe("en");
   });
 
   it("returns translated copy for supported locales", () => {
     expect(translate("fr", "status.open")).toContain("ouvert");
     expect(translate("en", "status.open")).toBe("Workspace open");
+  });
+
+  it("returns rtl direction only for rtl locales", () => {
+    expect(localeDirection("ar")).toBe("rtl");
+    expect(localeDirection("fr")).toBe("ltr");
+  });
+
+  it("localizes task statuses and template names", () => {
+    expect(translateTaskStatus("es", "in_progress")).toContain("progreso");
+    expect(localizeTemplateName("ar", "construction", "Construction Delivery")).toContain(
+      "تسليم"
+    );
   });
 });
