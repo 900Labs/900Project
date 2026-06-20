@@ -11,6 +11,7 @@ Turn the Sprint 4 read-only timeline into an editable scheduling surface with de
 - Extended the Gantt helper to render dependency lines and compute a visible critical path.
 - Added drag-to-move and drag-to-resize interactions that persist date changes through `task_update`.
 - Added zoom-to-fit selection and first-class `start_date` entry during task creation.
+- Added an explicit shared `svelte.config.js` plus committed `pnpm-lock.yaml` to stabilize frontend validation across local and CI environments.
 - Updated the architecture and sprint documentation for the new scheduling layer.
 
 ## Validation
