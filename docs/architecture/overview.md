@@ -52,4 +52,5 @@ The application follows a three-layer desktop architecture:
 - Sprint 6: workspace backup, `.900proj` bundle transfer, checksum validation, and conflict detection on top of the stable core.
 - Sprint 7: MVP hardening, backend-enforced workspace locking, tighter shell permissions, initial i18n, and release workflow scaffolding.
 - Sprint 8: interactive Gantt editing, dependency authoring, critical-path highlighting, and zoom-to-fit on top of the shared task model.
-- Sprint 9 onward: budgets, recurrence, broader reporting, and richer product slices layered on top of the stable core.
+- Sprint 9: project budgets, donor allocations, and local recurring task generation layered on top of the stable core and existing bundle/change-log model.
+- Sprint 10 onward: broader reporting, calendars, and richer product slices layered on top of the stable core.

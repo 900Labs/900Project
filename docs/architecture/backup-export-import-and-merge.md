@@ -36,6 +36,8 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 - Sync-participating records are included:
   - project
   - tasks
+  - budget categories
+  - budget allocations
   - task dependencies
   - milestones
   - labels
@@ -48,6 +50,7 @@ This is the first concrete step from "sync-ready" architecture toward real multi
   - `recurring_task_rules`
   - `app_settings`
   - `timer_state`
+- Generated recurring tasks are still exported because they are ordinary `tasks` rows with recurrence provenance columns. The rule definitions themselves remain local-only.
 
 ## Merge Model
 

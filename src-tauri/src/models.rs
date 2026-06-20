@@ -77,6 +77,62 @@ pub struct ProjectDashboard {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct BudgetCategorySummary {
+    pub id: String,
+    pub project_id: String,
+    pub name: String,
+    pub amount_minor: i64,
+    pub notes: Option<String>,
+    pub sort_order: i64,
+    pub allocated_minor: i64,
+    pub remaining_minor: i64,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct BudgetCategoryCreateRequest {
+    pub project_id: String,
+    pub name: String,
+    pub amount_minor: i64,
+    pub notes: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BudgetAllocationSummary {
+    pub id: String,
+    pub project_id: String,
+    pub category_id: String,
+    pub category_name: String,
+    pub donor_name: String,
+    pub amount_minor: i64,
+    pub notes: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct BudgetAllocationCreateRequest {
+    pub project_id: String,
+    pub category_id: String,
+    pub donor_name: String,
+    pub amount_minor: i64,
+    pub notes: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ProjectBudgetSnapshot {
+    pub project_id: String,
+    pub budget_amount: Option<i64>,
+    pub budget_currency: Option<String>,
+    pub category_total_minor: i64,
+    pub allocation_total_minor: i64,
+    pub unassigned_minor: Option<i64>,
+    pub categories: Vec<BudgetCategorySummary>,
+    pub allocations: Vec<BudgetAllocationSummary>,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct TaskSummary {
     pub id: String,
     pub project_id: String,
@@ -163,6 +219,43 @@ pub struct TaskDependencyCreateRequest {
     pub successor_id: String,
     pub dependency_type: Option<String>,
     pub lag_minutes: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RecurringTaskRuleSummary {
+    pub id: String,
+    pub project_id: String,
+    pub title: String,
+    pub description: Option<String>,
+    pub status: String,
+    pub priority: String,
+    pub assignee_id: Option<String>,
+    pub estimated_minutes: Option<i64>,
+    pub frequency: String,
+    pub interval_count: i64,
+    pub next_run_date: String,
+    pub last_run_date: Option<String>,
+    pub start_date_offset_days: i64,
+    pub due_date_offset_days: Option<i64>,
+    pub active: bool,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct RecurringTaskRuleCreateRequest {
+    pub project_id: String,
+    pub title: String,
+    pub description: Option<String>,
+    pub status: Option<String>,
+    pub priority: Option<String>,
+    pub assignee_id: Option<String>,
+    pub estimated_minutes: Option<i64>,
+    pub frequency: String,
+    pub interval_count: Option<i64>,
+    pub next_run_date: String,
+    pub start_date_offset_days: Option<i64>,
+    pub due_date_offset_days: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -386,7 +479,45 @@ pub struct TaskRecord {
     pub start_date: Option<String>,
     pub due_date: Option<String>,
     pub estimated_minutes: Option<i64>,
+    #[serde(default)]
+    pub recurrence_rule_id: Option<String>,
+    #[serde(default)]
+    pub recurrence_key: Option<String>,
     pub metadata: String,
+    pub device_id: String,
+    pub version: i64,
+    pub deleted_at: Option<i64>,
+    pub created_by: Option<String>,
+    pub updated_by: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BudgetCategoryRecord {
+    pub id: String,
+    pub project_id: String,
+    pub name: String,
+    pub amount_minor: i64,
+    pub notes: Option<String>,
+    pub sort_order: i64,
+    pub device_id: String,
+    pub version: i64,
+    pub deleted_at: Option<i64>,
+    pub created_by: Option<String>,
+    pub updated_by: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BudgetAllocationRecord {
+    pub id: String,
+    pub project_id: String,
+    pub category_id: String,
+    pub donor_name: String,
+    pub amount_minor: i64,
+    pub notes: Option<String>,
     pub device_id: String,
     pub version: i64,
     pub deleted_at: Option<i64>,
@@ -488,6 +619,10 @@ pub struct ProjectBundlePayload {
     pub project: ProjectRecord,
     pub team_members: Vec<TeamMemberRecord>,
     pub tasks: Vec<TaskRecord>,
+    #[serde(default)]
+    pub budget_categories: Vec<BudgetCategoryRecord>,
+    #[serde(default)]
+    pub budget_allocations: Vec<BudgetAllocationRecord>,
     pub task_dependencies: Vec<TaskDependencyRecord>,
     pub milestones: Vec<MilestoneRecord>,
     pub labels: Vec<LabelRecord>,

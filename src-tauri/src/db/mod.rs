@@ -7,6 +7,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+use chrono::{Days, Local, Months, NaiveDate};
 use rusqlite::{
     backup::Backup, params, Connection, OpenFlags, OptionalExtension, Row, Transaction,
 };
@@ -18,12 +19,15 @@ use crate::{
     error::AppError,
     models::{
         AppLockConfigureRequest, AppLockStatus, AppOverview, AppSettingEntry,
-        AppSettingUpsertRequest, ChangeLogEntryRecord, ConflictSummary, ExportArtifact,
+        AppSettingUpsertRequest, BudgetAllocationCreateRequest, BudgetAllocationRecord,
+        BudgetAllocationSummary, BudgetCategoryCreateRequest, BudgetCategoryRecord,
+        BudgetCategorySummary, ChangeLogEntryRecord, ConflictSummary, ExportArtifact,
         ExportManifest, ExportProjectBundleRequest, ExportProjectPdfRequest,
         ImportProjectBundleRequest, ImportProjectBundleResult, LabelCreateRequest, LabelRecord,
         LabelSummary, ManifestFileEntry, MilestoneCreateRequest, MilestoneRecord, MilestoneSummary,
-        ProjectBundlePayload, ProjectCreateRequest, ProjectDashboard, ProjectRecord,
-        ProjectSummary, ProjectTemplateSummary, ProjectUpdateRequest, TaskCreateRequest,
+        ProjectBudgetSnapshot, ProjectBundlePayload, ProjectCreateRequest, ProjectDashboard,
+        ProjectRecord, ProjectSummary, ProjectTemplateSummary, ProjectUpdateRequest,
+        RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary, TaskCreateRequest,
         TaskDependencyCreateRequest, TaskDependencyRecord, TaskDependencySummary, TaskLabelRecord,
         TaskRecord, TaskSearchRequest, TaskSummary, TaskTreeNode, TaskUpdateRequest,
         TeamMemberCreateRequest, TeamMemberRecord, TeamMemberSummary, TimeEntryRecord,
@@ -33,6 +37,8 @@ use crate::{
 };
 
 const MIGRATION_0001: &str = include_str!("../../migrations/0001_initial.sql");
+const MIGRATION_0002: &str = include_str!("../../migrations/0002_recurrence_budgets.sql");
+const LATEST_SCHEMA_VERSION: i64 = 2;
 
 pub struct WorkspaceDatabase {
     path: PathBuf,
@@ -508,9 +514,10 @@ impl WorkspaceDatabase {
             transaction.execute(
                 "INSERT INTO tasks (
                     id, project_id, parent_id, title, description, status, priority, position,
-                    assignee_id, start_date, due_date, estimated_minutes, metadata, device_id,
-                    version, deleted_at, created_by, updated_by, created_at, updated_at
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, '{}', ?13, 1, NULL, NULL, NULL, ?14, ?14)",
+                    assignee_id, start_date, due_date, estimated_minutes, recurrence_rule_id,
+                    recurrence_key, metadata, device_id, version, deleted_at, created_by,
+                    updated_by, created_at, updated_at
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, NULL, NULL, '{}', ?13, 1, NULL, NULL, NULL, ?14, ?14)",
                 params![
                     id,
                     request.project_id.as_str(),
@@ -1250,6 +1257,535 @@ impl WorkspaceDatabase {
         })
     }
 
+    pub fn project_budget_snapshot(
+        &self,
+        project_id: &str,
+    ) -> Result<ProjectBudgetSnapshot, AppError> {
+        let connection = self.open_read_connection()?;
+        ensure_project_exists(&connection, project_id)?;
+        let project = fetch_project_record(&connection, project_id)?;
+        let category_records = list_budget_category_records(&connection, project_id)?;
+        let allocation_records = list_budget_allocation_records(&connection, project_id)?;
+        let category_names = category_records
+            .iter()
+            .map(|category| (category.id.clone(), category.name.clone()))
+            .collect::<HashMap<_, _>>();
+
+        let mut allocated_by_category = HashMap::<String, i64>::new();
+        let mut allocation_total_minor = 0_i64;
+        let allocations = allocation_records
+            .into_iter()
+            .map(|allocation| {
+                allocation_total_minor += allocation.amount_minor;
+                *allocated_by_category
+                    .entry(allocation.category_id.clone())
+                    .or_insert(0) += allocation.amount_minor;
+
+                BudgetAllocationSummary {
+                    id: allocation.id,
+                    project_id: allocation.project_id,
+                    category_id: allocation.category_id.clone(),
+                    category_name: category_names
+                        .get(&allocation.category_id)
+                        .cloned()
+                        .unwrap_or_else(|| "Unlinked category".into()),
+                    donor_name: allocation.donor_name,
+                    amount_minor: allocation.amount_minor,
+                    notes: allocation.notes,
+                    created_at: allocation.created_at,
+                    updated_at: allocation.updated_at,
+                }
+            })
+            .collect::<Vec<_>>();
+
+        let mut category_total_minor = 0_i64;
+        let categories = category_records
+            .into_iter()
+            .map(|category| {
+                category_total_minor += category.amount_minor;
+                let allocated_minor = allocated_by_category
+                    .get(&category.id)
+                    .copied()
+                    .unwrap_or_default();
+
+                BudgetCategorySummary {
+                    id: category.id,
+                    project_id: category.project_id,
+                    name: category.name,
+                    amount_minor: category.amount_minor,
+                    notes: category.notes,
+                    sort_order: category.sort_order,
+                    allocated_minor,
+                    remaining_minor: category.amount_minor - allocated_minor,
+                    created_at: category.created_at,
+                    updated_at: category.updated_at,
+                }
+            })
+            .collect::<Vec<_>>();
+
+        Ok(ProjectBudgetSnapshot {
+            project_id: project_id.into(),
+            budget_amount: project.budget_amount,
+            budget_currency: project.budget_currency,
+            category_total_minor,
+            allocation_total_minor,
+            unassigned_minor: project
+                .budget_amount
+                .map(|budget_amount| budget_amount - category_total_minor),
+            categories,
+            allocations,
+        })
+    }
+
+    pub fn create_budget_category(
+        &self,
+        request: BudgetCategoryCreateRequest,
+        device_id: &str,
+    ) -> Result<BudgetCategorySummary, AppError> {
+        if request.name.trim().is_empty() {
+            return Err(AppError::InvalidInput(
+                "budget category name is required".into(),
+            ));
+        }
+        if request.amount_minor < 0 {
+            return Err(AppError::InvalidInput(
+                "budget category amount must be zero or greater".into(),
+            ));
+        }
+
+        let id = Uuid::new_v4().to_string();
+        let now = now_ms();
+        {
+            let mut connection = self
+                .writer
+                .lock()
+                .map_err(|_| AppError::State("database mutex poisoned".into()))?;
+            let transaction = connection.transaction()?;
+            ensure_project_exists(&transaction, &request.project_id)?;
+            let sort_order = next_budget_category_sort_order(&transaction, &request.project_id)?;
+            transaction.execute(
+                "INSERT INTO budget_categories (
+                    id, project_id, name, amount_minor, notes, sort_order, device_id, version,
+                    deleted_at, created_by, updated_by, created_at, updated_at
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, NULL, NULL, NULL, ?8, ?8)",
+                params![
+                    id,
+                    request.project_id.as_str(),
+                    request.name.trim(),
+                    request.amount_minor,
+                    request.notes.as_deref(),
+                    sort_order,
+                    device_id,
+                    now
+                ],
+            )?;
+            append_change_log(
+                &transaction,
+                "budget_categories",
+                &id,
+                "insert",
+                Some(&serde_json::json!({
+                    "project_id": request.project_id,
+                    "name": request.name.trim(),
+                    "amount_minor": request.amount_minor,
+                    "notes": request.notes,
+                    "sort_order": sort_order
+                })),
+                device_id,
+                1,
+            )?;
+            transaction.commit()?;
+        }
+
+        self.fetch_budget_category(&id)
+    }
+
+    pub fn delete_budget_category(
+        &self,
+        category_id: &str,
+        device_id: &str,
+    ) -> Result<(), AppError> {
+        let now = now_ms();
+        let mut connection = self
+            .writer
+            .lock()
+            .map_err(|_| AppError::State("database mutex poisoned".into()))?;
+        let transaction = connection.transaction()?;
+        let allocation_ids =
+            list_live_budget_allocation_ids_for_category(&transaction, category_id)?;
+
+        for allocation_id in allocation_ids {
+            let version = current_version(&transaction, "budget_allocations", &allocation_id)? + 1;
+            ensure_update_applied(
+                transaction.execute(
+                    "UPDATE budget_allocations
+                     SET deleted_at = ?1,
+                         device_id = ?2,
+                         version = ?3,
+                         updated_at = ?4
+                     WHERE id = ?5 AND deleted_at IS NULL",
+                    params![now, device_id, version, now, allocation_id.as_str()],
+                )?,
+                "budget allocation",
+                &allocation_id,
+            )?;
+            append_change_log(
+                &transaction,
+                "budget_allocations",
+                &allocation_id,
+                "delete",
+                Some(&serde_json::json!({ "deleted_at": now })),
+                device_id,
+                version,
+            )?;
+        }
+
+        let version = current_version(&transaction, "budget_categories", category_id)? + 1;
+        ensure_update_applied(
+            transaction.execute(
+                "UPDATE budget_categories
+                 SET deleted_at = ?1,
+                     device_id = ?2,
+                     version = ?3,
+                     updated_at = ?4
+                 WHERE id = ?5 AND deleted_at IS NULL",
+                params![now, device_id, version, now, category_id],
+            )?,
+            "budget category",
+            category_id,
+        )?;
+        append_change_log(
+            &transaction,
+            "budget_categories",
+            category_id,
+            "delete",
+            Some(&serde_json::json!({ "deleted_at": now })),
+            device_id,
+            version,
+        )?;
+        transaction.commit()?;
+        Ok(())
+    }
+
+    pub fn create_budget_allocation(
+        &self,
+        request: BudgetAllocationCreateRequest,
+        device_id: &str,
+    ) -> Result<BudgetAllocationSummary, AppError> {
+        if request.donor_name.trim().is_empty() {
+            return Err(AppError::InvalidInput("donor name is required".into()));
+        }
+        if request.amount_minor < 0 {
+            return Err(AppError::InvalidInput(
+                "budget allocation amount must be zero or greater".into(),
+            ));
+        }
+
+        let id = Uuid::new_v4().to_string();
+        let now = now_ms();
+        {
+            let mut connection = self
+                .writer
+                .lock()
+                .map_err(|_| AppError::State("database mutex poisoned".into()))?;
+            let transaction = connection.transaction()?;
+            let category = fetch_budget_category_record(&transaction, &request.category_id)?;
+            if category.project_id != request.project_id {
+                return Err(AppError::InvalidInput(
+                    "budget allocations must stay within the same project".into(),
+                ));
+            }
+
+            transaction.execute(
+                "INSERT INTO budget_allocations (
+                    id, project_id, category_id, donor_name, amount_minor, notes, device_id,
+                    version, deleted_at, created_by, updated_by, created_at, updated_at
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, NULL, NULL, NULL, ?8, ?8)",
+                params![
+                    id,
+                    request.project_id.as_str(),
+                    request.category_id.as_str(),
+                    request.donor_name.trim(),
+                    request.amount_minor,
+                    request.notes.as_deref(),
+                    device_id,
+                    now
+                ],
+            )?;
+            append_change_log(
+                &transaction,
+                "budget_allocations",
+                &id,
+                "insert",
+                Some(&serde_json::json!({
+                    "project_id": request.project_id,
+                    "category_id": request.category_id,
+                    "donor_name": request.donor_name.trim(),
+                    "amount_minor": request.amount_minor,
+                    "notes": request.notes
+                })),
+                device_id,
+                1,
+            )?;
+            transaction.commit()?;
+        }
+
+        self.fetch_budget_allocation(&id)
+    }
+
+    pub fn delete_budget_allocation(
+        &self,
+        allocation_id: &str,
+        device_id: &str,
+    ) -> Result<(), AppError> {
+        let mut connection = self
+            .writer
+            .lock()
+            .map_err(|_| AppError::State("database mutex poisoned".into()))?;
+        let transaction = connection.transaction()?;
+        let version = current_version(&transaction, "budget_allocations", allocation_id)? + 1;
+        let now = now_ms();
+        ensure_update_applied(
+            transaction.execute(
+                "UPDATE budget_allocations
+                 SET deleted_at = ?1,
+                     device_id = ?2,
+                     version = ?3,
+                     updated_at = ?4
+                 WHERE id = ?5 AND deleted_at IS NULL",
+                params![now, device_id, version, now, allocation_id],
+            )?,
+            "budget allocation",
+            allocation_id,
+        )?;
+        append_change_log(
+            &transaction,
+            "budget_allocations",
+            allocation_id,
+            "delete",
+            Some(&serde_json::json!({ "deleted_at": now })),
+            device_id,
+            version,
+        )?;
+        transaction.commit()?;
+        Ok(())
+    }
+
+    pub fn list_recurring_task_rules(
+        &self,
+        project_id: &str,
+    ) -> Result<Vec<RecurringTaskRuleSummary>, AppError> {
+        let connection = self.open_read_connection()?;
+        ensure_project_exists(&connection, project_id)?;
+        list_active_recurring_task_rules(&connection, project_id)
+    }
+
+    pub fn create_recurring_task_rule(
+        &self,
+        request: RecurringTaskRuleCreateRequest,
+        device_id: &str,
+    ) -> Result<RecurringTaskRuleSummary, AppError> {
+        if request.title.trim().is_empty() {
+            return Err(AppError::InvalidInput(
+                "recurring task title is required".into(),
+            ));
+        }
+
+        let interval_count = normalized_interval_count(request.interval_count)?;
+        let next_run_date = parse_iso_date(&request.next_run_date)?;
+        let start_date_offset_days = request.start_date_offset_days.unwrap_or(0);
+        let due_date_offset_days = request.due_date_offset_days;
+        validate_recurrence_offsets(start_date_offset_days, due_date_offset_days)?;
+
+        let id = Uuid::new_v4().to_string();
+        let now = now_ms();
+        let status = request.status.unwrap_or_else(|| "backlog".into());
+        let priority = request.priority.unwrap_or_else(|| "medium".into());
+        {
+            let mut connection = self
+                .writer
+                .lock()
+                .map_err(|_| AppError::State("database mutex poisoned".into()))?;
+            let transaction = connection.transaction()?;
+            ensure_project_exists(&transaction, &request.project_id)?;
+            if let Some(assignee_id) = request.assignee_id.as_deref() {
+                ensure_team_member_exists(&transaction, assignee_id)?;
+            }
+            ensure_supported_recurrence_frequency(&request.frequency)?;
+            transaction.execute(
+                "INSERT INTO recurring_task_rules (
+                    id, project_id, title, description, status, priority, assignee_id,
+                    estimated_minutes, frequency, interval_count, next_run_date, last_run_date,
+                    start_date_offset_days, due_date_offset_days, active, created_at, updated_at
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, NULL, ?12, ?13, 1, ?14, ?14)",
+                params![
+                    id,
+                    request.project_id.as_str(),
+                    request.title.trim(),
+                    request.description.as_deref(),
+                    status.as_str(),
+                    priority.as_str(),
+                    request.assignee_id.as_deref(),
+                    request.estimated_minutes,
+                    request.frequency.as_str(),
+                    interval_count,
+                    format_iso_date(next_run_date),
+                    start_date_offset_days,
+                    due_date_offset_days,
+                    now
+                ],
+            )?;
+            transaction.commit()?;
+        }
+
+        self.materialize_recurring_tasks(device_id)?;
+        self.fetch_recurring_task_rule(&id)
+    }
+
+    pub fn delete_recurring_task_rule(&self, rule_id: &str) -> Result<(), AppError> {
+        let connection = self
+            .writer
+            .lock()
+            .map_err(|_| AppError::State("database mutex poisoned".into()))?;
+        let now = now_ms();
+        ensure_update_applied(
+            connection.execute(
+                "UPDATE recurring_task_rules
+                 SET active = 0,
+                     updated_at = ?1
+                 WHERE id = ?2 AND active = 1",
+                params![now, rule_id],
+            )?,
+            "recurring task rule",
+            rule_id,
+        )?;
+        Ok(())
+    }
+
+    pub fn materialize_recurring_tasks(&self, device_id: &str) -> Result<usize, AppError> {
+        let today = Local::now().date_naive();
+        let today_iso = format_iso_date(today);
+        let now = now_ms();
+        let mut created_count = 0_usize;
+
+        let mut connection = self
+            .writer
+            .lock()
+            .map_err(|_| AppError::State("database mutex poisoned".into()))?;
+        let transaction = connection.transaction()?;
+        let rules = list_due_recurring_rules(&transaction, &today_iso)?;
+
+        for rule in rules {
+            let interval_count = normalized_interval_count(Some(rule.interval_count))?;
+            validate_recurrence_offsets(rule.start_date_offset_days, rule.due_date_offset_days)?;
+            let mut next_run_date = parse_iso_date(&rule.next_run_date)?;
+            let mut last_run_date = rule.last_run_date.clone();
+            let assignee_id = match rule.assignee_id.as_deref() {
+                Some(candidate) if team_member_exists(&transaction, candidate)? => {
+                    Some(candidate.to_string())
+                }
+                _ => None,
+            };
+            let mut guard = 0_u16;
+
+            while next_run_date <= today {
+                if guard > 512 {
+                    return Err(AppError::State(
+                        "recurring task materialization exceeded the catch-up guard".into(),
+                    ));
+                }
+
+                let recurrence_key = format_iso_date(next_run_date);
+                if !recurrence_task_exists(&transaction, &rule.id, &recurrence_key)? {
+                    let task_id = Uuid::new_v4().to_string();
+                    let next_position = next_task_position(&transaction, &rule.project_id)?;
+                    let start_date = Some(format_iso_date(shift_date(
+                        next_run_date,
+                        rule.start_date_offset_days,
+                    )?));
+                    let due_date = rule
+                        .due_date_offset_days
+                        .map(|offset| shift_date(next_run_date, offset))
+                        .transpose()?
+                        .map(format_iso_date);
+
+                    transaction.execute(
+                        "INSERT INTO tasks (
+                            id, project_id, parent_id, title, description, status, priority, position,
+                            assignee_id, start_date, due_date, estimated_minutes, recurrence_rule_id,
+                            recurrence_key, metadata, device_id, version, deleted_at, created_by,
+                            updated_by, created_at, updated_at
+                         ) VALUES (?1, ?2, NULL, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13,
+                                   '{}', ?14, 1, NULL, NULL, NULL, ?15, ?15)",
+                        params![
+                            task_id,
+                            rule.project_id.as_str(),
+                            rule.title.as_str(),
+                            rule.description.as_deref(),
+                            rule.status.as_str(),
+                            rule.priority.as_str(),
+                            next_position,
+                            assignee_id.as_deref(),
+                            start_date.as_deref(),
+                            due_date.as_deref(),
+                            rule.estimated_minutes,
+                            rule.id.as_str(),
+                            recurrence_key.as_str(),
+                            device_id,
+                            now
+                        ],
+                    )?;
+                    append_change_log(
+                        &transaction,
+                        "tasks",
+                        &task_id,
+                        "insert",
+                        Some(&serde_json::json!({
+                            "project_id": rule.project_id.clone(),
+                            "parent_id": serde_json::Value::Null,
+                            "title": rule.title.clone(),
+                            "description": rule.description.clone(),
+                            "status": rule.status.clone(),
+                            "priority": rule.priority.clone(),
+                            "position": next_position,
+                            "assignee_id": assignee_id,
+                            "start_date": start_date,
+                            "due_date": due_date,
+                            "estimated_minutes": rule.estimated_minutes,
+                            "recurrence_rule_id": rule.id.clone(),
+                            "recurrence_key": recurrence_key
+                        })),
+                        device_id,
+                        1,
+                    )?;
+                    created_count += 1;
+                }
+
+                last_run_date = Some(recurrence_key);
+                next_run_date =
+                    advance_recurrence_date(next_run_date, &rule.frequency, interval_count)?;
+                guard += 1;
+            }
+
+            transaction.execute(
+                "UPDATE recurring_task_rules
+                 SET next_run_date = ?1,
+                     last_run_date = ?2,
+                     updated_at = ?3
+                 WHERE id = ?4",
+                params![
+                    format_iso_date(next_run_date),
+                    last_run_date.as_deref(),
+                    now,
+                    rule.id.as_str()
+                ],
+            )?;
+        }
+
+        transaction.commit()?;
+        Ok(created_count)
+    }
+
     pub fn list_project_templates(&self) -> Result<Vec<ProjectTemplateSummary>, AppError> {
         let connection = self.open_read_connection()?;
         let mut statement = connection.prepare(
@@ -1652,7 +2188,7 @@ impl WorkspaceDatabase {
             .map_err(|error| AppError::State(error.to_string()))?;
         let manifest = ExportManifest {
             format_version: 1,
-            schema_version: 1,
+            schema_version: LATEST_SCHEMA_VERSION as u32,
             project_id: payload.project.id.clone(),
             project_name: payload.project.name.clone(),
             exported_at: now_ms(),
@@ -1703,6 +2239,16 @@ impl WorkspaceDatabase {
             .iter()
             .map(|task| task.id.clone())
             .collect::<HashSet<_>>();
+        let budget_categories = list_budget_category_records(&connection, project_id)?;
+        let budget_category_ids = budget_categories
+            .iter()
+            .map(|category| category.id.clone())
+            .collect::<HashSet<_>>();
+        let budget_allocations = list_budget_allocation_records(&connection, project_id)?;
+        let budget_allocation_ids = budget_allocations
+            .iter()
+            .map(|allocation| allocation.id.clone())
+            .collect::<HashSet<_>>();
         let team_members = list_team_member_records_for_tasks(&connection, &task_ids)?;
         let member_ids = team_members
             .iter()
@@ -1734,6 +2280,8 @@ impl WorkspaceDatabase {
             project_id,
             &task_ids,
             &member_ids,
+            &budget_category_ids,
+            &budget_allocation_ids,
             &label_ids,
             &milestone_ids,
             &dependency_ids,
@@ -1744,6 +2292,8 @@ impl WorkspaceDatabase {
             project,
             team_members,
             tasks,
+            budget_categories,
+            budget_allocations,
             task_dependencies,
             milestones,
             labels,
@@ -1783,6 +2333,30 @@ impl WorkspaceDatabase {
                 &transaction,
                 member,
                 incoming_history.get(&history_key("team_members", &member.id)),
+                &mut conflicts,
+                &mut applied_entity_count,
+                &mut skipped_entity_count,
+                &mut imported_change_log_count,
+            )?;
+        }
+
+        for category in &payload.budget_categories {
+            merge_budget_category_record(
+                &transaction,
+                category,
+                incoming_history.get(&history_key("budget_categories", &category.id)),
+                &mut conflicts,
+                &mut applied_entity_count,
+                &mut skipped_entity_count,
+                &mut imported_change_log_count,
+            )?;
+        }
+
+        for allocation in &payload.budget_allocations {
+            merge_budget_allocation_record(
+                &transaction,
+                allocation,
+                incoming_history.get(&history_key("budget_allocations", &allocation.id)),
                 &mut conflicts,
                 &mut applied_entity_count,
                 &mut skipped_entity_count,
@@ -1952,6 +2526,96 @@ impl WorkspaceDatabase {
                 },
             )
             .map_err(|_| AppError::InvalidInput(format!("task dependency does not exist: {dependency_id}")))
+    }
+
+    fn fetch_budget_category(&self, category_id: &str) -> Result<BudgetCategorySummary, AppError> {
+        let connection = self.open_read_connection()?;
+        connection
+            .query_row(
+                "SELECT bc.id, bc.project_id, bc.name, bc.amount_minor, bc.notes, bc.sort_order,
+                        COALESCE(SUM(ba.amount_minor), 0), bc.created_at, bc.updated_at
+                 FROM budget_categories bc
+                 LEFT JOIN budget_allocations ba
+                   ON ba.category_id = bc.id
+                  AND ba.deleted_at IS NULL
+                 WHERE bc.id = ?1
+                   AND bc.deleted_at IS NULL
+                 GROUP BY bc.id, bc.project_id, bc.name, bc.amount_minor, bc.notes, bc.sort_order,
+                          bc.created_at, bc.updated_at",
+                [category_id],
+                |row| {
+                    let amount_minor = row.get::<_, i64>(3)?;
+                    let allocated_minor = row.get::<_, i64>(6)?;
+
+                    Ok(BudgetCategorySummary {
+                        id: row.get(0)?,
+                        project_id: row.get(1)?,
+                        name: row.get(2)?,
+                        amount_minor,
+                        notes: row.get(4)?,
+                        sort_order: row.get(5)?,
+                        allocated_minor,
+                        remaining_minor: amount_minor - allocated_minor,
+                        created_at: row.get(7)?,
+                        updated_at: row.get(8)?,
+                    })
+                },
+            )
+            .map_err(|_| {
+                AppError::InvalidInput(format!("budget category does not exist: {category_id}"))
+            })
+    }
+
+    fn fetch_budget_allocation(
+        &self,
+        allocation_id: &str,
+    ) -> Result<BudgetAllocationSummary, AppError> {
+        let connection = self.open_read_connection()?;
+        connection
+            .query_row(
+                "SELECT ba.id, ba.project_id, ba.category_id, bc.name, ba.donor_name, ba.amount_minor,
+                        ba.notes, ba.created_at, ba.updated_at
+                 FROM budget_allocations ba
+                 INNER JOIN budget_categories bc ON bc.id = ba.category_id
+                 WHERE ba.id = ?1
+                   AND ba.deleted_at IS NULL
+                   AND bc.deleted_at IS NULL",
+                [allocation_id],
+                |row| {
+                    Ok(BudgetAllocationSummary {
+                        id: row.get(0)?,
+                        project_id: row.get(1)?,
+                        category_id: row.get(2)?,
+                        category_name: row.get(3)?,
+                        donor_name: row.get(4)?,
+                        amount_minor: row.get(5)?,
+                        notes: row.get(6)?,
+                        created_at: row.get(7)?,
+                        updated_at: row.get(8)?,
+                    })
+                },
+            )
+            .map_err(|_| AppError::InvalidInput(format!("budget allocation does not exist: {allocation_id}")))
+    }
+
+    fn fetch_recurring_task_rule(
+        &self,
+        rule_id: &str,
+    ) -> Result<RecurringTaskRuleSummary, AppError> {
+        let connection = self.open_read_connection()?;
+        connection
+            .query_row(
+                "SELECT id, project_id, title, description, status, priority, assignee_id,
+                        estimated_minutes, frequency, interval_count, next_run_date, last_run_date,
+                        start_date_offset_days, due_date_offset_days, active, created_at, updated_at
+                 FROM recurring_task_rules
+                 WHERE id = ?1",
+                [rule_id],
+                map_recurring_task_rule_summary,
+            )
+            .map_err(|_| {
+                AppError::InvalidInput(format!("recurring task rule does not exist: {rule_id}"))
+            })
     }
 
     fn fetch_team_member(&self, member_id: &str) -> Result<TeamMemberSummary, AppError> {
@@ -2229,6 +2893,58 @@ fn merge_team_member_record(
         local_version.is_some(),
         local_version,
         |connection| upsert_team_member_record(connection, member),
+        conflicts,
+        applied_entity_count,
+        skipped_entity_count,
+        imported_change_log_count,
+    )
+}
+
+fn merge_budget_category_record(
+    connection: &Connection,
+    category: &BudgetCategoryRecord,
+    incoming_history: Option<&Vec<ChangeLogEntryRecord>>,
+    conflicts: &mut Vec<ConflictSummary>,
+    applied_entity_count: &mut usize,
+    skipped_entity_count: &mut usize,
+    imported_change_log_count: &mut usize,
+) -> Result<(), AppError> {
+    let local_version = existing_entity_version(connection, "budget_categories", &category.id)?;
+    merge_entity(
+        connection,
+        "budget_categories",
+        &category.id,
+        category.version,
+        incoming_history,
+        local_version.is_some(),
+        local_version,
+        |connection| upsert_budget_category_record(connection, category),
+        conflicts,
+        applied_entity_count,
+        skipped_entity_count,
+        imported_change_log_count,
+    )
+}
+
+fn merge_budget_allocation_record(
+    connection: &Connection,
+    allocation: &BudgetAllocationRecord,
+    incoming_history: Option<&Vec<ChangeLogEntryRecord>>,
+    conflicts: &mut Vec<ConflictSummary>,
+    applied_entity_count: &mut usize,
+    skipped_entity_count: &mut usize,
+    imported_change_log_count: &mut usize,
+) -> Result<(), AppError> {
+    let local_version = existing_entity_version(connection, "budget_allocations", &allocation.id)?;
+    merge_entity(
+        connection,
+        "budget_allocations",
+        &allocation.id,
+        allocation.version,
+        incoming_history,
+        local_version.is_some(),
+        local_version,
+        |connection| upsert_budget_allocation_record(connection, allocation),
         conflicts,
         applied_entity_count,
         skipped_entity_count,
@@ -2514,8 +3230,9 @@ fn list_task_records(
 ) -> Result<Vec<TaskRecord>, AppError> {
     let mut statement = connection.prepare(
         "SELECT id, project_id, parent_id, title, description, status, priority, position, assignee_id,
-                start_date, due_date, estimated_minutes, metadata, device_id, version, deleted_at,
-                created_by, updated_by, created_at, updated_at
+                start_date, due_date, estimated_minutes, recurrence_rule_id, recurrence_key,
+                metadata, device_id, version, deleted_at, created_by, updated_by, created_at,
+                updated_at
          FROM tasks
          WHERE project_id = ?1
          ORDER BY position ASC, created_at ASC",
@@ -2534,14 +3251,16 @@ fn list_task_records(
             start_date: row.get(9)?,
             due_date: row.get(10)?,
             estimated_minutes: row.get(11)?,
-            metadata: row.get(12)?,
-            device_id: row.get(13)?,
-            version: row.get(14)?,
-            deleted_at: row.get(15)?,
-            created_by: row.get(16)?,
-            updated_by: row.get(17)?,
-            created_at: row.get(18)?,
-            updated_at: row.get(19)?,
+            recurrence_rule_id: row.get(12)?,
+            recurrence_key: row.get(13)?,
+            metadata: row.get(14)?,
+            device_id: row.get(15)?,
+            version: row.get(16)?,
+            deleted_at: row.get(17)?,
+            created_by: row.get(18)?,
+            updated_by: row.get(19)?,
+            created_at: row.get(20)?,
+            updated_at: row.get(21)?,
         })
     })?;
     rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
@@ -2751,6 +3470,8 @@ fn list_change_log_records(
     project_id: &str,
     task_ids: &HashSet<String>,
     member_ids: &HashSet<String>,
+    budget_category_ids: &HashSet<String>,
+    budget_allocation_ids: &HashSet<String>,
     label_ids: &HashSet<String>,
     milestone_ids: &HashSet<String>,
     dependency_ids: &HashSet<String>,
@@ -2769,6 +3490,10 @@ fn list_change_log_records(
                 || (entry.entity_type == "tasks" && task_ids.contains(&entry.entity_id))
                 || (entry.entity_type == "team_members"
                     && member_ids.contains(&entry.entity_id))
+                || (entry.entity_type == "budget_categories"
+                    && budget_category_ids.contains(&entry.entity_id))
+                || (entry.entity_type == "budget_allocations"
+                    && budget_allocation_ids.contains(&entry.entity_id))
                 || (entry.entity_type == "labels" && label_ids.contains(&entry.entity_id))
                 || (entry.entity_type == "milestones"
                     && milestone_ids.contains(&entry.entity_id))
@@ -2867,13 +3592,95 @@ fn upsert_team_member_record(
     Ok(())
 }
 
+fn upsert_budget_category_record(
+    connection: &Connection,
+    record: &BudgetCategoryRecord,
+) -> Result<(), AppError> {
+    connection.execute(
+        "INSERT INTO budget_categories (
+            id, project_id, name, amount_minor, notes, sort_order, device_id, version, deleted_at,
+            created_by, updated_by, created_at, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+         ON CONFLICT(id) DO UPDATE SET
+            project_id = excluded.project_id,
+            name = excluded.name,
+            amount_minor = excluded.amount_minor,
+            notes = excluded.notes,
+            sort_order = excluded.sort_order,
+            device_id = excluded.device_id,
+            version = excluded.version,
+            deleted_at = excluded.deleted_at,
+            created_by = excluded.created_by,
+            updated_by = excluded.updated_by,
+            created_at = excluded.created_at,
+            updated_at = excluded.updated_at",
+        params![
+            record.id,
+            record.project_id,
+            record.name,
+            record.amount_minor,
+            record.notes,
+            record.sort_order,
+            record.device_id,
+            record.version,
+            record.deleted_at,
+            record.created_by,
+            record.updated_by,
+            record.created_at,
+            record.updated_at
+        ],
+    )?;
+    Ok(())
+}
+
+fn upsert_budget_allocation_record(
+    connection: &Connection,
+    record: &BudgetAllocationRecord,
+) -> Result<(), AppError> {
+    connection.execute(
+        "INSERT INTO budget_allocations (
+            id, project_id, category_id, donor_name, amount_minor, notes, device_id, version,
+            deleted_at, created_by, updated_by, created_at, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+         ON CONFLICT(id) DO UPDATE SET
+            project_id = excluded.project_id,
+            category_id = excluded.category_id,
+            donor_name = excluded.donor_name,
+            amount_minor = excluded.amount_minor,
+            notes = excluded.notes,
+            device_id = excluded.device_id,
+            version = excluded.version,
+            deleted_at = excluded.deleted_at,
+            created_by = excluded.created_by,
+            updated_by = excluded.updated_by,
+            created_at = excluded.created_at,
+            updated_at = excluded.updated_at",
+        params![
+            record.id,
+            record.project_id,
+            record.category_id,
+            record.donor_name,
+            record.amount_minor,
+            record.notes,
+            record.device_id,
+            record.version,
+            record.deleted_at,
+            record.created_by,
+            record.updated_by,
+            record.created_at,
+            record.updated_at
+        ],
+    )?;
+    Ok(())
+}
+
 fn upsert_task_record(connection: &Connection, record: &TaskRecord) -> Result<(), AppError> {
     connection.execute(
         "INSERT INTO tasks (
             id, project_id, parent_id, title, description, status, priority, position, assignee_id,
-            start_date, due_date, estimated_minutes, metadata, device_id, version, deleted_at,
-            created_by, updated_by, created_at, updated_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)
+            start_date, due_date, estimated_minutes, recurrence_rule_id, recurrence_key, metadata,
+            device_id, version, deleted_at, created_by, updated_by, created_at, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)
          ON CONFLICT(id) DO UPDATE SET
             project_id = excluded.project_id,
             parent_id = excluded.parent_id,
@@ -2886,6 +3693,8 @@ fn upsert_task_record(connection: &Connection, record: &TaskRecord) -> Result<()
             start_date = excluded.start_date,
             due_date = excluded.due_date,
             estimated_minutes = excluded.estimated_minutes,
+            recurrence_rule_id = excluded.recurrence_rule_id,
+            recurrence_key = excluded.recurrence_key,
             metadata = excluded.metadata,
             device_id = excluded.device_id,
             version = excluded.version,
@@ -2907,6 +3716,8 @@ fn upsert_task_record(connection: &Connection, record: &TaskRecord) -> Result<()
             record.start_date,
             record.due_date,
             record.estimated_minutes,
+            record.recurrence_rule_id,
+            record.recurrence_key,
             record.metadata,
             record.device_id,
             record.version,
@@ -3268,6 +4079,10 @@ fn run_migrations(connection: &Connection) -> Result<(), AppError> {
         connection.execute_batch(MIGRATION_0001)?;
         connection.pragma_update(None, "user_version", 1_i64)?;
     }
+    if current_version < 2 {
+        connection.execute_batch(MIGRATION_0002)?;
+        connection.pragma_update(None, "user_version", LATEST_SCHEMA_VERSION)?;
+    }
     seed_project_templates(connection)?;
     Ok(())
 }
@@ -3432,9 +4247,10 @@ fn apply_project_template(
             connection.execute(
                 "INSERT INTO tasks (
                     id, project_id, parent_id, title, description, status, priority, position,
-                    assignee_id, start_date, due_date, estimated_minutes, metadata, device_id,
-                    version, deleted_at, created_by, updated_by, created_at, updated_at
-                ) VALUES (?1, ?2, NULL, ?3, NULL, ?4, ?5, ?6, NULL, NULL, NULL, NULL, '{}', ?7, 1, NULL, NULL, NULL, ?8, ?8)",
+                    assignee_id, start_date, due_date, estimated_minutes, recurrence_rule_id,
+                    recurrence_key, metadata, device_id, version, deleted_at, created_by,
+                    updated_by, created_at, updated_at
+                ) VALUES (?1, ?2, NULL, ?3, NULL, ?4, ?5, ?6, NULL, NULL, NULL, NULL, NULL, NULL, '{}', ?7, 1, NULL, NULL, NULL, ?8, ?8)",
                 params![task_id, project_id, title, status, priority, next_position, device_id, now],
             )?;
             append_change_log(
@@ -3549,6 +4365,298 @@ fn upsert_app_setting_value(
     Ok(())
 }
 
+fn list_budget_category_records(
+    connection: &Connection,
+    project_id: &str,
+) -> Result<Vec<BudgetCategoryRecord>, AppError> {
+    let mut statement = connection.prepare(
+        "SELECT id, project_id, name, amount_minor, notes, sort_order, device_id, version,
+                deleted_at, created_by, updated_by, created_at, updated_at
+         FROM budget_categories
+         WHERE project_id = ?1 AND deleted_at IS NULL
+         ORDER BY sort_order ASC, created_at ASC",
+    )?;
+    let rows = statement.query_map([project_id], |row| {
+        Ok(BudgetCategoryRecord {
+            id: row.get(0)?,
+            project_id: row.get(1)?,
+            name: row.get(2)?,
+            amount_minor: row.get(3)?,
+            notes: row.get(4)?,
+            sort_order: row.get(5)?,
+            device_id: row.get(6)?,
+            version: row.get(7)?,
+            deleted_at: row.get(8)?,
+            created_by: row.get(9)?,
+            updated_by: row.get(10)?,
+            created_at: row.get(11)?,
+            updated_at: row.get(12)?,
+        })
+    })?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+}
+
+fn list_budget_allocation_records(
+    connection: &Connection,
+    project_id: &str,
+) -> Result<Vec<BudgetAllocationRecord>, AppError> {
+    let mut statement = connection.prepare(
+        "SELECT id, project_id, category_id, donor_name, amount_minor, notes, device_id, version,
+                deleted_at, created_by, updated_by, created_at, updated_at
+         FROM budget_allocations
+         WHERE project_id = ?1 AND deleted_at IS NULL
+         ORDER BY created_at ASC, donor_name ASC",
+    )?;
+    let rows = statement.query_map([project_id], |row| {
+        Ok(BudgetAllocationRecord {
+            id: row.get(0)?,
+            project_id: row.get(1)?,
+            category_id: row.get(2)?,
+            donor_name: row.get(3)?,
+            amount_minor: row.get(4)?,
+            notes: row.get(5)?,
+            device_id: row.get(6)?,
+            version: row.get(7)?,
+            deleted_at: row.get(8)?,
+            created_by: row.get(9)?,
+            updated_by: row.get(10)?,
+            created_at: row.get(11)?,
+            updated_at: row.get(12)?,
+        })
+    })?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+}
+
+fn list_live_budget_allocation_ids_for_category(
+    connection: &Connection,
+    category_id: &str,
+) -> Result<Vec<String>, AppError> {
+    let mut statement = connection.prepare(
+        "SELECT id
+         FROM budget_allocations
+         WHERE category_id = ?1 AND deleted_at IS NULL
+         ORDER BY created_at ASC",
+    )?;
+    let rows = statement.query_map([category_id], |row| row.get(0))?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+}
+
+fn fetch_budget_category_record(
+    connection: &Connection,
+    category_id: &str,
+) -> Result<BudgetCategoryRecord, AppError> {
+    connection
+        .query_row(
+            "SELECT id, project_id, name, amount_minor, notes, sort_order, device_id, version,
+                    deleted_at, created_by, updated_by, created_at, updated_at
+             FROM budget_categories
+             WHERE id = ?1 AND deleted_at IS NULL",
+            [category_id],
+            |row| {
+                Ok(BudgetCategoryRecord {
+                    id: row.get(0)?,
+                    project_id: row.get(1)?,
+                    name: row.get(2)?,
+                    amount_minor: row.get(3)?,
+                    notes: row.get(4)?,
+                    sort_order: row.get(5)?,
+                    device_id: row.get(6)?,
+                    version: row.get(7)?,
+                    deleted_at: row.get(8)?,
+                    created_by: row.get(9)?,
+                    updated_by: row.get(10)?,
+                    created_at: row.get(11)?,
+                    updated_at: row.get(12)?,
+                })
+            },
+        )
+        .map_err(|_| {
+            AppError::InvalidInput(format!("budget category does not exist: {category_id}"))
+        })
+}
+
+fn list_active_recurring_task_rules(
+    connection: &Connection,
+    project_id: &str,
+) -> Result<Vec<RecurringTaskRuleSummary>, AppError> {
+    let mut statement = connection.prepare(
+        "SELECT id, project_id, title, description, status, priority, assignee_id,
+                estimated_minutes, frequency, interval_count, next_run_date, last_run_date,
+                start_date_offset_days, due_date_offset_days, active, created_at, updated_at
+         FROM recurring_task_rules
+         WHERE project_id = ?1 AND active = 1
+         ORDER BY next_run_date ASC, created_at ASC",
+    )?;
+    let rows = statement.query_map([project_id], map_recurring_task_rule_summary)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+}
+
+fn list_due_recurring_rules(
+    connection: &Connection,
+    today_iso: &str,
+) -> Result<Vec<RecurringTaskRuleSummary>, AppError> {
+    let mut statement = connection.prepare(
+        "SELECT r.id, r.project_id, r.title, r.description, r.status, r.priority, r.assignee_id,
+                r.estimated_minutes, r.frequency, r.interval_count, r.next_run_date,
+                r.last_run_date, r.start_date_offset_days, r.due_date_offset_days, r.active,
+                r.created_at, r.updated_at
+         FROM recurring_task_rules r
+         INNER JOIN projects p ON p.id = r.project_id
+         WHERE r.active = 1
+           AND r.next_run_date <= ?1
+           AND p.deleted_at IS NULL
+         ORDER BY r.next_run_date ASC, r.created_at ASC",
+    )?;
+    let rows = statement.query_map([today_iso], map_recurring_task_rule_summary)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+}
+
+fn next_budget_category_sort_order(
+    connection: &Connection,
+    project_id: &str,
+) -> Result<i64, AppError> {
+    connection
+        .query_row(
+            "SELECT COALESCE(MAX(sort_order), -1) + 1
+             FROM budget_categories
+             WHERE project_id = ?1 AND deleted_at IS NULL",
+            [project_id],
+            |row| row.get(0),
+        )
+        .map_err(Into::into)
+}
+
+fn team_member_exists(connection: &Connection, member_id: &str) -> Result<bool, AppError> {
+    connection
+        .query_row(
+            "SELECT 1 FROM team_members WHERE id = ?1 AND deleted_at IS NULL",
+            [member_id],
+            |_row| Ok(true),
+        )
+        .optional()
+        .map(|result| result.unwrap_or(false))
+        .map_err(Into::into)
+}
+
+fn recurrence_task_exists(
+    connection: &Connection,
+    rule_id: &str,
+    recurrence_key: &str,
+) -> Result<bool, AppError> {
+    connection
+        .query_row(
+            "SELECT 1
+             FROM tasks
+             WHERE recurrence_rule_id = ?1
+               AND recurrence_key = ?2
+               AND deleted_at IS NULL",
+            params![rule_id, recurrence_key],
+            |_row| Ok(true),
+        )
+        .optional()
+        .map(|result| result.unwrap_or(false))
+        .map_err(Into::into)
+}
+
+fn ensure_supported_recurrence_frequency(frequency: &str) -> Result<(), AppError> {
+    if matches!(frequency, "daily" | "weekly" | "monthly") {
+        Ok(())
+    } else {
+        Err(AppError::InvalidInput(format!(
+            "unsupported recurrence frequency: {frequency}"
+        )))
+    }
+}
+
+fn normalized_interval_count(interval_count: Option<i64>) -> Result<i64, AppError> {
+    let value = interval_count.unwrap_or(1);
+    if value <= 0 {
+        Err(AppError::InvalidInput(
+            "recurrence interval must be greater than zero".into(),
+        ))
+    } else {
+        Ok(value)
+    }
+}
+
+fn validate_recurrence_offsets(
+    start_date_offset_days: i64,
+    due_date_offset_days: Option<i64>,
+) -> Result<(), AppError> {
+    if let Some(due_date_offset_days) = due_date_offset_days {
+        if due_date_offset_days < start_date_offset_days {
+            return Err(AppError::InvalidInput(
+                "due-date offset must not be earlier than the start-date offset".into(),
+            ));
+        }
+    }
+
+    Ok(())
+}
+
+fn parse_iso_date(value: &str) -> Result<NaiveDate, AppError> {
+    NaiveDate::parse_from_str(value, "%Y-%m-%d")
+        .map_err(|_| AppError::InvalidInput(format!("invalid ISO date: {value}")))
+}
+
+fn format_iso_date(value: NaiveDate) -> String {
+    value.format("%Y-%m-%d").to_string()
+}
+
+fn shift_date(value: NaiveDate, offset_days: i64) -> Result<NaiveDate, AppError> {
+    if offset_days >= 0 {
+        value
+            .checked_add_days(Days::new(offset_days as u64))
+            .ok_or_else(|| AppError::State("date overflow while shifting recurrence".into()))
+    } else {
+        value
+            .checked_sub_days(Days::new((-offset_days) as u64))
+            .ok_or_else(|| AppError::State("date underflow while shifting recurrence".into()))
+    }
+}
+
+fn advance_recurrence_date(
+    value: NaiveDate,
+    frequency: &str,
+    interval_count: i64,
+) -> Result<NaiveDate, AppError> {
+    ensure_supported_recurrence_frequency(frequency)?;
+    match frequency {
+        "daily" => shift_date(value, interval_count),
+        "weekly" => shift_date(value, interval_count * 7),
+        "monthly" => value
+            .checked_add_months(Months::new(interval_count as u32))
+            .ok_or_else(|| {
+                AppError::State("date overflow while advancing monthly recurrence".into())
+            }),
+        _ => Err(AppError::InvalidInput(format!(
+            "unsupported recurrence frequency: {frequency}"
+        ))),
+    }
+}
+
+fn map_recurring_task_rule_summary(row: &Row<'_>) -> rusqlite::Result<RecurringTaskRuleSummary> {
+    Ok(RecurringTaskRuleSummary {
+        id: row.get(0)?,
+        project_id: row.get(1)?,
+        title: row.get(2)?,
+        description: row.get(3)?,
+        status: row.get(4)?,
+        priority: row.get(5)?,
+        assignee_id: row.get(6)?,
+        estimated_minutes: row.get(7)?,
+        frequency: row.get(8)?,
+        interval_count: row.get(9)?,
+        next_run_date: row.get(10)?,
+        last_run_date: row.get(11)?,
+        start_date_offset_days: row.get(12)?,
+        due_date_offset_days: row.get(13)?,
+        active: row.get::<_, i64>(14)? != 0,
+        created_at: row.get(15)?,
+        updated_at: row.get(16)?,
+    })
+}
+
 fn render_simple_pdf(lines: &[String]) -> Vec<u8> {
     let mut content = String::from("BT\n/F1 12 Tf\n50 790 Td\n16 TL\n");
     for (index, line) in lines.iter().enumerate() {
@@ -3652,15 +4760,17 @@ impl<T> Pipe for T {}
 mod tests {
     use std::fs;
 
+    use chrono::{Days, Local};
     use tempfile::TempDir;
 
     use super::WorkspaceDatabase;
     use crate::models::{
-        AppLockConfigureRequest, AppSettingUpsertRequest, ExportProjectBundleRequest,
-        ExportProjectPdfRequest, ImportProjectBundleRequest, LabelCreateRequest,
-        MilestoneCreateRequest, ProjectCreateRequest, ProjectUpdateRequest, TaskCreateRequest,
-        TaskDependencyCreateRequest, TaskSearchRequest, TaskUpdateRequest, TeamMemberCreateRequest,
-        TimerStartRequest, TimerStopRequest, WorkspaceBackupRequest,
+        AppLockConfigureRequest, AppSettingUpsertRequest, BudgetAllocationCreateRequest,
+        BudgetCategoryCreateRequest, ExportProjectBundleRequest, ExportProjectPdfRequest,
+        ImportProjectBundleRequest, LabelCreateRequest, MilestoneCreateRequest,
+        ProjectCreateRequest, ProjectUpdateRequest, RecurringTaskRuleCreateRequest,
+        TaskCreateRequest, TaskDependencyCreateRequest, TaskSearchRequest, TaskUpdateRequest,
+        TeamMemberCreateRequest, TimerStartRequest, TimerStopRequest, WorkspaceBackupRequest,
     };
 
     #[test]
@@ -3919,6 +5029,173 @@ mod tests {
         assert!(lock_status.enabled);
         assert!(db.verify_app_lock_pin("hash-1").expect("verify stored pin"));
         assert!(!db.verify_app_lock_pin("wrong").expect("reject wrong pin"));
+    }
+
+    #[test]
+    fn materializes_recurring_tasks_without_duplicates() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("workspace.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Recurring".into(),
+                    description: Some("Catch-up generation".into()),
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+        let member = db
+            .create_team_member(
+                TeamMemberCreateRequest {
+                    name: "Nia".into(),
+                    email: None,
+                    role: Some("member".into()),
+                    avatar_color: None,
+                },
+                "device-test",
+            )
+            .expect("create member");
+
+        let first_run = Local::now()
+            .date_naive()
+            .checked_sub_days(Days::new(2))
+            .expect("past date");
+        db.create_recurring_task_rule(
+            RecurringTaskRuleCreateRequest {
+                project_id: project.id.clone(),
+                title: "Daily field sync".into(),
+                description: Some("Collect yesterday's site updates.".into()),
+                status: Some("todo".into()),
+                priority: Some("high".into()),
+                assignee_id: Some(member.id.clone()),
+                estimated_minutes: Some(45),
+                frequency: "daily".into(),
+                interval_count: Some(1),
+                next_run_date: first_run.format("%Y-%m-%d").to_string(),
+                start_date_offset_days: Some(0),
+                due_date_offset_days: Some(1),
+            },
+            "device-test",
+        )
+        .expect("create recurring rule");
+
+        let initial_tasks = db.list_tasks(&project.id).expect("list recurring tasks");
+        assert_eq!(initial_tasks.len(), 3);
+        assert!(initial_tasks
+            .iter()
+            .all(|task| task.title == "Daily field sync"));
+
+        let created_again = db
+            .materialize_recurring_tasks("device-test")
+            .expect("materialize recurring tasks");
+        assert_eq!(created_again, 0);
+        assert_eq!(
+            db.list_tasks(&project.id)
+                .expect("list recurring tasks after second run")
+                .len(),
+            3
+        );
+
+        let rules = db
+            .list_recurring_task_rules(&project.id)
+            .expect("list recurring rules");
+        assert_eq!(rules.len(), 1);
+        assert!(rules[0].last_run_date.is_some());
+        assert!(rules[0].next_run_date > first_run.format("%Y-%m-%d").to_string());
+    }
+
+    #[test]
+    fn round_trips_budget_categories_and_allocations_exactly() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let source_workspace = temp_dir.path().join("source.sqlite");
+        let target_workspace = temp_dir.path().join("target.sqlite");
+        let source = WorkspaceDatabase::create(&source_workspace, false, None).expect("source db");
+        let target = WorkspaceDatabase::create(&target_workspace, false, None).expect("target db");
+
+        let project = source
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Budget transfer".into(),
+                    description: Some("Round-trip budget history".into()),
+                    template_id: Some("ngo".into()),
+                    budget_amount: Some(125_000),
+                    budget_currency: Some("KES".into()),
+                },
+                "device-a",
+            )
+            .expect("create project");
+        let field_category = source
+            .create_budget_category(
+                BudgetCategoryCreateRequest {
+                    project_id: project.id.clone(),
+                    name: "Field delivery".into(),
+                    amount_minor: 60_000,
+                    notes: Some("Transport and site operations".into()),
+                },
+                "device-a",
+            )
+            .expect("create field category");
+        source
+            .create_budget_category(
+                BudgetCategoryCreateRequest {
+                    project_id: project.id.clone(),
+                    name: "Reporting".into(),
+                    amount_minor: 25_000,
+                    notes: Some("Narrative and audit prep".into()),
+                },
+                "device-a",
+            )
+            .expect("create reporting category");
+        source
+            .create_budget_allocation(
+                BudgetAllocationCreateRequest {
+                    project_id: project.id.clone(),
+                    category_id: field_category.id.clone(),
+                    donor_name: "Acme Foundation".into(),
+                    amount_minor: 30_000,
+                    notes: Some("Restricted site-delivery grant".into()),
+                },
+                "device-a",
+            )
+            .expect("create donor allocation");
+
+        let source_snapshot = source
+            .project_budget_snapshot(&project.id)
+            .expect("source budget snapshot");
+        assert_eq!(source_snapshot.category_total_minor, 85_000);
+        assert_eq!(source_snapshot.allocation_total_minor, 30_000);
+        assert_eq!(source_snapshot.unassigned_minor, Some(40_000));
+
+        let bundle_path = temp_dir.path().join("budget-transfer.900proj");
+        source
+            .export_project_bundle(ExportProjectBundleRequest {
+                project_id: project.id.clone(),
+                output_path: bundle_path.display().to_string(),
+            })
+            .expect("export bundle");
+        target
+            .import_project_bundle(ImportProjectBundleRequest {
+                input_path: bundle_path.display().to_string(),
+            })
+            .expect("import bundle");
+
+        let imported_snapshot = target
+            .project_budget_snapshot(&project.id)
+            .expect("imported budget snapshot");
+        assert_eq!(imported_snapshot.category_total_minor, 85_000);
+        assert_eq!(imported_snapshot.allocation_total_minor, 30_000);
+        assert_eq!(imported_snapshot.unassigned_minor, Some(40_000));
+        assert_eq!(imported_snapshot.categories.len(), 2);
+        assert_eq!(imported_snapshot.allocations.len(), 1);
+        assert_eq!(
+            imported_snapshot.allocations[0].donor_name,
+            "Acme Foundation"
+        );
     }
 
     #[test]

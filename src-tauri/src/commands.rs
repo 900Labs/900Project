@@ -7,15 +7,17 @@ use crate::{
     error::{AppError, ErrorPayload},
     models::{
         AppLockConfigureRequest, AppLockStatus, AppLockUnlockRequest, AppOverview, AppSettingEntry,
-        AppSettingUpsertRequest, ExportArtifact, ExportProjectBundleRequest,
-        ExportProjectPdfRequest, ImportProjectBundleRequest, ImportProjectBundleResult,
-        LabelCreateRequest, LabelSummary, MilestoneCreateRequest, MilestoneSummary,
-        ProjectCreateRequest, ProjectDashboard, ProjectSummary, ProjectTemplateSummary,
-        ProjectUpdateRequest, TaskCreateRequest, TaskDependencyCreateRequest,
-        TaskDependencySummary, TaskSearchRequest, TaskSummary, TaskTreeNode, TaskUpdateRequest,
-        TeamMemberCreateRequest, TeamMemberSummary, TimeEntrySummary, TimerStartRequest,
-        TimerStateSummary, TimerStopRequest, WorkspaceBackupRequest, WorkspaceCreateRequest,
-        WorkspaceOpenRequest, WorkspaceStatus,
+        AppSettingUpsertRequest, BudgetAllocationCreateRequest, BudgetAllocationSummary,
+        BudgetCategoryCreateRequest, BudgetCategorySummary, ExportArtifact,
+        ExportProjectBundleRequest, ExportProjectPdfRequest, ImportProjectBundleRequest,
+        ImportProjectBundleResult, LabelCreateRequest, LabelSummary, MilestoneCreateRequest,
+        MilestoneSummary, ProjectBudgetSnapshot, ProjectCreateRequest, ProjectDashboard,
+        ProjectSummary, ProjectTemplateSummary, ProjectUpdateRequest,
+        RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary, TaskCreateRequest,
+        TaskDependencyCreateRequest, TaskDependencySummary, TaskSearchRequest, TaskSummary,
+        TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberSummary,
+        TimeEntrySummary, TimerStartRequest, TimerStateSummary, TimerStopRequest,
+        WorkspaceBackupRequest, WorkspaceCreateRequest, WorkspaceOpenRequest, WorkspaceStatus,
     },
     state::{AppState, WorkspaceContext},
 };
@@ -50,6 +52,9 @@ pub fn workspace_create(
     let path = normalize_workspace_path(&request.workspace_path)?;
     let database = WorkspaceDatabase::create(&path, request.encrypted, request.passphrase)
         .map_err(ErrorPayload::from)?;
+    database
+        .materialize_recurring_tasks(&state.device_id)
+        .map_err(ErrorPayload::from)?;
     state
         .replace_workspace(WorkspaceContext { database })
         .map_err(ErrorPayload::from)?;
@@ -63,6 +68,9 @@ pub fn workspace_open(
 ) -> Result<WorkspaceStatus, ErrorPayload> {
     let path = normalize_workspace_path(&request.workspace_path)?;
     let database = WorkspaceDatabase::open(&path, request.encrypted, request.passphrase)
+        .map_err(ErrorPayload::from)?;
+    database
+        .materialize_recurring_tasks(&state.device_id)
         .map_err(ErrorPayload::from)?;
     state
         .replace_workspace(WorkspaceContext { database })
@@ -142,6 +150,60 @@ pub fn project_dashboard(
 ) -> Result<ProjectDashboard, ErrorPayload> {
     state
         .with_workspace(|db| db.project_dashboard(&project_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn project_budget_snapshot(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<ProjectBudgetSnapshot, ErrorPayload> {
+    state
+        .with_workspace(|db| db.project_budget_snapshot(&project_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn project_budget_category_create(
+    state: State<'_, AppState>,
+    request: BudgetCategoryCreateRequest,
+) -> Result<BudgetCategorySummary, ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| db.create_budget_category(request, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn project_budget_category_delete(
+    state: State<'_, AppState>,
+    category_id: String,
+) -> Result<(), ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| db.delete_budget_category(&category_id, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn project_budget_allocation_create(
+    state: State<'_, AppState>,
+    request: BudgetAllocationCreateRequest,
+) -> Result<BudgetAllocationSummary, ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| db.create_budget_allocation(request, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn project_budget_allocation_delete(
+    state: State<'_, AppState>,
+    allocation_id: String,
+) -> Result<(), ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| db.delete_budget_allocation(&allocation_id, &device_id))
         .map_err(ErrorPayload::from)
 }
 
@@ -234,6 +296,37 @@ pub fn dependency_delete(
     let device_id = state.device_id.clone();
     state
         .with_workspace(|db| db.delete_task_dependency(&dependency_id, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn task_recurrence_list(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<Vec<RecurringTaskRuleSummary>, ErrorPayload> {
+    state
+        .with_workspace(|db| db.list_recurring_task_rules(&project_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn task_recurrence_create(
+    state: State<'_, AppState>,
+    request: RecurringTaskRuleCreateRequest,
+) -> Result<RecurringTaskRuleSummary, ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| db.create_recurring_task_rule(request, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn task_recurrence_delete(
+    state: State<'_, AppState>,
+    rule_id: String,
+) -> Result<(), ErrorPayload> {
+    state
+        .with_workspace(|db| db.delete_recurring_task_rule(&rule_id))
         .map_err(ErrorPayload::from)
 }
 
