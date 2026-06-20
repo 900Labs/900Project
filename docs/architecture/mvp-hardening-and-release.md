@@ -29,8 +29,8 @@ Sprint 7 adds the first hardening layer on top of the offline planning core.
 - It builds signed-ready desktop bundles once release signing material and platform notarization credentials are supplied.
 - The workflow currently uploads artifacts instead of publishing releases automatically because the repo still needs production signing secrets and the dual Windows installer split is not fully automated yet.
 
-## Remaining Gaps
+## Follow-on Notes
 
 - The offline WebView2-bundled Windows installer still needs a dedicated release job path.
 - Signed updater publication still needs secret-backed release credentials and client-side updater integration.
-- French coverage currently targets the main shell and schedule surfaces first, with English fallback for untranslated copy.
+- Sprint 11 later expanded the locale layer to Spanish, Arabic, Swahili, and Hindi, plus RTL document direction for Arabic. Some long-tail shell copy still falls back to English and should keep moving into the shared catalog instead of growing new hard-coded strings.

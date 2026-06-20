@@ -113,7 +113,7 @@ small,
   gap: 1rem;
   padding: 2rem 1.25rem;
   background: rgba(6, 15, 20, 0.66);
-  border-right: 1px solid rgba(125, 161, 170, 0.18);
+  border-inline-end: 1px solid rgba(125, 161, 170, 0.18);
   backdrop-filter: blur(10px);
 }
 
@@ -215,7 +215,7 @@ small,
   display: grid;
   justify-items: end;
   gap: 0.2rem;
-  text-align: right;
+  text-align: end;
 }
 
 .project-tabs,
@@ -286,7 +286,7 @@ small,
 .task-scroll {
   max-height: 39rem;
   overflow: auto;
-  padding-right: 0.25rem;
+  padding-inline-end: 0.25rem;
 }
 
 .task-list {
@@ -475,7 +475,7 @@ small,
   display: grid;
   align-content: start;
   background: rgba(8, 21, 27, 0.96);
-  border-right: 1px solid rgba(125, 161, 170, 0.18);
+  border-inline-end: 1px solid rgba(125, 161, 170, 0.18);
 }
 
 .gantt-row-label {
@@ -488,7 +488,7 @@ small,
   border-bottom: 1px solid rgba(125, 161, 170, 0.08);
   background: transparent;
   color: #dbe9eb;
-  text-align: left;
+  text-align: start;
 }
 
 .gantt-row-label:hover:enabled {
@@ -629,7 +629,7 @@ small,
 }
 
 .calendar-event {
-  text-align: left;
+  text-align: start;
   border-radius: 0.9rem;
   padding: 0.7rem 0.8rem;
   background: rgba(27, 60, 72, 0.86);
@@ -722,6 +722,18 @@ small,
   max-width: 34rem;
 }
 
+.shell[dir="rtl"] {
+  grid-template-columns: minmax(0, 1fr) 22rem;
+}
+
+.shell[dir="rtl"] .sidebar {
+  grid-column: 2;
+}
+
+.shell[dir="rtl"] .content {
+  grid-column: 1;
+}
+
 @media (max-width: 1320px) {
   .toolbar-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -775,7 +787,7 @@ small,
 
   .project-meta {
     justify-items: start;
-    text-align: left;
+    text-align: start;
   }
 
   .kanban-board {

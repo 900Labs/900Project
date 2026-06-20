@@ -20,6 +20,7 @@ The application follows a three-layer desktop architecture:
 ## Data Foundations
 
 - Data is persisted in SQLite.
+- Large binary attachment content is stored in a workspace-local content-addressed blob store outside SQLite.
 - Encryption at rest uses SQLCipher.
 - Sync-participating mutations write to an append-only `change_log`.
 - Transfer and merge behavior is built around replayable operations, not file-copy semantics.
@@ -54,4 +55,4 @@ The application follows a three-layer desktop architecture:
 - Sprint 8: interactive Gantt editing, dependency authoring, critical-path highlighting, and zoom-to-fit on top of the shared task model.
 - Sprint 9: project budgets, donor allocations, and local recurring task generation layered on top of the stable core and existing bundle/change-log model.
 - Sprint 10: project reporting, calendar views, offline CSV export, and WhatsApp-ready share text layered on top of the stable core.
-- Sprint 11 onward: attachments, broader i18n/RTL, and richer product slices layered on top of the stable core.
+- Sprint 11: content-addressed attachments, broader locale coverage, RTL shell direction, and additional sector templates layered on top of the stable core and bundle model.

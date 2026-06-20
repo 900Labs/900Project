@@ -86,3 +86,10 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Calendar month views should project start dates, due dates, and milestones as separate dated events. Reusing Gantt-style spans in the month grid adds complexity quickly and makes small-screen rendering worse.
 - Keep reporting assumptions explicit in docs when the schema does not yet model work calendars or sprint boundaries. The current utilization report uses a fixed 28-day window and weekday `8h/day` capacity, and the velocity report groups by final completion week for tasks that are still done.
 - In this Codex desktop environment, Sprint 10 repeated the local Node tooling hang on `npm exec tsc -- -p tsconfig.json --noEmit`, which produced no diagnostics before manual interruption. Treat frontend CI and normal-terminal reruns as the reliable verification path when this pattern appears.
+
+## Sprint 11 Attachments, i18n, and RTL
+
+- Content-addressed attachments are only trustworthy if the backend verifies blob bytes against the stored SHA-256 during both export and import. File names and storage paths are just presentation details.
+- Locale expansion is easier to keep stable when translated template names, sectors, calendar labels, and task-status labels are derived from stable IDs and enums instead of being persisted as localized database values.
+- In this Codex desktop environment, Sprint 11 repeated the no-diagnostics Node stall for `npm run check`, `npm run test -- src/lib/i18n.test.ts`, and even `npm exec prettier -- --write ...`. Keep documenting the exact command and use CI or a normal terminal as the authoritative frontend signal.
+- Plain `cargo test --manifest-path src-tauri/Cargo.toml` reached a stuck `rustdoc --test` phase in this environment after all unit tests had already passed. The reliable local Rust closeout command for this repo is now `cargo test --lib --bins --tests --manifest-path src-tauri/Cargo.toml`.

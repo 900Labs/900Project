@@ -7,15 +7,16 @@ use crate::{
     error::{AppError, ErrorPayload},
     models::{
         AppLockConfigureRequest, AppLockStatus, AppLockUnlockRequest, AppOverview, AppSettingEntry,
-        AppSettingUpsertRequest, BudgetAllocationCreateRequest, BudgetAllocationSummary,
-        BudgetCategoryCreateRequest, BudgetCategorySummary, ExportArtifact,
-        ExportProjectBundleRequest, ExportProjectPdfRequest, ExportProjectReportCsvRequest,
-        ImportProjectBundleRequest, ImportProjectBundleResult, LabelCreateRequest, LabelSummary,
-        MilestoneCreateRequest, MilestoneSummary, ProjectBudgetSnapshot, ProjectCreateRequest,
-        ProjectDashboard, ProjectReportSnapshot, ProjectSummary, ProjectTemplateSummary,
-        ProjectUpdateRequest, RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary,
-        TaskCreateRequest, TaskDependencyCreateRequest, TaskDependencySummary, TaskSearchRequest,
-        TaskSummary, TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberSummary,
+        AppSettingUpsertRequest, AttachmentCreateRequest, AttachmentSummary,
+        BudgetAllocationCreateRequest, BudgetAllocationSummary, BudgetCategoryCreateRequest,
+        BudgetCategorySummary, ExportArtifact, ExportProjectBundleRequest, ExportProjectPdfRequest,
+        ExportProjectReportCsvRequest, ImportProjectBundleRequest, ImportProjectBundleResult,
+        LabelCreateRequest, LabelSummary, MilestoneCreateRequest, MilestoneSummary,
+        ProjectBudgetSnapshot, ProjectCreateRequest, ProjectDashboard, ProjectReportSnapshot,
+        ProjectSummary, ProjectTemplateSummary, ProjectUpdateRequest,
+        RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary, TaskCreateRequest,
+        TaskDependencyCreateRequest, TaskDependencySummary, TaskSearchRequest, TaskSummary,
+        TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberSummary,
         TimeEntrySummary, TimerStartRequest, TimerStateSummary, TimerStopRequest,
         WorkspaceBackupRequest, WorkspaceCreateRequest, WorkspaceOpenRequest, WorkspaceStatus,
     },
@@ -423,6 +424,38 @@ pub fn milestone_delete(
     let device_id = state.device_id.clone();
     state
         .with_workspace(|db| db.delete_milestone(&milestone_id, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn attachment_list(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<Vec<AttachmentSummary>, ErrorPayload> {
+    state
+        .with_workspace(|db| db.list_attachments(&project_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn attachment_create(
+    state: State<'_, AppState>,
+    request: AttachmentCreateRequest,
+) -> Result<AttachmentSummary, ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| db.create_attachment(request, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn attachment_delete(
+    state: State<'_, AppState>,
+    attachment_id: String,
+) -> Result<(), ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| db.delete_attachment(&attachment_id, &device_id))
         .map_err(ErrorPayload::from)
 }
 

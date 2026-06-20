@@ -5,6 +5,7 @@
     archiveProject,
     configureAppLock,
     backupWorkspace,
+    createAttachment,
     createBudgetAllocation,
     createBudgetCategory,
     createLabel,
@@ -17,6 +18,7 @@
     createWorkspace,
     deleteBudgetAllocation,
     deleteBudgetCategory,
+    deleteAttachment,
     deleteTaskDependency,
     deleteLabel,
     deleteMilestone,
@@ -31,6 +33,7 @@
     importProjectBundle,
     lockAppLock,
     listAppSettings,
+    listAttachments,
     listLabels,
     listMilestones,
     listProjectTemplates,
@@ -74,7 +77,17 @@
     type GanttDragMode,
     type GanttZoom
   } from "./lib/gantt";
-  import { LOCALE_OPTIONS, normalizeLocale, translate, type SupportedLocale } from "./lib/i18n";
+  import {
+    LOCALE_OPTIONS,
+    localeDirection,
+    localizeTemplateDescription,
+    localizeTemplateName,
+    localizeTemplateSector,
+    normalizeLocale,
+    translate,
+    translateCalendarEventLabel,
+    type SupportedLocale
+  } from "./lib/i18n";
   import {
     buildBoardColumns,
     buildVisibleTaskTree,
@@ -98,6 +111,7 @@
   import type {
     AppLockStatus,
     AppOverview,
+    AttachmentSummary,
     CalendarEventSummary,
     AppSettingEntry,
     ProjectBudgetSnapshot,
@@ -120,17 +134,13 @@
 
   type TaskViewMode = "list" | "kanban" | "gantt" | "calendar";
 
-  const TASK_STATUS_OPTIONS = TASK_STATUS_ORDER.map((status) => ({
-    value: status,
-    label: getTaskStatusLabel(status)
-  }));
-
   let status: WorkspaceStatus | null = null;
   let overview: AppOverview | null = null;
   let projects: ProjectSummary[] = [];
   let projectTemplates: ProjectTemplateSummary[] = [];
   let appSettings: AppSettingEntry[] = [];
   let appLockStatus: AppLockStatus = { enabled: false, locked: false };
+  let attachments: AttachmentSummary[] = [];
   let selectedProjectId = "";
   let selectedTaskId = "";
   let tasks: TaskSummary[] = [];
@@ -218,6 +228,9 @@
   let recurrenceDueOffsetDays = "";
 
   let timerDescription = "";
+  let attachmentSourcePath = "";
+  let attachmentFileName = "";
+  let attachmentTaskId = "";
   let pdfOutputPath = "";
   let reportCsvOutputPath = "";
   let backupOutputPath = "";
@@ -247,6 +260,10 @@
   let filteredTasks: TaskSummary[] = [];
   let matchingTaskCount = 0;
   let ganttPreviewTasks: TaskSummary[] = [];
+  let taskStatusOptions = TASK_STATUS_ORDER.map((status) => ({
+    value: status,
+    label: getTaskStatusLabel(status, currentLocale)
+  }));
   let ganttModel = buildGanttModel([], [], [], taskFilters, ganttZoom, currentLocale);
   let calendarModel = buildCalendarMonth([], [], [], taskFilters, calendarMonthAnchor, currentLocale);
   let calendarWeekdayLabels = buildCalendarWeekdayLabels(currentLocale);
@@ -274,7 +291,11 @@
     status: statusFilter,
     searchIds: activeSearchQuery ? new Set(searchResults.map((task) => task.id)) : null
   };
-  $: boardColumns = buildBoardColumns(tasks, taskFilters);
+  $: taskStatusOptions = TASK_STATUS_ORDER.map((status) => ({
+    value: status,
+    label: getTaskStatusLabel(status, currentLocale)
+  }));
+  $: boardColumns = buildBoardColumns(tasks, taskFilters, currentLocale);
   $: visibleTaskTreeRows = buildVisibleTaskTree(taskTreeRows, tasks, taskFilters);
   $: visibleMilestones = selectedProjectId
     ? milestones.filter((milestone) => milestone.project_id === selectedProjectId)
@@ -343,6 +364,9 @@
   $: if (!selectedTemplateId && projectTemplates.length > 0) {
     selectedTemplateId = projectTemplates[0].id;
   }
+  $: if (attachmentTaskId && !tasks.some((task) => task.id === attachmentTaskId)) {
+    attachmentTaskId = "";
+  }
   $: if (selectedProject && selectedProject.id !== projectBudgetEditProjectId) {
     projectBudgetEditProjectId = selectedProject.id;
     projectBudgetEditAmount =
@@ -361,6 +385,10 @@
     reportCsvOutputPath = buildReportCsvOutputPath(status.workspace_path, selectedProject.name);
     backupOutputPath = buildBackupOutputPath(status.workspace_path);
     bundleOutputPath = buildBundleOutputPath(status.workspace_path, selectedProject.name);
+  }
+  $: if (typeof document !== "undefined") {
+    document.documentElement.lang = currentLocale;
+    document.documentElement.dir = localeDirection(currentLocale);
   }
 
   async function run(action: () => Promise<void>) {
@@ -390,6 +418,7 @@
       projects = [];
       projectTemplates = [];
       appSettings = [];
+      attachments = [];
       tasks = [];
       taskDependencies = [];
       taskTreeRows = [];
@@ -414,6 +443,7 @@
       projects = [];
       projectTemplates = [];
       appSettings = [];
+      attachments = [];
       tasks = [];
       taskDependencies = [];
       taskTreeRows = [];
@@ -458,6 +488,7 @@
       taskTreeRows = [];
       searchResults = [];
       recentTimeEntries = [];
+      attachments = [];
       projectDashboardSummary = null;
       projectReportSummary = null;
       projectBudgetSummary = null;
@@ -477,7 +508,8 @@
       nextBudget,
       nextRecurringRules,
       nextTimeEntries,
-      nextTimer
+      nextTimer,
+      nextAttachments
     ] = await Promise.all([
       listTasks(projectId),
       listTaskDependencies(projectId),
@@ -488,7 +520,8 @@
       projectBudgetSnapshot(projectId),
       listRecurringTaskRules(projectId),
       timeEntries(projectId),
-      timerState()
+      timerState(),
+      listAttachments(projectId)
     ]);
 
     tasks = nextTasks;
@@ -501,6 +534,7 @@
     recurringTaskRules = nextRecurringRules;
     recentTimeEntries = nextTimeEntries;
     workspaceTimer = nextTimer;
+    attachments = nextAttachments;
 
     if (activeSearchQuery) {
       searchResults = await searchTasks({ query: activeSearchQuery, project_id: projectId });
@@ -956,6 +990,39 @@
     });
   }
 
+  async function handleCreateAttachment() {
+    if (!selectedProjectId) {
+      error = "Select a project before adding an attachment.";
+      return;
+    }
+
+    if (!attachmentSourcePath.trim()) {
+      error = "Attachment source path is required.";
+      return;
+    }
+
+    await run(async () => {
+      await createAttachment({
+        project_id: selectedProjectId,
+        task_id: attachmentTaskId || null,
+        source_path: attachmentSourcePath.trim(),
+        file_name: attachmentFileName.trim() || null
+      });
+      attachmentSourcePath = "";
+      attachmentFileName = "";
+      await refreshProjectData(selectedProjectId);
+    });
+  }
+
+  async function handleDeleteAttachment(attachmentId: string) {
+    await run(async () => {
+      await deleteAttachment(attachmentId);
+      if (selectedProjectId) {
+        await refreshProjectData(selectedProjectId);
+      }
+    });
+  }
+
   async function handleStartTimer() {
     if (!selectedTask) {
       error = "Select a task before starting a timer.";
@@ -1197,10 +1264,19 @@
 
   function templateName(templateId: string | null) {
     if (!templateId) {
-      return "Custom";
+      return t("template.custom");
     }
 
-    return projectTemplates.find((template) => template.id === templateId)?.name ?? templateId;
+    const template = projectTemplates.find((candidate) => candidate.id === templateId);
+    return localizeTemplateName(currentLocale, templateId, template?.name ?? templateId);
+  }
+
+  function templateDescription(template: ProjectTemplateSummary) {
+    return localizeTemplateDescription(currentLocale, template.id, template.description);
+  }
+
+  function templateSectorLabel(template: ProjectTemplateSummary) {
+    return localizeTemplateSector(currentLocale, template.id, template.sector);
   }
 
   function buildPdfOutputPath(workspacePath: string, projectName: string) {
@@ -1245,16 +1321,23 @@
   }
 
   function calendarEventLabel(sourceType: string) {
-    switch (sourceType) {
-      case "task_start":
-        return "Task start";
-      case "task_due":
-        return "Task due";
-      case "milestone":
-        return "Milestone";
-      default:
-        return "Event";
+    return translateCalendarEventLabel(currentLocale, sourceType);
+  }
+
+  function attachmentScopeLabel(attachment: AttachmentSummary) {
+    return attachment.task_title ?? t("attachments.projectLevel");
+  }
+
+  function formatBytes(value: number) {
+    if (value < 1024) {
+      return `${formatLocalizedNumber(value)} B`;
     }
+
+    if (value < 1024 * 1024) {
+      return `${(value / 1024).toFixed(1)} KB`;
+    }
+
+    return `${(value / (1024 * 1024)).toFixed(1)} MB`;
   }
 
   function formatDuration(durationMs: number) {
@@ -1304,7 +1387,7 @@
   />
 </svelte:head>
 
-<div class="shell">
+<div class="shell" dir={localeDirection(currentLocale)}>
   <aside class="sidebar">
     <div>
       <p class="eyebrow">900 Labs</p>
@@ -1361,7 +1444,7 @@
   <main class="content">
     <section class="hero">
       <div>
-        <p class="eyebrow">Sprint 8</p>
+        <p class="eyebrow">Sprint 11</p>
         <h2>{t("hero.title")}</h2>
       </div>
       <div class:locked={appLockStatus.locked} class:open={status?.is_open && !appLockStatus.locked} class="status-pill">
@@ -1469,7 +1552,9 @@
             Template
             <select bind:value={selectedTemplateId}>
               {#each projectTemplates as template}
-                <option value={template.id}>{template.name}</option>
+                <option value={template.id}>
+                  {localizeTemplateName(currentLocale, template.id, template.name)}
+                </option>
               {/each}
             </select>
           </label>
@@ -1491,7 +1576,7 @@
           <div class="metric-grid">
             <div class="metric-tile">
               <span>Template</span>
-              <strong>{selectedProject ? templateName(selectedProject.template_id) : "Not selected"}</strong>
+              <strong>{selectedProject ? templateName(selectedProject.template_id) : t("template.noneSelected")}</strong>
             </div>
             <div class="metric-tile">
               <span>Total tasks</span>
@@ -1573,7 +1658,7 @@
             Status filter
             <select bind:value={statusFilter}>
               <option value="all">All statuses</option>
-              {#each TASK_STATUS_OPTIONS as option}
+              {#each taskStatusOptions as option}
                 <option value={option.value}>{option.label}</option>
               {/each}
             </select>
@@ -1678,7 +1763,7 @@
                       on:click={() => (selectedTaskId = row.id)}
                     >
                       <span>{row.title}</span>
-                      <small>{getTaskStatusLabel(row.status)}</small>
+                      <small>{getTaskStatusLabel(row.status, currentLocale)}</small>
                     </button>
                   {/each}
                 </div>
@@ -1870,7 +1955,7 @@
                   <div class="task-primary" style={`padding-left: ${0.9 + row.depth * 1.25}rem`}>
                     <strong>{row.title}</strong>
                     <div class="task-meta">
-                      <span class="task-chip">{getTaskStatusLabel(row.status)}</span>
+                      <span class="task-chip">{getTaskStatusLabel(row.status, currentLocale)}</span>
                       <span>{row.priority}</span>
                       <span>{assigneeLabel(row.assignee_id)}</span>
                       <span>{row.due_date ? `Due ${row.due_date}` : "No due date"}</span>
@@ -1982,7 +2067,7 @@
             <label>
               Status
               <select bind:value={taskStatus}>
-                {#each TASK_STATUS_OPTIONS as option}
+                {#each taskStatusOptions as option}
                   <option value={option.value}>{option.label}</option>
                 {/each}
               </select>
@@ -2050,7 +2135,7 @@
             <div class="detail-grid">
               <div>
                 <span>Status</span>
-                <strong>{getTaskStatusLabel(selectedTask.status)}</strong>
+                <strong>{getTaskStatusLabel(selectedTask.status, currentLocale)}</strong>
               </div>
               <div>
                 <span>Priority</span>
@@ -2351,7 +2436,7 @@
             <label>
               Status
               <select bind:value={recurrenceStatus}>
-                {#each TASK_STATUS_OPTIONS as option}
+                {#each taskStatusOptions as option}
                   <option value={option.value}>{option.label}</option>
                 {/each}
               </select>
@@ -2639,16 +2724,65 @@
           Sprint 6 bundles use a zip-backed `.900proj` format with manifest and checksum
           validation before any import writes are attempted.
         </p>
+        <p class="panel-note">{t("attachments.bundleNote")}</p>
       </article>
 
       <article class="panel">
-        <p class="eyebrow">Templates</p>
+        <p class="eyebrow">{t("attachments.title")}</p>
+        <label>
+          {t("attachments.sourcePath")}
+          <input bind:value={attachmentSourcePath} placeholder="/path/to/source/file.pdf" />
+        </label>
+        <label>
+          {t("attachments.fileName")}
+          <input bind:value={attachmentFileName} placeholder="optional-visible-name.pdf" />
+        </label>
+        <label>
+          {t("attachments.linkTask")}
+          <select bind:value={attachmentTaskId}>
+            <option value="">{t("attachments.projectLevel")}</option>
+            {#each tasks as task}
+              <option value={task.id}>{task.title}</option>
+            {/each}
+          </select>
+        </label>
+        <button disabled={loading || !selectedProjectId} on:click={handleCreateAttachment}>
+          {t("attachments.add")}
+        </button>
+        <div class="task-list compact">
+          {#if attachments.length === 0}
+            <p class="empty">{t("attachments.empty")}</p>
+          {:else}
+            {#each attachments as attachment}
+              <div class="task-row">
+                <div>
+                  <strong>{attachment.file_name}</strong>
+                  <p>{attachmentScopeLabel(attachment)} · {formatBytes(attachment.byte_size)}</p>
+                  <p>{attachment.media_type ?? "application/octet-stream"} · {attachment.sha256.slice(0, 12)}</p>
+                  <p>{t("attachments.storagePath")} {attachment.storage_path}</p>
+                </div>
+                <div class="row-actions">
+                  <button class="secondary-button" on:click={() => handleDeleteAttachment(attachment.id)}>
+                    Delete
+                  </button>
+                </div>
+              </div>
+            {/each}
+          {/if}
+        </div>
+      </article>
+
+      <article class="panel">
+        <p class="eyebrow">{t("templates.title")}</p>
         <div class="task-list compact">
           {#each projectTemplates as template}
             <div class="task-row">
               <div>
-                <strong>{template.name}</strong>
-                <p>{template.sector ?? "general"} · {template.description ?? "No description"}</p>
+                <strong>{localizeTemplateName(currentLocale, template.id, template.name)}</strong>
+                <p>
+                  {templateSectorLabel(template) ?? "general"} ·
+                  {templateDescription(template) ?? "No description"}
+                </p>
               </div>
             </div>
           {/each}

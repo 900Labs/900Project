@@ -18,7 +18,7 @@ The script runs:
 - `pnpm run build` when `pnpm` is available, otherwise `npm run build`
 - `cargo fmt --check --manifest-path src-tauri/Cargo.toml`
 - `cargo check --manifest-path src-tauri/Cargo.toml`
-- `cargo test --manifest-path src-tauri/Cargo.toml`
+- `cargo test --lib --bins --tests --manifest-path src-tauri/Cargo.toml`
 
 ## Rust Validation Notes
 
@@ -30,8 +30,10 @@ Example:
 
 ```bash
 CARGO_TARGET_DIR=/tmp/900project-manual-check cargo check --manifest-path src-tauri/Cargo.toml
-CARGO_TARGET_DIR=/tmp/900project-manual-check cargo test --manifest-path src-tauri/Cargo.toml
+CARGO_TARGET_DIR=/tmp/900project-manual-check cargo test --lib --bins --tests --manifest-path src-tauri/Cargo.toml
 ```
+
+- In this environment, plain `cargo test --manifest-path src-tauri/Cargo.toml` reached a quiet `rustdoc --test` phase after the unit-test banner and did not return promptly. Use the explicit `--lib --bins --tests` form for reliable sprint closeout unless you are intentionally validating doc tests.
 
 ## Frontend Validation Notes
 
@@ -42,6 +44,7 @@ CARGO_TARGET_DIR=/tmp/900project-manual-check cargo test --manifest-path src-tau
 - Sprint 8 repeated the pattern for `npm run test`, `npm run check`, Node-20 `npm run check`, targeted `npx eslint`, and single-file `npx vitest`. At that point the issue is broader than one script or one Node major version, so do not waste sprint closeout time pretending a local green run is available in this execution environment.
 - Sprint 9 repeated the pattern again for `npm run check`, which printed only the `svelte-check --tsconfig ./tsconfig.json` startup banner before manual interruption. Treat that as the same known environment limitation, not as a new repo-specific failure, unless a normal terminal reproduces it.
 - Sprint 10 repeated the same behavior for `npm exec tsc -- -p tsconfig.json --noEmit`, which stayed attached with no diagnostics until manual interruption. Record it as the same Codex-local Node stall family unless a normal terminal reproduces the hang.
+- Sprint 11 repeated the same behavior for `npm run check`, `npm run test -- src/lib/i18n.test.ts`, and `npm exec prettier -- --write ...`, all of which printed their startup banner and then remained attached without diagnostics. Treat that as the same Codex-local Node stall family unless a normal terminal reproduces it.
 - Do not quietly remove or skip frontend validation from sprint closeout; record the behavior and keep the docs current if the environment constraint changes.
 
 ## Closeout Expectations
