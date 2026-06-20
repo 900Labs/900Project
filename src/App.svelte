@@ -1366,6 +1366,7 @@
                         x="0"
                         y={ganttModel.headerHeight + ganttModel.milestoneHeight + index * ganttModel.rowHeight}
                       />
+                      <!-- svelte-ignore a11y_no_static_element_interactions -->
                       <rect
                         fill={row.isCritical ? "url(#ganttCriticalGradient)" : "url(#ganttBarGradient)"}
                         height="28"
@@ -1378,6 +1379,7 @@
                         y={row.y}
                         on:pointerdown={(event) => startGanttDrag(row.id, "move", event)}
                       />
+                      <!-- svelte-ignore a11y_no_static_element_interactions -->
                       <rect
                         class="gantt-handle"
                         height="20"
@@ -1388,6 +1390,7 @@
                         y={row.y + 4}
                         on:pointerdown={(event) => startGanttDrag(row.id, "resize-start", event)}
                       />
+                      <!-- svelte-ignore a11y_no_static_element_interactions -->
                       <rect
                         class="gantt-handle"
                         height="20"
