@@ -16,6 +16,8 @@ The initial migration defines these relevant sync-participating tables:
 
 - `projects`
 - `tasks`
+- `budget_categories`
+- `budget_allocations`
 - `team_members`
 - `labels`
 - `milestones`
@@ -24,7 +26,7 @@ The initial migration defines these relevant sync-participating tables:
 - `task_labels`
 - `change_log`
 
-The migration also establishes local-only or future-facing tables that are intentionally present before their full UI surfaces exist:
+The migration also establishes local-only tables or local-only product state that intentionally stay outside export/import history:
 
 - `project_templates`
 - `recurring_task_rules`
@@ -68,6 +70,7 @@ These commands are registered in [`src-tauri/src/lib.rs`](/Users/samirusani/Desk
 - `TaskTreeNode` is a flat row contract with `depth` and `path`, not a recursive nested tree payload. The UI is expected to render indentation from that flat result.
 - Label and milestone list commands currently return workspace-wide data. Project scoping happens in the caller where needed.
 - Task search uses FTS5 over title and description, backed by `tasks_fts` triggers in the main migration.
+- Generated recurring tasks now carry `recurrence_rule_id` and `recurrence_key` columns. Those columns are part of the sync-participating task record so catch-up generation remains idempotent even after export/import.
 
 ## Change Log Behavior
 

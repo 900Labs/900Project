@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository is in active delivery and has completed the bootstrap through the Sprint 8 interactive Gantt slice. The current product slice includes:
+The repository is in active delivery and has completed the bootstrap through the Sprint 9 recurrence and budget slice. The current product slice includes:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -32,6 +32,8 @@ The repository is in active delivery and has completed the bootstrap through the
 15. Initial English/French shell localization and locale-aware Gantt header rendering.
 16. CI concurrency control plus a manual cross-platform release build workflow.
 17. Dependency authoring, critical-path highlighting, drag-to-move, drag-to-resize, and zoom-to-fit inside the shared project timeline.
+18. Project budget planning with category budgets, donor-linked allocations, and bundle-portable budget history.
+19. Local recurring task rules with duplicate-safe catch-up generation on workspace open and generated-task provenance.
 
 ## Core Decisions Already Locked
 
@@ -73,6 +75,7 @@ The repository is in active delivery and has completed the bootstrap through the
 - [Time tracking, dashboard, and export architecture](docs/architecture/time-tracking-dashboard-and-export.md)
 - [Backup, export/import, and merge architecture](docs/architecture/backup-export-import-and-merge.md)
 - [MVP hardening and release foundations](docs/architecture/mvp-hardening-and-release.md)
+- [Recurrence and budget architecture](docs/architecture/recurrence-and-budgets.md)
 - [Repository layout](docs/architecture/repo-layout.md)
 - [Local validation notes](docs/process/local-validation.md)
 - [Release process](docs/process/release.md)
@@ -84,19 +87,13 @@ The repository is in active delivery and has completed the bootstrap through the
 - [Sprint 6 implementation notes](docs/sprints/sprint-6-backup-export-import.md)
 - [Sprint 7 implementation notes](docs/sprints/sprint-7-mvp-hardening.md)
 - [Sprint 8 implementation notes](docs/sprints/sprint-8-interactive-gantt.md)
+- [Sprint 9 implementation notes](docs/sprints/sprint-9-recurrence-and-budgets.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
 
 ## Near-Term Milestones
 
-- Sprint 2: projects, tasks, hierarchy, search, and supporting entity foundations.
-- Sprint 3: shared task list and Kanban workflow surfaces.
-- Sprint 4: read-only Gantt rendering.
-- Sprint 5: time tracking, dashboard, templates, and PDF export.
-- Sprint 6: backup, `.900proj` export/import, and merge UX.
-- Sprint 8: interactive Gantt editing, dependency authoring, critical-path highlighting, and zoom-to-fit.
-- Sprint 9: recurring tasks and budgets.
 - Sprint 10: advanced reporting and calendar flows.
 - Sprint 11: attachments, expanded i18n, RTL, and v1.1 release.
 

@@ -6,6 +6,10 @@ import type {
   AppOverview,
   AppSettingEntry,
   AppSettingUpsertRequest,
+  BudgetAllocationCreateRequest,
+  BudgetAllocationSummary,
+  BudgetCategoryCreateRequest,
+  BudgetCategorySummary,
   ExportProjectBundleRequest,
   ExportArtifact,
   ExportProjectPdfRequest,
@@ -15,10 +19,13 @@ import type {
   LabelSummary,
   MilestoneCreateRequest,
   MilestoneSummary,
+  ProjectBudgetSnapshot,
   ProjectCreateRequest,
   ProjectDashboard,
   ProjectSummary,
   ProjectTemplateSummary,
+  RecurringTaskRuleCreateRequest,
+  RecurringTaskRuleSummary,
   TaskDependencyCreateRequest,
   TaskDependencySummary,
   ProjectUpdateRequest,
@@ -93,6 +100,32 @@ export async function projectDashboard(projectId: string): Promise<ProjectDashbo
   return invoke("project_dashboard", { projectId });
 }
 
+export async function projectBudgetSnapshot(
+  projectId: string
+): Promise<ProjectBudgetSnapshot> {
+  return invoke("project_budget_snapshot", { projectId });
+}
+
+export async function createBudgetCategory(
+  request: BudgetCategoryCreateRequest
+): Promise<BudgetCategorySummary> {
+  return invoke("project_budget_category_create", { request });
+}
+
+export async function deleteBudgetCategory(categoryId: string): Promise<void> {
+  return invoke("project_budget_category_delete", { categoryId });
+}
+
+export async function createBudgetAllocation(
+  request: BudgetAllocationCreateRequest
+): Promise<BudgetAllocationSummary> {
+  return invoke("project_budget_allocation_create", { request });
+}
+
+export async function deleteBudgetAllocation(allocationId: string): Promise<void> {
+  return invoke("project_budget_allocation_delete", { allocationId });
+}
+
 export async function listTasks(projectId: string): Promise<TaskSummary[]> {
   return invoke("task_list", { projectId });
 }
@@ -133,6 +166,22 @@ export async function createTaskDependency(
 
 export async function deleteTaskDependency(dependencyId: string): Promise<void> {
   return invoke("dependency_delete", { dependencyId });
+}
+
+export async function listRecurringTaskRules(
+  projectId: string
+): Promise<RecurringTaskRuleSummary[]> {
+  return invoke("task_recurrence_list", { projectId });
+}
+
+export async function createRecurringTaskRule(
+  request: RecurringTaskRuleCreateRequest
+): Promise<RecurringTaskRuleSummary> {
+  return invoke("task_recurrence_create", { request });
+}
+
+export async function deleteRecurringTaskRule(ruleId: string): Promise<void> {
+  return invoke("task_recurrence_delete", { ruleId });
 }
 
 export async function listTeamMembers(): Promise<TeamMemberSummary[]> {

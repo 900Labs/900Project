@@ -5,17 +5,23 @@
     archiveProject,
     configureAppLock,
     backupWorkspace,
+    createBudgetAllocation,
+    createBudgetCategory,
     createLabel,
     createMilestone,
     createProject,
+    createRecurringTaskRule,
     createTaskDependency,
     createTask,
     createTeamMember,
     createWorkspace,
+    deleteBudgetAllocation,
+    deleteBudgetCategory,
     deleteTaskDependency,
     deleteLabel,
     deleteMilestone,
     deleteProject,
+    deleteRecurringTaskRule,
     deleteTask,
     deleteTeamMember,
     exportProjectBundle,
@@ -27,11 +33,13 @@
     listLabels,
     listMilestones,
     listProjectTemplates,
+    listRecurringTaskRules,
     listProjects,
     listTaskDependencies,
     listTasks,
     listTeamMembers,
     openWorkspace,
+    projectBudgetSnapshot,
     pauseTimer,
     projectDashboard,
     resumeTimer,
@@ -48,7 +56,8 @@
     workspaceOverview,
     workspaceStatus
   } from "./lib/api";
-  import { formatDateTime, formatNumber } from "./lib/format";
+  import { summarizeBudgetDonors } from "./lib/budget";
+  import { formatDate, formatDateTime, formatNumber } from "./lib/format";
   import {
     applyTaskDateDelta,
     buildGanttModel,
@@ -68,16 +77,19 @@
     type TaskFilters,
     type TaskMoveDirection
   } from "./lib/task-board";
+  import { describeRecurringRule } from "./lib/recurrence";
   import type {
     AppLockStatus,
     AppOverview,
     AppSettingEntry,
+    ProjectBudgetSnapshot,
     LabelSummary,
     MilestoneSummary,
     ImportProjectBundleResult,
     ProjectDashboard,
     ProjectSummary,
     ProjectTemplateSummary,
+    RecurringTaskRuleSummary,
     TaskDependencySummary,
     TaskSummary,
     TaskTreeNode,
@@ -110,6 +122,8 @@
   let labels: LabelSummary[] = [];
   let milestones: MilestoneSummary[] = [];
   let projectDashboardSummary: ProjectDashboard | null = null;
+  let projectBudgetSummary: ProjectBudgetSnapshot | null = null;
+  let recurringTaskRules: RecurringTaskRuleSummary[] = [];
   let workspaceTimer: TimerStateSummary | null = null;
   let recentTimeEntries: TimeEntrySummary[] = [];
   let error = "";
@@ -127,7 +141,17 @@
   let projectDescription = "";
   let projectBudgetAmount = "";
   let projectBudgetCurrency = "KES";
+  let projectBudgetEditProjectId = "";
+  let projectBudgetEditAmount = "";
+  let projectBudgetEditCurrency = "KES";
   let selectedTemplateId = "";
+  let budgetCategoryName = "";
+  let budgetCategoryAmount = "";
+  let budgetCategoryNotes = "";
+  let budgetAllocationCategoryId = "";
+  let budgetAllocationDonorName = "";
+  let budgetAllocationAmount = "";
+  let budgetAllocationNotes = "";
 
   let taskTitle = "";
   let taskDescription = "";
@@ -161,6 +185,17 @@
   let dependencySuccessorId = "";
   let dependencyType = "finish_to_start";
   let dependencyLagMinutes = "0";
+  let recurrenceTitle = "";
+  let recurrenceDescription = "";
+  let recurrenceStatus = "backlog";
+  let recurrencePriority = "medium";
+  let recurrenceAssigneeId = "";
+  let recurrenceEstimatedMinutes = "";
+  let recurrenceFrequency = "weekly";
+  let recurrenceIntervalCount = "1";
+  let recurrenceNextRunDate = currentLocalIsoDate();
+  let recurrenceStartOffsetDays = "0";
+  let recurrenceDueOffsetDays = "";
 
   let timerDescription = "";
   let pdfOutputPath = "";
@@ -191,10 +226,12 @@
   let matchingTaskCount = 0;
   let ganttPreviewTasks: TaskSummary[] = [];
   let ganttModel = buildGanttModel([], [], [], taskFilters, ganttZoom, currentLocale);
+  let donorBudgetSummaries = summarizeBudgetDonors(null);
 
   $: selectedProject = projects.find((project) => project.id === selectedProjectId) ?? null;
   $: taskLookup = new Map(tasks.map((task) => [task.id, task]));
   $: selectedTask = selectedTaskId ? taskLookup.get(selectedTaskId) ?? null : null;
+  $: donorBudgetSummaries = summarizeBudgetDonors(projectBudgetSummary);
   $: if (
     selectedTaskId &&
     (!dependencySuccessorId || !tasks.some((task) => task.id === dependencySuccessorId))
@@ -233,6 +270,19 @@
   );
   $: if (!selectedTemplateId && projectTemplates.length > 0) {
     selectedTemplateId = projectTemplates[0].id;
+  }
+  $: if (selectedProject && selectedProject.id !== projectBudgetEditProjectId) {
+    projectBudgetEditProjectId = selectedProject.id;
+    projectBudgetEditAmount =
+      selectedProject.budget_amount !== null ? String(selectedProject.budget_amount) : "";
+    projectBudgetEditCurrency = selectedProject.budget_currency ?? "KES";
+  }
+  $: if (
+    projectBudgetSummary &&
+    (!budgetAllocationCategoryId ||
+      !projectBudgetSummary.categories.some((category) => category.id === budgetAllocationCategoryId))
+  ) {
+    budgetAllocationCategoryId = projectBudgetSummary.categories[0]?.id ?? "";
   }
   $: if (selectedProject && status?.workspace_path) {
     pdfOutputPath = buildPdfOutputPath(status.workspace_path, selectedProject.name);
@@ -276,6 +326,8 @@
       milestones = [];
       recentTimeEntries = [];
       projectDashboardSummary = null;
+      projectBudgetSummary = null;
+      recurringTaskRules = [];
       workspaceTimer = null;
       selectedProjectId = "";
       selectedTaskId = "";
@@ -297,6 +349,8 @@
       milestones = [];
       recentTimeEntries = [];
       projectDashboardSummary = null;
+      projectBudgetSummary = null;
+      recurringTaskRules = [];
       workspaceTimer = null;
       selectedProjectId = "";
       selectedTaskId = "";
@@ -330,6 +384,8 @@
       searchResults = [];
       recentTimeEntries = [];
       projectDashboardSummary = null;
+      projectBudgetSummary = null;
+      recurringTaskRules = [];
     }
   }
 
@@ -340,6 +396,8 @@
     taskTreeRows = await taskTree(projectId);
     milestones = await listMilestones();
     projectDashboardSummary = await projectDashboard(projectId);
+    projectBudgetSummary = await projectBudgetSnapshot(projectId);
+    recurringTaskRules = await listRecurringTaskRules(projectId);
     recentTimeEntries = await timeEntries(projectId);
     workspaceTimer = await timerState();
 
@@ -397,6 +455,149 @@
       projectBudgetAmount = "";
       selectedProjectId = project.id;
       await refreshWorkspaceData();
+    });
+  }
+
+  async function handleSaveProjectBudget() {
+    if (!selectedProject) {
+      error = "Select a project first.";
+      return;
+    }
+
+    await run(async () => {
+      await updateProject({
+        id: selectedProject.id,
+        name: selectedProject.name,
+        description: selectedProject.description,
+        status: selectedProject.status,
+        budget_amount: projectBudgetEditAmount ? Number(projectBudgetEditAmount) : null,
+        budget_currency: projectBudgetEditAmount ? projectBudgetEditCurrency : null
+      });
+      projects = await listProjects();
+      await refreshProjectData(selectedProject.id);
+    });
+  }
+
+  async function handleCreateBudgetCategory() {
+    if (!selectedProjectId) {
+      error = "Select a project first.";
+      return;
+    }
+    if (!budgetCategoryName.trim()) {
+      error = "Budget category name is required.";
+      return;
+    }
+
+    await run(async () => {
+      await createBudgetCategory({
+        project_id: selectedProjectId,
+        name: budgetCategoryName,
+        amount_minor: budgetCategoryAmount ? Number(budgetCategoryAmount) : 0,
+        notes: budgetCategoryNotes || null
+      });
+      budgetCategoryName = "";
+      budgetCategoryAmount = "";
+      budgetCategoryNotes = "";
+      await refreshProjectData(selectedProjectId);
+    });
+  }
+
+  async function handleDeleteBudgetCategory(categoryId: string) {
+    if (!selectedProjectId) {
+      return;
+    }
+
+    await run(async () => {
+      await deleteBudgetCategory(categoryId);
+      await refreshProjectData(selectedProjectId);
+    });
+  }
+
+  async function handleCreateBudgetAllocation() {
+    if (!selectedProjectId) {
+      error = "Select a project first.";
+      return;
+    }
+    if (!budgetAllocationCategoryId) {
+      error = "Choose a budget category first.";
+      return;
+    }
+    if (!budgetAllocationDonorName.trim()) {
+      error = "Donor name is required.";
+      return;
+    }
+
+    await run(async () => {
+      await createBudgetAllocation({
+        project_id: selectedProjectId,
+        category_id: budgetAllocationCategoryId,
+        donor_name: budgetAllocationDonorName,
+        amount_minor: budgetAllocationAmount ? Number(budgetAllocationAmount) : 0,
+        notes: budgetAllocationNotes || null
+      });
+      budgetAllocationDonorName = "";
+      budgetAllocationAmount = "";
+      budgetAllocationNotes = "";
+      await refreshProjectData(selectedProjectId);
+    });
+  }
+
+  async function handleDeleteBudgetAllocation(allocationId: string) {
+    if (!selectedProjectId) {
+      return;
+    }
+
+    await run(async () => {
+      await deleteBudgetAllocation(allocationId);
+      await refreshProjectData(selectedProjectId);
+    });
+  }
+
+  async function handleCreateRecurringRule() {
+    if (!selectedProjectId) {
+      error = "Select a project first.";
+      return;
+    }
+    if (!recurrenceTitle.trim()) {
+      error = "Recurring task title is required.";
+      return;
+    }
+
+    await run(async () => {
+      await createRecurringTaskRule({
+        project_id: selectedProjectId,
+        title: recurrenceTitle,
+        description: recurrenceDescription || null,
+        status: recurrenceStatus,
+        priority: recurrencePriority,
+        assignee_id: recurrenceAssigneeId || null,
+        estimated_minutes: recurrenceEstimatedMinutes ? Number(recurrenceEstimatedMinutes) : null,
+        frequency: recurrenceFrequency,
+        interval_count: recurrenceIntervalCount ? Number(recurrenceIntervalCount) : 1,
+        next_run_date: recurrenceNextRunDate,
+        start_date_offset_days: recurrenceStartOffsetDays ? Number(recurrenceStartOffsetDays) : 0,
+        due_date_offset_days: recurrenceDueOffsetDays ? Number(recurrenceDueOffsetDays) : null
+      });
+      recurrenceTitle = "";
+      recurrenceDescription = "";
+      recurrenceAssigneeId = "";
+      recurrenceEstimatedMinutes = "";
+      recurrenceIntervalCount = "1";
+      recurrenceNextRunDate = currentLocalIsoDate();
+      recurrenceStartOffsetDays = "0";
+      recurrenceDueOffsetDays = "";
+      await refreshProjectData(selectedProjectId);
+    });
+  }
+
+  async function handleDeleteRecurringRule(ruleId: string) {
+    if (!selectedProjectId) {
+      return;
+    }
+
+    await run(async () => {
+      await deleteRecurringTaskRule(ruleId);
+      await refreshProjectData(selectedProjectId);
     });
   }
 
@@ -896,6 +1097,12 @@
     return `${workspacePath}.${slug || "project"}.900proj`;
   }
 
+  function currentLocalIsoDate() {
+    const now = new Date();
+    const offsetMs = now.getTimezoneOffset() * 60000;
+    return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
+  }
+
   function t(key: Parameters<typeof translate>[1]) {
     return translate(currentLocale, key);
   }
@@ -906,6 +1113,10 @@
 
   function formatLocalizedDateTime(value: number | null) {
     return formatDateTime(value, currentLocale);
+  }
+
+  function formatLocalizedDate(value: string | null) {
+    return formatDate(value, currentLocale);
   }
 
   function formatDuration(durationMs: number) {
@@ -1731,6 +1942,252 @@
           {/if}
         </article>
       </div>
+    </section>
+
+    <section class="workspace-panel">
+      <article class="panel">
+        <p class="eyebrow">Budgets</p>
+        {#if !selectedProject}
+          <p class="empty">Select a project to manage its budget categories and donor allocations.</p>
+        {:else}
+          <div class="two-up">
+            <label>
+              Total budget
+              <input bind:value={projectBudgetEditAmount} inputmode="numeric" />
+            </label>
+            <label>
+              Currency
+              <input bind:value={projectBudgetEditCurrency} />
+            </label>
+          </div>
+          <button disabled={loading} on:click={handleSaveProjectBudget}>Save project budget</button>
+          <div class="metric-grid">
+            <div class="metric-tile">
+              <span>Planned</span>
+              <strong>
+                {projectBudgetSummary?.budget_amount != null && selectedProject.budget_currency
+                  ? `${formatLocalizedNumber(projectBudgetSummary.budget_amount)} ${selectedProject.budget_currency}`
+                  : "Not set"}
+              </strong>
+            </div>
+            <div class="metric-tile">
+              <span>Categorized</span>
+              <strong>{formatLocalizedNumber(projectBudgetSummary?.category_total_minor ?? 0)}</strong>
+            </div>
+            <div class="metric-tile">
+              <span>Donor funded</span>
+              <strong>{formatLocalizedNumber(projectBudgetSummary?.allocation_total_minor ?? 0)}</strong>
+            </div>
+            <div class="metric-tile">
+              <span>Unassigned</span>
+              <strong>
+                {projectBudgetSummary?.unassigned_minor != null
+                  ? formatLocalizedNumber(projectBudgetSummary?.unassigned_minor ?? 0)
+                  : "Not set"}
+              </strong>
+            </div>
+          </div>
+          <div class="two-up">
+            <label>
+              Category name
+              <input bind:value={budgetCategoryName} placeholder="Field delivery" />
+            </label>
+            <label>
+              Category amount
+              <input bind:value={budgetCategoryAmount} inputmode="numeric" placeholder="25000" />
+            </label>
+          </div>
+          <label>
+            Category notes
+            <input bind:value={budgetCategoryNotes} placeholder="Vehicles, fuel, and local logistics" />
+          </label>
+          <button disabled={loading || !selectedProjectId} on:click={handleCreateBudgetCategory}>
+            Add category
+          </button>
+          {#if !projectBudgetSummary || projectBudgetSummary.categories.length === 0}
+            <p class="empty">Budget categories appear here after the first planned line item.</p>
+          {:else}
+            <div class="task-list compact">
+              {#each projectBudgetSummary.categories as category}
+                <div class="task-row">
+                  <div>
+                    <strong>{category.name}</strong>
+                    <p>
+                      {formatLocalizedNumber(category.amount_minor)} planned ·
+                      {formatLocalizedNumber(category.allocated_minor)} funded ·
+                      {formatLocalizedNumber(category.remaining_minor)} remaining
+                    </p>
+                    <p>{category.notes ?? "No category notes"}</p>
+                  </div>
+                  <button on:click={() => handleDeleteBudgetCategory(category.id)}>Delete</button>
+                </div>
+              {/each}
+            </div>
+          {/if}
+          <div class="two-up">
+            <label>
+              Donor
+              <input bind:value={budgetAllocationDonorName} placeholder="Acme Foundation" />
+            </label>
+            <label>
+              Category
+              <select bind:value={budgetAllocationCategoryId}>
+                <option value="">Select category</option>
+                {#each projectBudgetSummary?.categories ?? [] as category}
+                  <option value={category.id}>{category.name}</option>
+                {/each}
+              </select>
+            </label>
+          </div>
+          <div class="two-up">
+            <label>
+              Donor amount
+              <input bind:value={budgetAllocationAmount} inputmode="numeric" placeholder="10000" />
+            </label>
+            <label>
+              Allocation notes
+              <input bind:value={budgetAllocationNotes} placeholder="Restricted to reporting and audits" />
+            </label>
+          </div>
+          <button
+            disabled={loading || !selectedProjectId || !budgetAllocationCategoryId}
+            on:click={handleCreateBudgetAllocation}
+          >
+            Add donor allocation
+          </button>
+          {#if donorBudgetSummaries.length > 0}
+            <div class="task-list compact">
+              {#each donorBudgetSummaries as donor}
+                <div class="task-row">
+                  <div>
+                    <strong>{donor.donor_name}</strong>
+                    <p>
+                      {formatLocalizedNumber(donor.amount_minor)} across
+                      {formatLocalizedNumber(donor.allocation_count)} allocations
+                    </p>
+                  </div>
+                </div>
+              {/each}
+            </div>
+          {/if}
+          {#if projectBudgetSummary?.allocations.length}
+            <div class="task-list compact">
+              {#each projectBudgetSummary.allocations as allocation}
+                <div class="task-row">
+                  <div>
+                    <strong>{allocation.donor_name} -> {allocation.category_name}</strong>
+                    <p>{formatLocalizedNumber(allocation.amount_minor)} committed</p>
+                    <p>{allocation.notes ?? "No allocation notes"}</p>
+                  </div>
+                  <button on:click={() => handleDeleteBudgetAllocation(allocation.id)}>Delete</button>
+                </div>
+              {/each}
+            </div>
+          {/if}
+        {/if}
+      </article>
+
+      <article class="panel">
+        <p class="eyebrow">Recurring tasks</p>
+        {#if !selectedProjectId}
+          <p class="empty">Select a project to define recurring task rules.</p>
+        {:else}
+          <label>
+            Title
+            <input bind:value={recurrenceTitle} placeholder="Monthly donor narrative" />
+          </label>
+          <label>
+            Description
+            <textarea bind:value={recurrenceDescription} placeholder="Prepare the monthly evidence pack and draft." />
+          </label>
+          <div class="two-up">
+            <label>
+              Frequency
+              <select bind:value={recurrenceFrequency}>
+                <option value="daily">Daily</option>
+                <option value="weekly">Weekly</option>
+                <option value="monthly">Monthly</option>
+              </select>
+            </label>
+            <label>
+              Interval
+              <input bind:value={recurrenceIntervalCount} inputmode="numeric" />
+            </label>
+          </div>
+          <div class="two-up">
+            <label>
+              Next run date
+              <input bind:value={recurrenceNextRunDate} type="date" />
+            </label>
+            <label>
+              Assignee
+              <select bind:value={recurrenceAssigneeId}>
+                <option value="">Unassigned</option>
+                {#each teamMembers as member}
+                  <option value={member.id}>{member.name}</option>
+                {/each}
+              </select>
+            </label>
+          </div>
+          <div class="two-up">
+            <label>
+              Status
+              <select bind:value={recurrenceStatus}>
+                {#each TASK_STATUS_OPTIONS as option}
+                  <option value={option.value}>{option.label}</option>
+                {/each}
+              </select>
+            </label>
+            <label>
+              Priority
+              <select bind:value={recurrencePriority}>
+                <option value="low">low</option>
+                <option value="medium">medium</option>
+                <option value="high">high</option>
+              </select>
+            </label>
+          </div>
+          <div class="two-up">
+            <label>
+              Start offset days
+              <input bind:value={recurrenceStartOffsetDays} inputmode="numeric" />
+            </label>
+            <label>
+              Due offset days
+              <input bind:value={recurrenceDueOffsetDays} inputmode="numeric" placeholder="optional" />
+            </label>
+          </div>
+          <label>
+            Estimated minutes
+            <input bind:value={recurrenceEstimatedMinutes} inputmode="numeric" placeholder="90" />
+          </label>
+          <button disabled={loading || !selectedProjectId} on:click={handleCreateRecurringRule}>
+            Add recurring rule
+          </button>
+          <p class="panel-note">
+            Rules create due tasks on workspace open and catch up overdue runs without duplicates.
+          </p>
+          {#if recurringTaskRules.length === 0}
+            <p class="empty">Recurring rules appear here after the first saved cadence.</p>
+          {:else}
+            <div class="task-list compact">
+              {#each recurringTaskRules as rule}
+                <div class="task-row">
+                  <div>
+                    <strong>{rule.title}</strong>
+                    <p>{describeRecurringRule(rule)}</p>
+                    <p>
+                      Next {formatLocalizedDate(rule.next_run_date)} ·
+                      Last {formatLocalizedDate(rule.last_run_date)}
+                    </p>
+                  </div>
+                  <button on:click={() => handleDeleteRecurringRule(rule.id)}>Delete</button>
+                </div>
+              {/each}
+            </div>
+          {/if}
+        {/if}
+      </article>
     </section>
 
     <section class="workspace-panel">

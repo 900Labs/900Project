@@ -66,6 +66,57 @@ export interface ProjectDashboard {
   tracked_duration_ms: number;
 }
 
+export interface BudgetCategorySummary {
+  id: string;
+  project_id: string;
+  name: string;
+  amount_minor: number;
+  notes: string | null;
+  sort_order: number;
+  allocated_minor: number;
+  remaining_minor: number;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface BudgetCategoryCreateRequest {
+  project_id: string;
+  name: string;
+  amount_minor: number;
+  notes?: string | null;
+}
+
+export interface BudgetAllocationSummary {
+  id: string;
+  project_id: string;
+  category_id: string;
+  category_name: string;
+  donor_name: string;
+  amount_minor: number;
+  notes: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface BudgetAllocationCreateRequest {
+  project_id: string;
+  category_id: string;
+  donor_name: string;
+  amount_minor: number;
+  notes?: string | null;
+}
+
+export interface ProjectBudgetSnapshot {
+  project_id: string;
+  budget_amount: number | null;
+  budget_currency: string | null;
+  category_total_minor: number;
+  allocation_total_minor: number;
+  unassigned_minor: number | null;
+  categories: BudgetCategorySummary[];
+  allocations: BudgetAllocationSummary[];
+}
+
 export interface TaskSummary {
   id: string;
   project_id: string;
@@ -146,6 +197,41 @@ export interface TaskDependencyCreateRequest {
   successor_id: string;
   dependency_type?: string | null;
   lag_minutes?: number | null;
+}
+
+export interface RecurringTaskRuleSummary {
+  id: string;
+  project_id: string;
+  title: string;
+  description: string | null;
+  status: string;
+  priority: string;
+  assignee_id: string | null;
+  estimated_minutes: number | null;
+  frequency: string;
+  interval_count: number;
+  next_run_date: string;
+  last_run_date: string | null;
+  start_date_offset_days: number;
+  due_date_offset_days: number | null;
+  active: boolean;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface RecurringTaskRuleCreateRequest {
+  project_id: string;
+  title: string;
+  description?: string | null;
+  status?: string | null;
+  priority?: string | null;
+  assignee_id?: string | null;
+  estimated_minutes?: number | null;
+  frequency: string;
+  interval_count?: number | null;
+  next_run_date: string;
+  start_date_offset_days?: number | null;
+  due_date_offset_days?: number | null;
 }
 
 export interface TeamMemberSummary {
