@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { buildGanttModel } from "./gantt";
-import type { MilestoneSummary, TaskSummary } from "./types";
+import { applyTaskDateDelta, buildGanttModel, chooseZoomToFit } from "./gantt";
+import type { MilestoneSummary, TaskDependencySummary, TaskSummary } from "./types";
 
 const filters = {
   assigneeId: "all",
@@ -41,6 +41,22 @@ function makeMilestone(
   };
 }
 
+function makeDependency(
+  overrides: Partial<TaskDependencySummary> &
+    Pick<TaskDependencySummary, "id" | "predecessor_id" | "successor_id">
+): TaskDependencySummary {
+  return {
+    id: overrides.id,
+    predecessor_id: overrides.predecessor_id,
+    predecessor_title: overrides.predecessor_title ?? "Pred",
+    successor_id: overrides.successor_id,
+    successor_title: overrides.successor_title ?? "Succ",
+    dependency_type: overrides.dependency_type ?? "finish_to_start",
+    lag_minutes: overrides.lag_minutes ?? 0,
+    version: overrides.version ?? 1
+  };
+}
+
 describe("buildGanttModel", () => {
   it("builds bars from scheduled tasks and counts unscheduled work", () => {
     const model = buildGanttModel(
@@ -60,6 +76,7 @@ describe("buildGanttModel", () => {
           position: 2000
         })
       ],
+      [],
       [],
       filters,
       "day"
@@ -81,8 +98,8 @@ describe("buildGanttModel", () => {
       due_date: "2026-03-23"
     });
 
-    const weekModel = buildGanttModel([task], [], filters, "week");
-    const monthModel = buildGanttModel([task], [], filters, "month");
+    const weekModel = buildGanttModel([task], [], [], filters, "week");
+    const monthModel = buildGanttModel([task], [], [], filters, "month");
 
     expect(weekModel.headers[0].label).toContain("Week of");
     expect(monthModel.headers[0].label).toContain("2026");
@@ -101,6 +118,7 @@ describe("buildGanttModel", () => {
           due_date: "2026-03-15"
         })
       ],
+      [],
       filters,
       "week"
     );
@@ -108,5 +126,64 @@ describe("buildGanttModel", () => {
     expect(model.milestones).toHaveLength(1);
     expect(model.milestones[0].dateLabel).toBe("2026-03-15");
     expect(model.milestoneHeight).toBeGreaterThan(0);
+  });
+
+  it("marks the critical path and renders dependency lines", () => {
+    const tasks = [
+      makeTask({
+        id: "task-1",
+        title: "Plan",
+        status: "todo",
+        position: 1000,
+        start_date: "2026-03-01",
+        due_date: "2026-03-03"
+      }),
+      makeTask({
+        id: "task-2",
+        title: "Build",
+        status: "in_progress",
+        position: 2000,
+        start_date: "2026-03-04",
+        due_date: "2026-03-08"
+      })
+    ];
+
+    const model = buildGanttModel(
+      tasks,
+      [],
+      [makeDependency({ id: "dep-1", predecessor_id: "task-1", successor_id: "task-2" })],
+      filters,
+      "day"
+    );
+
+    expect(model.dependencies).toHaveLength(1);
+    expect(model.rows.every((row) => row.isCritical)).toBe(true);
+  });
+
+  it("adjusts task dates for move and resize interactions", () => {
+    const task = makeTask({
+      id: "task-1",
+      title: "Rollout",
+      status: "todo",
+      start_date: "2026-03-10",
+      due_date: "2026-03-12"
+    });
+
+    expect(applyTaskDateDelta(task, "move", 1, "day").start_date).toBe("2026-03-11");
+    expect(applyTaskDateDelta(task, "resize-end", 1, "day").due_date).toBe("2026-03-13");
+  });
+
+  it("chooses a broader zoom for wider schedules", () => {
+    expect(
+      chooseZoomToFit([
+        makeTask({
+          id: "task-1",
+          title: "Long plan",
+          status: "todo",
+          start_date: "2026-01-01",
+          due_date: "2026-07-01"
+        })
+      ])
+    ).toBe("month");
   });
 });

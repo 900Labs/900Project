@@ -8,9 +8,11 @@
     createLabel,
     createMilestone,
     createProject,
+    createTaskDependency,
     createTask,
     createTeamMember,
     createWorkspace,
+    deleteTaskDependency,
     deleteLabel,
     deleteMilestone,
     deleteProject,
@@ -26,6 +28,7 @@
     listMilestones,
     listProjectTemplates,
     listProjects,
+    listTaskDependencies,
     listTasks,
     listTeamMembers,
     openWorkspace,
@@ -46,7 +49,14 @@
     workspaceStatus
   } from "./lib/api";
   import { formatDateTime, formatNumber } from "./lib/format";
-  import { buildGanttModel, GANTT_ZOOM_LEVELS, type GanttZoom } from "./lib/gantt";
+  import {
+    applyTaskDateDelta,
+    buildGanttModel,
+    chooseZoomToFit,
+    GANTT_ZOOM_LEVELS,
+    type GanttDragMode,
+    type GanttZoom
+  } from "./lib/gantt";
   import { LOCALE_OPTIONS, normalizeLocale, translate, type SupportedLocale } from "./lib/i18n";
   import {
     buildBoardColumns,
@@ -68,6 +78,7 @@
     ProjectDashboard,
     ProjectSummary,
     ProjectTemplateSummary,
+    TaskDependencySummary,
     TaskSummary,
     TaskTreeNode,
     TeamMemberSummary,
@@ -92,6 +103,7 @@
   let selectedProjectId = "";
   let selectedTaskId = "";
   let tasks: TaskSummary[] = [];
+  let taskDependencies: TaskDependencySummary[] = [];
   let taskTreeRows: TaskTreeNode[] = [];
   let searchResults: TaskSummary[] = [];
   let teamMembers: TeamMemberSummary[] = [];
@@ -121,6 +133,7 @@
   let taskDescription = "";
   let taskStatus = "backlog";
   let taskPriority = "medium";
+  let taskStartDate = "";
   let taskDueDate = "";
   let taskParentId = "";
   let taskAssigneeId = "";
@@ -144,6 +157,10 @@
   let milestoneTitle = "";
   let milestoneDueDate = "";
   let milestoneStatus = "pending";
+  let dependencyPredecessorId = "";
+  let dependencySuccessorId = "";
+  let dependencyType = "finish_to_start";
+  let dependencyLagMinutes = "0";
 
   let timerDescription = "";
   let pdfOutputPath = "";
@@ -155,6 +172,8 @@
   let appLockEnabled = false;
   let appLockPin = "";
   let unlockPin = "";
+  let ganttDragState: { taskId: string; mode: GanttDragMode; originX: number } | null = null;
+  let ganttDragUnits = 0;
 
   let selectedProject: ProjectSummary | null = null;
   let selectedTask: TaskSummary | null = null;
@@ -170,11 +189,18 @@
   let visibleLabels: LabelSummary[] = [];
   let filteredTasks: TaskSummary[] = [];
   let matchingTaskCount = 0;
-  let ganttModel = buildGanttModel([], [], taskFilters, ganttZoom, currentLocale);
+  let ganttPreviewTasks: TaskSummary[] = [];
+  let ganttModel = buildGanttModel([], [], [], taskFilters, ganttZoom, currentLocale);
 
   $: selectedProject = projects.find((project) => project.id === selectedProjectId) ?? null;
   $: taskLookup = new Map(tasks.map((task) => [task.id, task]));
   $: selectedTask = selectedTaskId ? taskLookup.get(selectedTaskId) ?? null : null;
+  $: if (
+    selectedTaskId &&
+    (!dependencySuccessorId || !tasks.some((task) => task.id === dependencySuccessorId))
+  ) {
+    dependencySuccessorId = selectedTaskId;
+  }
   $: taskFilters = {
     assigneeId: assigneeFilter,
     status: statusFilter,
@@ -190,7 +216,21 @@
     : labels;
   $: filteredTasks = tasks.filter((task) => matchesTaskFilters(task, taskFilters));
   $: matchingTaskCount = filteredTasks.length;
-  $: ganttModel = buildGanttModel(tasks, visibleMilestones, taskFilters, ganttZoom, currentLocale);
+  $: ganttPreviewTasks = ganttDragState
+    ? tasks.map((task) =>
+        task.id === ganttDragState?.taskId
+          ? applyTaskDateDelta(task, ganttDragState.mode, ganttDragUnits, ganttZoom)
+          : task
+      )
+    : tasks;
+  $: ganttModel = buildGanttModel(
+    ganttPreviewTasks,
+    visibleMilestones,
+    taskDependencies,
+    taskFilters,
+    ganttZoom,
+    currentLocale
+  );
   $: if (!selectedTemplateId && projectTemplates.length > 0) {
     selectedTemplateId = projectTemplates[0].id;
   }
@@ -228,6 +268,7 @@
       projectTemplates = [];
       appSettings = [];
       tasks = [];
+      taskDependencies = [];
       taskTreeRows = [];
       searchResults = [];
       teamMembers = [];
@@ -248,6 +289,7 @@
       projectTemplates = [];
       appSettings = [];
       tasks = [];
+      taskDependencies = [];
       taskTreeRows = [];
       searchResults = [];
       teamMembers = [];
@@ -283,6 +325,7 @@
       selectedProjectId = "";
       selectedTaskId = "";
       tasks = [];
+      taskDependencies = [];
       taskTreeRows = [];
       searchResults = [];
       recentTimeEntries = [];
@@ -293,6 +336,7 @@
   async function refreshProjectData(projectId: string) {
     selectedProjectId = projectId;
     tasks = await listTasks(projectId);
+    taskDependencies = await listTaskDependencies(projectId);
     taskTreeRows = await taskTree(projectId);
     milestones = await listMilestones();
     projectDashboardSummary = await projectDashboard(projectId);
@@ -410,11 +454,13 @@
         status: taskStatus,
         priority: taskPriority,
         assignee_id: taskAssigneeId || null,
+        start_date: taskStartDate || null,
         due_date: taskDueDate || null,
         estimated_minutes: taskEstimatedMinutes ? Number(taskEstimatedMinutes) : null
       });
       taskTitle = "";
       taskDescription = "";
+      taskStartDate = "";
       taskDueDate = "";
       taskEstimatedMinutes = "";
       taskParentId = "";
@@ -473,6 +519,38 @@
       await deleteTask(taskId);
       await refreshProjectData(selectedProjectId);
       await refreshStatus();
+    });
+  }
+
+  async function handleCreateDependency() {
+    if (!dependencyPredecessorId || !dependencySuccessorId) {
+      error = "Choose both dependency tasks.";
+      return;
+    }
+
+    await run(async () => {
+      await createTaskDependency({
+        predecessor_id: dependencyPredecessorId,
+        successor_id: dependencySuccessorId,
+        dependency_type: dependencyType,
+        lag_minutes: dependencyLagMinutes ? Number(dependencyLagMinutes) : 0
+      });
+      dependencyType = "finish_to_start";
+      dependencyLagMinutes = "0";
+      if (selectedProjectId) {
+        await refreshProjectData(selectedProjectId);
+      }
+    });
+  }
+
+  async function handleDeleteDependency(dependencyId: string) {
+    if (!selectedProjectId) {
+      return;
+    }
+
+    await run(async () => {
+      await deleteTaskDependency(dependencyId);
+      await refreshProjectData(selectedProjectId);
     });
   }
 
@@ -721,6 +799,61 @@
     });
   }
 
+  function startGanttDrag(taskId: string, mode: GanttDragMode, event: PointerEvent) {
+    if (loading) {
+      return;
+    }
+
+    selectedTaskId = taskId;
+    ganttDragState = { taskId, mode, originX: event.clientX };
+    ganttDragUnits = 0;
+  }
+
+  async function finalizeGanttDrag() {
+    if (!ganttDragState || !selectedProjectId) {
+      ganttDragState = null;
+      ganttDragUnits = 0;
+      return;
+    }
+
+    const { taskId, mode } = ganttDragState;
+    const deltaUnits = ganttDragUnits;
+    ganttDragState = null;
+    ganttDragUnits = 0;
+
+    if (deltaUnits === 0) {
+      return;
+    }
+
+    const task = taskLookup.get(taskId);
+    if (!task) {
+      return;
+    }
+
+    const updatedTask = applyTaskDateDelta(task, mode, deltaUnits, ganttZoom);
+    await run(async () => {
+      await updateTask({
+        id: updatedTask.id,
+        project_id: updatedTask.project_id,
+        parent_id: updatedTask.parent_id,
+        title: updatedTask.title,
+        description: updatedTask.description,
+        status: updatedTask.status,
+        priority: updatedTask.priority,
+        position: updatedTask.position,
+        assignee_id: updatedTask.assignee_id,
+        start_date: updatedTask.start_date,
+        due_date: updatedTask.due_date,
+        estimated_minutes: updatedTask.estimated_minutes
+      });
+      await refreshProjectData(selectedProjectId);
+    });
+  }
+
+  function zoomToFitGantt() {
+    ganttZoom = chooseZoomToFit(filteredTasks);
+  }
+
   function projectTaskSummary(projectId: string) {
     if (projectId === selectedProjectId) {
       return `${tasks.length} loaded`;
@@ -790,8 +923,27 @@
     return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
   }
 
-  onMount(async () => {
-    await run(refreshWorkspaceData);
+  onMount(() => {
+    const handlePointerMove = (event: PointerEvent) => {
+      if (!ganttDragState) {
+        return;
+      }
+
+      ganttDragUnits = Math.round((event.clientX - ganttDragState.originX) / ganttModel.unitWidth);
+    };
+
+    const handlePointerUp = () => {
+      void finalizeGanttDrag();
+    };
+
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", handlePointerUp);
+    void run(refreshWorkspaceData);
+
+    return () => {
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", handlePointerUp);
+    };
   });
 </script>
 
@@ -860,7 +1012,7 @@
   <main class="content">
     <section class="hero">
       <div>
-        <p class="eyebrow">Sprint 7</p>
+        <p class="eyebrow">Sprint 8</p>
         <h2>{t("hero.title")}</h2>
       </div>
       <div class:locked={appLockStatus.locked} class:open={status?.is_open && !appLockStatus.locked} class="status-pill">
@@ -1088,20 +1240,23 @@
             Search for "{activeSearchQuery}" matched {formatLocalizedNumber(searchResults.length)} tasks in this
             project.
           {:else}
-            Shared filters drive the list, Kanban, and Gantt views while Sprint 5 layers time
-            tracking and reporting onto the same task model.
+            Shared filters drive the list, Kanban, and Gantt views while Sprint 8 adds
+            dependency authoring and direct schedule editing on the same task model.
           {/if}
         </p>
 
         {#if taskViewMode === "gantt"}
           <div class="zoom-toolbar">
             <p class="eyebrow">Zoom</p>
-            <div class="segmented">
-              {#each GANTT_ZOOM_LEVELS as level}
-                <button class:selected={ganttZoom === level} on:click={() => (ganttZoom = level)}>
-                  {level}
-                </button>
-              {/each}
+            <div class="row-actions">
+              <div class="segmented">
+                {#each GANTT_ZOOM_LEVELS as level}
+                  <button class:selected={ganttZoom === level} on:click={() => (ganttZoom = level)}>
+                    {level}
+                  </button>
+                {/each}
+              </div>
+              <button class="secondary-button" on:click={zoomToFitGantt}>Fit</button>
             </div>
           </div>
         {/if}
@@ -1125,6 +1280,10 @@
                     : "Every visible task is scheduled."}
                 </small>
               </div>
+              <p class="panel-note">
+                Drag the bar body to move dates, or drag either handle to resize. Dependencies and
+                critical-path tasks render directly in the same timeline.
+              </p>
 
               <div class="gantt-shell">
                 <div class="gantt-rows">
@@ -1135,6 +1294,7 @@
                   {#each ganttModel.rows as row}
                     <button
                       class="gantt-row-label"
+                      class:critical={row.isCritical}
                       class:selected={selectedTaskId === row.id}
                       on:click={() => (selectedTaskId = row.id)}
                     >
@@ -1189,6 +1349,15 @@
                       {/each}
                     {/if}
 
+                    {#each ganttModel.dependencies as dependency}
+                      <path
+                        class="gantt-dependency"
+                        class:critical={dependency.isCritical}
+                        d={dependency.path}
+                        marker-end="url(#ganttArrow)"
+                      />
+                    {/each}
+
                     {#each ganttModel.rows as row, index}
                       <rect
                         fill={index % 2 === 0 ? "rgba(10, 26, 34, 0.82)" : "rgba(7, 20, 27, 0.82)"}
@@ -1197,8 +1366,9 @@
                         x="0"
                         y={ganttModel.headerHeight + ganttModel.milestoneHeight + index * ganttModel.rowHeight}
                       />
+                      <!-- svelte-ignore a11y_no_static_element_interactions -->
                       <rect
-                        fill="url(#ganttBarGradient)"
+                        fill={row.isCritical ? "url(#ganttCriticalGradient)" : "url(#ganttBarGradient)"}
                         height="28"
                         rx="14"
                         ry="14"
@@ -1207,6 +1377,29 @@
                         width={row.width}
                         x={row.x}
                         y={row.y}
+                        on:pointerdown={(event) => startGanttDrag(row.id, "move", event)}
+                      />
+                      <!-- svelte-ignore a11y_no_static_element_interactions -->
+                      <rect
+                        class="gantt-handle"
+                        height="20"
+                        rx="4"
+                        ry="4"
+                        width="8"
+                        x={row.x - 4}
+                        y={row.y + 4}
+                        on:pointerdown={(event) => startGanttDrag(row.id, "resize-start", event)}
+                      />
+                      <!-- svelte-ignore a11y_no_static_element_interactions -->
+                      <rect
+                        class="gantt-handle"
+                        height="20"
+                        rx="4"
+                        ry="4"
+                        width="8"
+                        x={row.x + row.width - 4}
+                        y={row.y + 4}
+                        on:pointerdown={(event) => startGanttDrag(row.id, "resize-end", event)}
                       />
                       <text class="gantt-bar-label" x={row.x + 12} y={row.y + 18}>
                         {row.startLabel} to {row.endLabel}
@@ -1218,6 +1411,21 @@
                         <stop offset="0%" stop-color="#2aa7b5" />
                         <stop offset="100%" stop-color="#7ecfbe" />
                       </linearGradient>
+                      <linearGradient id="ganttCriticalGradient" x1="0%" x2="100%" y1="0%" y2="0%">
+                        <stop offset="0%" stop-color="#f4c76c" />
+                        <stop offset="100%" stop-color="#f07b62" />
+                      </linearGradient>
+                      <marker
+                        id="ganttArrow"
+                        fill="#87b4bc"
+                        markerHeight="8"
+                        markerWidth="8"
+                        orient="auto-start-reverse"
+                        refX="7"
+                        refY="4"
+                      >
+                        <path d="M 0 0 L 8 4 L 0 8 z" />
+                      </marker>
                     </defs>
                   </svg>
                 </div>
@@ -1381,6 +1589,10 @@
           </div>
           <div class="two-up">
             <label>
+              Start date
+              <input bind:value={taskStartDate} type="date" />
+            </label>
+            <label>
               Due date
               <input bind:value={taskDueDate} type="date" />
             </label>
@@ -1448,8 +1660,60 @@
         </article>
 
         <article class="panel">
-          <p class="eyebrow">Recent time entries</p>
-          {#if recentTimeEntries.length === 0}
+          <p class="eyebrow">{taskViewMode === "gantt" ? "Dependencies" : "Recent time entries"}</p>
+          {#if taskViewMode === "gantt"}
+            <div class="two-up">
+              <label>
+                Predecessor
+                <select bind:value={dependencyPredecessorId}>
+                  <option value="">Select task</option>
+                  {#each filteredTasks as task}
+                    <option value={task.id}>{task.title}</option>
+                  {/each}
+                </select>
+              </label>
+              <label>
+                Successor
+                <select bind:value={dependencySuccessorId}>
+                  <option value="">Select task</option>
+                  {#each filteredTasks as task}
+                    <option value={task.id}>{task.title}</option>
+                  {/each}
+                </select>
+              </label>
+            </div>
+            <label>
+              Type
+              <select bind:value={dependencyType}>
+                <option value="finish_to_start">Finish to start</option>
+                <option value="start_to_start">Start to start</option>
+                <option value="finish_to_finish">Finish to finish</option>
+                <option value="start_to_finish">Start to finish</option>
+              </select>
+            </label>
+            <label>
+              Lag minutes
+              <input bind:value={dependencyLagMinutes} inputmode="numeric" />
+            </label>
+            <button disabled={loading || !selectedProjectId} on:click={handleCreateDependency}>
+              Add dependency
+            </button>
+            {#if taskDependencies.length === 0}
+              <p class="empty">Dependencies appear here after the first linked task pair.</p>
+            {:else}
+              <div class="task-list compact">
+                {#each taskDependencies as dependency}
+                  <div class="task-row">
+                    <div>
+                      <strong>{dependency.predecessor_title} -> {dependency.successor_title}</strong>
+                      <p>{dependency.dependency_type} · lag {dependency.lag_minutes}m</p>
+                    </div>
+                    <button on:click={() => handleDeleteDependency(dependency.id)}>Delete</button>
+                  </div>
+                {/each}
+              </div>
+            {/if}
+          {:else if recentTimeEntries.length === 0}
             <p class="empty">Tracked time appears here after the first completed timer.</p>
           {:else}
             <div class="task-list compact">

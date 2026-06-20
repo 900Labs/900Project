@@ -109,6 +109,18 @@ pub struct TaskTreeNode {
     pub path: String,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct TaskDependencySummary {
+    pub id: String,
+    pub predecessor_id: String,
+    pub predecessor_title: String,
+    pub successor_id: String,
+    pub successor_title: String,
+    pub dependency_type: String,
+    pub lag_minutes: i64,
+    pub version: i64,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct TaskCreateRequest {
     pub project_id: String,
@@ -143,6 +155,14 @@ pub struct TaskUpdateRequest {
 pub struct TaskSearchRequest {
     pub query: String,
     pub project_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct TaskDependencyCreateRequest {
+    pub predecessor_id: String,
+    pub successor_id: String,
+    pub dependency_type: Option<String>,
+    pub lag_minutes: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize)]

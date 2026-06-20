@@ -11,10 +11,11 @@ use crate::{
         ExportProjectPdfRequest, ImportProjectBundleRequest, ImportProjectBundleResult,
         LabelCreateRequest, LabelSummary, MilestoneCreateRequest, MilestoneSummary,
         ProjectCreateRequest, ProjectDashboard, ProjectSummary, ProjectTemplateSummary,
-        ProjectUpdateRequest, TaskCreateRequest, TaskSearchRequest, TaskSummary, TaskTreeNode,
-        TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberSummary, TimeEntrySummary,
-        TimerStartRequest, TimerStateSummary, TimerStopRequest, WorkspaceBackupRequest,
-        WorkspaceCreateRequest, WorkspaceOpenRequest, WorkspaceStatus,
+        ProjectUpdateRequest, TaskCreateRequest, TaskDependencyCreateRequest,
+        TaskDependencySummary, TaskSearchRequest, TaskSummary, TaskTreeNode, TaskUpdateRequest,
+        TeamMemberCreateRequest, TeamMemberSummary, TimeEntrySummary, TimerStartRequest,
+        TimerStateSummary, TimerStopRequest, WorkspaceBackupRequest, WorkspaceCreateRequest,
+        WorkspaceOpenRequest, WorkspaceStatus,
     },
     state::{AppState, WorkspaceContext},
 };
@@ -201,6 +202,38 @@ pub fn task_delete(state: State<'_, AppState>, task_id: String) -> Result<(), Er
     let device_id = state.device_id.clone();
     state
         .with_workspace(|db| db.delete_task(&task_id, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn dependency_list(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<Vec<TaskDependencySummary>, ErrorPayload> {
+    state
+        .with_workspace(|db| db.list_task_dependencies(&project_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn dependency_create(
+    state: State<'_, AppState>,
+    request: TaskDependencyCreateRequest,
+) -> Result<TaskDependencySummary, ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| db.create_task_dependency(request, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn dependency_delete(
+    state: State<'_, AppState>,
+    dependency_id: String,
+) -> Result<(), ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| db.delete_task_dependency(&dependency_id, &device_id))
         .map_err(ErrorPayload::from)
 }
 
