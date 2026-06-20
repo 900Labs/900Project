@@ -347,7 +347,7 @@ function computeCriticalPathTaskIds(
       break;
     }
 
-    const current: string = cursor;
+    const current = cursor as string;
     criticalIds.add(current);
     cursor = parent.get(current) ?? null;
   }
