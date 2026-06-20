@@ -19,6 +19,8 @@ import type {
   ProjectDashboard,
   ProjectSummary,
   ProjectTemplateSummary,
+  TaskDependencyCreateRequest,
+  TaskDependencySummary,
   ProjectUpdateRequest,
   TaskCreateRequest,
   TaskSearchRequest,
@@ -115,6 +117,22 @@ export async function updateTask(request: TaskUpdateRequest): Promise<TaskSummar
 
 export async function deleteTask(taskId: string): Promise<void> {
   return invoke("task_delete", { taskId });
+}
+
+export async function listTaskDependencies(
+  projectId: string
+): Promise<TaskDependencySummary[]> {
+  return invoke("dependency_list", { projectId });
+}
+
+export async function createTaskDependency(
+  request: TaskDependencyCreateRequest
+): Promise<TaskDependencySummary> {
+  return invoke("dependency_create", { request });
+}
+
+export async function deleteTaskDependency(dependencyId: string): Promise<void> {
+  return invoke("dependency_delete", { dependencyId });
 }
 
 export async function listTeamMembers(): Promise<TeamMemberSummary[]> {

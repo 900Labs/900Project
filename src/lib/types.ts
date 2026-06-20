@@ -130,6 +130,24 @@ export interface TaskSearchRequest {
   project_id?: string | null;
 }
 
+export interface TaskDependencySummary {
+  id: string;
+  predecessor_id: string;
+  predecessor_title: string;
+  successor_id: string;
+  successor_title: string;
+  dependency_type: string;
+  lag_minutes: number;
+  version: number;
+}
+
+export interface TaskDependencyCreateRequest {
+  predecessor_id: string;
+  successor_id: string;
+  dependency_type?: string | null;
+  lag_minutes?: number | null;
+}
+
 export interface TeamMemberSummary {
   id: string;
   name: string;

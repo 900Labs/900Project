@@ -24,10 +24,11 @@ use crate::{
         LabelSummary, ManifestFileEntry, MilestoneCreateRequest, MilestoneRecord, MilestoneSummary,
         ProjectBundlePayload, ProjectCreateRequest, ProjectDashboard, ProjectRecord,
         ProjectSummary, ProjectTemplateSummary, ProjectUpdateRequest, TaskCreateRequest,
-        TaskDependencyRecord, TaskLabelRecord, TaskRecord, TaskSearchRequest, TaskSummary,
-        TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberRecord,
-        TeamMemberSummary, TimeEntryRecord, TimeEntrySummary, TimerStartRequest, TimerStateSummary,
-        TimerStopRequest, WorkspaceBackupRequest,
+        TaskDependencyCreateRequest, TaskDependencyRecord, TaskDependencySummary, TaskLabelRecord,
+        TaskRecord, TaskSearchRequest, TaskSummary, TaskTreeNode, TaskUpdateRequest,
+        TeamMemberCreateRequest, TeamMemberRecord, TeamMemberSummary, TimeEntryRecord,
+        TimeEntrySummary, TimerStartRequest, TimerStateSummary, TimerStopRequest,
+        WorkspaceBackupRequest,
     },
 };
 
@@ -681,6 +682,171 @@ impl WorkspaceDatabase {
             &transaction,
             "tasks",
             task_id,
+            "delete",
+            Some(&serde_json::json!({ "deleted_at": now })),
+            device_id,
+            version,
+        )?;
+        transaction.commit()?;
+        Ok(())
+    }
+
+    pub fn list_task_dependencies(
+        &self,
+        project_id: &str,
+    ) -> Result<Vec<TaskDependencySummary>, AppError> {
+        let connection = self.open_read_connection()?;
+        ensure_project_exists(&connection, project_id)?;
+        let mut statement = connection.prepare(
+            "SELECT td.id, td.predecessor_id, predecessor.title, td.successor_id, successor.title,
+                    td.dependency_type, td.lag_minutes, td.version
+             FROM task_dependencies td
+             INNER JOIN tasks predecessor ON predecessor.id = td.predecessor_id
+             INNER JOIN tasks successor ON successor.id = td.successor_id
+             WHERE predecessor.project_id = ?1
+               AND successor.project_id = ?1
+               AND td.deleted_at IS NULL
+               AND predecessor.deleted_at IS NULL
+               AND successor.deleted_at IS NULL
+             ORDER BY predecessor.position ASC, successor.position ASC",
+        )?;
+        let rows = statement.query_map([project_id], |row| {
+            Ok(TaskDependencySummary {
+                id: row.get(0)?,
+                predecessor_id: row.get(1)?,
+                predecessor_title: row.get(2)?,
+                successor_id: row.get(3)?,
+                successor_title: row.get(4)?,
+                dependency_type: row.get(5)?,
+                lag_minutes: row.get(6)?,
+                version: row.get(7)?,
+            })
+        })?;
+
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
+    pub fn create_task_dependency(
+        &self,
+        request: TaskDependencyCreateRequest,
+        device_id: &str,
+    ) -> Result<TaskDependencySummary, AppError> {
+        if request.predecessor_id == request.successor_id {
+            return Err(AppError::InvalidInput(
+                "a task cannot depend on itself".into(),
+            ));
+        }
+
+        let id = Uuid::new_v4().to_string();
+        let dependency_type = request
+            .dependency_type
+            .unwrap_or_else(|| "finish_to_start".into());
+        if !matches!(
+            dependency_type.as_str(),
+            "finish_to_start" | "start_to_start" | "finish_to_finish" | "start_to_finish"
+        ) {
+            return Err(AppError::InvalidInput(format!(
+                "unsupported dependency type: {}",
+                dependency_type
+            )));
+        }
+        let lag_minutes = request.lag_minutes.unwrap_or(0);
+        let mut connection = self
+            .writer
+            .lock()
+            .map_err(|_| AppError::State("database mutex poisoned".into()))?;
+        let transaction = connection.transaction()?;
+        let predecessor = self.fetch_task_in_transaction(&transaction, &request.predecessor_id)?;
+        let successor = self.fetch_task_in_transaction(&transaction, &request.successor_id)?;
+
+        if predecessor.project_id != successor.project_id {
+            return Err(AppError::InvalidInput(
+                "task dependencies must stay within the same project".into(),
+            ));
+        }
+
+        let existing: Option<String> = transaction
+            .query_row(
+                "SELECT id
+                 FROM task_dependencies
+                 WHERE predecessor_id = ?1
+                   AND successor_id = ?2
+                   AND deleted_at IS NULL",
+                params![
+                    request.predecessor_id.as_str(),
+                    request.successor_id.as_str()
+                ],
+                |row| row.get(0),
+            )
+            .optional()?;
+
+        if existing.is_some() {
+            return Err(AppError::InvalidInput(
+                "dependency already exists for these tasks".into(),
+            ));
+        }
+
+        transaction.execute(
+            "INSERT INTO task_dependencies (
+                id, predecessor_id, successor_id, dependency_type, lag_minutes, device_id,
+                version, deleted_at, created_by, updated_by
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, NULL, NULL, NULL)",
+            params![
+                id,
+                request.predecessor_id.as_str(),
+                request.successor_id.as_str(),
+                dependency_type.as_str(),
+                lag_minutes,
+                device_id
+            ],
+        )?;
+        append_change_log(
+            &transaction,
+            "task_dependencies",
+            &id,
+            "insert",
+            Some(&serde_json::json!({
+                "predecessor_id": request.predecessor_id,
+                "successor_id": request.successor_id,
+                "dependency_type": dependency_type,
+                "lag_minutes": lag_minutes
+            })),
+            device_id,
+            1,
+        )?;
+        transaction.commit()?;
+
+        self.fetch_task_dependency(&id)
+    }
+
+    pub fn delete_task_dependency(
+        &self,
+        dependency_id: &str,
+        device_id: &str,
+    ) -> Result<(), AppError> {
+        let mut connection = self
+            .writer
+            .lock()
+            .map_err(|_| AppError::State("database mutex poisoned".into()))?;
+        let transaction = connection.transaction()?;
+        let version = current_version(&transaction, "task_dependencies", dependency_id)? + 1;
+        let now = now_ms();
+        ensure_update_applied(
+            transaction.execute(
+                "UPDATE task_dependencies
+                 SET deleted_at = ?1,
+                     device_id = ?2,
+                     version = ?3
+                 WHERE id = ?4 AND deleted_at IS NULL",
+                params![now, device_id, version, dependency_id],
+            )?,
+            "task dependency",
+            dependency_id,
+        )?;
+        append_change_log(
+            &transaction,
+            "task_dependencies",
+            dependency_id,
             "delete",
             Some(&serde_json::json!({ "deleted_at": now })),
             device_id,
@@ -1753,6 +1919,39 @@ impl WorkspaceDatabase {
                 map_task_summary,
             )
             .map_err(|_| AppError::InvalidInput(format!("task does not exist: {task_id}")))
+    }
+
+    fn fetch_task_dependency(
+        &self,
+        dependency_id: &str,
+    ) -> Result<TaskDependencySummary, AppError> {
+        let connection = self.open_read_connection()?;
+        connection
+            .query_row(
+                "SELECT td.id, td.predecessor_id, predecessor.title, td.successor_id, successor.title,
+                        td.dependency_type, td.lag_minutes, td.version
+                 FROM task_dependencies td
+                 INNER JOIN tasks predecessor ON predecessor.id = td.predecessor_id
+                 INNER JOIN tasks successor ON successor.id = td.successor_id
+                 WHERE td.id = ?1
+                   AND td.deleted_at IS NULL
+                   AND predecessor.deleted_at IS NULL
+                   AND successor.deleted_at IS NULL",
+                [dependency_id],
+                |row| {
+                    Ok(TaskDependencySummary {
+                        id: row.get(0)?,
+                        predecessor_id: row.get(1)?,
+                        predecessor_title: row.get(2)?,
+                        successor_id: row.get(3)?,
+                        successor_title: row.get(4)?,
+                        dependency_type: row.get(5)?,
+                        lag_minutes: row.get(6)?,
+                        version: row.get(7)?,
+                    })
+                },
+            )
+            .map_err(|_| AppError::InvalidInput(format!("task dependency does not exist: {dependency_id}")))
     }
 
     fn fetch_team_member(&self, member_id: &str) -> Result<TeamMemberSummary, AppError> {
@@ -3460,8 +3659,8 @@ mod tests {
         AppLockConfigureRequest, AppSettingUpsertRequest, ExportProjectBundleRequest,
         ExportProjectPdfRequest, ImportProjectBundleRequest, LabelCreateRequest,
         MilestoneCreateRequest, ProjectCreateRequest, ProjectUpdateRequest, TaskCreateRequest,
-        TaskSearchRequest, TaskUpdateRequest, TeamMemberCreateRequest, TimerStartRequest,
-        TimerStopRequest, WorkspaceBackupRequest,
+        TaskDependencyCreateRequest, TaskSearchRequest, TaskUpdateRequest, TeamMemberCreateRequest,
+        TimerStartRequest, TimerStopRequest, WorkspaceBackupRequest,
     };
 
     #[test]
@@ -3583,6 +3782,31 @@ mod tests {
         assert_eq!(tree.len(), 2);
         assert_eq!(tree[0].depth, 0);
         assert_eq!(tree[1].depth, 1);
+
+        let dependency = db
+            .create_task_dependency(
+                TaskDependencyCreateRequest {
+                    predecessor_id: parent.id.clone(),
+                    successor_id: child.id.clone(),
+                    dependency_type: Some("finish_to_start".into()),
+                    lag_minutes: Some(0),
+                },
+                "device-test",
+            )
+            .expect("create dependency");
+        assert_eq!(dependency.predecessor_id, parent.id);
+
+        let dependencies = db
+            .list_task_dependencies(&project.id)
+            .expect("list dependencies");
+        assert_eq!(dependencies.len(), 1);
+
+        db.delete_task_dependency(&dependency.id, "device-test")
+            .expect("delete dependency");
+        assert!(db
+            .list_task_dependencies(&project.id)
+            .expect("list dependencies after delete")
+            .is_empty());
 
         let search = db
             .search_tasks(TaskSearchRequest {

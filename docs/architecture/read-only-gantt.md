@@ -1,5 +1,7 @@
 # Read-only Gantt Architecture
 
+Sprint 8 extends this foundation with editable schedule bars and dependency rendering. See `docs/architecture/interactive-gantt-and-dependencies.md` for the current interactive model.
+
 ## Purpose
 
 Sprint 4 adds the first timeline view without changing the task persistence model or introducing a separate scheduling subsystem.

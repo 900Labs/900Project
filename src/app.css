@@ -501,6 +501,10 @@ small,
   background: rgba(42, 167, 181, 0.16);
 }
 
+.gantt-row-label.critical {
+  color: #ffd998;
+}
+
 .gantt-row-label.header,
 .gantt-row-label.milestones {
   font-weight: 700;
@@ -542,6 +546,21 @@ small,
 .gantt-bar-label {
   fill: #062029;
   font-weight: 700;
+}
+
+.gantt-dependency {
+  fill: none;
+  stroke: rgba(135, 180, 188, 0.78);
+  stroke-width: 2;
+}
+
+.gantt-dependency.critical {
+  stroke: rgba(244, 199, 108, 0.95);
+}
+
+.gantt-handle {
+  fill: rgba(233, 242, 244, 0.92);
+  cursor: ew-resize;
 }
 
 .timer-banner {

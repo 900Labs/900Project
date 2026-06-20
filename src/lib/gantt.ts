@@ -1,6 +1,6 @@
-import { matchesTaskFilters, sortTasksByPosition, type TaskFilters } from "./task-board";
 import { normalizeLocale, type SupportedLocale } from "./i18n";
-import type { MilestoneSummary, TaskSummary } from "./types";
+import { matchesTaskFilters, sortTasksByPosition, type TaskFilters } from "./task-board";
+import type { MilestoneSummary, TaskDependencySummary, TaskSummary } from "./types";
 
 export const GANTT_ZOOM_LEVELS = ["day", "week", "month"] as const;
 
@@ -11,6 +11,7 @@ const MILESTONE_ROW_HEIGHT = 28;
 const LEFT_PADDING = 12;
 
 export type GanttZoom = (typeof GANTT_ZOOM_LEVELS)[number];
+export type GanttDragMode = "move" | "resize-start" | "resize-end";
 
 export interface GanttHeaderCell {
   key: string;
@@ -28,6 +29,7 @@ export interface GanttTaskBar {
   y: number;
   startLabel: string;
   endLabel: string;
+  isCritical: boolean;
 }
 
 export interface GanttMilestoneMarker {
@@ -38,15 +40,25 @@ export interface GanttMilestoneMarker {
   dateLabel: string;
 }
 
+export interface GanttDependencyLine {
+  id: string;
+  predecessor_id: string;
+  successor_id: string;
+  path: string;
+  isCritical: boolean;
+}
+
 export interface GanttModel {
   width: number;
   height: number;
   rowHeight: number;
   headerHeight: number;
   milestoneHeight: number;
+  unitWidth: number;
   headers: GanttHeaderCell[];
   rows: GanttTaskBar[];
   milestones: GanttMilestoneMarker[];
+  dependencies: GanttDependencyLine[];
   unscheduledCount: number;
 }
 
@@ -59,6 +71,7 @@ interface ScheduledTask {
 export function buildGanttModel(
   tasks: TaskSummary[],
   milestones: MilestoneSummary[],
+  dependencies: TaskDependencySummary[],
   filters: TaskFilters,
   zoom: GanttZoom,
   locale: SupportedLocale = "en"
@@ -80,9 +93,11 @@ export function buildGanttModel(
       rowHeight: ROW_HEIGHT,
       headerHeight: HEADER_HEIGHT,
       milestoneHeight: 0,
+      unitWidth: unitWidthForZoom(zoom),
       headers: [],
       rows: [],
       milestones: [],
+      dependencies: [],
       unscheduledCount: visibleTasks.length
     };
   }
@@ -100,35 +115,239 @@ export function buildGanttModel(
   const headers = buildHeaders(rangeStart, rangeEnd, zoom, locale);
   const milestoneHeight =
     scheduledMilestones.length > 0 ? scheduledMilestones.length * MILESTONE_ROW_HEIGHT : 0;
+  const criticalTaskIds = computeCriticalPathTaskIds(scheduledTasks, dependencies);
+  const unitWidth = unitWidthForZoom(zoom);
   const rows = scheduledTasks.map((entry, index) => ({
     id: entry.task.id,
     title: entry.task.title,
     status: entry.task.status,
-    x: LEFT_PADDING + unitOffset(rangeStart, entry.start, zoom) * cellWidth(zoom),
-    width: Math.max(18, spanUnits(entry.start, entry.end, zoom) * cellWidth(zoom)),
+    x: LEFT_PADDING + unitOffset(rangeStart, entry.start, zoom) * unitWidth,
+    width: Math.max(18, spanUnits(entry.start, entry.end, zoom) * unitWidth),
     y: HEADER_HEIGHT + milestoneHeight + index * ROW_HEIGHT + 8,
     startLabel: toIsoDate(entry.start),
-    endLabel: toIsoDate(entry.end)
+    endLabel: toIsoDate(entry.end),
+    isCritical: criticalTaskIds.has(entry.task.id)
   }));
   const milestonesForRender = scheduledMilestones.map((entry, index) => ({
     id: entry.milestone.id,
     title: entry.milestone.title,
-    x: LEFT_PADDING + unitOffset(rangeStart, entry.date, zoom) * cellWidth(zoom) + cellWidth(zoom) / 2,
+    x: LEFT_PADDING + unitOffset(rangeStart, entry.date, zoom) * unitWidth + unitWidth / 2,
     y: HEADER_HEIGHT + 14 + index * MILESTONE_ROW_HEIGHT,
     dateLabel: toIsoDate(entry.date)
   }));
+  const rowLookup = new Map(rows.map((row) => [row.id, row]));
+  const dependencyLines = dependencies.flatMap((dependency) => {
+    const predecessor = rowLookup.get(dependency.predecessor_id);
+    const successor = rowLookup.get(dependency.successor_id);
+
+    if (!predecessor || !successor) {
+      return [];
+    }
+
+    const startX = predecessor.x + predecessor.width;
+    const startY = predecessor.y + 14;
+    const endX = successor.x;
+    const endY = successor.y + 14;
+    const controlOffset = Math.max(24, Math.abs(endX - startX) / 2);
+
+    return [
+      {
+        id: dependency.id,
+        predecessor_id: dependency.predecessor_id,
+        successor_id: dependency.successor_id,
+        path: `M ${startX} ${startY} C ${startX + controlOffset} ${startY}, ${endX - controlOffset} ${endY}, ${endX} ${endY}`,
+        isCritical:
+          criticalTaskIds.has(dependency.predecessor_id) &&
+          criticalTaskIds.has(dependency.successor_id)
+      }
+    ];
+  });
 
   return {
-    width: headers.length * cellWidth(zoom) + LEFT_PADDING * 2,
+    width: headers.length * unitWidth + LEFT_PADDING * 2,
     height: HEADER_HEIGHT + milestoneHeight + rows.length * ROW_HEIGHT + 20,
     rowHeight: ROW_HEIGHT,
     headerHeight: HEADER_HEIGHT,
     milestoneHeight,
+    unitWidth,
     headers,
     rows,
     milestones: milestonesForRender,
+    dependencies: dependencyLines,
     unscheduledCount: visibleTasks.length - scheduledTasks.length
   };
+}
+
+export function unitWidthForZoom(zoom: GanttZoom): number {
+  if (zoom === "day") {
+    return 42;
+  }
+
+  if (zoom === "week") {
+    return 88;
+  }
+
+  return 110;
+}
+
+export function chooseZoomToFit(tasks: TaskSummary[]): GanttZoom {
+  const scheduledTasks = tasks.flatMap((task) => {
+    const scheduled = toScheduledTask(task);
+    return scheduled ? [scheduled] : [];
+  });
+
+  if (scheduledTasks.length === 0) {
+    return "week";
+  }
+
+  const earliestDate = minDate(scheduledTasks.map((entry) => entry.start));
+  const latestDate = maxDate(scheduledTasks.map((entry) => entry.end));
+  const spanDays = Math.max(1, Math.round((latestDate.getTime() - earliestDate.getTime()) / DAY_MS));
+
+  if (spanDays > 120) {
+    return "month";
+  }
+
+  if (spanDays > 35) {
+    return "week";
+  }
+
+  return "day";
+}
+
+export function applyTaskDateDelta(
+  task: TaskSummary,
+  mode: GanttDragMode,
+  deltaUnits: number,
+  zoom: GanttZoom
+): TaskSummary {
+  if (deltaUnits === 0 || (!task.start_date && !task.due_date)) {
+    return task;
+  }
+
+  const baseStart = task.start_date ?? task.due_date;
+  const baseEnd = task.due_date ?? task.start_date;
+
+  if (!baseStart || !baseEnd) {
+    return task;
+  }
+
+  let start = parseIsoDate(baseStart);
+  let end = parseIsoDate(baseEnd);
+
+  if (mode === "move") {
+    start = shiftDateByUnits(start, deltaUnits, zoom);
+    end = shiftDateByUnits(end, deltaUnits, zoom);
+  } else if (mode === "resize-start") {
+    start = shiftDateByUnits(start, deltaUnits, zoom);
+    if (start > end) {
+      start = end;
+    }
+  } else {
+    end = shiftDateByUnits(end, deltaUnits, zoom);
+    if (end < start) {
+      end = start;
+    }
+  }
+
+  return {
+    ...task,
+    start_date: toIsoDate(start),
+    due_date: toIsoDate(end)
+  };
+}
+
+function computeCriticalPathTaskIds(
+  scheduledTasks: ScheduledTask[],
+  dependencies: TaskDependencySummary[]
+): Set<string> {
+  const scheduledLookup = new Map(scheduledTasks.map((entry) => [entry.task.id, entry]));
+  const nodes = scheduledTasks.map((entry) => entry.task.id);
+  const indegree = new Map(nodes.map((id) => [id, 0]));
+  const adjacency = new Map<string, TaskDependencySummary[]>();
+
+  for (const dependency of dependencies) {
+    if (!scheduledLookup.has(dependency.predecessor_id) || !scheduledLookup.has(dependency.successor_id)) {
+      continue;
+    }
+
+    adjacency.set(dependency.predecessor_id, [
+      ...(adjacency.get(dependency.predecessor_id) ?? []),
+      dependency
+    ]);
+    indegree.set(
+      dependency.successor_id,
+      (indegree.get(dependency.successor_id) ?? 0) + 1
+    );
+  }
+
+  const queue = nodes.filter((id) => (indegree.get(id) ?? 0) === 0);
+  const topo: string[] = [];
+
+  while (queue.length > 0) {
+    const current = queue.shift();
+
+    if (!current) {
+      continue;
+    }
+
+    topo.push(current);
+    for (const edge of adjacency.get(current) ?? []) {
+      const next = edge.successor_id;
+      indegree.set(next, (indegree.get(next) ?? 0) - 1);
+      if ((indegree.get(next) ?? 0) === 0) {
+        queue.push(next);
+      }
+    }
+  }
+
+  if (topo.length !== nodes.length) {
+    return new Set();
+  }
+
+  const finishScores = new Map<string, number>();
+  const parent = new Map<string, string | null>();
+
+  for (const id of topo) {
+    const scheduled = scheduledLookup.get(id);
+    if (!scheduled) {
+      continue;
+    }
+
+    const duration = Math.max(1, spanDays(scheduled.start, scheduled.end));
+    finishScores.set(id, duration);
+    parent.set(id, null);
+  }
+
+  for (const id of topo) {
+    for (const edge of adjacency.get(id) ?? []) {
+      const predecessorFinish = finishScores.get(id) ?? 0;
+      const successor = scheduledLookup.get(edge.successor_id);
+      if (!successor) {
+        continue;
+      }
+
+      const successorDuration = Math.max(1, spanDays(successor.start, successor.end));
+      const candidate =
+        predecessorFinish + successorDuration + Math.max(0, edge.lag_minutes / 1440);
+
+      if (candidate > (finishScores.get(edge.successor_id) ?? 0)) {
+        finishScores.set(edge.successor_id, candidate);
+        parent.set(edge.successor_id, id);
+      }
+    }
+  }
+
+  const endTaskId = Array.from(finishScores.entries()).sort((left, right) => right[1] - left[1])[0]?.[0];
+  const criticalIds = new Set<string>();
+  let cursor = endTaskId ?? null;
+
+  while (cursor) {
+    criticalIds.add(cursor);
+    cursor = parent.get(cursor) ?? null;
+  }
+
+  return criticalIds;
 }
 
 function buildHeaders(
@@ -145,10 +364,10 @@ function buildHeaders(
     cells.push({
       key: `${zoom}-${toIsoDate(cursor)}-${index}`,
       label: formatHeaderLabel(cursor, zoom, locale),
-      x: LEFT_PADDING + index * cellWidth(zoom),
-      width: cellWidth(zoom)
+      x: LEFT_PADDING + index * unitWidthForZoom(zoom),
+      width: unitWidthForZoom(zoom)
     });
-    cursor = addUnits(cursor, 1, zoom);
+    cursor = shiftDateByUnits(cursor, 1, zoom);
     index += 1;
   }
 
@@ -175,16 +394,20 @@ function toScheduledTask(task: TaskSummary): ScheduledTask | null {
 
 function clampRangeStart(date: Date, zoom: GanttZoom): Date {
   const anchored = anchorDate(date, zoom);
-  return addUnits(anchored, -1, zoom);
+  return shiftDateByUnits(anchored, -1, zoom);
 }
 
 function clampRangeEnd(date: Date, zoom: GanttZoom): Date {
   const anchored = anchorDate(date, zoom);
-  return addUnits(anchored, 1, zoom);
+  return shiftDateByUnits(anchored, 1, zoom);
 }
 
 function spanUnits(start: Date, end: Date, zoom: GanttZoom): number {
   return unitOffset(anchorDate(start, zoom), anchorDate(end, zoom), zoom) + 1;
+}
+
+function spanDays(start: Date, end: Date): number {
+  return Math.round((anchorDate(end, "day").getTime() - anchorDate(start, "day").getTime()) / DAY_MS) + 1;
 }
 
 function unitOffset(start: Date, end: Date, zoom: GanttZoom): number {
@@ -193,12 +416,18 @@ function unitOffset(start: Date, end: Date, zoom: GanttZoom): number {
   }
 
   if (zoom === "week") {
-    return Math.round((anchorDate(end, zoom).getTime() - anchorDate(start, zoom).getTime()) / (DAY_MS * 7));
+    return Math.round(
+      (anchorDate(end, zoom).getTime() - anchorDate(start, zoom).getTime()) / (DAY_MS * 7)
+    );
   }
 
   const startDate = anchorDate(start, zoom);
   const endDate = anchorDate(end, zoom);
-  return (endDate.getUTCFullYear() - startDate.getUTCFullYear()) * 12 + endDate.getUTCMonth() - startDate.getUTCMonth();
+  return (
+    (endDate.getUTCFullYear() - startDate.getUTCFullYear()) * 12 +
+    endDate.getUTCMonth() -
+    startDate.getUTCMonth()
+  );
 }
 
 function anchorDate(date: Date, zoom: GanttZoom): Date {
@@ -216,25 +445,13 @@ function anchorDate(date: Date, zoom: GanttZoom): Date {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 }
 
-function addUnits(date: Date, amount: number, zoom: GanttZoom): Date {
+function shiftDateByUnits(date: Date, amount: number, zoom: GanttZoom): Date {
   if (zoom === "month") {
     return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + amount, 1));
   }
 
   const delta = zoom === "week" ? amount * 7 : amount;
   return new Date(date.getTime() + delta * DAY_MS);
-}
-
-function cellWidth(zoom: GanttZoom): number {
-  if (zoom === "day") {
-    return 42;
-  }
-
-  if (zoom === "week") {
-    return 88;
-  }
-
-  return 110;
 }
 
 function formatHeaderLabel(date: Date, zoom: GanttZoom, locale: SupportedLocale): string {
@@ -272,9 +489,9 @@ function toIsoDate(date: Date): string {
 }
 
 function minDate(values: Date[]): Date {
-  return values.reduce((earliest, current) => (current < earliest ? current : earliest));
+  return new Date(Math.min(...values.map((value) => value.getTime())));
 }
 
 function maxDate(values: Date[]): Date {
-  return values.reduce((latest, current) => (current > latest ? current : latest));
+  return new Date(Math.max(...values.map((value) => value.getTime())));
 }
