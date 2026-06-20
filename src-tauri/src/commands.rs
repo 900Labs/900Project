@@ -9,13 +9,13 @@ use crate::{
         AppLockConfigureRequest, AppLockStatus, AppLockUnlockRequest, AppOverview, AppSettingEntry,
         AppSettingUpsertRequest, BudgetAllocationCreateRequest, BudgetAllocationSummary,
         BudgetCategoryCreateRequest, BudgetCategorySummary, ExportArtifact,
-        ExportProjectBundleRequest, ExportProjectPdfRequest, ImportProjectBundleRequest,
-        ImportProjectBundleResult, LabelCreateRequest, LabelSummary, MilestoneCreateRequest,
-        MilestoneSummary, ProjectBudgetSnapshot, ProjectCreateRequest, ProjectDashboard,
-        ProjectSummary, ProjectTemplateSummary, ProjectUpdateRequest,
-        RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary, TaskCreateRequest,
-        TaskDependencyCreateRequest, TaskDependencySummary, TaskSearchRequest, TaskSummary,
-        TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberSummary,
+        ExportProjectBundleRequest, ExportProjectPdfRequest, ExportProjectReportCsvRequest,
+        ImportProjectBundleRequest, ImportProjectBundleResult, LabelCreateRequest, LabelSummary,
+        MilestoneCreateRequest, MilestoneSummary, ProjectBudgetSnapshot, ProjectCreateRequest,
+        ProjectDashboard, ProjectReportSnapshot, ProjectSummary, ProjectTemplateSummary,
+        ProjectUpdateRequest, RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary,
+        TaskCreateRequest, TaskDependencyCreateRequest, TaskDependencySummary, TaskSearchRequest,
+        TaskSummary, TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberSummary,
         TimeEntrySummary, TimerStartRequest, TimerStateSummary, TimerStopRequest,
         WorkspaceBackupRequest, WorkspaceCreateRequest, WorkspaceOpenRequest, WorkspaceStatus,
     },
@@ -150,6 +150,16 @@ pub fn project_dashboard(
 ) -> Result<ProjectDashboard, ErrorPayload> {
     state
         .with_workspace(|db| db.project_dashboard(&project_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn report_project_snapshot(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<ProjectReportSnapshot, ErrorPayload> {
+    state
+        .with_workspace(|db| db.project_report_snapshot(&project_id))
         .map_err(ErrorPayload::from)
 }
 
@@ -548,6 +558,26 @@ pub fn export_project_pdf(
 ) -> Result<ExportArtifact, ErrorPayload> {
     state
         .with_workspace(|db| db.export_project_pdf(request))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn report_project_csv_export(
+    state: State<'_, AppState>,
+    request: ExportProjectReportCsvRequest,
+) -> Result<ExportArtifact, ErrorPayload> {
+    state
+        .with_workspace(|db| db.export_project_report_csv(request))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn report_project_pdf_export(
+    state: State<'_, AppState>,
+    request: ExportProjectPdfRequest,
+) -> Result<ExportArtifact, ErrorPayload> {
+    state
+        .with_workspace(|db| db.export_project_report_pdf(request))
         .map_err(ErrorPayload::from)
 }
 

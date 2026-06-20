@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
@@ -7,7 +7,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use chrono::{Days, Local, Months, NaiveDate};
+use chrono::{Datelike, Days, Local, Months, NaiveDate, Utc, Weekday};
 use rusqlite::{
     backup::Backup, params, Connection, OpenFlags, OptionalExtension, Row, Transaction,
 };
@@ -21,18 +21,19 @@ use crate::{
         AppLockConfigureRequest, AppLockStatus, AppOverview, AppSettingEntry,
         AppSettingUpsertRequest, BudgetAllocationCreateRequest, BudgetAllocationRecord,
         BudgetAllocationSummary, BudgetCategoryCreateRequest, BudgetCategoryRecord,
-        BudgetCategorySummary, ChangeLogEntryRecord, ConflictSummary, ExportArtifact,
-        ExportManifest, ExportProjectBundleRequest, ExportProjectPdfRequest,
+        BudgetCategorySummary, BurndownPoint, BurnupPoint, CalendarEventSummary,
+        ChangeLogEntryRecord, ConflictSummary, ExportArtifact, ExportManifest,
+        ExportProjectBundleRequest, ExportProjectPdfRequest, ExportProjectReportCsvRequest,
         ImportProjectBundleRequest, ImportProjectBundleResult, LabelCreateRequest, LabelRecord,
         LabelSummary, ManifestFileEntry, MilestoneCreateRequest, MilestoneRecord, MilestoneSummary,
         ProjectBudgetSnapshot, ProjectBundlePayload, ProjectCreateRequest, ProjectDashboard,
-        ProjectRecord, ProjectSummary, ProjectTemplateSummary, ProjectUpdateRequest,
-        RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary, TaskCreateRequest,
-        TaskDependencyCreateRequest, TaskDependencyRecord, TaskDependencySummary, TaskLabelRecord,
-        TaskRecord, TaskSearchRequest, TaskSummary, TaskTreeNode, TaskUpdateRequest,
-        TeamMemberCreateRequest, TeamMemberRecord, TeamMemberSummary, TimeEntryRecord,
-        TimeEntrySummary, TimerStartRequest, TimerStateSummary, TimerStopRequest,
-        WorkspaceBackupRequest,
+        ProjectRecord, ProjectReportSnapshot, ProjectSummary, ProjectTemplateSummary,
+        ProjectUpdateRequest, RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary,
+        TaskCreateRequest, TaskDependencyCreateRequest, TaskDependencyRecord,
+        TaskDependencySummary, TaskLabelRecord, TaskRecord, TaskSearchRequest, TaskSummary,
+        TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberRecord,
+        TeamMemberSummary, TimeEntryRecord, TimeEntrySummary, TimerStartRequest, TimerStateSummary,
+        TimerStopRequest, UtilizationSummary, VelocityBucket, WorkspaceBackupRequest,
     },
 };
 
@@ -1257,6 +1258,14 @@ impl WorkspaceDatabase {
         })
     }
 
+    pub fn project_report_snapshot(
+        &self,
+        project_id: &str,
+    ) -> Result<ProjectReportSnapshot, AppError> {
+        let connection = self.open_read_connection()?;
+        self.build_project_report_snapshot(&connection, project_id)
+    }
+
     pub fn project_budget_snapshot(
         &self,
         project_id: &str,
@@ -1569,6 +1578,62 @@ impl WorkspaceDatabase {
         )?;
         transaction.commit()?;
         Ok(())
+    }
+
+    fn build_project_report_snapshot(
+        &self,
+        connection: &Connection,
+        project_id: &str,
+    ) -> Result<ProjectReportSnapshot, AppError> {
+        ensure_project_exists(connection, project_id)?;
+        let project = fetch_project_record(connection, project_id)?;
+        let dashboard = self.project_dashboard(project_id)?;
+        let budget = self.project_budget_snapshot(project_id)?;
+        let tasks = list_task_records(connection, project_id)?;
+        let task_ids = tasks
+            .iter()
+            .map(|task| task.id.clone())
+            .collect::<HashSet<_>>();
+        let member_lookup = list_team_member_records_for_tasks(connection, &task_ids)?
+            .into_iter()
+            .map(|member| (member.id, member.name))
+            .collect::<HashMap<_, _>>();
+        let milestones = self
+            .list_milestones()?
+            .into_iter()
+            .filter(|milestone| milestone.project_id == project_id)
+            .collect::<Vec<_>>();
+        let time_entries = self.list_time_entries(project_id)?;
+        let task_history = list_change_log_records_for_entities(connection, "tasks", &task_ids)?;
+        let progress = build_project_progress_report(&task_history)?;
+        let utilization = build_project_utilization_report(&time_entries);
+        let calendar_events = build_project_calendar_events(&tasks, &milestones, &member_lookup);
+        let whatsapp_share_text = format_project_whatsapp_share(
+            &project,
+            &dashboard,
+            budget.budget_amount,
+            budget.budget_currency.clone(),
+            budget.allocation_total_minor,
+            &calendar_events,
+            &utilization,
+        );
+
+        Ok(ProjectReportSnapshot {
+            project_id: project.id,
+            project_name: project.name,
+            project_status: project.status,
+            generated_at: now_ms(),
+            dashboard,
+            budget_amount: budget.budget_amount,
+            budget_currency: budget.budget_currency,
+            funded_minor: budget.allocation_total_minor,
+            burndown: progress.burndown,
+            burnup: progress.burnup,
+            velocity: progress.velocity,
+            utilization,
+            calendar_events,
+            whatsapp_share_text,
+        })
     }
 
     pub fn list_recurring_task_rules(
@@ -2086,56 +2151,33 @@ impl WorkspaceDatabase {
         &self,
         request: ExportProjectPdfRequest,
     ) -> Result<ExportArtifact, AppError> {
-        let project = self.fetch_project(&request.project_id)?;
-        let dashboard = self.project_dashboard(&request.project_id)?;
-        let tasks = self.list_tasks(&request.project_id)?;
-        let milestones = self
-            .list_milestones()?
-            .into_iter()
-            .filter(|milestone| milestone.project_id == request.project_id)
-            .collect::<Vec<_>>();
-        let mut lines = vec![
-            format!("900Project Report: {}", project.name),
-            format!("Status: {}", project.status),
-            format!(
-                "Budget: {}",
-                match (project.budget_amount, project.budget_currency.clone()) {
-                    (Some(amount), Some(currency)) => format!("{amount} {currency}"),
-                    _ => "Not set".into(),
-                }
-            ),
-            format!(
-                "Tasks: total {}, completed {}, in progress {}, overdue {}",
-                dashboard.total_tasks,
-                dashboard.completed_tasks,
-                dashboard.in_progress_tasks,
-                dashboard.overdue_tasks
-            ),
-            format!("Tracked time (ms): {}", dashboard.tracked_duration_ms),
-            "Milestones:".into(),
-        ];
-        for milestone in milestones.iter().take(6) {
-            lines.push(format!(
-                "- {} ({})",
-                milestone.title,
-                milestone
-                    .due_date
-                    .clone()
-                    .unwrap_or_else(|| "No due date".into())
-            ));
-        }
-        lines.push("Tasks:".into());
-        for task in tasks.iter().take(12) {
-            lines.push(format!(
-                "- {} [{}] {}",
-                task.title,
-                task.status,
-                task.due_date
-                    .clone()
-                    .unwrap_or_else(|| "No due date".into())
-            ));
-        }
+        self.export_project_report_pdf(request)
+    }
 
+    pub fn export_project_report_csv(
+        &self,
+        request: ExportProjectReportCsvRequest,
+    ) -> Result<ExportArtifact, AppError> {
+        let snapshot = self.project_report_snapshot(&request.project_id)?;
+        let bytes = render_project_report_csv(&snapshot).into_bytes();
+        let output_path = PathBuf::from(&request.output_path);
+        if let Some(parent) = output_path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(&output_path, &bytes)?;
+
+        Ok(ExportArtifact {
+            path: output_path.display().to_string(),
+            bytes_written: bytes.len(),
+        })
+    }
+
+    pub fn export_project_report_pdf(
+        &self,
+        request: ExportProjectPdfRequest,
+    ) -> Result<ExportArtifact, AppError> {
+        let snapshot = self.project_report_snapshot(&request.project_id)?;
+        let lines = render_project_report_lines(&snapshot);
         let output_path = PathBuf::from(&request.output_path);
         if let Some(parent) = output_path.parent() {
             fs::create_dir_all(parent)?;
@@ -4707,6 +4749,737 @@ fn escape_pdf_text(value: &str) -> String {
         .replace(')', "\\)")
 }
 
+#[derive(Default)]
+struct ReportTaskState {
+    in_scope: bool,
+    completed: bool,
+    estimated_minutes: i64,
+    last_completion_date: Option<NaiveDate>,
+    last_completion_estimated_minutes: i64,
+}
+
+struct ProjectProgressReport {
+    burndown: Vec<BurndownPoint>,
+    burnup: Vec<BurnupPoint>,
+    velocity: Vec<VelocityBucket>,
+}
+
+fn build_project_progress_report(
+    entries: &[ChangeLogEntryRecord],
+) -> Result<ProjectProgressReport, AppError> {
+    let mut states = HashMap::<String, ReportTaskState>::new();
+    let mut daily_deltas = BTreeMap::<NaiveDate, (i64, i64)>::new();
+
+    for entry in entries {
+        let event_date = utc_date_from_timestamp_ms(entry.timestamp)?;
+        let payload = entry
+            .field_changes
+            .as_deref()
+            .map(serde_json::from_str::<serde_json::Value>)
+            .transpose()
+            .map_err(|error| {
+                AppError::State(format!(
+                    "invalid task change-log payload for report reconstruction: {error}"
+                ))
+            })?;
+        let state = states.entry(entry.entity_id.clone()).or_default();
+        let payload_estimated = payload
+            .as_ref()
+            .and_then(|value| value.get("estimated_minutes"))
+            .and_then(serde_json::Value::as_i64);
+        if let Some(estimated_minutes) = payload_estimated {
+            state.estimated_minutes = estimated_minutes.max(0);
+            if state.completed {
+                state.last_completion_estimated_minutes = state.estimated_minutes;
+            }
+        }
+
+        match entry.operation.as_str() {
+            "insert" => {
+                let status = payload
+                    .as_ref()
+                    .and_then(|value| value.get("status"))
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("backlog");
+                let completed = status == "done";
+                let delta = daily_deltas.entry(event_date).or_insert((0, 0));
+                if !state.in_scope {
+                    delta.0 += 1;
+                }
+                if completed {
+                    delta.1 += 1;
+                    state.last_completion_date = Some(event_date);
+                    state.last_completion_estimated_minutes = state.estimated_minutes;
+                } else {
+                    state.last_completion_date = None;
+                    state.last_completion_estimated_minutes = 0;
+                }
+                state.in_scope = true;
+                state.completed = completed;
+            }
+            "update" => {
+                let maybe_status = payload
+                    .as_ref()
+                    .and_then(|value| value.get("status"))
+                    .and_then(serde_json::Value::as_str);
+                if let Some(status) = maybe_status {
+                    let completed = status == "done";
+                    if completed != state.completed {
+                        let delta = daily_deltas.entry(event_date).or_insert((0, 0));
+                        delta.1 += if completed { 1 } else { -1 };
+                        state.completed = completed;
+                        if completed {
+                            state.last_completion_date = Some(event_date);
+                            state.last_completion_estimated_minutes = state.estimated_minutes;
+                        } else {
+                            state.last_completion_date = None;
+                            state.last_completion_estimated_minutes = 0;
+                        }
+                    }
+                }
+            }
+            "delete" => {
+                if state.in_scope {
+                    let delta = daily_deltas.entry(event_date).or_insert((0, 0));
+                    delta.0 -= 1;
+                    if state.completed {
+                        delta.1 -= 1;
+                    }
+                }
+                state.in_scope = false;
+                state.completed = false;
+                state.last_completion_date = None;
+                state.last_completion_estimated_minutes = 0;
+            }
+            _ => {}
+        }
+    }
+
+    let today = today_utc_date();
+    let mut burndown = Vec::new();
+    let mut burnup = Vec::new();
+    if let Some(first_date) = daily_deltas.keys().next().copied() {
+        let last_date = daily_deltas
+            .keys()
+            .next_back()
+            .copied()
+            .map(|value| if value > today { value } else { today })
+            .unwrap_or(today);
+        let mut cursor = first_date;
+        let mut scope_total = 0_i64;
+        let mut completed_total = 0_i64;
+        loop {
+            if let Some((scope_delta, completed_delta)) = daily_deltas.get(&cursor) {
+                scope_total += scope_delta;
+                completed_total += completed_delta;
+            }
+            burnup.push(BurnupPoint {
+                date: format_iso_date(cursor),
+                scope_total,
+                completed_total,
+            });
+            burndown.push(BurndownPoint {
+                date: format_iso_date(cursor),
+                remaining_tasks: scope_total - completed_total,
+            });
+            if cursor >= last_date {
+                break;
+            }
+            cursor = cursor
+                .checked_add_days(Days::new(1))
+                .ok_or_else(|| AppError::State("date overflow while building burndown".into()))?;
+        }
+    }
+
+    let mut velocity_by_week = BTreeMap::<NaiveDate, (i64, i64)>::new();
+    for state in states.values() {
+        if state.in_scope && state.completed {
+            if let Some(completion_date) = state.last_completion_date {
+                let week_start = start_of_week(completion_date)?;
+                let bucket = velocity_by_week.entry(week_start).or_insert((0, 0));
+                bucket.0 += 1;
+                bucket.1 += state.last_completion_estimated_minutes.max(0);
+            }
+        }
+    }
+
+    let current_week = start_of_week(today)?;
+    let mut velocity = Vec::new();
+    for index in (0_u64..8).rev() {
+        let week_start = current_week
+            .checked_sub_days(Days::new(index * 7))
+            .ok_or_else(|| AppError::State("date underflow while building velocity".into()))?;
+        let week_end = week_start
+            .checked_add_days(Days::new(6))
+            .ok_or_else(|| AppError::State("date overflow while building velocity".into()))?;
+        let (completed_task_count, completed_estimated_minutes) =
+            velocity_by_week.get(&week_start).copied().unwrap_or((0, 0));
+        velocity.push(VelocityBucket {
+            week_start: format_iso_date(week_start),
+            week_end: format_iso_date(week_end),
+            completed_task_count,
+            completed_estimated_minutes,
+        });
+    }
+
+    Ok(ProjectProgressReport {
+        burndown,
+        burnup,
+        velocity,
+    })
+}
+
+fn build_project_utilization_report(time_entries: &[TimeEntrySummary]) -> Vec<UtilizationSummary> {
+    let window_end = today_utc_date();
+    let window_start = window_end
+        .checked_sub_days(Days::new(27))
+        .unwrap_or(window_end);
+    let available_minutes = business_day_count(window_start, window_end) * 8 * 60;
+    let mut totals = HashMap::<String, UtilizationSummary>::new();
+
+    for entry in time_entries {
+        let Ok(entry_date) = utc_date_from_timestamp_ms(entry.started_at) else {
+            continue;
+        };
+        if entry_date < window_start || entry_date > window_end {
+            continue;
+        }
+
+        let key = entry
+            .member_id
+            .clone()
+            .unwrap_or_else(|| "unassigned".into());
+        let member_name = entry
+            .member_name
+            .clone()
+            .unwrap_or_else(|| "Unassigned".into());
+        let tracked_minutes = (entry.duration_ms / 60_000).max(0);
+        let bucket = totals.entry(key).or_insert_with(|| UtilizationSummary {
+            member_id: entry.member_id.clone(),
+            member_name,
+            tracked_minutes: 0,
+            available_minutes: if entry.member_id.is_some() {
+                available_minutes
+            } else {
+                0
+            },
+            utilization_ratio: 0.0,
+        });
+        bucket.tracked_minutes += tracked_minutes;
+    }
+
+    let mut summaries = totals.into_values().collect::<Vec<_>>();
+    for summary in &mut summaries {
+        summary.utilization_ratio = if summary.available_minutes > 0 {
+            summary.tracked_minutes as f64 / summary.available_minutes as f64
+        } else {
+            0.0
+        };
+    }
+    summaries.sort_by(|left, right| {
+        right
+            .tracked_minutes
+            .cmp(&left.tracked_minutes)
+            .then_with(|| left.member_name.cmp(&right.member_name))
+    });
+    summaries
+}
+
+fn build_project_calendar_events(
+    tasks: &[TaskRecord],
+    milestones: &[MilestoneSummary],
+    member_lookup: &HashMap<String, String>,
+) -> Vec<CalendarEventSummary> {
+    let mut events = Vec::new();
+
+    for task in tasks.iter().filter(|task| task.deleted_at.is_none()) {
+        let assignee_name = task
+            .assignee_id
+            .as_ref()
+            .and_then(|assignee_id| member_lookup.get(assignee_id))
+            .cloned();
+        if let Some(start_date) = task.start_date.as_ref() {
+            events.push(CalendarEventSummary {
+                id: format!("{}:start", task.id),
+                source_type: "task_start".into(),
+                source_id: task.id.clone(),
+                title: task.title.clone(),
+                date: start_date.clone(),
+                status: task.status.clone(),
+                assignee_name: assignee_name.clone(),
+                priority: Some(task.priority.clone()),
+            });
+        }
+        if let Some(due_date) = task.due_date.as_ref() {
+            events.push(CalendarEventSummary {
+                id: format!("{}:due", task.id),
+                source_type: "task_due".into(),
+                source_id: task.id.clone(),
+                title: task.title.clone(),
+                date: due_date.clone(),
+                status: task.status.clone(),
+                assignee_name,
+                priority: Some(task.priority.clone()),
+            });
+        }
+    }
+
+    for milestone in milestones
+        .iter()
+        .filter(|milestone| milestone.due_date.is_some())
+    {
+        events.push(CalendarEventSummary {
+            id: format!("{}:milestone", milestone.id),
+            source_type: "milestone".into(),
+            source_id: milestone.id.clone(),
+            title: milestone.title.clone(),
+            date: milestone.due_date.clone().unwrap_or_default(),
+            status: milestone.status.clone(),
+            assignee_name: None,
+            priority: None,
+        });
+    }
+
+    events.sort_by(|left, right| {
+        left.date
+            .cmp(&right.date)
+            .then_with(|| left.source_type.cmp(&right.source_type))
+            .then_with(|| left.title.cmp(&right.title))
+    });
+    events
+}
+
+fn format_project_whatsapp_share(
+    project: &ProjectRecord,
+    dashboard: &ProjectDashboard,
+    budget_amount: Option<i64>,
+    budget_currency: Option<String>,
+    funded_minor: i64,
+    calendar_events: &[CalendarEventSummary],
+    utilization: &[UtilizationSummary],
+) -> String {
+    let today = today_utc_date();
+    let horizon = today.checked_add_days(Days::new(14)).unwrap_or(today);
+    let upcoming = calendar_events
+        .iter()
+        .filter_map(|event| {
+            parse_iso_date(&event.date)
+                .ok()
+                .filter(|date| *date >= today && *date <= horizon)
+                .map(|date| (date, event))
+        })
+        .take(5)
+        .collect::<Vec<_>>();
+    let tracked_minutes_total = utilization
+        .iter()
+        .map(|summary| summary.tracked_minutes)
+        .sum::<i64>();
+
+    let mut lines = vec![
+        format!("900Project update: {}", project.name),
+        format!("Status: {}", project.status),
+        format!(
+            "Progress: {}/{} tasks done, {} in progress, {} overdue",
+            dashboard.completed_tasks,
+            dashboard.total_tasks,
+            dashboard.in_progress_tasks,
+            dashboard.overdue_tasks
+        ),
+        format!(
+            "Tracked time (last 28d): {}",
+            format_compact_minutes(tracked_minutes_total)
+        ),
+    ];
+
+    if let (Some(amount), Some(currency)) = (budget_amount, budget_currency) {
+        lines.push(format!(
+            "Budget: {} {} planned, {} funded",
+            amount, currency, funded_minor
+        ));
+    }
+
+    if let Some(top_member) = utilization.first() {
+        lines.push(format!(
+            "Top utilization: {} at {}",
+            top_member.member_name,
+            format_ratio_percent(top_member.utilization_ratio)
+        ));
+    }
+
+    if upcoming.is_empty() {
+        lines.push("Upcoming: no dated tasks or milestones in the next 14 days.".into());
+    } else {
+        lines.push("Upcoming:".into());
+        for (date, event) in upcoming {
+            lines.push(format!(
+                "- {}: {} ({})",
+                format_iso_date(date),
+                event.title,
+                calendar_event_label(event)
+            ));
+        }
+    }
+
+    lines.join("\n")
+}
+
+fn render_project_report_lines(snapshot: &ProjectReportSnapshot) -> Vec<String> {
+    let mut lines = vec![
+        format!("900Project Report: {}", snapshot.project_name),
+        format!(
+            "Generated at: {}",
+            format_report_timestamp(snapshot.generated_at)
+        ),
+        format!("Status: {}", snapshot.project_status),
+        format!(
+            "Tasks: total {}, completed {}, in progress {}, overdue {}",
+            snapshot.dashboard.total_tasks,
+            snapshot.dashboard.completed_tasks,
+            snapshot.dashboard.in_progress_tasks,
+            snapshot.dashboard.overdue_tasks
+        ),
+        format!(
+            "Tracked time (ms): {}",
+            snapshot.dashboard.tracked_duration_ms
+        ),
+    ];
+    if let (Some(amount), Some(currency)) =
+        (snapshot.budget_amount, snapshot.budget_currency.clone())
+    {
+        lines.push(format!(
+            "Budget: {} {} planned, {} funded",
+            amount, currency, snapshot.funded_minor
+        ));
+    }
+
+    lines.push("Burndown:".into());
+    for point in snapshot
+        .burndown
+        .iter()
+        .rev()
+        .take(7)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+    {
+        lines.push(format!(
+            "- {} remaining {}",
+            point.date, point.remaining_tasks
+        ));
+    }
+
+    lines.push("Velocity:".into());
+    for bucket in snapshot
+        .velocity
+        .iter()
+        .rev()
+        .take(6)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+    {
+        lines.push(format!(
+            "- {} to {}: {} tasks, {} estimated minutes",
+            bucket.week_start,
+            bucket.week_end,
+            bucket.completed_task_count,
+            bucket.completed_estimated_minutes
+        ));
+    }
+
+    lines.push("Utilization:".into());
+    for summary in snapshot.utilization.iter().take(6) {
+        lines.push(format!(
+            "- {}: {} tracked minutes ({})",
+            summary.member_name,
+            summary.tracked_minutes,
+            format_ratio_percent(summary.utilization_ratio)
+        ));
+    }
+
+    lines.push("Upcoming:".into());
+    for event in snapshot.calendar_events.iter().take(8) {
+        lines.push(format!(
+            "- {} {} ({})",
+            event.date,
+            event.title,
+            calendar_event_label(event)
+        ));
+    }
+
+    lines
+}
+
+fn render_project_report_csv(snapshot: &ProjectReportSnapshot) -> String {
+    let mut output = String::new();
+
+    output.push_str("Summary\n");
+    push_csv_row(&mut output, &["metric", "value"]);
+    push_csv_row(&mut output, &["project_name", &snapshot.project_name]);
+    push_csv_row(
+        &mut output,
+        &["generated_at", &snapshot.generated_at.to_string()],
+    );
+    push_csv_row(
+        &mut output,
+        &["total_tasks", &snapshot.dashboard.total_tasks.to_string()],
+    );
+    push_csv_row(
+        &mut output,
+        &[
+            "completed_tasks",
+            &snapshot.dashboard.completed_tasks.to_string(),
+        ],
+    );
+    push_csv_row(
+        &mut output,
+        &[
+            "in_progress_tasks",
+            &snapshot.dashboard.in_progress_tasks.to_string(),
+        ],
+    );
+    push_csv_row(
+        &mut output,
+        &[
+            "overdue_tasks",
+            &snapshot.dashboard.overdue_tasks.to_string(),
+        ],
+    );
+    push_csv_row(
+        &mut output,
+        &[
+            "tracked_duration_ms",
+            &snapshot.dashboard.tracked_duration_ms.to_string(),
+        ],
+    );
+    push_csv_row(
+        &mut output,
+        &[
+            "budget_amount",
+            &snapshot.budget_amount.unwrap_or_default().to_string(),
+        ],
+    );
+    push_csv_row(
+        &mut output,
+        &[
+            "budget_currency",
+            snapshot.budget_currency.as_deref().unwrap_or(""),
+        ],
+    );
+    push_csv_row(
+        &mut output,
+        &["funded_minor", &snapshot.funded_minor.to_string()],
+    );
+    output.push('\n');
+
+    output.push_str("Burndown\n");
+    push_csv_row(&mut output, &["date", "remaining_tasks"]);
+    for point in &snapshot.burndown {
+        push_csv_row(
+            &mut output,
+            &[point.date.as_str(), &point.remaining_tasks.to_string()],
+        );
+    }
+    output.push('\n');
+
+    output.push_str("Burnup\n");
+    push_csv_row(&mut output, &["date", "scope_total", "completed_total"]);
+    for point in &snapshot.burnup {
+        push_csv_row(
+            &mut output,
+            &[
+                point.date.as_str(),
+                &point.scope_total.to_string(),
+                &point.completed_total.to_string(),
+            ],
+        );
+    }
+    output.push('\n');
+
+    output.push_str("Velocity\n");
+    push_csv_row(
+        &mut output,
+        &[
+            "week_start",
+            "week_end",
+            "completed_task_count",
+            "completed_estimated_minutes",
+        ],
+    );
+    for bucket in &snapshot.velocity {
+        push_csv_row(
+            &mut output,
+            &[
+                bucket.week_start.as_str(),
+                bucket.week_end.as_str(),
+                &bucket.completed_task_count.to_string(),
+                &bucket.completed_estimated_minutes.to_string(),
+            ],
+        );
+    }
+    output.push('\n');
+
+    output.push_str("Utilization\n");
+    push_csv_row(
+        &mut output,
+        &[
+            "member_name",
+            "tracked_minutes",
+            "available_minutes",
+            "utilization_ratio",
+        ],
+    );
+    for summary in &snapshot.utilization {
+        push_csv_row(
+            &mut output,
+            &[
+                summary.member_name.as_str(),
+                &summary.tracked_minutes.to_string(),
+                &summary.available_minutes.to_string(),
+                &summary.utilization_ratio.to_string(),
+            ],
+        );
+    }
+    output.push('\n');
+
+    output.push_str("Calendar\n");
+    push_csv_row(
+        &mut output,
+        &[
+            "date",
+            "source_type",
+            "title",
+            "status",
+            "assignee_name",
+            "priority",
+        ],
+    );
+    for event in &snapshot.calendar_events {
+        push_csv_row(
+            &mut output,
+            &[
+                event.date.as_str(),
+                event.source_type.as_str(),
+                event.title.as_str(),
+                event.status.as_str(),
+                event.assignee_name.as_deref().unwrap_or(""),
+                event.priority.as_deref().unwrap_or(""),
+            ],
+        );
+    }
+    output.push('\n');
+
+    output.push_str("WhatsApp share\n");
+    push_csv_row(&mut output, &["message"]);
+    push_csv_row(&mut output, &[snapshot.whatsapp_share_text.as_str()]);
+
+    output
+}
+
+fn push_csv_row(output: &mut String, columns: &[&str]) {
+    let line = columns
+        .iter()
+        .map(|value| csv_escape(value))
+        .collect::<Vec<_>>()
+        .join(",");
+    output.push_str(&line);
+    output.push('\n');
+}
+
+fn csv_escape(value: &str) -> String {
+    if value.contains([',', '"', '\n']) {
+        format!("\"{}\"", value.replace('"', "\"\""))
+    } else {
+        value.to_string()
+    }
+}
+
+fn calendar_event_label(event: &CalendarEventSummary) -> &'static str {
+    match event.source_type.as_str() {
+        "task_start" => "task start",
+        "task_due" => "task due",
+        "milestone" => "milestone",
+        _ => "event",
+    }
+}
+
+fn format_compact_minutes(total_minutes: i64) -> String {
+    let hours = total_minutes / 60;
+    let minutes = total_minutes % 60;
+    if hours > 0 {
+        format!("{hours}h {minutes}m")
+    } else {
+        format!("{minutes}m")
+    }
+}
+
+fn format_ratio_percent(ratio: f64) -> String {
+    format!("{:.0}%", ratio * 100.0)
+}
+
+fn format_report_timestamp(timestamp: i64) -> String {
+    chrono::DateTime::<Utc>::from_timestamp_millis(timestamp)
+        .map(|value| value.format("%Y-%m-%d %H:%M UTC").to_string())
+        .unwrap_or_else(|| timestamp.to_string())
+}
+
+fn list_change_log_records_for_entities(
+    connection: &Connection,
+    entity_type: &str,
+    entity_ids: &HashSet<String>,
+) -> Result<Vec<ChangeLogEntryRecord>, AppError> {
+    if entity_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let ids = entity_ids.iter().cloned().collect::<Vec<_>>();
+    let placeholders = repeat_vars(ids.len());
+    let sql = format!(
+        "SELECT id, entity_type, entity_id, operation, field_changes, device_id, actor_id, timestamp, version
+         FROM change_log
+         WHERE entity_type = ?1
+           AND entity_id IN ({placeholders})
+         ORDER BY timestamp ASC, version ASC, id ASC"
+    );
+    let mut statement = connection.prepare(sql.as_str())?;
+    let rows = statement.query_map(
+        rusqlite::params_from_iter(std::iter::once(entity_type.to_string()).chain(ids.into_iter())),
+        map_change_log_record,
+    )?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+}
+
+fn utc_date_from_timestamp_ms(timestamp: i64) -> Result<NaiveDate, AppError> {
+    chrono::DateTime::from_timestamp_millis(timestamp)
+        .map(|value| value.date_naive())
+        .ok_or_else(|| AppError::State(format!("invalid report timestamp: {timestamp}")))
+}
+
+fn today_utc_date() -> NaiveDate {
+    Utc::now().date_naive()
+}
+
+fn start_of_week(date: NaiveDate) -> Result<NaiveDate, AppError> {
+    let offset = i64::from(date.weekday().num_days_from_monday());
+    date.checked_sub_days(Days::new(offset as u64))
+        .ok_or_else(|| AppError::State("date underflow while calculating week start".into()))
+}
+
+fn business_day_count(start: NaiveDate, end: NaiveDate) -> i64 {
+    let mut count = 0_i64;
+    let mut cursor = start;
+    while cursor <= end {
+        if !matches!(cursor.weekday(), Weekday::Sat | Weekday::Sun) {
+            count += 1;
+        }
+        let Some(next_day) = cursor.checked_add_days(Days::new(1)) else {
+            break;
+        };
+        cursor = next_day;
+    }
+    count
+}
+
 fn apply_pragmas(connection: &Connection) -> Result<(), AppError> {
     connection.pragma_update(None, "foreign_keys", "ON")?;
     connection.pragma_update(None, "busy_timeout", 5000_i64)?;
@@ -4763,14 +5536,15 @@ mod tests {
     use chrono::{Days, Local};
     use tempfile::TempDir;
 
-    use super::WorkspaceDatabase;
+    use super::{format_iso_date, WorkspaceDatabase};
     use crate::models::{
         AppLockConfigureRequest, AppSettingUpsertRequest, BudgetAllocationCreateRequest,
         BudgetCategoryCreateRequest, ExportProjectBundleRequest, ExportProjectPdfRequest,
-        ImportProjectBundleRequest, LabelCreateRequest, MilestoneCreateRequest,
-        ProjectCreateRequest, ProjectUpdateRequest, RecurringTaskRuleCreateRequest,
-        TaskCreateRequest, TaskDependencyCreateRequest, TaskSearchRequest, TaskUpdateRequest,
-        TeamMemberCreateRequest, TimerStartRequest, TimerStopRequest, WorkspaceBackupRequest,
+        ExportProjectReportCsvRequest, ImportProjectBundleRequest, LabelCreateRequest,
+        MilestoneCreateRequest, ProjectCreateRequest, ProjectUpdateRequest,
+        RecurringTaskRuleCreateRequest, TaskCreateRequest, TaskDependencyCreateRequest,
+        TaskSearchRequest, TaskUpdateRequest, TeamMemberCreateRequest, TimerStartRequest,
+        TimerStopRequest, WorkspaceBackupRequest,
     };
 
     #[test]
@@ -5029,6 +5803,133 @@ mod tests {
         assert!(lock_status.enabled);
         assert!(db.verify_app_lock_pin("hash-1").expect("verify stored pin"));
         assert!(!db.verify_app_lock_pin("wrong").expect("reject wrong pin"));
+    }
+
+    #[test]
+    fn builds_project_reports_and_exports_csv() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("workspace.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Reporting".into(),
+                    description: Some("Weekly delivery report".into()),
+                    template_id: None,
+                    budget_amount: Some(50_000),
+                    budget_currency: Some("KES".into()),
+                },
+                "device-test",
+            )
+            .expect("create project");
+        let member = db
+            .create_team_member(
+                TeamMemberCreateRequest {
+                    name: "Nadia".into(),
+                    email: None,
+                    role: Some("member".into()),
+                    avatar_color: None,
+                },
+                "device-test",
+            )
+            .expect("create member");
+
+        let today = Local::now().date_naive();
+        let tomorrow = today.checked_add_days(Days::new(1)).expect("tomorrow date");
+        let milestone_date = today
+            .checked_add_days(Days::new(3))
+            .expect("milestone date");
+
+        let task = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Prepare donor summary".into(),
+                    description: Some("Collect the weekly evidence pack.".into()),
+                    status: Some("todo".into()),
+                    priority: Some("high".into()),
+                    assignee_id: Some(member.id.clone()),
+                    start_date: Some(format_iso_date(today)),
+                    due_date: Some(format_iso_date(tomorrow)),
+                    estimated_minutes: Some(90),
+                },
+                "device-test",
+            )
+            .expect("create task");
+        let completed = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Send site checklist".into(),
+                    description: None,
+                    status: Some("done".into()),
+                    priority: Some("medium".into()),
+                    assignee_id: Some(member.id.clone()),
+                    start_date: Some(format_iso_date(today)),
+                    due_date: Some(format_iso_date(today)),
+                    estimated_minutes: Some(30),
+                },
+                "device-test",
+            )
+            .expect("create completed task");
+        db.create_milestone(
+            MilestoneCreateRequest {
+                project_id: project.id.clone(),
+                title: "Review with steering group".into(),
+                due_date: Some(format_iso_date(milestone_date)),
+                status: Some("pending".into()),
+            },
+            "device-test",
+        )
+        .expect("create milestone");
+
+        db.start_timer(
+            TimerStartRequest {
+                task_id: task.id.clone(),
+                member_id: Some(member.id.clone()),
+            },
+            "device-test",
+        )
+        .expect("start timer");
+        db.stop_timer(
+            TimerStopRequest {
+                description: Some("Weekly reporting".into()),
+            },
+            "device-test",
+        )
+        .expect("stop timer");
+
+        let snapshot = db
+            .project_report_snapshot(&project.id)
+            .expect("project report snapshot");
+        assert_eq!(snapshot.project_name, "Reporting");
+        assert_eq!(snapshot.dashboard.total_tasks, 2);
+        assert!(!snapshot.burnup.is_empty());
+        assert_eq!(snapshot.velocity.len(), 8);
+        assert!(snapshot
+            .calendar_events
+            .iter()
+            .any(|event| event.source_type == "milestone"));
+        assert!(snapshot
+            .whatsapp_share_text
+            .contains("900Project update: Reporting"));
+
+        let csv_path = temp_dir.path().join("reports").join("project-report.csv");
+        let artifact = db
+            .export_project_report_csv(ExportProjectReportCsvRequest {
+                project_id: project.id.clone(),
+                output_path: csv_path.display().to_string(),
+            })
+            .expect("export project report csv");
+        assert!(artifact.bytes_written > 0);
+
+        let csv = fs::read_to_string(csv_path).expect("read project report csv");
+        assert!(csv.contains("Burndown"));
+        assert!(csv.contains("WhatsApp share"));
+        assert!(csv.contains(&completed.title));
     }
 
     #[test]

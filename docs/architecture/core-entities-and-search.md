@@ -41,17 +41,31 @@ The current Tauri command families available to the frontend are:
 - `workspace_create`
 - `workspace_open`
 - `workspace_overview`
+- `workspace_backup`
 - `project_list`
 - `project_create`
 - `project_update`
 - `project_archive`
 - `project_delete`
+- `project_dashboard`
+- `report_project_snapshot`
+- `project_budget_snapshot`
+- `project_budget_category_create`
+- `project_budget_category_delete`
+- `project_budget_allocation_create`
+- `project_budget_allocation_delete`
 - `task_list`
 - `task_tree`
 - `task_search`
 - `task_create`
 - `task_update`
 - `task_delete`
+- `dependency_list`
+- `dependency_create`
+- `dependency_delete`
+- `task_recurrence_list`
+- `task_recurrence_create`
+- `task_recurrence_delete`
 - `team_member_list`
 - `team_member_create`
 - `team_member_delete`
@@ -61,6 +75,24 @@ The current Tauri command families available to the frontend are:
 - `milestone_list`
 - `milestone_create`
 - `milestone_delete`
+- `template_list`
+- `settings_list`
+- `settings_upsert`
+- `app_lock_status`
+- `app_lock_configure`
+- `app_lock_unlock`
+- `app_lock_lock`
+- `time_timer_state`
+- `time_entry_list`
+- `time_start`
+- `time_pause`
+- `time_resume`
+- `time_stop`
+- `export_project_pdf`
+- `report_project_csv_export`
+- `report_project_pdf_export`
+- `export_project_bundle`
+- `import_project_bundle`
 
 These commands are registered in [`src-tauri/src/lib.rs`](/Users/samirusani/Desktop/Codex/900Labs/900Project/src-tauri/src/lib.rs) and implemented in [`src-tauri/src/commands.rs`](/Users/samirusani/Desktop/Codex/900Labs/900Project/src-tauri/src/commands.rs).
 

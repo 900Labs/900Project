@@ -133,6 +133,66 @@ pub struct ProjectBudgetSnapshot {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct BurndownPoint {
+    pub date: String,
+    pub remaining_tasks: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BurnupPoint {
+    pub date: String,
+    pub scope_total: i64,
+    pub completed_total: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct VelocityBucket {
+    pub week_start: String,
+    pub week_end: String,
+    pub completed_task_count: i64,
+    pub completed_estimated_minutes: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UtilizationSummary {
+    pub member_id: Option<String>,
+    pub member_name: String,
+    pub tracked_minutes: i64,
+    pub available_minutes: i64,
+    pub utilization_ratio: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CalendarEventSummary {
+    pub id: String,
+    pub source_type: String,
+    pub source_id: String,
+    pub title: String,
+    pub date: String,
+    pub status: String,
+    pub assignee_name: Option<String>,
+    pub priority: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ProjectReportSnapshot {
+    pub project_id: String,
+    pub project_name: String,
+    pub project_status: String,
+    pub generated_at: i64,
+    pub dashboard: ProjectDashboard,
+    pub budget_amount: Option<i64>,
+    pub budget_currency: Option<String>,
+    pub funded_minor: i64,
+    pub burndown: Vec<BurndownPoint>,
+    pub burnup: Vec<BurnupPoint>,
+    pub velocity: Vec<VelocityBucket>,
+    pub utilization: Vec<UtilizationSummary>,
+    pub calendar_events: Vec<CalendarEventSummary>,
+    pub whatsapp_share_text: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct TaskSummary {
     pub id: String,
     pub project_id: String,
@@ -383,6 +443,12 @@ pub struct TimeEntrySummary {
     pub ended_at: Option<i64>,
     pub duration_ms: i64,
     pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ExportProjectReportCsvRequest {
+    pub project_id: String,
+    pub output_path: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
