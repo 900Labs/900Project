@@ -342,8 +342,12 @@ function computeCriticalPathTaskIds(
   const criticalIds = new Set<string>();
   let cursor = endTaskId ?? null;
 
-  while (cursor !== null) {
-    const current = cursor;
+  while (true) {
+    if (cursor === null) {
+      break;
+    }
+
+    const current: string = cursor;
     criticalIds.add(current);
     cursor = parent.get(current) ?? null;
   }
