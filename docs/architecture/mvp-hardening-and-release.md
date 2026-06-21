@@ -7,7 +7,7 @@ Sprint 7 adds the first hardening layer on top of the offline planning core.
 - Workspace lock state is enforced in Rust `AppState`, not just hidden in the frontend.
 - Default desktop capabilities are reduced to `core:default`; unused filesystem and store plugins are removed from the shell.
 - The frontend now reads and writes a real `locale` setting and uses it for the shell copy and Gantt headers.
-- CI gains concurrency cancellation so branch-push and PR-sync runs do not burn duplicate minutes.
+- CI gains concurrency cancellation, and Sprint 14 later narrows the trigger model so sprint work validates once on the PR to `main` and once more after merge on `main`.
 - A manual release workflow now builds desktop bundles on Linux, Windows, and macOS and uploads them as artifacts.
 
 ## Workspace Lock Model
@@ -33,4 +33,5 @@ Sprint 7 adds the first hardening layer on top of the offline planning core.
 
 - The offline WebView2-bundled Windows installer still needs a dedicated release job path.
 - Signed updater publication still needs secret-backed release credentials and client-side updater integration.
+- GitHub Actions currently emit Node 20 deprecation warnings for some third-party actions. The workflow model is cleaner after Sprint 14, but the action runtime refresh is still pending.
 - Sprint 11 later expanded the locale layer to Spanish, Arabic, Swahili, and Hindi, plus RTL document direction for Arabic. Some long-tail shell copy still falls back to English and should keep moving into the shared catalog instead of growing new hard-coded strings.

@@ -58,3 +58,4 @@ The application follows a three-layer desktop architecture:
 - Sprint 11: content-addressed attachments, broader locale coverage, RTL shell direction, and additional sector templates layered on top of the stable core and bundle model.
 - Sprint 12: native desktop file dialogs, localized transfer/export shell copy, preserved manual export-path overrides, and grouped import-conflict reporting layered on top of the existing bundle and attachment architecture.
 - Sprint 13: backend-owned attachment open/reveal actions plus automatic orphaned-blob cleanup layered on top of the existing content-addressed attachment model.
+- Sprint 14: CI trigger deduplication and workflow-hygiene updates so sprint work validates once on the PR to `main` and again after merge on `main`.
