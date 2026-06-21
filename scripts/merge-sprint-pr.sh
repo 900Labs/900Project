@@ -44,15 +44,15 @@ if [[ "${pr_state}" == "OPEN" ]]; then
       break
     fi
 
-    status=$?
-    if [[ "${status}" -eq 8 ]]; then
+    exit_code=$?
+    if [[ "${exit_code}" -eq 8 ]]; then
       echo "Checks still pending for PR ${pr_ref}; retrying in ${poll_seconds}s"
       sleep "${poll_seconds}"
       continue
     fi
 
     echo "PR ${pr_ref} checks failed or could not be read" >&2
-    exit "${status}"
+    exit "${exit_code}"
   done
 
   echo "==> Squash-merging PR ${pr_ref}"
