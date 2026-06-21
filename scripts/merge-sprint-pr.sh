@@ -30,6 +30,56 @@ if [[ -z "${pr_ref}" ]]; then
   pr_ref="$(gh pr view --json number --jq .number)"
 fi
 
+pr_check_state() {
+  gh pr view "${1}" --json statusCheckRollup | ruby -rjson -e '
+    payload = JSON.parse(STDIN.read)
+    rollup = payload["statusCheckRollup"] || []
+
+    if rollup.empty?
+      puts "pending"
+      exit 0
+    end
+
+    pending = false
+    failed = false
+
+    rollup.each do |item|
+      status = item["status"]
+      conclusion = item["conclusion"]
+      state = item["state"]
+
+      if status && status != "COMPLETED"
+        pending = true
+        next
+      end
+
+      if state
+        case state
+        when "PENDING", "EXPECTED"
+          pending = true
+        when "SUCCESS"
+          next
+        else
+          failed = true
+        end
+        next
+      end
+
+      next if ["SUCCESS", "SKIPPED", "NEUTRAL"].include?(conclusion)
+
+      failed = true
+    end
+
+    if pending
+      puts "pending"
+    elsif failed
+      puts "failed"
+    else
+      puts "passed"
+    end
+  '
+}
+
 pr_state="$(gh pr view "${pr_ref}" --json state --jq .state)"
 
 if [[ "${pr_state}" == "CLOSED" ]]; then
@@ -40,19 +90,27 @@ fi
 if [[ "${pr_state}" == "OPEN" ]]; then
   echo "==> Waiting for PR ${pr_ref} checks to complete"
   while true; do
-    if gh pr checks "${pr_ref}"; then
-      break
-    fi
-
-    exit_code=$?
-    if [[ "${exit_code}" -eq 8 ]]; then
-      echo "Checks still pending for PR ${pr_ref}; retrying in ${poll_seconds}s"
-      sleep "${poll_seconds}"
-      continue
-    fi
-
-    echo "PR ${pr_ref} checks failed or could not be read" >&2
-    exit "${exit_code}"
+    case "$(pr_check_state "${pr_ref}")" in
+      passed)
+        gh pr checks "${pr_ref}"
+        break
+        ;;
+      pending)
+        gh pr checks "${pr_ref}" || true
+        echo "Checks still pending for PR ${pr_ref}; retrying in ${poll_seconds}s"
+        sleep "${poll_seconds}"
+        continue
+        ;;
+      failed)
+        gh pr checks "${pr_ref}" || true
+        echo "PR ${pr_ref} checks failed" >&2
+        exit 1
+        ;;
+      *)
+        echo "Could not determine check state for PR ${pr_ref}" >&2
+        exit 1
+        ;;
+    esac
   done
 
   echo "==> Squash-merging PR ${pr_ref}"
