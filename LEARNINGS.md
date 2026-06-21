@@ -116,3 +116,8 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 
 - Do not guess at current action majors when a runner deprecation warning appears. Query the official action releases first, then confirm the `runs.using` runtime from the action metadata before changing workflow versions.
 - Runtime refreshes should update both CI and release workflows in the same sprint if they share the same action stack. Leaving one workflow on the deprecated runtime just recreates the warning in a less frequently used path.
+
+## Sprint 16 Manual Merge Guard
+
+- On private repositories without the required GitHub plan features, `gh pr merge --auto` does not enforce a green-check gate by itself. If the repo lacks protected-branch enforcement, the PR can merge while checks are still running.
+- When post-merge `main` workflows use concurrency on `main`, an older `main` run can be cancelled by a newer merge. A maintainer-side merge guard should watch the `main` run that matches the actual merge commit SHA, not just "the latest main run".

@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository is in active delivery and has completed the Sprint 15 GitHub Actions runtime refresh slice. The current product slice includes:
+The repository is in active delivery and has completed the Sprint 16 manual merge-guard slice. The current product slice includes:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -46,6 +46,7 @@ The repository is in active delivery and has completed the Sprint 15 GitHub Acti
 29. Automatic orphaned-blob cleanup for the attachment content store during attachment deletion and workspace open.
 30. CI validation that runs on pull requests to `main` plus post-merge `main` pushes, avoiding duplicate sprint-branch workflow runs while keeping mainline smoke coverage.
 31. GitHub Actions CI and release workflows refreshed onto current Node 24-based action releases to clear the earlier runner deprecation warnings.
+32. A maintainer-facing merge guard script that waits for PR checks, performs the squash merge only after green, and watches the matching post-merge `main` CI run by merge commit SHA.
 
 ## Core Decisions Already Locked
 
@@ -108,6 +109,7 @@ The repository is in active delivery and has completed the Sprint 15 GitHub Acti
 - [Sprint 13 implementation notes](docs/sprints/sprint-13-attachment-preview-and-gc.md)
 - [Sprint 14 implementation notes](docs/sprints/sprint-14-ci-dedup-and-workflow-hygiene.md)
 - [Sprint 15 implementation notes](docs/sprints/sprint-15-actions-runtime-refresh.md)
+- [Sprint 16 implementation notes](docs/sprints/sprint-16-manual-merge-guard.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
@@ -121,7 +123,7 @@ The repository is in active delivery and has completed the Sprint 15 GitHub Acti
 - Every sprint runs on its own `codex/sprint-*` branch.
 - Before starting a sprint, read [LEARNINGS.md](LEARNINGS.md) and the relevant docs under `docs/`.
 - During a sprint, update user-facing and developer-facing docs alongside code changes.
-- At sprint close, run the agreed checks with `./scripts/verify-local.sh`, commit with a human-readable message, push the sprint branch, open the PR to `main`, squash merge it after CI is green, confirm the post-merge `main` run is healthy, delete the sprint branch, and only then start the next sprint branch.
+- At sprint close, run the agreed checks with `./scripts/verify-local.sh`, commit with a human-readable message, push the sprint branch, open the PR to `main`, use `./scripts/merge-sprint-pr.sh <pr-number>` or an equivalent manual wait-before-merge flow, confirm the post-merge `main` run is healthy, delete the sprint branch, and only then start the next sprint branch.
 
 ## License
 
