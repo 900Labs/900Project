@@ -8,7 +8,9 @@ This repo now has two automation layers:
 ## CI
 
 - Workflow: `.github/workflows/ci.yml`
-- Uses workflow-level concurrency to cancel older duplicate runs for the same sprint branch.
+- Runs on pull requests targeting `main` and on post-merge pushes to `main`.
+- Avoids duplicate sprint-branch `push` plus `pull_request` runs by not validating raw `codex/sprint-*` pushes directly.
+- Uses `github.head_ref || github.ref_name` in the workflow-level concurrency key so PR and branch naming stay aligned when cancellation does apply.
 - Runs frontend checks, Rust checks, and a Linux Tauri smoke build.
 
 ## Manual Release Workflow
@@ -39,3 +41,4 @@ Current behavior:
 - The dual Windows installer contract is only partially automated. The normal NSIS build is covered; the offline WebView2-bundled installer still needs a dedicated release path.
 - Signed updater publishing is not fully wired yet. The repo now has release scaffolding, but production signing keys and final updater client integration are still pending.
 - macOS signing and notarization credentials are not yet represented in workflow secrets.
+- The Actions stack still emits GitHub's Node 20 deprecation warnings for some reused actions. That runtime refresh remains a workflow follow-on, not a release blocker.

@@ -13,9 +13,11 @@ This repo uses a strict sprint branch workflow so community maintainers can unde
 7. Add new learnings, mistakes, and gotchas to `LEARNINGS.md`.
 8. Commit with a human-readable message.
 9. Push the branch.
-10. Squash merge into `main`.
-11. Delete the sprint branch locally and remotely.
-12. Start the next sprint from fresh `main`.
+10. Open or update the pull request to `main`. Routine sprint CI now runs on that PR rather than on the raw sprint-branch push.
+11. Squash merge into `main`.
+12. Confirm the post-merge `main` CI run is healthy.
+13. Delete the sprint branch locally and remotely.
+14. Start the next sprint from fresh `main`.
 
 ## Documentation Rule
 
@@ -34,6 +36,7 @@ The exact list will grow by sprint, but the baseline is:
 - Rust formatting and tests.
 - The baseline local verification script: `./scripts/verify-local.sh`.
 - Any new sprint-specific checks introduced by that sprint.
+- A green PR CI run and a healthy post-merge `main` CI run.
 - Documentation review for accuracy and completeness.
 
 ## Branch Naming
