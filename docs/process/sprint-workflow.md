@@ -14,8 +14,8 @@ This repo uses a strict sprint branch workflow so community maintainers can unde
 8. Commit with a human-readable message.
 9. Push the branch.
 10. Open or update the pull request to `main`. Routine sprint CI now runs on that PR rather than on the raw sprint-branch push.
-11. Squash merge into `main`.
-12. Confirm the post-merge `main` CI run is healthy.
+11. Use `./scripts/merge-sprint-pr.sh <pr-number>` or an equivalent manual wait-first flow so the PR is merged only after checks are green.
+12. Confirm the post-merge `main` CI run is healthy. The merge-guard script already waits for the matching `main` run by merge commit SHA.
 13. Delete the sprint branch locally and remotely.
 14. Start the next sprint from fresh `main`.
 
@@ -37,6 +37,7 @@ The exact list will grow by sprint, but the baseline is:
 - The baseline local verification script: `./scripts/verify-local.sh`.
 - Any new sprint-specific checks introduced by that sprint.
 - A green PR CI run and a healthy post-merge `main` CI run.
+- If branch protection is unavailable on the hosting plan, a maintainer-side merge guard such as `./scripts/merge-sprint-pr.sh`.
 - Documentation review for accuracy and completeness.
 
 ## Branch Naming

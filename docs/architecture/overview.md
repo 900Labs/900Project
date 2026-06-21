@@ -60,3 +60,4 @@ The application follows a three-layer desktop architecture:
 - Sprint 13: backend-owned attachment open/reveal actions plus automatic orphaned-blob cleanup layered on top of the existing content-addressed attachment model.
 - Sprint 14: CI trigger deduplication and workflow-hygiene updates so sprint work validates once on the PR to `main` and again after merge on `main`.
 - Sprint 15: GitHub Actions runtime refresh so CI and release automation use current Node 24-based action releases instead of deprecated Node 20-era majors.
+- Sprint 16: maintainer-side merge guarding so a private-repo workflow can still wait for green PR checks and the exact post-merge `main` run even when GitHub plan limits prevent branch-protection enforcement.
