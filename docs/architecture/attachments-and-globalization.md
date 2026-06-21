@@ -87,8 +87,24 @@ Sprint 11 extends the stable offline-first core in four directions:
   - Government Delivery
 - Template localization is frontend-derived from stable template IDs so portable records stay locale-neutral.
 
+## Sprint 12 Extension: Native Dialogs and Shell Coverage
+
+- The frontend now uses Tauri's dialog plugin for:
+  - workspace create/open file selection
+  - attachment source picking
+  - backup destination selection
+  - PDF and CSV export destination selection
+  - `.900proj` import/export path selection
+- Manual path entry remains supported. The dialog flow is a shell-level UX improvement, not a backend requirement.
+- Suggested export paths now preserve manual user overrides instead of being recomputed over the top of custom selections every time the project view refreshes.
+- Locale coverage now includes the transfer/export shell surfaces that were still hard-coded in English during Sprint 11:
+  - dialog titles
+  - export and backup field labels
+  - import report labels
+  - grouped conflict guidance
+
 ## Known Gaps
 
-- The current attachment UI uses explicit file paths instead of a native picker plugin.
-- Some long-tail shell copy still falls back to English and should keep moving into the shared catalog.
+- Attachment preview/open flows are still pending a deliberate capability decision.
+- Some long-tail management copy still falls back to English and should keep moving into the shared catalog.
 - Blob garbage collection after deletes is intentionally deferred; content-addressed deduplication matters more right now than aggressive cleanup.

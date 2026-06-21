@@ -93,3 +93,10 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Locale expansion is easier to keep stable when translated template names, sectors, calendar labels, and task-status labels are derived from stable IDs and enums instead of being persisted as localized database values.
 - In this Codex desktop environment, Sprint 11 repeated the no-diagnostics Node stall for `npm run check`, `npm run test -- src/lib/i18n.test.ts`, and even `npm exec prettier -- --write ...`. Keep documenting the exact command and use CI or a normal terminal as the authoritative frontend signal.
 - Plain `cargo test --manifest-path src-tauri/Cargo.toml` reached a stuck `rustdoc --test` phase in this environment after all unit tests had already passed. The reliable local Rust closeout command for this repo is now `cargo test --lib --bins --tests --manifest-path src-tauri/Cargo.toml`.
+
+## Sprint 12 File Dialogs and Import Polish
+
+- The Tauri dialog plugin is a three-part integration: JS package, Rust plugin initialization, and `dialog:default` capability permission. Missing any one of those pieces produces a shell-level feature that looks coded but is not actually callable.
+- Suggested export and bundle paths should preserve manual user overrides. A reactive Svelte default that recomputes on every project refresh will silently clobber user-chosen destinations unless it tracks the last suggested value explicitly.
+- In this Codex desktop environment, direct `npm exec` invocations for `svelte-check`, `eslint`, `vitest`, and `vite build` produced reliable frontend validation even when `pnpm run ...` remained inconsistent. Keep the repo policy on `pnpm`, but provide an explicit `VERIFY_FRONTEND_RUNNER=npm-exec` escape hatch for local verification instead of re-learning the same environment limitation.
+- `pnpm install --frozen-lockfile` validates importer specifiers exactly, not just resolved versions. If `package.json` changes a dependency from a range like `^2.7.1` to an exact pin like `2.7.1`, the matching `specifier:` entry in `pnpm-lock.yaml` must be updated or CI will fail before tests even start.

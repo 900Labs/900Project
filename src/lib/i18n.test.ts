@@ -5,6 +5,7 @@ import {
   localizeTemplateName,
   normalizeLocale,
   translate,
+  translateImportConflictReason,
   translateTaskStatus
 } from "./i18n";
 
@@ -29,5 +30,10 @@ describe("i18n", () => {
     expect(localizeTemplateName("ar", "construction", "Construction Delivery")).toContain(
       "تسليم"
     );
+  });
+
+  it("covers transfer polish strings and conflict labels", () => {
+    expect(translate("sw", "transfer.title")).toContain("hamisha");
+    expect(translateImportConflictReason("fr", "delete_vs_edit")).toContain("Suppression");
   });
 });

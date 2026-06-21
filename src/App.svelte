@@ -68,6 +68,14 @@
     currentCalendarMonthAnchor,
     shiftCalendarMonth
   } from "./lib/calendar";
+  import {
+    BUNDLE_DIALOG_FILTERS,
+    PDF_DIALOG_FILTERS,
+    REPORT_CSV_DIALOG_FILTERS,
+    WORKSPACE_DIALOG_FILTERS,
+    pickOpenPath,
+    pickSavePath
+  } from "./lib/file-dialog";
   import { formatDate, formatDateTime, formatNumber } from "./lib/format";
   import {
     applyTaskDateDelta,
@@ -86,8 +94,12 @@
     normalizeLocale,
     translate,
     translateCalendarEventLabel,
+    translateImportConflictEntityType,
+    translateImportConflictGuidance,
+    translateImportConflictReason,
     type SupportedLocale
   } from "./lib/i18n";
+  import { buildImportConflictGroups } from "./lib/import-conflicts";
   import {
     buildBoardColumns,
     buildVisibleTaskTree,
@@ -237,6 +249,7 @@
   let bundleOutputPath = "";
   let bundleInputPath = "";
   let lastImportResult: ImportProjectBundleResult | null = null;
+  let importConflictGroups = buildImportConflictGroups([]);
   let currentLocale: SupportedLocale = "en";
   let calendarMonthAnchor = currentCalendarMonthAnchor();
   let appLockEnabled = false;
@@ -244,6 +257,10 @@
   let unlockPin = "";
   let ganttDragState: { taskId: string; mode: GanttDragMode; originX: number } | null = null;
   let ganttDragUnits = 0;
+  let suggestedPdfOutputPath = "";
+  let suggestedReportCsvOutputPath = "";
+  let suggestedBackupOutputPath = "";
+  let suggestedBundleOutputPath = "";
 
   let selectedProject: ProjectSummary | null = null;
   let selectedTask: TaskSummary | null = null;
@@ -361,6 +378,7 @@
     projectReportSummary && projectReportSummary.burnup.length > 0
       ? projectReportSummary.burnup[projectReportSummary.burnup.length - 1]?.completed_total ?? 0
       : 0;
+  $: importConflictGroups = buildImportConflictGroups(lastImportResult?.conflicts ?? []);
   $: if (!selectedTemplateId && projectTemplates.length > 0) {
     selectedTemplateId = projectTemplates[0].id;
   }
@@ -381,10 +399,36 @@
     budgetAllocationCategoryId = projectBudgetSummary.categories[0]?.id ?? "";
   }
   $: if (selectedProject && status?.workspace_path) {
-    pdfOutputPath = buildPdfOutputPath(status.workspace_path, selectedProject.name);
-    reportCsvOutputPath = buildReportCsvOutputPath(status.workspace_path, selectedProject.name);
-    backupOutputPath = buildBackupOutputPath(status.workspace_path);
-    bundleOutputPath = buildBundleOutputPath(status.workspace_path, selectedProject.name);
+    const nextPdfOutputPath = buildPdfOutputPath(status.workspace_path, selectedProject.name);
+    const nextReportCsvOutputPath = buildReportCsvOutputPath(status.workspace_path, selectedProject.name);
+    const nextBundleOutputPath = buildBundleOutputPath(status.workspace_path, selectedProject.name);
+    pdfOutputPath = applySuggestedPath(
+      pdfOutputPath,
+      suggestedPdfOutputPath,
+      nextPdfOutputPath
+    );
+    reportCsvOutputPath = applySuggestedPath(
+      reportCsvOutputPath,
+      suggestedReportCsvOutputPath,
+      nextReportCsvOutputPath
+    );
+    bundleOutputPath = applySuggestedPath(
+      bundleOutputPath,
+      suggestedBundleOutputPath,
+      nextBundleOutputPath
+    );
+    suggestedPdfOutputPath = nextPdfOutputPath;
+    suggestedReportCsvOutputPath = nextReportCsvOutputPath;
+    suggestedBundleOutputPath = nextBundleOutputPath;
+  }
+  $: if (status?.workspace_path) {
+    const nextBackupOutputPath = buildBackupOutputPath(status.workspace_path);
+    backupOutputPath = applySuggestedPath(
+      backupOutputPath,
+      suggestedBackupOutputPath,
+      nextBackupOutputPath
+    );
+    suggestedBackupOutputPath = nextBackupOutputPath;
   }
   $: if (typeof document !== "undefined") {
     document.documentElement.lang = currentLocale;
@@ -401,6 +445,16 @@
       error = cause instanceof Error ? cause.message : String(cause);
     } finally {
       loading = false;
+    }
+  }
+
+  async function browse(action: () => Promise<void>) {
+    error = "";
+
+    try {
+      await action();
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : String(cause);
     }
   }
 
@@ -568,6 +622,34 @@
         passphrase: openEncrypted ? openPassphrase : null
       });
       await refreshWorkspaceData();
+    });
+  }
+
+  async function handleBrowseCreateWorkspace() {
+    await browse(async () => {
+      const path = await pickSavePath({
+        title: t("dialog.workspaceCreate"),
+        defaultPath: createPath || "900project.sqlite",
+        filters: WORKSPACE_DIALOG_FILTERS
+      });
+
+      if (path) {
+        createPath = path;
+      }
+    });
+  }
+
+  async function handleBrowseOpenWorkspace() {
+    await browse(async () => {
+      const path = await pickOpenPath({
+        title: t("dialog.workspaceOpen"),
+        defaultPath: openPath || createPath || status?.workspace_path || undefined,
+        filters: WORKSPACE_DIALOG_FILTERS
+      });
+
+      if (path) {
+        openPath = path;
+      }
     });
   }
 
@@ -1023,6 +1105,19 @@
     });
   }
 
+  async function handleBrowseAttachmentSource() {
+    await browse(async () => {
+      const path = await pickOpenPath({
+        title: t("dialog.attachmentOpen"),
+        defaultPath: attachmentSourcePath || status?.workspace_path || undefined
+      });
+
+      if (path) {
+        attachmentSourcePath = path;
+      }
+    });
+  }
+
   async function handleStartTimer() {
     if (!selectedTask) {
       error = "Select a task before starting a timer.";
@@ -1126,6 +1221,20 @@
     });
   }
 
+  async function handleBrowsePdfOutputPath() {
+    await browse(async () => {
+      const path = await pickSavePath({
+        title: t("dialog.pdfSave"),
+        defaultPath: pdfOutputPath || suggestedPdfOutputPath || undefined,
+        filters: PDF_DIALOG_FILTERS
+      });
+
+      if (path) {
+        pdfOutputPath = path;
+      }
+    });
+  }
+
   async function handleExportReportCsv() {
     if (!selectedProjectId) {
       error = "Select a project before exporting a report CSV.";
@@ -1145,6 +1254,20 @@
     });
   }
 
+  async function handleBrowseReportCsvOutputPath() {
+    await browse(async () => {
+      const path = await pickSavePath({
+        title: t("dialog.reportCsvSave"),
+        defaultPath: reportCsvOutputPath || suggestedReportCsvOutputPath || undefined,
+        filters: REPORT_CSV_DIALOG_FILTERS
+      });
+
+      if (path) {
+        reportCsvOutputPath = path;
+      }
+    });
+  }
+
   async function handleBackupWorkspace() {
     if (!backupOutputPath.trim()) {
       error = "Backup output path is required.";
@@ -1153,6 +1276,20 @@
 
     await run(async () => {
       await backupWorkspace({ output_path: backupOutputPath.trim() });
+    });
+  }
+
+  async function handleBrowseBackupOutputPath() {
+    await browse(async () => {
+      const path = await pickSavePath({
+        title: t("dialog.backupSave"),
+        defaultPath: backupOutputPath || suggestedBackupOutputPath || undefined,
+        filters: WORKSPACE_DIALOG_FILTERS
+      });
+
+      if (path) {
+        backupOutputPath = path;
+      }
     });
   }
 
@@ -1175,6 +1312,20 @@
     });
   }
 
+  async function handleBrowseBundleOutputPath() {
+    await browse(async () => {
+      const path = await pickSavePath({
+        title: t("dialog.bundleExport"),
+        defaultPath: bundleOutputPath || suggestedBundleOutputPath || undefined,
+        filters: BUNDLE_DIALOG_FILTERS
+      });
+
+      if (path) {
+        bundleOutputPath = path;
+      }
+    });
+  }
+
   async function handleImportBundle() {
     if (!bundleInputPath.trim()) {
       error = "Bundle input path is required.";
@@ -1184,6 +1335,20 @@
     await run(async () => {
       lastImportResult = await importProjectBundle({ input_path: bundleInputPath.trim() });
       await refreshWorkspaceData();
+    });
+  }
+
+  async function handleBrowseBundleInputPath() {
+    await browse(async () => {
+      const path = await pickOpenPath({
+        title: t("dialog.bundleImport"),
+        defaultPath: bundleInputPath || status?.workspace_path || undefined,
+        filters: BUNDLE_DIALOG_FILTERS
+      });
+
+      if (path) {
+        bundleInputPath = path;
+      }
     });
   }
 
@@ -1298,6 +1463,14 @@
     return `${workspacePath}.${slug || "project"}.900proj`;
   }
 
+  function applySuggestedPath(currentValue: string, previousSuggested: string, nextSuggested: string) {
+    if (!currentValue.trim() || currentValue === previousSuggested) {
+      return nextSuggested;
+    }
+
+    return currentValue;
+  }
+
   function currentLocalIsoDate() {
     const now = new Date();
     const offsetMs = now.getTimezoneOffset() * 60000;
@@ -1326,6 +1499,10 @@
 
   function attachmentScopeLabel(attachment: AttachmentSummary) {
     return attachment.task_title ?? t("attachments.projectLevel");
+  }
+
+  function formatImportConflictVersions(conflict: ImportProjectBundleResult["conflicts"][number]) {
+    return `${t("transfer.localVersion")} ${conflict.local_version ?? t("common.none")} / ${t("transfer.incomingVersion")} ${conflict.incoming_version}`;
   }
 
   function formatBytes(value: number) {
@@ -1399,8 +1576,14 @@
       <h2>{t("workspace.create")}</h2>
       <label>
         {t("workspace.sqlitePath")}
-        <input bind:value={createPath} placeholder="/path/to/workspace/900project.sqlite" />
+        <div class="path-picker">
+          <input bind:value={createPath} placeholder="/path/to/workspace/900project.sqlite" />
+          <button class="secondary-button" disabled={loading} on:click={handleBrowseCreateWorkspace}>
+            {t("common.browse")}
+          </button>
+        </div>
       </label>
+      <p class="panel-note">{t("workspace.fileDialogHint")}</p>
       <label class="checkbox">
         <input bind:checked={createEncrypted} type="checkbox" />
         {t("workspace.encrypt")}
@@ -1418,8 +1601,14 @@
       <h2>{t("workspace.open")}</h2>
       <label>
         {t("workspace.sqlitePath")}
-        <input bind:value={openPath} placeholder="/path/to/workspace/900project.sqlite" />
+        <div class="path-picker">
+          <input bind:value={openPath} placeholder="/path/to/workspace/900project.sqlite" />
+          <button class="secondary-button" disabled={loading} on:click={handleBrowseOpenWorkspace}>
+            {t("common.browse")}
+          </button>
+        </div>
       </label>
+      <p class="panel-note">{t("workspace.fileDialogHint")}</p>
       <label class="checkbox">
         <input bind:checked={openEncrypted} type="checkbox" />
         {t("workspace.encrypt")}
@@ -1435,7 +1624,7 @@
 
     {#if error}
       <section class="panel danger">
-        <h2>Last error</h2>
+        <h2>{t("error.title")}</h2>
         <p>{error}</p>
       </section>
     {/if}
@@ -1444,7 +1633,7 @@
   <main class="content">
     <section class="hero">
       <div>
-        <p class="eyebrow">Sprint 11</p>
+        <p class="eyebrow">Sprint 12</p>
         <h2>{t("hero.title")}</h2>
       </div>
       <div class:locked={appLockStatus.locked} class:open={status?.is_open && !appLockStatus.locked} class="status-pill">
@@ -1463,8 +1652,8 @@
       </article>
       <article class="card">
         <h3>{t("overview.workspace")}</h3>
-        <p>{status?.workspace_name ?? "Not open"}</p>
-        <small>{status?.workspace_path ?? "Create or open a workspace to start."}</small>
+        <p>{status?.workspace_name ?? t("overview.notOpen")}</p>
+        <small>{status?.workspace_path ?? t("overview.emptyHint")}</small>
       </article>
       <article class="card">
         <h3>{t("overview.projects")}</h3>
@@ -2401,7 +2590,10 @@
           </label>
           <label>
             Description
-            <textarea bind:value={recurrenceDescription} placeholder="Prepare the monthly evidence pack and draft." />
+            <textarea
+              bind:value={recurrenceDescription}
+              placeholder="Prepare the monthly evidence pack and draft."
+            ></textarea>
           </label>
           <div class="two-up">
             <label>
@@ -2598,16 +2790,22 @@
           <p class="empty">Select a project to prepare calendar-based exports and WhatsApp updates.</p>
         {:else}
           <label>
-            Report CSV path
-            <input bind:value={reportCsvOutputPath} placeholder="/path/to/project-report.csv" />
+            {t("exports.reportCsvPath")}
+            <div class="path-picker">
+              <input bind:value={reportCsvOutputPath} placeholder="/path/to/project-report.csv" />
+              <button
+                class="secondary-button"
+                disabled={loading || !selectedProjectId}
+                on:click={handleBrowseReportCsvOutputPath}
+              >
+                {t("common.browse")}
+              </button>
+            </div>
           </label>
           <button disabled={loading || !selectedProjectId} on:click={handleExportReportCsv}>
-            Export report CSV
+            {t("exports.reportCsvButton")}
           </button>
-          <p class="panel-note">
-            Sprint 10 reporting stays fully offline and reuses only local task, time-entry, milestone, and
-            budget data.
-          </p>
+          <p class="panel-note">{t("exports.reportNote")}</p>
           <div class="task-list compact">
             {#if upcomingReportEvents.length === 0}
               <p class="empty">No dated task or milestone events fall in the next 14 days.</p>
@@ -2683,47 +2881,77 @@
       </article>
 
       <article class="panel">
-        <p class="eyebrow">Project report PDF</p>
+        <p class="eyebrow">{t("exports.pdfTitle")}</p>
         <label>
-          Output path
-          <input bind:value={pdfOutputPath} placeholder="/path/to/export/project-report.pdf" />
+          {t("exports.outputPath")}
+          <div class="path-picker">
+            <input bind:value={pdfOutputPath} placeholder="/path/to/export/project-report.pdf" />
+            <button
+              class="secondary-button"
+              disabled={loading || !selectedProjectId}
+              on:click={handleBrowsePdfOutputPath}
+            >
+              {t("common.browse")}
+            </button>
+          </div>
         </label>
         <button disabled={loading || !selectedProjectId} on:click={handleExportPdf}>
-          Export project report PDF
+          {t("exports.pdfButton")}
         </button>
-        <p class="panel-note">
-          Generates the offline Rust-rendered Sprint 10 report PDF without requiring a browser
-          print pipeline.
-        </p>
+        <p class="panel-note">{t("exports.pdfNote")}</p>
       </article>
 
       <article class="panel">
-        <p class="eyebrow">Backup and transfer</p>
+        <p class="eyebrow">{t("transfer.title")}</p>
         <label>
-          Workspace backup path
-          <input bind:value={backupOutputPath} placeholder="/path/to/workspace.backup.sqlite" />
+          {t("transfer.backupPath")}
+          <div class="path-picker">
+            <input bind:value={backupOutputPath} placeholder="/path/to/workspace.backup.sqlite" />
+            <button
+              class="secondary-button"
+              disabled={loading || !status?.is_open}
+              on:click={handleBrowseBackupOutputPath}
+            >
+              {t("common.browse")}
+            </button>
+          </div>
         </label>
         <button disabled={loading || !status?.is_open} on:click={handleBackupWorkspace}>
-          Backup workspace
+          {t("transfer.backupButton")}
         </button>
         <label>
-          `.900proj` export path
-          <input bind:value={bundleOutputPath} placeholder="/path/to/project.900proj" />
+          {t("transfer.bundleExportPath")}
+          <div class="path-picker">
+            <input bind:value={bundleOutputPath} placeholder="/path/to/project.900proj" />
+            <button
+              class="secondary-button"
+              disabled={loading || !selectedProjectId}
+              on:click={handleBrowseBundleOutputPath}
+            >
+              {t("common.browse")}
+            </button>
+          </div>
         </label>
         <button disabled={loading || !selectedProjectId} on:click={handleExportBundle}>
-          Export project bundle
+          {t("transfer.bundleExportButton")}
         </button>
         <label>
-          `.900proj` import path
-          <input bind:value={bundleInputPath} placeholder="/path/to/project.900proj" />
+          {t("transfer.bundleImportPath")}
+          <div class="path-picker">
+            <input bind:value={bundleInputPath} placeholder="/path/to/project.900proj" />
+            <button
+              class="secondary-button"
+              disabled={loading || !status?.is_open}
+              on:click={handleBrowseBundleInputPath}
+            >
+              {t("common.browse")}
+            </button>
+          </div>
         </label>
         <button disabled={loading || !status?.is_open} on:click={handleImportBundle}>
-          Import project bundle
+          {t("transfer.bundleImportButton")}
         </button>
-        <p class="panel-note">
-          Sprint 6 bundles use a zip-backed `.900proj` format with manifest and checksum
-          validation before any import writes are attempted.
-        </p>
+        <p class="panel-note">{t("transfer.note")}</p>
         <p class="panel-note">{t("attachments.bundleNote")}</p>
       </article>
 
@@ -2731,7 +2959,16 @@
         <p class="eyebrow">{t("attachments.title")}</p>
         <label>
           {t("attachments.sourcePath")}
-          <input bind:value={attachmentSourcePath} placeholder="/path/to/source/file.pdf" />
+          <div class="path-picker">
+            <input bind:value={attachmentSourcePath} placeholder="/path/to/source/file.pdf" />
+            <button
+              class="secondary-button"
+              disabled={loading || !selectedProjectId}
+              on:click={handleBrowseAttachmentSource}
+            >
+              {t("common.browse")}
+            </button>
+          </div>
         </label>
         <label>
           {t("attachments.fileName")}
@@ -2792,45 +3029,62 @@
 
     <section class="workspace-panel">
       <article class="panel">
-        <p class="eyebrow">Import report</p>
+        <p class="eyebrow">{t("transfer.importReportTitle")}</p>
         {#if lastImportResult}
           <div class="detail-grid">
             <div>
-              <span>Project</span>
+              <span>{t("transfer.project")}</span>
               <strong>{lastImportResult.project_name}</strong>
             </div>
             <div>
-              <span>Applied entities</span>
+              <span>{t("transfer.appliedEntities")}</span>
               <strong>{formatLocalizedNumber(lastImportResult.applied_entity_count)}</strong>
             </div>
             <div>
-              <span>Skipped entities</span>
+              <span>{t("transfer.skippedEntities")}</span>
               <strong>{formatLocalizedNumber(lastImportResult.skipped_entity_count)}</strong>
             </div>
             <div>
-              <span>Imported history</span>
+              <span>{t("transfer.importedHistory")}</span>
               <strong>{formatLocalizedNumber(lastImportResult.imported_change_log_count)}</strong>
+            </div>
+            <div>
+              <span>{t("transfer.conflictCount")}</span>
+              <strong>{formatLocalizedNumber(lastImportResult.conflicts.length)}</strong>
             </div>
           </div>
           {#if lastImportResult.conflicts.length === 0}
-            <p class="panel-note">Import completed with no detected conflicts.</p>
+            <p class="panel-note">{t("transfer.importNoConflicts")}</p>
           {:else}
-            <div class="task-list compact">
-              {#each lastImportResult.conflicts as conflict}
-                <div class="task-row">
-                  <div>
-                    <strong>{conflict.entity_type} · {conflict.entity_id}</strong>
-                    <p>{conflict.reason}</p>
+            <p class="panel-note warning-note">{t("transfer.importBlocked")}</p>
+            <p class="panel-note">{t("transfer.importGuidance")}</p>
+            <div class="conflict-groups">
+              {#each importConflictGroups as group}
+                <section class="conflict-group">
+                  <div class="report-card-header">
+                    <div>
+                      <strong>{translateImportConflictReason(currentLocale, group.reason)}</strong>
+                      <p class="panel-note">{translateImportConflictGuidance(currentLocale, group.reason)}</p>
+                    </div>
+                    <span class="task-chip">{formatLocalizedNumber(group.count)}</span>
                   </div>
-                  <small>
-                    local {conflict.local_version ?? "none"} / incoming {conflict.incoming_version}
-                  </small>
-                </div>
+                  <div class="task-list compact">
+                    {#each group.conflicts as conflict}
+                      <div class="task-row">
+                        <div>
+                          <strong>{translateImportConflictEntityType(currentLocale, conflict.entity_type)}</strong>
+                          <p>{conflict.entity_id}</p>
+                          <p>{formatImportConflictVersions(conflict)}</p>
+                        </div>
+                      </div>
+                    {/each}
+                  </div>
+                </section>
               {/each}
             </div>
           {/if}
         {:else}
-          <p class="empty">Bundle import results and conflict summaries appear here.</p>
+          <p class="empty">{t("transfer.importEmpty")}</p>
         {/if}
       </article>
     </section>

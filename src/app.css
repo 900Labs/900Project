@@ -294,6 +294,33 @@ small,
   gap: 0.7rem;
 }
 
+.path-picker,
+.conflict-groups,
+.conflict-group {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.path-picker {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+
+.path-picker input {
+  margin-top: 0;
+}
+
+.path-picker button {
+  padding-inline: 1rem;
+}
+
+.conflict-group {
+  padding: 0.95rem;
+  border-radius: 1rem;
+  background: rgba(14, 33, 42, 0.84);
+  border: 1px solid rgba(125, 161, 170, 0.12);
+}
+
 .task-list.compact {
   gap: 0.55rem;
 }
@@ -355,6 +382,10 @@ small,
   font-size: 0.84rem;
   text-transform: uppercase;
   letter-spacing: 0.08em;
+}
+
+.warning-note {
+  color: #f5dd9d;
 }
 
 .metric-tile {

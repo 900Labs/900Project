@@ -16,11 +16,15 @@ type MessageKey =
   | "workspace.sqlitePath"
   | "workspace.encrypt"
   | "workspace.passphrase"
+  | "workspace.fileDialogHint"
   | "common.create"
   | "common.open"
+  | "common.browse"
   | "common.locked"
   | "common.loading"
+  | "common.none"
   | "common.save"
+  | "error.title"
   | "status.open"
   | "status.closed"
   | "hero.title"
@@ -28,6 +32,8 @@ type MessageKey =
   | "overview.workspace"
   | "overview.projects"
   | "overview.tasks"
+  | "overview.notOpen"
+  | "overview.emptyHint"
   | "lock.title"
   | "lock.body"
   | "lock.pin"
@@ -50,6 +56,41 @@ type MessageKey =
   | "attachments.empty"
   | "attachments.storagePath"
   | "attachments.bundleNote"
+  | "exports.pdfTitle"
+  | "exports.outputPath"
+  | "exports.pdfButton"
+  | "exports.pdfNote"
+  | "exports.reportCsvPath"
+  | "exports.reportCsvButton"
+  | "exports.reportNote"
+  | "transfer.title"
+  | "transfer.backupPath"
+  | "transfer.backupButton"
+  | "transfer.bundleExportPath"
+  | "transfer.bundleExportButton"
+  | "transfer.bundleImportPath"
+  | "transfer.bundleImportButton"
+  | "transfer.note"
+  | "transfer.importReportTitle"
+  | "transfer.project"
+  | "transfer.appliedEntities"
+  | "transfer.skippedEntities"
+  | "transfer.importedHistory"
+  | "transfer.conflictCount"
+  | "transfer.importNoConflicts"
+  | "transfer.importBlocked"
+  | "transfer.importGuidance"
+  | "transfer.importEmpty"
+  | "transfer.localVersion"
+  | "transfer.incomingVersion"
+  | "dialog.workspaceCreate"
+  | "dialog.workspaceOpen"
+  | "dialog.attachmentOpen"
+  | "dialog.pdfSave"
+  | "dialog.reportCsvSave"
+  | "dialog.backupSave"
+  | "dialog.bundleExport"
+  | "dialog.bundleImport"
   | "templates.title"
   | "template.custom"
   | "template.noneSelected";
@@ -65,24 +106,30 @@ const RTL_LOCALES = new Set<SupportedLocale>(["ar"]);
 const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
   en: {
     "sidebar.lede":
-      "Sprint 11 expands the offline planning core with content-addressed attachments, broader localization, RTL support, and new sector templates for shared field delivery.",
+      "Sprint 12 adds native desktop file dialogs, clearer bundle-import conflict reporting, and broader localized shell coverage for transfer-heavy workflows.",
     "workspace.create": "Create workspace",
     "workspace.open": "Open workspace",
     "workspace.sqlitePath": "SQLite path",
     "workspace.encrypt": "Encrypt with SQLCipher",
     "workspace.passphrase": "Passphrase",
+    "workspace.fileDialogHint": "Use a native file dialog or type a path directly.",
     "common.create": "Create",
     "common.open": "Open",
+    "common.browse": "Browse",
     "common.locked": "Locked",
     "common.loading": "Loading...",
+    "common.none": "none",
     "common.save": "Save",
+    "error.title": "Last error",
     "status.open": "Workspace open",
     "status.closed": "No workspace open",
-    "hero.title": "Attachments, broader i18n, and RTL support",
+    "hero.title": "Native file dialogs and clearer import recovery",
     "overview.deviceId": "Device ID",
     "overview.workspace": "Workspace",
     "overview.projects": "Projects",
     "overview.tasks": "Tasks",
+    "overview.notOpen": "Not open",
+    "overview.emptyHint": "Create or open a workspace to start.",
     "lock.title": "Workspace locked",
     "lock.body":
       "This workspace requires a PIN before tasks, dashboards, exports, and history are loaded into the shell.",
@@ -95,7 +142,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "settings.title": "Settings",
     "settings.language": "Language",
     "settings.languageHelp":
-      "Sprint 11 extends the locale pack across shell copy, task statuses, template labels, attachment flows, and RTL document direction for Arabic.",
+      "Sprint 12 keeps extending the locale pack across export paths, bundle transfer, attachment picking, and conflict summaries.",
     "settings.workspaceLock": "Workspace lock",
     "settings.workspaceLockHelp":
       "The PIN hash is stored only in the local workspace settings table and the shell blocks all workspace commands while locked.",
@@ -109,30 +156,76 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "attachments.storagePath": "Stored at",
     "attachments.bundleNote":
       "Bundles now carry attachment metadata plus deduplicated content-addressed blobs for live attachments.",
+    "exports.pdfTitle": "Project report PDF",
+    "exports.outputPath": "Output path",
+    "exports.pdfButton": "Export project report PDF",
+    "exports.pdfNote":
+      "Generates the offline Rust-rendered project PDF without a browser print pipeline.",
+    "exports.reportCsvPath": "Report CSV path",
+    "exports.reportCsvButton": "Export report CSV",
+    "exports.reportNote":
+      "Sprint 12 routes PDF, CSV, bundle, backup, and attachment flows through native desktop dialogs.",
+    "transfer.title": "Backup and transfer",
+    "transfer.backupPath": "Workspace backup path",
+    "transfer.backupButton": "Backup workspace",
+    "transfer.bundleExportPath": "`.900proj` export path",
+    "transfer.bundleExportButton": "Export project bundle",
+    "transfer.bundleImportPath": "`.900proj` import path",
+    "transfer.bundleImportButton": "Import project bundle",
+    "transfer.note":
+      "Bundle import validates the manifest, checksum, and attachment blobs before any write is committed.",
+    "transfer.importReportTitle": "Import report",
+    "transfer.project": "Project",
+    "transfer.appliedEntities": "Applied entities",
+    "transfer.skippedEntities": "Skipped entities",
+    "transfer.importedHistory": "Imported history",
+    "transfer.conflictCount": "Conflicts",
+    "transfer.importNoConflicts": "Import completed with no detected conflicts.",
+    "transfer.importBlocked":
+      "Import was blocked because conflicting history was detected. No partial writes were committed.",
+    "transfer.importGuidance":
+      "Review the grouped conflicts below, resolve the records locally or in the source workspace, then retry the bundle transfer.",
+    "transfer.importEmpty": "Bundle import results and conflict summaries appear here.",
+    "transfer.localVersion": "local",
+    "transfer.incomingVersion": "incoming",
+    "dialog.workspaceCreate": "Choose a new workspace file",
+    "dialog.workspaceOpen": "Choose an existing workspace file",
+    "dialog.attachmentOpen": "Choose a source file to attach",
+    "dialog.pdfSave": "Choose a PDF export path",
+    "dialog.reportCsvSave": "Choose a CSV export path",
+    "dialog.backupSave": "Choose a workspace backup path",
+    "dialog.bundleExport": "Choose a bundle export path",
+    "dialog.bundleImport": "Choose a bundle to import",
     "templates.title": "Templates",
     "template.custom": "Custom",
     "template.noneSelected": "Not selected"
   },
   fr: {
     "sidebar.lede":
-      "Le sprint 11 etend le coeur hors ligne avec des pieces jointes adressees par contenu, une localisation plus large, le support RTL et de nouveaux modeles sectoriels.",
+      "Le sprint 12 ajoute des dialogues natifs, un rapport de conflit plus clair, et plus de texte localise pour les transferts.",
     "workspace.create": "Creer un espace de travail",
     "workspace.open": "Ouvrir un espace de travail",
     "workspace.sqlitePath": "Chemin SQLite",
     "workspace.encrypt": "Chiffrer avec SQLCipher",
     "workspace.passphrase": "Phrase secrete",
+    "workspace.fileDialogHint": "Utilisez un dialogue natif ou saisissez le chemin directement.",
     "common.create": "Creer",
     "common.open": "Ouvrir",
+    "common.browse": "Parcourir",
     "common.locked": "Verrouille",
     "common.loading": "Chargement...",
+    "common.none": "aucun",
     "common.save": "Enregistrer",
+    "error.title": "Derniere erreur",
     "status.open": "Espace de travail ouvert",
     "status.closed": "Aucun espace de travail ouvert",
-    "hero.title": "Pieces jointes, i18n elargie et support RTL",
+    "hero.title": "Dialogues natifs et reprise d'import plus claire",
     "overview.deviceId": "ID appareil",
     "overview.workspace": "Espace de travail",
     "overview.projects": "Projets",
     "overview.tasks": "Taches",
+    "overview.notOpen": "Non ouvert",
+    "overview.emptyHint": "Creez ou ouvrez un espace pour commencer.",
     "lock.title": "Espace de travail verrouille",
     "lock.body":
       "Cet espace de travail exige un code PIN avant de charger les taches, tableaux de bord, exports et l'historique dans l'application.",
@@ -145,7 +238,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "settings.title": "Parametres",
     "settings.language": "Langue",
     "settings.languageHelp":
-      "Le sprint 11 etend la localisation aux textes de l'application, aux statuts, aux modeles, aux pieces jointes et a la direction RTL pour l'arabe.",
+      "Le sprint 12 etend encore la localisation aux chemins d'export, aux transferts de bundle, aux dialogues et aux resumes de conflit.",
     "settings.workspaceLock": "Verrouillage",
     "settings.workspaceLockHelp":
       "Le hachage du PIN reste uniquement dans la table locale `app_settings` et l'application bloque toutes les commandes du workspace tant qu'il est verrouille.",
@@ -159,30 +252,76 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "attachments.storagePath": "Stocke dans",
     "attachments.bundleNote":
       "Les bundles transportent maintenant les metadonnees des pieces jointes et les blobs adresses par contenu pour les fichiers actifs.",
+    "exports.pdfTitle": "PDF du rapport projet",
+    "exports.outputPath": "Chemin de sortie",
+    "exports.pdfButton": "Exporter le PDF du projet",
+    "exports.pdfNote":
+      "Genere le PDF hors ligne en Rust sans pipeline d'impression navigateur.",
+    "exports.reportCsvPath": "Chemin du CSV rapport",
+    "exports.reportCsvButton": "Exporter le CSV rapport",
+    "exports.reportNote":
+      "Le sprint 12 fait passer PDF, CSV, bundle, sauvegarde et pieces jointes par des dialogues natifs.",
+    "transfer.title": "Sauvegarde et transfert",
+    "transfer.backupPath": "Chemin de sauvegarde workspace",
+    "transfer.backupButton": "Sauvegarder le workspace",
+    "transfer.bundleExportPath": "Chemin d'export `.900proj`",
+    "transfer.bundleExportButton": "Exporter le bundle projet",
+    "transfer.bundleImportPath": "Chemin d'import `.900proj`",
+    "transfer.bundleImportButton": "Importer le bundle projet",
+    "transfer.note":
+      "L'import bundle valide le manifeste, la somme de controle et les blobs avant toute ecriture.",
+    "transfer.importReportTitle": "Rapport d'import",
+    "transfer.project": "Projet",
+    "transfer.appliedEntities": "Entites appliquees",
+    "transfer.skippedEntities": "Entites ignorees",
+    "transfer.importedHistory": "Historique importe",
+    "transfer.conflictCount": "Conflits",
+    "transfer.importNoConflicts": "Import termine sans conflit detecte.",
+    "transfer.importBlocked":
+      "L'import a ete bloque car un historique divergent a ete detecte. Aucune ecriture partielle n'a ete validee.",
+    "transfer.importGuidance":
+      "Examinez les groupes ci-dessous, corrigez le registre local ou source, puis relancez le transfert.",
+    "transfer.importEmpty": "Les resultats d'import et les resumes de conflit apparaissent ici.",
+    "transfer.localVersion": "locale",
+    "transfer.incomingVersion": "entrante",
+    "dialog.workspaceCreate": "Choisir un nouveau fichier workspace",
+    "dialog.workspaceOpen": "Choisir un fichier workspace existant",
+    "dialog.attachmentOpen": "Choisir un fichier source a joindre",
+    "dialog.pdfSave": "Choisir un chemin PDF",
+    "dialog.reportCsvSave": "Choisir un chemin CSV",
+    "dialog.backupSave": "Choisir un chemin de sauvegarde",
+    "dialog.bundleExport": "Choisir un chemin de bundle",
+    "dialog.bundleImport": "Choisir un bundle a importer",
     "templates.title": "Modeles",
     "template.custom": "Personnalise",
     "template.noneSelected": "Aucune selection"
   },
   es: {
     "sidebar.lede":
-      "El sprint 11 amplia la base offline con adjuntos direccionados por contenido, localizacion mas amplia, soporte RTL y nuevas plantillas sectoriales.",
+      "El sprint 12 agrega dialogos nativos, un reporte de conflictos mas claro y mas texto localizado para transferencias.",
     "workspace.create": "Crear espacio de trabajo",
     "workspace.open": "Abrir espacio de trabajo",
     "workspace.sqlitePath": "Ruta SQLite",
     "workspace.encrypt": "Cifrar con SQLCipher",
     "workspace.passphrase": "Contrasena",
+    "workspace.fileDialogHint": "Usa un dialogo nativo o escribe la ruta directamente.",
     "common.create": "Crear",
     "common.open": "Abrir",
+    "common.browse": "Examinar",
     "common.locked": "Bloqueado",
     "common.loading": "Cargando...",
+    "common.none": "ninguno",
     "common.save": "Guardar",
+    "error.title": "Ultimo error",
     "status.open": "Espacio de trabajo abierto",
     "status.closed": "No hay espacio de trabajo abierto",
-    "hero.title": "Adjuntos, i18n ampliado y soporte RTL",
+    "hero.title": "Dialogos nativos y recuperacion de importacion mas clara",
     "overview.deviceId": "ID del dispositivo",
     "overview.workspace": "Espacio de trabajo",
     "overview.projects": "Proyectos",
     "overview.tasks": "Tareas",
+    "overview.notOpen": "No abierto",
+    "overview.emptyHint": "Crea o abre un espacio para empezar.",
     "lock.title": "Espacio bloqueado",
     "lock.body":
       "Este espacio requiere un PIN antes de cargar tareas, paneles, exportaciones e historial en la aplicacion.",
@@ -195,7 +334,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "settings.title": "Configuracion",
     "settings.language": "Idioma",
     "settings.languageHelp":
-      "El sprint 11 extiende el paquete de idioma al shell, los estados, las plantillas, los adjuntos y la direccion RTL para arabe.",
+      "El sprint 12 sigue extendiendo el catalogo a rutas de exportacion, transferencias de bundle, dialogos y resumenes de conflicto.",
     "settings.workspaceLock": "Bloqueo del espacio",
     "settings.workspaceLockHelp":
       "El hash del PIN solo se guarda en la tabla local de configuracion y la interfaz bloquea todos los comandos del espacio mientras esta bloqueado.",
@@ -209,30 +348,76 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "attachments.storagePath": "Guardado en",
     "attachments.bundleNote":
       "Los bundles ahora incluyen metadatos de adjuntos y blobs deduplicados direccionados por contenido para adjuntos activos.",
+    "exports.pdfTitle": "PDF del reporte del proyecto",
+    "exports.outputPath": "Ruta de salida",
+    "exports.pdfButton": "Exportar PDF del proyecto",
+    "exports.pdfNote":
+      "Genera el PDF offline en Rust sin depender de impresion del navegador.",
+    "exports.reportCsvPath": "Ruta del CSV del reporte",
+    "exports.reportCsvButton": "Exportar CSV del reporte",
+    "exports.reportNote":
+      "El sprint 12 lleva PDF, CSV, bundle, backup y adjuntos a dialogos nativos del escritorio.",
+    "transfer.title": "Respaldo y transferencia",
+    "transfer.backupPath": "Ruta del respaldo del espacio",
+    "transfer.backupButton": "Respaldar espacio",
+    "transfer.bundleExportPath": "Ruta de exportacion `.900proj`",
+    "transfer.bundleExportButton": "Exportar bundle del proyecto",
+    "transfer.bundleImportPath": "Ruta de importacion `.900proj`",
+    "transfer.bundleImportButton": "Importar bundle del proyecto",
+    "transfer.note":
+      "La importacion valida manifiesto, checksum y blobs adjuntos antes de confirmar cualquier escritura.",
+    "transfer.importReportTitle": "Reporte de importacion",
+    "transfer.project": "Proyecto",
+    "transfer.appliedEntities": "Entidades aplicadas",
+    "transfer.skippedEntities": "Entidades omitidas",
+    "transfer.importedHistory": "Historial importado",
+    "transfer.conflictCount": "Conflictos",
+    "transfer.importNoConflicts": "La importacion termino sin conflictos detectados.",
+    "transfer.importBlocked":
+      "La importacion fue bloqueada porque se detecto historial en conflicto. No se confirmaron escrituras parciales.",
+    "transfer.importGuidance":
+      "Revisa los grupos de conflicto, corrige los registros en local o en el origen y vuelve a intentar la transferencia.",
+    "transfer.importEmpty": "Los resultados de importacion y los resumenes de conflicto apareceran aqui.",
+    "transfer.localVersion": "local",
+    "transfer.incomingVersion": "entrante",
+    "dialog.workspaceCreate": "Elegir un nuevo archivo de espacio",
+    "dialog.workspaceOpen": "Elegir un archivo de espacio existente",
+    "dialog.attachmentOpen": "Elegir un archivo fuente para adjuntar",
+    "dialog.pdfSave": "Elegir una ruta PDF",
+    "dialog.reportCsvSave": "Elegir una ruta CSV",
+    "dialog.backupSave": "Elegir una ruta de respaldo",
+    "dialog.bundleExport": "Elegir una ruta de bundle",
+    "dialog.bundleImport": "Elegir un bundle para importar",
     "templates.title": "Plantillas",
     "template.custom": "Personalizado",
     "template.noneSelected": "No seleccionado"
   },
   ar: {
     "sidebar.lede":
-      "يوسع السبرنت 11 الاساس المحلي بالكامل عبر المرفقات المعنونة بالمحتوى، وتعدد اللغات، ودعم الواجهة من اليمين إلى اليسار، وقوالب قطاعات جديدة.",
+      "يضيف السبرنت 12 حوارات ملفات اصلية، وتقارير اوضح لتعارضات الاستيراد، وتغطية لغوية اوسع لتدفقات النقل.",
     "workspace.create": "إنشاء مساحة عمل",
     "workspace.open": "فتح مساحة عمل",
     "workspace.sqlitePath": "مسار SQLite",
     "workspace.encrypt": "تشفير باستخدام SQLCipher",
     "workspace.passphrase": "عبارة المرور",
+    "workspace.fileDialogHint": "استخدم حوار ملفات اصليا او اكتب المسار مباشرة.",
     "common.create": "إنشاء",
     "common.open": "فتح",
+    "common.browse": "استعراض",
     "common.locked": "مقفل",
     "common.loading": "جار التحميل...",
+    "common.none": "لا يوجد",
     "common.save": "حفظ",
+    "error.title": "اخر خطا",
     "status.open": "مساحة العمل مفتوحة",
     "status.closed": "لا توجد مساحة عمل مفتوحة",
-    "hero.title": "مرفقات ودعم لغات أوسع وواجهة RTL",
+    "hero.title": "حوارات ملفات اصلية واستعادة اوضح للاستيراد",
     "overview.deviceId": "معرف الجهاز",
     "overview.workspace": "مساحة العمل",
     "overview.projects": "المشروعات",
     "overview.tasks": "المهام",
+    "overview.notOpen": "غير مفتوحة",
+    "overview.emptyHint": "انشئ مساحة عمل او افتحها للبدء.",
     "lock.title": "مساحة العمل مقفلة",
     "lock.body":
       "تتطلب مساحة العمل هذه رمز PIN قبل تحميل المهام ولوحات المعلومات وعمليات التصدير والسجل داخل الواجهة.",
@@ -245,7 +430,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "settings.title": "الإعدادات",
     "settings.language": "اللغة",
     "settings.languageHelp":
-      "يوسع السبرنت 11 حزمة اللغات عبر نصوص الواجهة وحالات المهام والقوالب وتدفقات المرفقات واتجاه المستند العربي من اليمين إلى اليسار.",
+      "يوسع السبرنت 12 الترجمة عبر مسارات التصدير ونقل الحزم وحوارات الملفات وملخصات التعارض.",
     "settings.workspaceLock": "قفل مساحة العمل",
     "settings.workspaceLockHelp":
       "يتم حفظ تجزئة رمز PIN في جدول الإعدادات المحلي فقط وتمنع الواجهة كل أوامر مساحة العمل أثناء القفل.",
@@ -259,30 +444,76 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "attachments.storagePath": "المسار المخزن",
     "attachments.bundleNote":
       "أصبحت الحزم تحمل بيانات المرفقات الوصفية مع ملفات المحتوى المعنونة بالمحتوى للمرفقات النشطة.",
+    "exports.pdfTitle": "PDF تقرير المشروع",
+    "exports.outputPath": "مسار الاخراج",
+    "exports.pdfButton": "تصدير PDF تقرير المشروع",
+    "exports.pdfNote":
+      "ينشئ ملف PDF محليا عبر Rust بدون الاعتماد على طباعة المتصفح.",
+    "exports.reportCsvPath": "مسار CSV التقرير",
+    "exports.reportCsvButton": "تصدير CSV التقرير",
+    "exports.reportNote":
+      "ينقل السبرنت 12 PDF وCSV والحزم والنسخ الاحتياطي والمرفقات الى حوارات سطح مكتب اصلية.",
+    "transfer.title": "نسخ احتياطي ونقل",
+    "transfer.backupPath": "مسار النسخة الاحتياطية",
+    "transfer.backupButton": "نسخ مساحة العمل احتياطيا",
+    "transfer.bundleExportPath": "مسار تصدير `.900proj`",
+    "transfer.bundleExportButton": "تصدير حزمة المشروع",
+    "transfer.bundleImportPath": "مسار استيراد `.900proj`",
+    "transfer.bundleImportButton": "استيراد حزمة المشروع",
+    "transfer.note":
+      "يتحقق الاستيراد من البيان والمجموع الاختباري وملفات المرفقات قبل اعتماد اي كتابة.",
+    "transfer.importReportTitle": "تقرير الاستيراد",
+    "transfer.project": "المشروع",
+    "transfer.appliedEntities": "السجلات المطبقة",
+    "transfer.skippedEntities": "السجلات المتخطاة",
+    "transfer.importedHistory": "السجل المستورد",
+    "transfer.conflictCount": "التعارضات",
+    "transfer.importNoConflicts": "اكتمل الاستيراد بدون تعارضات مكتشفة.",
+    "transfer.importBlocked":
+      "تم ايقاف الاستيراد بسبب سجل متعارض. لم يتم اعتماد اي كتابة جزئية.",
+    "transfer.importGuidance":
+      "راجع مجموعات التعارض بالاسفل، ثم صحح السجلات محليا او في مساحة العمل المصدر، وبعدها اعد المحاولة.",
+    "transfer.importEmpty": "ستظهر هنا نتائج الاستيراد وملخصات التعارض.",
+    "transfer.localVersion": "المحلي",
+    "transfer.incomingVersion": "الوارد",
+    "dialog.workspaceCreate": "اختر ملف مساحة عمل جديدا",
+    "dialog.workspaceOpen": "اختر ملف مساحة عمل موجودا",
+    "dialog.attachmentOpen": "اختر ملفا لاضافته كمرفق",
+    "dialog.pdfSave": "اختر مسار PDF",
+    "dialog.reportCsvSave": "اختر مسار CSV",
+    "dialog.backupSave": "اختر مسار النسخة الاحتياطية",
+    "dialog.bundleExport": "اختر مسار تصدير الحزمة",
+    "dialog.bundleImport": "اختر حزمة لاستيرادها",
     "templates.title": "القوالب",
     "template.custom": "مخصص",
     "template.noneSelected": "غير محدد"
   },
   sw: {
     "sidebar.lede":
-      "Sprint 11 inaongeza msingi wa kufanya kazi bila mtandao kwa viambatisho vya anwani ya maudhui, lugha zaidi, usaidizi wa RTL, na templeti mpya za sekta.",
+      "Sprint 12 inaongeza madirisha asilia ya faili, taarifa wazi zaidi za migongano ya uingizaji, na tafsiri zaidi za mtiririko wa uhamisho.",
     "workspace.create": "Unda workspace",
     "workspace.open": "Fungua workspace",
     "workspace.sqlitePath": "Njia ya SQLite",
     "workspace.encrypt": "Funga kwa SQLCipher",
     "workspace.passphrase": "Nenosiri",
+    "workspace.fileDialogHint": "Tumia dirisha la faili asilia au andika njia moja kwa moja.",
     "common.create": "Unda",
     "common.open": "Fungua",
+    "common.browse": "Vinjari",
     "common.locked": "Imefungwa",
     "common.loading": "Inapakia...",
+    "common.none": "hakuna",
     "common.save": "Hifadhi",
+    "error.title": "Hitilafu ya mwisho",
     "status.open": "Workspace imefunguliwa",
     "status.closed": "Hakuna workspace iliyofunguliwa",
-    "hero.title": "Viambatisho, i18n pana, na usaidizi wa RTL",
+    "hero.title": "Madirisha ya faili na urejeshaji wazi wa uingizaji",
     "overview.deviceId": "Kitambulisho cha kifaa",
     "overview.workspace": "Workspace",
     "overview.projects": "Miradi",
     "overview.tasks": "Kazi",
+    "overview.notOpen": "Haijafunguliwa",
+    "overview.emptyHint": "Unda au fungua workspace ili kuanza.",
     "lock.title": "Workspace imefungwa",
     "lock.body":
       "Workspace hii inahitaji PIN kabla ya kazi, dashibodi, uhamisho wa nje, na historia kupakiwa kwenye shell.",
@@ -295,7 +526,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "settings.title": "Mipangilio",
     "settings.language": "Lugha",
     "settings.languageHelp":
-      "Sprint 11 inaongeza pakiti ya lugha kwenye maandishi ya shell, hali za kazi, templeti, viambatisho, na mwelekeo wa RTL kwa Kiarabu.",
+      "Sprint 12 inaongeza tafsiri kwenye njia za export, uhamisho wa bundle, madirisha ya faili, na muhtasari wa migongano.",
     "settings.workspaceLock": "Kufuli ya workspace",
     "settings.workspaceLockHelp":
       "Hash ya PIN huhifadhiwa tu kwenye jedwali la mipangilio ya ndani na shell huzuia amri zote za workspace wakati imefungwa.",
@@ -309,30 +540,76 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "attachments.storagePath": "Imehifadhiwa katika",
     "attachments.bundleNote":
       "Bundle sasa hubeba metadata ya viambatisho na blobs zilizopunguzwa kwa anwani ya maudhui kwa viambatisho hai.",
+    "exports.pdfTitle": "PDF ya ripoti ya mradi",
+    "exports.outputPath": "Njia ya matokeo",
+    "exports.pdfButton": "Hamisha PDF ya mradi",
+    "exports.pdfNote":
+      "Huzalisha PDF ya ndani kwa Rust bila kutegemea uchapishaji wa kivinjari.",
+    "exports.reportCsvPath": "Njia ya CSV ya ripoti",
+    "exports.reportCsvButton": "Hamisha CSV ya ripoti",
+    "exports.reportNote":
+      "Sprint 12 inaleta PDF, CSV, bundle, backup, na viambatisho kwenye madirisha asilia ya desktop.",
+    "transfer.title": "Hifadhi na hamisha",
+    "transfer.backupPath": "Njia ya backup ya workspace",
+    "transfer.backupButton": "Backup workspace",
+    "transfer.bundleExportPath": "Njia ya export `.900proj`",
+    "transfer.bundleExportButton": "Hamisha bundle ya mradi",
+    "transfer.bundleImportPath": "Njia ya import `.900proj`",
+    "transfer.bundleImportButton": "Ingiza bundle ya mradi",
+    "transfer.note":
+      "Uingizaji hukagua manifest, checksum, na blobs za viambatisho kabla ya kuthibitisha uandishi wowote.",
+    "transfer.importReportTitle": "Ripoti ya uingizaji",
+    "transfer.project": "Mradi",
+    "transfer.appliedEntities": "Rekodi zilizotumika",
+    "transfer.skippedEntities": "Rekodi zilizorukwa",
+    "transfer.importedHistory": "Historia iliyoingizwa",
+    "transfer.conflictCount": "Migongano",
+    "transfer.importNoConflicts": "Uingizaji umekamilika bila migongano iliyogunduliwa.",
+    "transfer.importBlocked":
+      "Uingizaji ulisimamishwa kwa sababu historia inayokinzana iligunduliwa. Hakuna uandishi wa sehemu uliothibitishwa.",
+    "transfer.importGuidance":
+      "Kagua makundi ya migongano hapa chini, rekebisha rekodi ndani au kwenye chanzo, kisha ujaribu tena uhamisho.",
+    "transfer.importEmpty": "Matokeo ya uingizaji na muhtasari wa migongano yataonekana hapa.",
+    "transfer.localVersion": "ya hapa",
+    "transfer.incomingVersion": "inayoingia",
+    "dialog.workspaceCreate": "Chagua faili mpya ya workspace",
+    "dialog.workspaceOpen": "Chagua faili iliyopo ya workspace",
+    "dialog.attachmentOpen": "Chagua faili chanzo cha kuambatisha",
+    "dialog.pdfSave": "Chagua njia ya PDF",
+    "dialog.reportCsvSave": "Chagua njia ya CSV",
+    "dialog.backupSave": "Chagua njia ya backup",
+    "dialog.bundleExport": "Chagua njia ya bundle",
+    "dialog.bundleImport": "Chagua bundle ya kuingiza",
     "templates.title": "Templeti",
     "template.custom": "Maalum",
     "template.noneSelected": "Haijachaguliwa"
   },
   hi: {
     "sidebar.lede":
-      "स्प्रिंट 11 ऑफलाइन आधार को कंटेंट-एड्रेस्ड अटैचमेंट्स, व्यापक लोकलाइजेशन, RTL समर्थन, और नए सेक्टर टेम्पलेट्स के साथ आगे बढ़ाता है।",
+      "स्प्रिंट 12 मूल फाइल डायलॉग, स्पष्ट इम्पोर्ट संघर्ष रिपोर्ट, और ट्रांसफर वर्कफ्लो के लिए व्यापक भाषा कवरेज जोड़ता है।",
     "workspace.create": "वर्कस्पेस बनाएं",
     "workspace.open": "वर्कस्पेस खोलें",
     "workspace.sqlitePath": "SQLite पथ",
     "workspace.encrypt": "SQLCipher से एन्क्रिप्ट करें",
     "workspace.passphrase": "पासफ्रेज",
+    "workspace.fileDialogHint": "मूल फाइल डायलॉग का उपयोग करें या पथ सीधे लिखें।",
     "common.create": "बनाएं",
     "common.open": "खोलें",
+    "common.browse": "ब्राउज",
     "common.locked": "लॉक है",
     "common.loading": "लोड हो रहा है...",
+    "common.none": "कोई नहीं",
     "common.save": "सहेजें",
+    "error.title": "पिछली त्रुटि",
     "status.open": "वर्कस्पेस खुला है",
     "status.closed": "कोई वर्कस्पेस खुला नहीं है",
-    "hero.title": "अटैचमेंट्स, विस्तृत i18n, और RTL समर्थन",
+    "hero.title": "मूल फाइल डायलॉग और स्पष्ट इम्पोर्ट रिकवरी",
     "overview.deviceId": "डिवाइस आईडी",
     "overview.workspace": "वर्कस्पेस",
     "overview.projects": "प्रोजेक्ट",
     "overview.tasks": "कार्य",
+    "overview.notOpen": "खुला नहीं",
+    "overview.emptyHint": "शुरू करने के लिए वर्कस्पेस बनाएं या खोलें।",
     "lock.title": "वर्कस्पेस लॉक है",
     "lock.body":
       "इस वर्कस्पेस में कार्य, डैशबोर्ड, निर्यात, और इतिहास लोड होने से पहले PIN आवश्यक है।",
@@ -345,7 +622,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "settings.title": "सेटिंग्स",
     "settings.language": "भाषा",
     "settings.languageHelp":
-      "स्प्रिंट 11 भाषा पैक को शेल कॉपी, कार्य स्थितियों, टेम्पलेट लेबल्स, अटैचमेंट फ्लो, और अरबी RTL दस्तावेज दिशा तक बढ़ाता है।",
+      "स्प्रिंट 12 एक्सपोर्ट पथ, बंडल ट्रांसफर, फाइल डायलॉग, और संघर्ष सारांशों तक भाषा कवरेज बढ़ाता है।",
     "settings.workspaceLock": "वर्कस्पेस लॉक",
     "settings.workspaceLockHelp":
       "PIN हैश केवल लोकल सेटिंग्स टेबल में रखा जाता है और लॉक रहने पर शेल सभी वर्कस्पेस कमांड रोक देता है।",
@@ -359,9 +636,217 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "attachments.storagePath": "संग्रहित पथ",
     "attachments.bundleNote":
       "बंडल अब सक्रिय अटैचमेंट्स के लिए अटैचमेंट मेटाडेटा और डिडुप्लिकेटेड कंटेंट-एड्रेस्ड ब्लॉब्स दोनों ले जाते हैं।",
+    "exports.pdfTitle": "प्रोजेक्ट रिपोर्ट PDF",
+    "exports.outputPath": "आउटपुट पथ",
+    "exports.pdfButton": "प्रोजेक्ट रिपोर्ट PDF एक्सपोर्ट करें",
+    "exports.pdfNote":
+      "ब्राउजर प्रिंट पाइपलाइन के बिना ऑफलाइन Rust PDF बनाता है।",
+    "exports.reportCsvPath": "रिपोर्ट CSV पथ",
+    "exports.reportCsvButton": "रिपोर्ट CSV एक्सपोर्ट करें",
+    "exports.reportNote":
+      "स्प्रिंट 12 PDF, CSV, bundle, backup, और attachment flows को मूल desktop dialogs में लाता है।",
+    "transfer.title": "बैकअप और ट्रांसफर",
+    "transfer.backupPath": "वर्कस्पेस बैकअप पथ",
+    "transfer.backupButton": "वर्कस्पेस बैकअप करें",
+    "transfer.bundleExportPath": "`.900proj` एक्सपोर्ट पथ",
+    "transfer.bundleExportButton": "प्रोजेक्ट bundle एक्सपोर्ट करें",
+    "transfer.bundleImportPath": "`.900proj` इम्पोर्ट पथ",
+    "transfer.bundleImportButton": "प्रोजेक्ट bundle इम्पोर्ट करें",
+    "transfer.note":
+      "इम्पोर्ट किसी भी लिखाई से पहले manifest, checksum, और attachment blobs की जांच करता है।",
+    "transfer.importReportTitle": "इम्पोर्ट रिपोर्ट",
+    "transfer.project": "प्रोजेक्ट",
+    "transfer.appliedEntities": "लागू रिकॉर्ड",
+    "transfer.skippedEntities": "छोड़े गए रिकॉर्ड",
+    "transfer.importedHistory": "इम्पोर्ट किया गया इतिहास",
+    "transfer.conflictCount": "संघर्ष",
+    "transfer.importNoConflicts": "इम्पोर्ट बिना किसी संघर्ष के पूरा हुआ।",
+    "transfer.importBlocked":
+      "संघर्षपूर्ण इतिहास मिलने के कारण इम्पोर्ट रोका गया। कोई आंशिक लिखाई commit नहीं हुई।",
+    "transfer.importGuidance":
+      "नीचे दिए गए समूहों की समीक्षा करें, रिकॉर्ड को स्थानीय या स्रोत workspace में ठीक करें, फिर bundle transfer दोबारा चलाएं।",
+    "transfer.importEmpty": "Bundle import परिणाम और conflict summaries यहां दिखाई देंगे।",
+    "transfer.localVersion": "स्थानीय",
+    "transfer.incomingVersion": "आगमन",
+    "dialog.workspaceCreate": "नई workspace फाइल चुनें",
+    "dialog.workspaceOpen": "मौजूदा workspace फाइल चुनें",
+    "dialog.attachmentOpen": "अटैच करने के लिए स्रोत फाइल चुनें",
+    "dialog.pdfSave": "PDF पथ चुनें",
+    "dialog.reportCsvSave": "CSV पथ चुनें",
+    "dialog.backupSave": "बैकअप पथ चुनें",
+    "dialog.bundleExport": "bundle एक्सपोर्ट पथ चुनें",
+    "dialog.bundleImport": "इम्पोर्ट के लिए bundle चुनें",
     "templates.title": "टेम्पलेट्स",
     "template.custom": "कस्टम",
     "template.noneSelected": "चयनित नहीं"
+  }
+};
+
+const IMPORT_CONFLICT_REASON_LABELS: Record<SupportedLocale, Record<string, string>> = {
+  en: {
+    edit_vs_edit: "Concurrent edits",
+    delete_vs_edit: "Delete vs edit",
+    no_common_ancestor: "No common ancestor",
+    default: "Conflict"
+  },
+  fr: {
+    edit_vs_edit: "Modifications concurrentes",
+    delete_vs_edit: "Suppression contre modification",
+    no_common_ancestor: "Aucun ancetre commun",
+    default: "Conflit"
+  },
+  es: {
+    edit_vs_edit: "Ediciones concurrentes",
+    delete_vs_edit: "Eliminacion contra edicion",
+    no_common_ancestor: "Sin ancestro comun",
+    default: "Conflicto"
+  },
+  ar: {
+    edit_vs_edit: "تعديلات متزامنة",
+    delete_vs_edit: "حذف مقابل تعديل",
+    no_common_ancestor: "لا يوجد اصل مشترك",
+    default: "تعارض"
+  },
+  sw: {
+    edit_vs_edit: "Marekebisho ya pande zote",
+    delete_vs_edit: "Futa dhidi ya hariri",
+    no_common_ancestor: "Hakuna historia ya pamoja",
+    default: "Mgongano"
+  },
+  hi: {
+    edit_vs_edit: "एक साथ बदलाव",
+    delete_vs_edit: "हटाना बनाम बदलाव",
+    no_common_ancestor: "कोई साझा आधार नहीं",
+    default: "संघर्ष"
+  }
+};
+
+const IMPORT_CONFLICT_GUIDANCE: Record<SupportedLocale, Record<string, string>> = {
+  en: {
+    edit_vs_edit: "Both workspaces changed the same record after their shared history split.",
+    delete_vs_edit: "One workspace deleted the record while the other continued editing it.",
+    no_common_ancestor:
+      "The local and incoming histories do not share a logged ancestor for this record.",
+    default: "Review both sides before retrying the import."
+  },
+  fr: {
+    edit_vs_edit:
+      "Les deux workspaces ont modifie le meme registre apres la divergence de leur historique.",
+    delete_vs_edit:
+      "Un workspace a supprime le registre pendant que l'autre continuait a le modifier.",
+    no_common_ancestor:
+      "Les historiques local et entrant ne partagent pas d'ancetre enregistre pour ce registre.",
+    default: "Examinez les deux versions avant de relancer l'import."
+  },
+  es: {
+    edit_vs_edit:
+      "Ambos espacios cambiaron el mismo registro despues de separar su historial compartido.",
+    delete_vs_edit:
+      "Un espacio elimino el registro mientras el otro siguio editandolo.",
+    no_common_ancestor:
+      "Los historiales local y entrante no comparten un ancestro registrado para este registro.",
+    default: "Revisa ambos lados antes de intentar la importacion otra vez."
+  },
+  ar: {
+    edit_vs_edit: "عدلت مساحتا العمل السجل نفسه بعد انقسام تاريخهما المشترك.",
+    delete_vs_edit: "حذفت مساحة عمل السجل بينما واصلت الاخرى تعديله.",
+    no_common_ancestor: "لا يشترك التاريخ المحلي والوارد في سلف مسجل لهذا السجل.",
+    default: "راجع الجانبين قبل اعادة محاولة الاستيراد."
+  },
+  sw: {
+    edit_vs_edit:
+      "Workspace zote mbili zilibadilisha rekodi ile ile baada ya historia ya pamoja kutengana.",
+    delete_vs_edit: "Workspace moja ilifuta rekodi huku nyingine ikiendelea kuihariri.",
+    no_common_ancestor:
+      "Historia za ndani na zinazoingia hazina babu aliyorekodiwa kwa rekodi hii.",
+    default: "Kagua pande zote mbili kabla ya kujaribu import tena."
+  },
+  hi: {
+    edit_vs_edit: "दोनों workspace ने साझा इतिहास अलग होने के बाद उसी रिकॉर्ड को बदला।",
+    delete_vs_edit: "एक workspace ने रिकॉर्ड हटाया जबकि दूसरे ने उसी पर काम जारी रखा।",
+    no_common_ancestor: "इस रिकॉर्ड के लिए स्थानीय और आने वाले इतिहास में कोई दर्ज साझा आधार नहीं है।",
+    default: "इम्पोर्ट दोबारा चलाने से पहले दोनों पक्षों की समीक्षा करें।"
+  }
+};
+
+const IMPORT_CONFLICT_ENTITY_LABELS: Record<SupportedLocale, Record<string, string>> = {
+  en: {
+    projects: "Projects",
+    tasks: "Tasks",
+    task_dependencies: "Dependencies",
+    team_members: "Team members",
+    budget_categories: "Budget categories",
+    budget_allocations: "Budget allocations",
+    labels: "Labels",
+    milestones: "Milestones",
+    time_entries: "Time entries",
+    attachments: "Attachments",
+    default: "Records"
+  },
+  fr: {
+    projects: "Projets",
+    tasks: "Taches",
+    task_dependencies: "Dependances",
+    team_members: "Membres",
+    budget_categories: "Categories budgetaires",
+    budget_allocations: "Affectations budgetaires",
+    labels: "Etiquettes",
+    milestones: "Jalons",
+    time_entries: "Entrees de temps",
+    attachments: "Pieces jointes",
+    default: "Registres"
+  },
+  es: {
+    projects: "Proyectos",
+    tasks: "Tareas",
+    task_dependencies: "Dependencias",
+    team_members: "Miembros",
+    budget_categories: "Categorias de presupuesto",
+    budget_allocations: "Asignaciones de presupuesto",
+    labels: "Etiquetas",
+    milestones: "Hitos",
+    time_entries: "Entradas de tiempo",
+    attachments: "Adjuntos",
+    default: "Registros"
+  },
+  ar: {
+    projects: "المشروعات",
+    tasks: "المهام",
+    task_dependencies: "التبعيات",
+    team_members: "اعضاء الفريق",
+    budget_categories: "فئات الميزانية",
+    budget_allocations: "تخصيصات الميزانية",
+    labels: "الملصقات",
+    milestones: "المعالم",
+    time_entries: "سجلات الوقت",
+    attachments: "المرفقات",
+    default: "السجلات"
+  },
+  sw: {
+    projects: "Miradi",
+    tasks: "Kazi",
+    task_dependencies: "Utegemezi",
+    team_members: "Wanatimu",
+    budget_categories: "Makundi ya bajeti",
+    budget_allocations: "Mgao ya bajeti",
+    labels: "Lebo",
+    milestones: "Hatua kuu",
+    time_entries: "Rekodi za muda",
+    attachments: "Viambatisho",
+    default: "Rekodi"
+  },
+  hi: {
+    projects: "प्रोजेक्ट",
+    tasks: "टास्क",
+    task_dependencies: "डिपेंडेंसी",
+    team_members: "टीम सदस्य",
+    budget_categories: "बजट श्रेणियां",
+    budget_allocations: "बजट आवंटन",
+    labels: "लेबल",
+    milestones: "माइलस्टोन",
+    time_entries: "टाइम एंट्री",
+    attachments: "अटैचमेंट्स",
+    default: "रिकॉर्ड"
   }
 };
 
@@ -476,6 +961,42 @@ export function translateCalendarEventLabel(
     CALENDAR_EVENT_LABELS[normalizedLocale][sourceType] ??
     CALENDAR_EVENT_LABELS.en[sourceType] ??
     CALENDAR_EVENT_LABELS[normalizedLocale].default
+  );
+}
+
+export function translateImportConflictReason(
+  locale: string | null | undefined,
+  reason: string
+): string {
+  const normalizedLocale = normalizeLocale(locale);
+  return (
+    IMPORT_CONFLICT_REASON_LABELS[normalizedLocale][reason] ??
+    IMPORT_CONFLICT_REASON_LABELS.en[reason] ??
+    IMPORT_CONFLICT_REASON_LABELS[normalizedLocale].default
+  );
+}
+
+export function translateImportConflictGuidance(
+  locale: string | null | undefined,
+  reason: string
+): string {
+  const normalizedLocale = normalizeLocale(locale);
+  return (
+    IMPORT_CONFLICT_GUIDANCE[normalizedLocale][reason] ??
+    IMPORT_CONFLICT_GUIDANCE.en[reason] ??
+    IMPORT_CONFLICT_GUIDANCE[normalizedLocale].default
+  );
+}
+
+export function translateImportConflictEntityType(
+  locale: string | null | undefined,
+  entityType: string
+): string {
+  const normalizedLocale = normalizeLocale(locale);
+  return (
+    IMPORT_CONFLICT_ENTITY_LABELS[normalizedLocale][entityType] ??
+    IMPORT_CONFLICT_ENTITY_LABELS.en[entityType] ??
+    entityType.replaceAll("_", " ")
   );
 }
 

@@ -56,3 +56,4 @@ The application follows a three-layer desktop architecture:
 - Sprint 9: project budgets, donor allocations, and local recurring task generation layered on top of the stable core and existing bundle/change-log model.
 - Sprint 10: project reporting, calendar views, offline CSV export, and WhatsApp-ready share text layered on top of the stable core.
 - Sprint 11: content-addressed attachments, broader locale coverage, RTL shell direction, and additional sector templates layered on top of the stable core and bundle model.
+- Sprint 12: native desktop file dialogs, localized transfer/export shell copy, preserved manual export-path overrides, and grouped import-conflict reporting layered on top of the existing bundle and attachment architecture.
