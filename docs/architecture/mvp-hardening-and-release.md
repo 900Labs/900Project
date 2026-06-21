@@ -33,5 +33,5 @@ Sprint 7 adds the first hardening layer on top of the offline planning core.
 
 - The offline WebView2-bundled Windows installer still needs a dedicated release job path.
 - Signed updater publication still needs secret-backed release credentials and client-side updater integration.
-- GitHub Actions currently emit Node 20 deprecation warnings for some third-party actions. The workflow model is cleaner after Sprint 14, but the action runtime refresh is still pending.
+- Sprint 15 refreshed the shared GitHub Actions dependencies onto current Node 24-based majors. Keep those action versions current whenever GitHub announces a runner-runtime deprecation cycle.
 - Sprint 11 later expanded the locale layer to Spanish, Arabic, Swahili, and Hindi, plus RTL document direction for Arabic. Some long-tail shell copy still falls back to English and should keep moving into the shared catalog instead of growing new hard-coded strings.

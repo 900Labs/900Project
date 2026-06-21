@@ -41,4 +41,3 @@ Current behavior:
 - The dual Windows installer contract is only partially automated. The normal NSIS build is covered; the offline WebView2-bundled installer still needs a dedicated release path.
 - Signed updater publishing is not fully wired yet. The repo now has release scaffolding, but production signing keys and final updater client integration are still pending.
 - macOS signing and notarization credentials are not yet represented in workflow secrets.
-- The Actions stack still emits GitHub's Node 20 deprecation warnings for some reused actions. That runtime refresh remains a workflow follow-on, not a release blocker.

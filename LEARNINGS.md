@@ -111,3 +111,8 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 
 - If a sprint branch is guaranteed to become a pull request quickly, raw branch-push CI is mostly duplicate noise. Running CI on PRs to `main` plus the post-merge `main` push keeps the same safety signal with fewer duplicate GitHub Actions runs.
 - GitHub Actions concurrency keys should use `github.head_ref || github.ref_name` when a workflow runs on both `pull_request` and `push`. Mixing `github.event.pull_request.head.ref` with `github.ref` looks equivalent but produces different strings and quietly defeats deduplication.
+
+## Sprint 15 GitHub Actions Runtime Refresh
+
+- Do not guess at current action majors when a runner deprecation warning appears. Query the official action releases first, then confirm the `runs.using` runtime from the action metadata before changing workflow versions.
+- Runtime refreshes should update both CI and release workflows in the same sprint if they share the same action stack. Leaving one workflow on the deprecated runtime just recreates the warning in a less frequently used path.

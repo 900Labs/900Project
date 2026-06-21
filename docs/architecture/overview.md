@@ -59,3 +59,4 @@ The application follows a three-layer desktop architecture:
 - Sprint 12: native desktop file dialogs, localized transfer/export shell copy, preserved manual export-path overrides, and grouped import-conflict reporting layered on top of the existing bundle and attachment architecture.
 - Sprint 13: backend-owned attachment open/reveal actions plus automatic orphaned-blob cleanup layered on top of the existing content-addressed attachment model.
 - Sprint 14: CI trigger deduplication and workflow-hygiene updates so sprint work validates once on the PR to `main` and again after merge on `main`.
+- Sprint 15: GitHub Actions runtime refresh so CI and release automation use current Node 24-based action releases instead of deprecated Node 20-era majors.
