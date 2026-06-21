@@ -88,7 +88,19 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 - Binary content is stored outside SQLite in a workspace-local content-addressed blob store and included in bundles only once per unique SHA-256 hash.
 - Deleted attachment rows still preserve history through `change_log`, but only live attachment blobs are packed into the archive.
 
+## Sprint 12 Extension: Transfer UX
+
+- Bundle, backup, PDF, and CSV flows now use native desktop open/save dialogs in the shell instead of requiring path-only entry.
+- Import reporting is now grouped by conflict reason with localized labels and guidance:
+  - concurrent edits
+  - delete-vs-edit
+  - no common ancestor
+- The underlying merge contract is unchanged:
+  - conflicts still block partial writes
+  - successful imports still restore records, history, and referenced attachment blobs in one transaction
+- This keeps Sprint 12 as a UX and operability layer on top of the existing merge model rather than a semantic rewrite of bundle import.
+
 ## Follow-on Work
 
-- Manual conflict resolution UI is still intentionally thin.
+- Manual conflict resolution is still review-only. The shell now explains grouped conflicts more clearly, but it still does not offer in-app "pick local/pick incoming" actions.
 - Future sync and bundle work should keep the same local-only table boundary and avoid collapsing temporary local state into portable history.

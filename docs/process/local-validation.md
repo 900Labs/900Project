@@ -10,6 +10,12 @@ The baseline sprint closeout command is:
 ./scripts/verify-local.sh
 ```
 
+If the Codex desktop environment stalls on `pnpm run ...` without diagnostics, the script now supports an explicit direct-binary fallback:
+
+```bash
+VERIFY_FRONTEND_RUNNER=npm-exec ./scripts/verify-local.sh
+```
+
 The script runs:
 
 - `pnpm run check` when `pnpm` is available, otherwise `npm run check`
@@ -19,6 +25,13 @@ The script runs:
 - `cargo fmt --check --manifest-path src-tauri/Cargo.toml`
 - `cargo check --manifest-path src-tauri/Cargo.toml`
 - `cargo test --lib --bins --tests --manifest-path src-tauri/Cargo.toml`
+
+With `VERIFY_FRONTEND_RUNNER=npm-exec`, the frontend half uses:
+
+- `npm exec -- svelte-check --tsconfig ./tsconfig.json`
+- `npm exec -- eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js`
+- `npm exec -- vitest run`
+- `npm exec -- vite build`
 
 ## Rust Validation Notes
 
@@ -45,6 +58,7 @@ CARGO_TARGET_DIR=/tmp/900project-manual-check cargo test --lib --bins --tests --
 - Sprint 9 repeated the pattern again for `npm run check`, which printed only the `svelte-check --tsconfig ./tsconfig.json` startup banner before manual interruption. Treat that as the same known environment limitation, not as a new repo-specific failure, unless a normal terminal reproduces it.
 - Sprint 10 repeated the same behavior for `npm exec tsc -- -p tsconfig.json --noEmit`, which stayed attached with no diagnostics until manual interruption. Record it as the same Codex-local Node stall family unless a normal terminal reproduces the hang.
 - Sprint 11 repeated the same behavior for `npm run check`, `npm run test -- src/lib/i18n.test.ts`, and `npm exec prettier -- --write ...`, all of which printed their startup banner and then remained attached without diagnostics. Treat that as the same Codex-local Node stall family unless a normal terminal reproduces it.
+- Sprint 12 confirmed a more reliable local fallback in the same environment: `npm exec -- svelte-check --tsconfig ./tsconfig.json`, `npm exec -- eslint ...`, `npm exec -- vitest run`, and `npm exec -- vite build` all returned cleanly while `pnpm run ...` still behaved inconsistently. Use `VERIFY_FRONTEND_RUNNER=npm-exec` instead of pretending the `pnpm run` path is the only local workflow.
 - Do not quietly remove or skip frontend validation from sprint closeout; record the behavior and keep the docs current if the environment constraint changes.
 
 ## Closeout Expectations

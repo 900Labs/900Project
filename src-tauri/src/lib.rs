@@ -12,6 +12,7 @@ pub fn run() {
     let device_id = ensure_device_id().expect("device identity should initialize");
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(AppState::new(device_id))
         .invoke_handler(tauri::generate_handler![
             commands::workspace_status,
