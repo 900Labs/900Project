@@ -35,5 +35,6 @@ describe("i18n", () => {
   it("covers transfer polish strings and conflict labels", () => {
     expect(translate("sw", "transfer.title")).toContain("hamisha");
     expect(translateImportConflictReason("fr", "delete_vs_edit")).toContain("Suppression");
+    expect(translate("en", "attachments.showInFolder")).toContain("folder");
   });
 });

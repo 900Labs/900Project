@@ -56,6 +56,8 @@ type MessageKey =
   | "attachments.empty"
   | "attachments.storagePath"
   | "attachments.bundleNote"
+  | "attachments.open"
+  | "attachments.showInFolder"
   | "exports.pdfTitle"
   | "exports.outputPath"
   | "exports.pdfButton"
@@ -156,6 +158,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "attachments.storagePath": "Stored at",
     "attachments.bundleNote":
       "Bundles now carry attachment metadata plus deduplicated content-addressed blobs for live attachments.",
+    "attachments.open": "Open",
+    "attachments.showInFolder": "Show in folder",
     "exports.pdfTitle": "Project report PDF",
     "exports.outputPath": "Output path",
     "exports.pdfButton": "Export project report PDF",
@@ -252,6 +256,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "attachments.storagePath": "Stocke dans",
     "attachments.bundleNote":
       "Les bundles transportent maintenant les metadonnees des pieces jointes et les blobs adresses par contenu pour les fichiers actifs.",
+    "attachments.open": "Ouvrir",
+    "attachments.showInFolder": "Montrer dans le dossier",
     "exports.pdfTitle": "PDF du rapport projet",
     "exports.outputPath": "Chemin de sortie",
     "exports.pdfButton": "Exporter le PDF du projet",
@@ -348,6 +354,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "attachments.storagePath": "Guardado en",
     "attachments.bundleNote":
       "Los bundles ahora incluyen metadatos de adjuntos y blobs deduplicados direccionados por contenido para adjuntos activos.",
+    "attachments.open": "Abrir",
+    "attachments.showInFolder": "Mostrar en carpeta",
     "exports.pdfTitle": "PDF del reporte del proyecto",
     "exports.outputPath": "Ruta de salida",
     "exports.pdfButton": "Exportar PDF del proyecto",
@@ -444,6 +452,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "attachments.storagePath": "المسار المخزن",
     "attachments.bundleNote":
       "أصبحت الحزم تحمل بيانات المرفقات الوصفية مع ملفات المحتوى المعنونة بالمحتوى للمرفقات النشطة.",
+    "attachments.open": "فتح",
+    "attachments.showInFolder": "إظهار في المجلد",
     "exports.pdfTitle": "PDF تقرير المشروع",
     "exports.outputPath": "مسار الاخراج",
     "exports.pdfButton": "تصدير PDF تقرير المشروع",
@@ -540,6 +550,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "attachments.storagePath": "Imehifadhiwa katika",
     "attachments.bundleNote":
       "Bundle sasa hubeba metadata ya viambatisho na blobs zilizopunguzwa kwa anwani ya maudhui kwa viambatisho hai.",
+    "attachments.open": "Fungua",
+    "attachments.showInFolder": "Onyesha kwenye folda",
     "exports.pdfTitle": "PDF ya ripoti ya mradi",
     "exports.outputPath": "Njia ya matokeo",
     "exports.pdfButton": "Hamisha PDF ya mradi",
@@ -636,6 +648,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "attachments.storagePath": "संग्रहित पथ",
     "attachments.bundleNote":
       "बंडल अब सक्रिय अटैचमेंट्स के लिए अटैचमेंट मेटाडेटा और डिडुप्लिकेटेड कंटेंट-एड्रेस्ड ब्लॉब्स दोनों ले जाते हैं।",
+    "attachments.open": "खोलें",
+    "attachments.showInFolder": "फ़ोल्डर में दिखाएं",
     "exports.pdfTitle": "प्रोजेक्ट रिपोर्ट PDF",
     "exports.outputPath": "आउटपुट पथ",
     "exports.pdfButton": "प्रोजेक्ट रिपोर्ट PDF एक्सपोर्ट करें",

@@ -1,8 +1,9 @@
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fs,
-    io::{Read, Write},
+    io::{ErrorKind, Read, Write},
     path::{Path, PathBuf},
+    process::Command,
     sync::Mutex,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -1368,6 +1369,63 @@ impl WorkspaceDatabase {
             version,
         )?;
         transaction.commit()?;
+        self.prune_orphan_attachment_blobs()?;
+        Ok(())
+    }
+
+    pub fn open_attachment(&self, attachment_id: &str) -> Result<(), AppError> {
+        let path = self.resolve_attachment_storage_path(attachment_id)?;
+        open_path_with_default_app(&path)
+    }
+
+    pub fn reveal_attachment(&self, attachment_id: &str) -> Result<(), AppError> {
+        let path = self.resolve_attachment_storage_path(attachment_id)?;
+        reveal_path_in_file_manager(&path)
+    }
+
+    pub fn prune_orphan_attachment_blobs(&self) -> Result<(), AppError> {
+        let connection = self.open_read_connection()?;
+        let mut statement = connection.prepare(
+            "SELECT DISTINCT sha256
+             FROM attachments
+             WHERE deleted_at IS NULL",
+        )?;
+        let live_rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+        let live_hashes = live_rows.collect::<Result<HashSet<_>, _>>()?;
+
+        let blobs_root = attachment_storage_root(&self.path).join("blobs");
+        if !blobs_root.exists() {
+            return Ok(());
+        }
+
+        for prefix_entry in fs::read_dir(&blobs_root)? {
+            let prefix_entry = prefix_entry?;
+            let prefix_path = prefix_entry.path();
+            if !prefix_path.is_dir() {
+                continue;
+            }
+
+            for blob_entry in fs::read_dir(&prefix_path)? {
+                let blob_entry = blob_entry?;
+                let blob_path = blob_entry.path();
+                if !blob_path.is_file() {
+                    continue;
+                }
+
+                let sha256 = blob_entry.file_name().to_string_lossy().to_string();
+                if !live_hashes.contains(&sha256) {
+                    match fs::remove_file(&blob_path) {
+                        Ok(()) => {}
+                        Err(error) if error.kind() == ErrorKind::NotFound => {}
+                        Err(error) => return Err(error.into()),
+                    }
+                }
+            }
+
+            remove_empty_dir_if_exists(&prefix_path)?;
+        }
+
+        remove_empty_dir_if_exists(&blobs_root)?;
         Ok(())
     }
 
@@ -3005,6 +3063,18 @@ impl WorkspaceDatabase {
             })
     }
 
+    fn resolve_attachment_storage_path(&self, attachment_id: &str) -> Result<PathBuf, AppError> {
+        let attachment = self.fetch_attachment(attachment_id)?;
+        let path = PathBuf::from(attachment.storage_path);
+        if !path.is_file() {
+            return Err(AppError::InvalidInput(format!(
+                "attachment blob missing from local store: {}",
+                path.display()
+            )));
+        }
+        Ok(path)
+    }
+
     fn fetch_time_entry(&self, entry_id: &str) -> Result<TimeEntrySummary, AppError> {
         let connection = self.open_read_connection()?;
         connection
@@ -3579,6 +3649,74 @@ fn write_attachment_blob(
     }
     fs::write(path, bytes)?;
     Ok(())
+}
+
+fn open_path_with_default_app(path: &Path) -> Result<(), AppError> {
+    let mut command = if cfg!(target_os = "macos") {
+        let mut command = Command::new("open");
+        command.arg(path);
+        command
+    } else if cfg!(target_os = "windows") {
+        let mut command = Command::new("explorer");
+        command.arg(path);
+        command
+    } else {
+        let mut command = Command::new("xdg-open");
+        command.arg(path);
+        command
+    };
+
+    run_external_command(&mut command, "open attachment")
+}
+
+fn reveal_path_in_file_manager(path: &Path) -> Result<(), AppError> {
+    let mut command = if cfg!(target_os = "macos") {
+        let mut command = Command::new("open");
+        command.arg("-R").arg(path);
+        command
+    } else if cfg!(target_os = "windows") {
+        let mut command = Command::new("explorer");
+        command.arg(format!("/select,{}", path.display()));
+        command
+    } else {
+        let parent = path.parent().ok_or_else(|| {
+            AppError::State(format!(
+                "cannot open containing folder for attachment path: {}",
+                path.display()
+            ))
+        })?;
+        let mut command = Command::new("xdg-open");
+        command.arg(parent);
+        command
+    };
+
+    run_external_command(&mut command, "show attachment in folder")
+}
+
+fn run_external_command(command: &mut Command, action: &str) -> Result<(), AppError> {
+    let status = command.status()?;
+    if status.success() {
+        return Ok(());
+    }
+
+    Err(AppError::State(format!(
+        "failed to {action}: process exited with status {status}"
+    )))
+}
+
+fn remove_empty_dir_if_exists(path: &Path) -> Result<(), AppError> {
+    match fs::remove_dir(path) {
+        Ok(()) => Ok(()),
+        Err(error)
+            if matches!(
+                error.kind(),
+                ErrorKind::NotFound | ErrorKind::DirectoryNotEmpty
+            ) =>
+        {
+            Ok(())
+        }
+        Err(error) => Err(error.into()),
+    }
 }
 
 fn infer_media_type(path: &Path) -> Option<String> {
@@ -6821,6 +6959,89 @@ mod tests {
         assert!(imported_attachments
             .iter()
             .all(|attachment| fs::metadata(&attachment.storage_path).is_ok()));
+    }
+
+    #[test]
+    fn prunes_attachment_blobs_only_after_the_last_live_reference_is_deleted() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("attachments.sqlite");
+        let database =
+            WorkspaceDatabase::create(&workspace_path, false, None).expect("workspace database");
+
+        let project = database
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Cleanup".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-a",
+            )
+            .expect("create project");
+
+        let source_file = temp_dir.path().join("cleanup.txt");
+        fs::write(&source_file, "cleanup-attachment").expect("write source file");
+
+        let first = database
+            .create_attachment(
+                AttachmentCreateRequest {
+                    project_id: project.id.clone(),
+                    task_id: None,
+                    source_path: source_file.display().to_string(),
+                    file_name: Some("cleanup-a.txt".into()),
+                },
+                "device-a",
+            )
+            .expect("create first attachment");
+        let second = database
+            .create_attachment(
+                AttachmentCreateRequest {
+                    project_id: project.id.clone(),
+                    task_id: None,
+                    source_path: source_file.display().to_string(),
+                    file_name: Some("cleanup-b.txt".into()),
+                },
+                "device-a",
+            )
+            .expect("create second attachment");
+
+        assert_eq!(first.sha256, second.sha256);
+        assert!(fs::metadata(&first.storage_path).is_ok());
+
+        database
+            .delete_attachment(&first.id, "device-a")
+            .expect("delete first attachment");
+        assert!(fs::metadata(&first.storage_path).is_ok());
+
+        database
+            .delete_attachment(&second.id, "device-a")
+            .expect("delete second attachment");
+        assert!(fs::metadata(&first.storage_path).is_err());
+    }
+
+    #[test]
+    fn prunes_orphaned_attachment_blobs_from_the_workspace_store() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("attachments.sqlite");
+        let database =
+            WorkspaceDatabase::create(&workspace_path, false, None).expect("workspace database");
+
+        let orphan_sha = super::sha256_hex(b"orphan-blob");
+        let orphan_path = super::attachment_blob_path(
+            &super::attachment_storage_root(&workspace_path),
+            &orphan_sha,
+        );
+        fs::create_dir_all(orphan_path.parent().expect("orphan parent")).expect("create blob dir");
+        fs::write(&orphan_path, b"orphan-blob").expect("write orphan blob");
+        assert!(fs::metadata(&orphan_path).is_ok());
+
+        database
+            .prune_orphan_attachment_blobs()
+            .expect("prune orphan attachment blobs");
+
+        assert!(fs::metadata(&orphan_path).is_err());
     }
 
     #[test]

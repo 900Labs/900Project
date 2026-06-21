@@ -100,3 +100,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Suggested export and bundle paths should preserve manual user overrides. A reactive Svelte default that recomputes on every project refresh will silently clobber user-chosen destinations unless it tracks the last suggested value explicitly.
 - In this Codex desktop environment, direct `npm exec` invocations for `svelte-check`, `eslint`, `vitest`, and `vite build` produced reliable frontend validation even when `pnpm run ...` remained inconsistent. Keep the repo policy on `pnpm`, but provide an explicit `VERIFY_FRONTEND_RUNNER=npm-exec` escape hatch for local verification instead of re-learning the same environment limitation.
 - `pnpm install --frozen-lockfile` validates importer specifiers exactly, not just resolved versions. If `package.json` changes a dependency from a range like `^2.7.1` to an exact pin like `2.7.1`, the matching `specifier:` entry in `pnpm-lock.yaml` must be updated or CI will fail before tests even start.
+
+## Sprint 13 Attachment Preview and Blob Cleanup
+
+- Attachment open/reveal flows should stay backend-owned and attachment-ID-based. Exposing a generic shell open API from the frontend would widen the capability surface far more than this product needs.
+- Content-addressed blob cleanup must be driven by the set of live SHA-256 references, not by the delete event alone. Two attachment rows can legitimately share one blob, so removing the file on the first delete is a data-loss bug.
+- When preserving a broken `.git` directory for debugging, do not leave the backup inside the repo without excluding it. Git will treat it as a huge untracked tree and make `status` and other closeout commands look broken again.
