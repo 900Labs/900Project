@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository is in active delivery and has completed the Sprint 14 CI workflow hygiene slice. The current product slice includes:
+The repository is in active delivery and has completed the Sprint 15 GitHub Actions runtime refresh slice. The current product slice includes:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -45,6 +45,7 @@ The repository is in active delivery and has completed the Sprint 14 CI workflow
 28. Backend-owned attachment open and reveal flows that launch the stored blob in the system app or containing folder without exposing a generic shell path API.
 29. Automatic orphaned-blob cleanup for the attachment content store during attachment deletion and workspace open.
 30. CI validation that runs on pull requests to `main` plus post-merge `main` pushes, avoiding duplicate sprint-branch workflow runs while keeping mainline smoke coverage.
+31. GitHub Actions CI and release workflows refreshed onto current Node 24-based action releases to clear the earlier runner deprecation warnings.
 
 ## Core Decisions Already Locked
 
@@ -106,13 +107,14 @@ The repository is in active delivery and has completed the Sprint 14 CI workflow
 - [Sprint 12 implementation notes](docs/sprints/sprint-12-file-dialogs-import-polish.md)
 - [Sprint 13 implementation notes](docs/sprints/sprint-13-attachment-preview-and-gc.md)
 - [Sprint 14 implementation notes](docs/sprints/sprint-14-ci-dedup-and-workflow-hygiene.md)
+- [Sprint 15 implementation notes](docs/sprints/sprint-15-actions-runtime-refresh.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
 
 ## Near-Term Milestones
 
-- Post-v1.1 polish: deeper in-app conflict resolution actions, release-signing automation, GitHub Actions runtime refresh, and remaining long-tail catalog coverage.
+- Post-v1.1 polish: deeper in-app conflict resolution actions, release-signing automation, and remaining long-tail catalog coverage.
 
 ## Delivery Workflow
 
