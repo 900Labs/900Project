@@ -24,6 +24,7 @@ Polish the post-v1.1 desktop shell so attachment, export, backup, and bundle-tra
   - import-conflict grouping
   - new transfer/i18n keys
 - Added `VERIFY_FRONTEND_RUNNER=npm-exec` support to `./scripts/verify-local.sh` for environments where `pnpm run ...` remains unreliable interactively.
+- Realigned `pnpm-lock.yaml` importer specifiers with `package.json` after the dialog plugin pin so `pnpm install --frozen-lockfile` stays green in CI.
 
 ## Validation
 
@@ -35,6 +36,7 @@ Polish the post-v1.1 desktop shell so attachment, export, backup, and bundle-tra
 - `CARGO_TARGET_DIR=/tmp/900project-s12-check cargo check --manifest-path src-tauri/Cargo.toml`
 - `CARGO_TARGET_DIR=/tmp/900project-s12-test cargo test --lib --bins --tests --quiet --manifest-path src-tauri/Cargo.toml`
 - `CARGO_TARGET_DIR=/tmp/900project-s12-test VERIFY_FRONTEND_RUNNER=npm-exec ./scripts/verify-local.sh`
+- `pnpm install --frozen-lockfile`
 
 ## Follow-on Work
 

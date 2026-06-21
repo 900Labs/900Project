@@ -51,6 +51,7 @@ CARGO_TARGET_DIR=/tmp/900project-manual-check cargo test --lib --bins --tests --
 ## Frontend Validation Notes
 
 - The repo contract remains `pnpm`, and the repo now carries a committed `pnpm-lock.yaml` so CI and release workflows can use `--frozen-lockfile`.
+- After any dependency-specifier change in `package.json`, rerun a frozen install path before pushing. `pnpm install --frozen-lockfile` will fail if the importer `specifier:` values in `pnpm-lock.yaml` still reflect the old range or pin, even when the resolved package version did not change.
 - This machine did not initially have `pnpm` installed. Early bootstrap validation used `npm` without changing repo policy.
 - If frontend validation appears to hang in the Codex desktop execution environment, rerun the same commands in a normal terminal session before treating the result as a code failure. This has occurred intermittently even for simple Node-based commands.
 - Sprint 3 repeated the same behavior for `npm run build`, `npm run lint`, and `npm run test`, with timed subprocess runs printing only the command banner before stalling. Record that exact outcome in sprint notes when it happens.
