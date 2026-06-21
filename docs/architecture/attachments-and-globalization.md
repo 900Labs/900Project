@@ -103,8 +103,26 @@ Sprint 11 extends the stable offline-first core in four directions:
   - import report labels
   - grouped conflict guidance
 
+## Sprint 13 Extension: Attachment Open Flows and Blob Cleanup
+
+- Attachment actions now stay backend-owned instead of exposing a generic shell plugin or arbitrary file-open path API to the frontend.
+- The shell can now:
+  - open an attachment blob in the system default application
+  - reveal the attachment blob in the platform file manager
+- Both actions resolve an attachment ID to the managed content-addressed blob path first, then launch the platform command from Rust:
+  - macOS: `open` / `open -R`
+  - Windows: `explorer`
+  - Linux: `xdg-open`
+- Blob garbage collection is now active in two places:
+  - immediately after attachment deletion
+  - on workspace create/open as a light consistency sweep
+- Cleanup is hash-aware rather than row-aware:
+  - a blob is removed only when no live attachment row still references its SHA-256
+  - deduplicated blobs shared by multiple attachments survive until the final live reference is deleted
+- Empty attachment-store prefix directories are pruned opportunistically after blob deletion.
+
 ## Known Gaps
 
-- Attachment preview/open flows are still pending a deliberate capability decision.
+- Attachment preview still delegates to the OS default application; there is no inline preview pane inside the shell yet.
 - Some long-tail management copy still falls back to English and should keep moving into the shared catalog.
-- Blob garbage collection after deletes is intentionally deferred; content-addressed deduplication matters more right now than aggressive cleanup.
+- Deeper in-app conflict resolution actions are still pending on top of the existing metadata-first merge model.

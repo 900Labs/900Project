@@ -42,11 +42,13 @@
     listTaskDependencies,
     listTasks,
     listTeamMembers,
+    openAttachment,
     openWorkspace,
     projectBudgetSnapshot,
     pauseTimer,
     projectDashboard,
     projectReportSnapshot,
+    revealAttachment,
     resumeTimer,
     searchTasks,
     startTimer,
@@ -1102,6 +1104,18 @@
       if (selectedProjectId) {
         await refreshProjectData(selectedProjectId);
       }
+    });
+  }
+
+  async function handleOpenAttachment(attachmentId: string) {
+    await run(async () => {
+      await openAttachment(attachmentId);
+    });
+  }
+
+  async function handleRevealAttachment(attachmentId: string) {
+    await run(async () => {
+      await revealAttachment(attachmentId);
     });
   }
 
@@ -2999,6 +3013,20 @@
                   <p>{t("attachments.storagePath")} {attachment.storage_path}</p>
                 </div>
                 <div class="row-actions">
+                  <button
+                    class="secondary-button"
+                    disabled={loading}
+                    on:click={() => handleOpenAttachment(attachment.id)}
+                  >
+                    {t("attachments.open")}
+                  </button>
+                  <button
+                    class="secondary-button"
+                    disabled={loading}
+                    on:click={() => handleRevealAttachment(attachment.id)}
+                  >
+                    {t("attachments.showInFolder")}
+                  </button>
                   <button class="secondary-button" on:click={() => handleDeleteAttachment(attachment.id)}>
                     Delete
                   </button>

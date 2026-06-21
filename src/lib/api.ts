@@ -250,6 +250,14 @@ export async function deleteAttachment(attachmentId: string): Promise<void> {
   return invoke("attachment_delete", { attachmentId });
 }
 
+export async function openAttachment(attachmentId: string): Promise<void> {
+  return invoke("attachment_open", { attachmentId });
+}
+
+export async function revealAttachment(attachmentId: string): Promise<void> {
+  return invoke("attachment_reveal", { attachmentId });
+}
+
 export async function listProjectTemplates(): Promise<ProjectTemplateSummary[]> {
   return invoke("template_list");
 }

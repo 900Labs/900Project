@@ -56,6 +56,9 @@ pub fn workspace_create(
     database
         .materialize_recurring_tasks(&state.device_id)
         .map_err(ErrorPayload::from)?;
+    database
+        .prune_orphan_attachment_blobs()
+        .map_err(ErrorPayload::from)?;
     state
         .replace_workspace(WorkspaceContext { database })
         .map_err(ErrorPayload::from)?;
@@ -72,6 +75,9 @@ pub fn workspace_open(
         .map_err(ErrorPayload::from)?;
     database
         .materialize_recurring_tasks(&state.device_id)
+        .map_err(ErrorPayload::from)?;
+    database
+        .prune_orphan_attachment_blobs()
         .map_err(ErrorPayload::from)?;
     state
         .replace_workspace(WorkspaceContext { database })
@@ -456,6 +462,26 @@ pub fn attachment_delete(
     let device_id = state.device_id.clone();
     state
         .with_workspace(|db| db.delete_attachment(&attachment_id, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn attachment_open(
+    state: State<'_, AppState>,
+    attachment_id: String,
+) -> Result<(), ErrorPayload> {
+    state
+        .with_workspace(|db| db.open_attachment(&attachment_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn attachment_reveal(
+    state: State<'_, AppState>,
+    attachment_id: String,
+) -> Result<(), ErrorPayload> {
+    state
+        .with_workspace(|db| db.reveal_attachment(&attachment_id))
         .map_err(ErrorPayload::from)
 }
 

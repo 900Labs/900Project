@@ -60,6 +60,8 @@ pub fn run() {
             commands::attachment_list,
             commands::attachment_create,
             commands::attachment_delete,
+            commands::attachment_open,
+            commands::attachment_reveal,
             commands::template_list,
             commands::settings_list,
             commands::settings_upsert,

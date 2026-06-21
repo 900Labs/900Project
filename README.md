@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository is in active delivery and has completed the Sprint 12 desktop workflow polish slice. The current product slice includes:
+The repository is in active delivery and has completed the Sprint 13 attachment follow-on slice. The current product slice includes:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -42,6 +42,8 @@ The repository is in active delivery and has completed the Sprint 12 desktop wor
 25. Additional built-in templates for Construction, Agriculture, and Government delivery workflows.
 26. Native desktop file dialogs for workspace selection, attachment picking, backup paths, bundle transfer paths, and PDF/CSV export paths.
 27. Grouped import-conflict summaries with localized reason labels and guidance on top of the existing no-partial-write merge model.
+28. Backend-owned attachment open and reveal flows that launch the stored blob in the system app or containing folder without exposing a generic shell path API.
+29. Automatic orphaned-blob cleanup for the attachment content store during attachment deletion and workspace open.
 
 ## Core Decisions Already Locked
 
@@ -101,13 +103,14 @@ The repository is in active delivery and has completed the Sprint 12 desktop wor
 - [Sprint 10 implementation notes](docs/sprints/sprint-10-reporting-and-calendar.md)
 - [Sprint 11 implementation notes](docs/sprints/sprint-11-attachments-i18n-rtl.md)
 - [Sprint 12 implementation notes](docs/sprints/sprint-12-file-dialogs-import-polish.md)
+- [Sprint 13 implementation notes](docs/sprints/sprint-13-attachment-preview-and-gc.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
 
 ## Near-Term Milestones
 
-- Post-v1.1 polish: attachment preview/open flows, deeper in-app conflict resolution actions, release-signing automation, blob garbage collection, and remaining long-tail catalog coverage.
+- Post-v1.1 polish: deeper in-app conflict resolution actions, release-signing automation, CI trigger deduplication, and remaining long-tail catalog coverage.
 
 ## Delivery Workflow
 
