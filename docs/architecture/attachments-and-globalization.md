@@ -157,7 +157,21 @@ Sprint 11 extends the stable offline-first core in four directions:
 - Attachment reassignment writes a normal `attachments` `update` entry into `change_log`, carrying the resolved `task_id` plus the existing file metadata needed for future merge review.
 - The shell keeps per-attachment reassignment selections only for currently stale links and drops them automatically once the attachment is repaired or the live task list changes.
 
+## Sprint 23 Extension: Inline Preview and Incoming-Side Inspection
+
+- Local attachment preview is now a backend-owned attachment-ID command, not a generic frontend file-read path:
+  - the Rust layer classifies previewable file types
+  - images and PDFs return inline `data:` URLs
+  - text-like files return bounded preview text
+  - oversized or unsupported files return an explicit unsupported preview payload instead of a silent shell failure
+- Inline preview now appears directly in the attachment panel for live local attachments.
+- Bundle-import conflict review now keeps a reviewed incoming-attachment preview context in app state:
+  - the context is keyed by the current bundle path plus per-conflict incoming attachment metadata
+  - incoming preview reads attachment bytes back out of the `.900proj` archive only through Rust
+  - incoming open and reveal actions materialize a temporary verified file only when the reviewer explicitly asks for it
+- Conflict payloads for attachment records now include `incoming_attachment` metadata so the shell can inspect incoming files even when the local attachment row was deleted already.
+
 ## Known Gaps
 
-- Attachment preview still delegates to the OS default application; there is no inline preview pane inside the shell yet.
-- Richer attachment-specific conflict UX is still pending: inline preview and incoming-side preview for deleted local attachments during bundle review.
+- Attachment preview is intentionally bounded to images, PDFs, and text-like files. Other formats still fall back to explicit open and reveal actions.
+- Incoming attachment inspection is still review-only. The shell does not yet offer richer attachment-aware merge decisions beyond keep-local or use-incoming.

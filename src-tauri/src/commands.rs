@@ -3,11 +3,14 @@ use std::path::PathBuf;
 use tauri::State;
 
 use crate::{
-    db::WorkspaceDatabase,
+    db::{
+        build_bundle_attachment_preview, materialize_bundle_attachment, open_path_with_default_app,
+        reveal_path_in_file_manager, WorkspaceDatabase,
+    },
     error::{AppError, ErrorPayload},
     models::{
         AppLockConfigureRequest, AppLockStatus, AppLockUnlockRequest, AppOverview, AppSettingEntry,
-        AppSettingUpsertRequest, AttachmentCreateRequest, AttachmentSummary,
+        AppSettingUpsertRequest, AttachmentCreateRequest, AttachmentPreview, AttachmentSummary,
         AttachmentUpdateRequest, BudgetAllocationCreateRequest, BudgetAllocationSummary,
         BudgetCategoryCreateRequest, BudgetCategorySummary, ExportArtifact,
         ExportProjectBundleRequest, ExportProjectPdfRequest, ExportProjectReportCsvRequest,
@@ -497,6 +500,57 @@ pub fn attachment_reveal(
 }
 
 #[tauri::command]
+pub fn attachment_preview(
+    state: State<'_, AppState>,
+    attachment_id: String,
+) -> Result<AttachmentPreview, ErrorPayload> {
+    state
+        .with_workspace(|db| db.preview_attachment(&attachment_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn import_conflict_attachment_preview(
+    state: State<'_, AppState>,
+    attachment_id: String,
+) -> Result<AttachmentPreview, ErrorPayload> {
+    state.ensure_unlocked().map_err(ErrorPayload::from)?;
+    let (bundle_path, attachment) = state
+        .import_attachment_context(&attachment_id)
+        .map_err(ErrorPayload::from)?;
+
+    build_bundle_attachment_preview(&bundle_path, &attachment).map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn import_conflict_attachment_open(
+    state: State<'_, AppState>,
+    attachment_id: String,
+) -> Result<(), ErrorPayload> {
+    state.ensure_unlocked().map_err(ErrorPayload::from)?;
+    let (bundle_path, attachment) = state
+        .import_attachment_context(&attachment_id)
+        .map_err(ErrorPayload::from)?;
+    let preview_path =
+        materialize_bundle_attachment(&bundle_path, &attachment).map_err(ErrorPayload::from)?;
+    open_path_with_default_app(&preview_path).map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn import_conflict_attachment_reveal(
+    state: State<'_, AppState>,
+    attachment_id: String,
+) -> Result<(), ErrorPayload> {
+    state.ensure_unlocked().map_err(ErrorPayload::from)?;
+    let (bundle_path, attachment) = state
+        .import_attachment_context(&attachment_id)
+        .map_err(ErrorPayload::from)?;
+    let preview_path =
+        materialize_bundle_attachment(&bundle_path, &attachment).map_err(ErrorPayload::from)?;
+    reveal_path_in_file_manager(&preview_path).map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
 pub fn template_list(
     state: State<'_, AppState>,
 ) -> Result<Vec<ProjectTemplateSummary>, ErrorPayload> {
@@ -667,9 +721,32 @@ pub fn import_project_bundle(
     request: ImportProjectBundleRequest,
 ) -> Result<ImportProjectBundleResult, ErrorPayload> {
     let device_id = state.device_id.clone();
-    state
+    let bundle_path = PathBuf::from(&request.input_path);
+    let result = state
         .with_workspace(|db| db.import_project_bundle(request, &device_id))
-        .map_err(ErrorPayload::from)
+        .map_err(ErrorPayload::from)?;
+
+    if result.conflicts.is_empty() {
+        state
+            .clear_import_attachment_context()
+            .map_err(ErrorPayload::from)?;
+    } else {
+        let incoming_attachments = result
+            .conflicts
+            .iter()
+            .filter_map(|conflict| {
+                conflict
+                    .incoming_attachment
+                    .clone()
+                    .map(|preview| (conflict.entity_id.clone(), preview))
+            })
+            .collect::<Vec<_>>();
+        state
+            .set_import_attachment_context(bundle_path, incoming_attachments)
+            .map_err(ErrorPayload::from)?;
+    }
+
+    Ok(result)
 }
 
 fn normalize_workspace_path(path: &str) -> Result<PathBuf, ErrorPayload> {

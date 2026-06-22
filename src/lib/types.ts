@@ -349,6 +349,24 @@ export interface AttachmentSummary {
   updated_at: number;
 }
 
+export interface AttachmentConflictPreview {
+  file_name: string;
+  media_type: string | null;
+  byte_size: number;
+  sha256: string;
+}
+
+export interface AttachmentPreview {
+  display_name: string;
+  media_type: string | null;
+  byte_size: number;
+  kind: "image" | "pdf" | "text" | "unsupported";
+  reason: string | null;
+  data_url: string | null;
+  text_content: string | null;
+  truncated: boolean;
+}
+
 export interface AttachmentCreateRequest {
   project_id: string;
   task_id?: string | null;
@@ -475,6 +493,7 @@ export interface ConflictSummary {
   display_name: string | null;
   project_id: string | null;
   related_task_id: string | null;
+  incoming_attachment?: AttachmentConflictPreview | null;
   field_diffs: ConflictFieldDiff[];
 }
 

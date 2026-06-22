@@ -1,9 +1,9 @@
-use std::{path::PathBuf, sync::Mutex};
+use std::{collections::HashMap, path::PathBuf, sync::Mutex};
 
 use crate::{
     db::WorkspaceDatabase,
     error::AppError,
-    models::{AppLockStatus, AppLockUnlockRequest},
+    models::{AppLockStatus, AppLockUnlockRequest, AttachmentConflictPreview},
 };
 
 pub struct WorkspaceContext {
@@ -16,10 +16,16 @@ struct LockState {
     locked: bool,
 }
 
+struct ImportPreviewContext {
+    bundle_path: PathBuf,
+    attachments: HashMap<String, AttachmentConflictPreview>,
+}
+
 pub struct AppState {
     pub device_id: String,
     workspace: Mutex<Option<WorkspaceContext>>,
     lock_state: Mutex<LockState>,
+    import_preview: Mutex<Option<ImportPreviewContext>>,
 }
 
 impl AppState {
@@ -32,6 +38,7 @@ impl AppState {
                 pin_hash: None,
                 locked: false,
             }),
+            import_preview: Mutex::new(None),
         }
     }
 
@@ -45,6 +52,8 @@ impl AppState {
         *workspace = Some(context);
         drop(workspace);
 
+        self.clear_import_attachment_context()?;
+
         let mut lock_state = self
             .lock_state
             .lock()
@@ -54,6 +63,14 @@ impl AppState {
             pin_hash,
             locked: lock_status.enabled,
         };
+        Ok(())
+    }
+
+    pub fn ensure_unlocked(&self) -> Result<(), AppError> {
+        if self.is_locked()? {
+            return Err(AppError::WorkspaceLocked);
+        }
+
         Ok(())
     }
 
@@ -156,6 +173,57 @@ impl AppState {
             enabled: lock_state.enabled,
             locked: lock_state.locked,
         })
+    }
+
+    pub fn set_import_attachment_context(
+        &self,
+        bundle_path: PathBuf,
+        attachments: Vec<(String, AttachmentConflictPreview)>,
+    ) -> Result<(), AppError> {
+        let mut import_preview = self
+            .import_preview
+            .lock()
+            .map_err(|_| AppError::State("import preview mutex poisoned".into()))?;
+
+        if attachments.is_empty() {
+            *import_preview = None;
+            return Ok(());
+        }
+
+        *import_preview = Some(ImportPreviewContext {
+            bundle_path,
+            attachments: attachments.into_iter().collect(),
+        });
+        Ok(())
+    }
+
+    pub fn clear_import_attachment_context(&self) -> Result<(), AppError> {
+        let mut import_preview = self
+            .import_preview
+            .lock()
+            .map_err(|_| AppError::State("import preview mutex poisoned".into()))?;
+        *import_preview = None;
+        Ok(())
+    }
+
+    pub fn import_attachment_context(
+        &self,
+        attachment_id: &str,
+    ) -> Result<(PathBuf, AttachmentConflictPreview), AppError> {
+        let import_preview = self
+            .import_preview
+            .lock()
+            .map_err(|_| AppError::State("import preview mutex poisoned".into()))?;
+        let context = import_preview.as_ref().ok_or_else(|| {
+            AppError::InvalidInput("no import attachment preview is available".into())
+        })?;
+        let attachment = context.attachments.get(attachment_id).ok_or_else(|| {
+            AppError::InvalidInput(format!(
+                "attachment is not available in the current import preview context: {attachment_id}"
+            ))
+        })?;
+
+        Ok((context.bundle_path.clone(), attachment.clone()))
     }
 
     fn is_locked(&self) -> Result<bool, AppError> {

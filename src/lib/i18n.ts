@@ -4,7 +4,7 @@ export const LOCALE_OPTIONS = [
   { value: "es", label: "Espanol" },
   { value: "ar", label: "العربية" },
   { value: "sw", label: "Kiswahili" },
-  { value: "hi", label: "हिन्दी" }
+  { value: "hi", label: "हिन्दी" },
 ] as const;
 
 export type SupportedLocale = (typeof LOCALE_OPTIONS)[number]["value"];
@@ -62,6 +62,11 @@ type MessageKey =
   | "attachments.bundleNote"
   | "attachments.open"
   | "attachments.showInFolder"
+  | "attachments.preview"
+  | "attachments.previewTooLarge"
+  | "attachments.previewUnsupported"
+  | "attachments.previewBinaryText"
+  | "attachments.previewTruncated"
   | "exports.pdfTitle"
   | "exports.outputPath"
   | "exports.pdfButton"
@@ -131,7 +136,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "workspace.sqlitePath": "SQLite path",
     "workspace.encrypt": "Encrypt with SQLCipher",
     "workspace.passphrase": "Passphrase",
-    "workspace.fileDialogHint": "Use a native file dialog or type a path directly.",
+    "workspace.fileDialogHint":
+      "Use a native file dialog or type a path directly.",
     "common.create": "Create",
     "common.open": "Open",
     "common.browse": "Browse",
@@ -182,6 +188,14 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "Bundles now carry attachment metadata plus deduplicated content-addressed blobs for live attachments.",
     "attachments.open": "Open",
     "attachments.showInFolder": "Show in folder",
+    "attachments.preview": "Preview",
+    "attachments.previewTooLarge":
+      "Inline preview is unavailable because this file is too large to render locally.",
+    "attachments.previewUnsupported":
+      "Inline preview is unavailable for this file type.",
+    "attachments.previewBinaryText":
+      "This text preview includes replacement characters because the file is not valid UTF-8.",
+    "attachments.previewTruncated": "Preview truncated to the first 128 KB.",
     "exports.pdfTitle": "Project report PDF",
     "exports.outputPath": "Output path",
     "exports.pdfButton": "Export project report PDF",
@@ -207,12 +221,14 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.importedHistory": "Imported history",
     "transfer.resolvedEntities": "Resolved entities",
     "transfer.conflictCount": "Conflicts",
-    "transfer.importNoConflicts": "Import completed with no detected conflicts.",
+    "transfer.importNoConflicts":
+      "Import completed with no detected conflicts.",
     "transfer.importBlocked":
       "Import was blocked because conflicting history was detected. No partial writes were committed.",
     "transfer.importGuidance":
       "Choose keep-local or use-incoming actions below, then retry the same bundle import to apply every selected resolution in one transaction.",
-    "transfer.importEmpty": "Bundle import results and conflict summaries appear here.",
+    "transfer.importEmpty":
+      "Bundle import results and conflict summaries appear here.",
     "transfer.keepLocal": "Keep local",
     "transfer.useIncoming": "Use incoming",
     "transfer.applyResolutions": "Retry import with selections",
@@ -224,7 +240,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.localVersion": "local",
     "transfer.incomingVersion": "incoming",
     "transfer.viewDetails": "View conflict details",
-    "transfer.detailsEmpty": "No field-level differences were captured for this conflict.",
+    "transfer.detailsEmpty":
+      "No field-level differences were captured for this conflict.",
     "transfer.localValue": "Local value",
     "transfer.incomingValue": "Incoming value",
     "transfer.focusRecord": "Open local record",
@@ -239,7 +256,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "dialog.bundleImport": "Choose a bundle to import",
     "templates.title": "Templates",
     "template.custom": "Custom",
-    "template.noneSelected": "Not selected"
+    "template.noneSelected": "Not selected",
   },
   fr: {
     "sidebar.lede":
@@ -249,7 +266,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "workspace.sqlitePath": "Chemin SQLite",
     "workspace.encrypt": "Chiffrer avec SQLCipher",
     "workspace.passphrase": "Phrase secrete",
-    "workspace.fileDialogHint": "Utilisez un dialogue natif ou saisissez le chemin directement.",
+    "workspace.fileDialogHint":
+      "Utilisez un dialogue natif ou saisissez le chemin directement.",
     "common.create": "Creer",
     "common.open": "Ouvrir",
     "common.browse": "Parcourir",
@@ -261,7 +279,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "error.title": "Derniere erreur",
     "status.open": "Espace de travail ouvert",
     "status.closed": "Aucun espace de travail ouvert",
-    "hero.title": "Details de conflit champ par champ pour les imports de bundle",
+    "hero.title":
+      "Details de conflit champ par champ pour les imports de bundle",
     "overview.deviceId": "ID appareil",
     "overview.workspace": "Espace de travail",
     "overview.projects": "Projets",
@@ -300,6 +319,14 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "Les bundles transportent maintenant les metadonnees des pieces jointes et les blobs adresses par contenu pour les fichiers actifs.",
     "attachments.open": "Ouvrir",
     "attachments.showInFolder": "Montrer dans le dossier",
+    "attachments.preview": "Apercu",
+    "attachments.previewTooLarge":
+      "L'aperçu integre est indisponible car ce fichier est trop volumineux pour un rendu local.",
+    "attachments.previewUnsupported":
+      "L'aperçu integre n'est pas disponible pour ce type de fichier.",
+    "attachments.previewBinaryText":
+      "Cet apercu texte contient des caracteres de remplacement car le fichier n'est pas en UTF-8 valide.",
+    "attachments.previewTruncated": "Apercu tronque aux 128 Ko initiaux.",
     "exports.pdfTitle": "PDF du rapport projet",
     "exports.outputPath": "Chemin de sortie",
     "exports.pdfButton": "Exporter le PDF du projet",
@@ -330,7 +357,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "L'import a ete bloque car un historique divergent a ete detecte. Aucune ecriture partielle n'a ete validee.",
     "transfer.importGuidance":
       "Choisissez ci-dessous de garder le local ou d'utiliser l'entrant, puis relancez le meme import pour appliquer tous les choix dans une seule transaction.",
-    "transfer.importEmpty": "Les resultats d'import et les resumes de conflit apparaissent ici.",
+    "transfer.importEmpty":
+      "Les resultats d'import et les resumes de conflit apparaissent ici.",
     "transfer.keepLocal": "Garder local",
     "transfer.useIncoming": "Utiliser entrant",
     "transfer.applyResolutions": "Relancer l'import avec les choix",
@@ -342,7 +370,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.localVersion": "locale",
     "transfer.incomingVersion": "entrante",
     "transfer.viewDetails": "Voir les details du conflit",
-    "transfer.detailsEmpty": "Aucune difference de champ n'a ete capturee pour ce conflit.",
+    "transfer.detailsEmpty":
+      "Aucune difference de champ n'a ete capturee pour ce conflit.",
     "transfer.localValue": "Valeur locale",
     "transfer.incomingValue": "Valeur entrante",
     "transfer.focusRecord": "Ouvrir l'enregistrement local",
@@ -357,7 +386,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "dialog.bundleImport": "Choisir un bundle a importer",
     "templates.title": "Modeles",
     "template.custom": "Personnalise",
-    "template.noneSelected": "Aucune selection"
+    "template.noneSelected": "Aucune selection",
   },
   es: {
     "sidebar.lede":
@@ -367,7 +396,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "workspace.sqlitePath": "Ruta SQLite",
     "workspace.encrypt": "Cifrar con SQLCipher",
     "workspace.passphrase": "Contrasena",
-    "workspace.fileDialogHint": "Usa un dialogo nativo o escribe la ruta directamente.",
+    "workspace.fileDialogHint":
+      "Usa un dialogo nativo o escribe la ruta directamente.",
     "common.create": "Crear",
     "common.open": "Abrir",
     "common.browse": "Examinar",
@@ -379,7 +409,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "error.title": "Ultimo error",
     "status.open": "Espacio de trabajo abierto",
     "status.closed": "No hay espacio de trabajo abierto",
-    "hero.title": "Detalle de conflicto por campo para importaciones de bundles",
+    "hero.title":
+      "Detalle de conflicto por campo para importaciones de bundles",
     "overview.deviceId": "ID del dispositivo",
     "overview.workspace": "Espacio de trabajo",
     "overview.projects": "Proyectos",
@@ -418,6 +449,15 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "Los bundles ahora incluyen metadatos de adjuntos y blobs deduplicados direccionados por contenido para adjuntos activos.",
     "attachments.open": "Abrir",
     "attachments.showInFolder": "Mostrar en carpeta",
+    "attachments.preview": "Vista previa",
+    "attachments.previewTooLarge":
+      "La vista previa integrada no esta disponible porque este archivo es demasiado grande para renderizarlo localmente.",
+    "attachments.previewUnsupported":
+      "La vista previa integrada no esta disponible para este tipo de archivo.",
+    "attachments.previewBinaryText":
+      "Esta vista previa de texto incluye caracteres de reemplazo porque el archivo no es UTF-8 valido.",
+    "attachments.previewTruncated":
+      "Vista previa truncada a los primeros 128 KB.",
     "exports.pdfTitle": "PDF del reporte del proyecto",
     "exports.outputPath": "Ruta de salida",
     "exports.pdfButton": "Exportar PDF del proyecto",
@@ -443,12 +483,14 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.importedHistory": "Historial importado",
     "transfer.resolvedEntities": "Entidades resueltas",
     "transfer.conflictCount": "Conflictos",
-    "transfer.importNoConflicts": "La importacion termino sin conflictos detectados.",
+    "transfer.importNoConflicts":
+      "La importacion termino sin conflictos detectados.",
     "transfer.importBlocked":
       "La importacion fue bloqueada porque se detecto historial en conflicto. No se confirmaron escrituras parciales.",
     "transfer.importGuidance":
       "Elige abajo conservar lo local o usar lo entrante y luego repite la misma importacion para aplicar todas las decisiones en una sola transaccion.",
-    "transfer.importEmpty": "Los resultados de importacion y los resumenes de conflicto apareceran aqui.",
+    "transfer.importEmpty":
+      "Los resultados de importacion y los resumenes de conflicto apareceran aqui.",
     "transfer.keepLocal": "Conservar local",
     "transfer.useIncoming": "Usar entrante",
     "transfer.applyResolutions": "Reintentar importacion con decisiones",
@@ -460,7 +502,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.localVersion": "local",
     "transfer.incomingVersion": "entrante",
     "transfer.viewDetails": "Ver detalles del conflicto",
-    "transfer.detailsEmpty": "No se registraron diferencias de campos para este conflicto.",
+    "transfer.detailsEmpty":
+      "No se registraron diferencias de campos para este conflicto.",
     "transfer.localValue": "Valor local",
     "transfer.incomingValue": "Valor entrante",
     "transfer.focusRecord": "Abrir registro local",
@@ -475,7 +518,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "dialog.bundleImport": "Elegir un bundle para importar",
     "templates.title": "Plantillas",
     "template.custom": "Personalizado",
-    "template.noneSelected": "No seleccionado"
+    "template.noneSelected": "No seleccionado",
   },
   ar: {
     "sidebar.lede":
@@ -485,7 +528,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "workspace.sqlitePath": "مسار SQLite",
     "workspace.encrypt": "تشفير باستخدام SQLCipher",
     "workspace.passphrase": "عبارة المرور",
-    "workspace.fileDialogHint": "استخدم حوار ملفات اصليا او اكتب المسار مباشرة.",
+    "workspace.fileDialogHint":
+      "استخدم حوار ملفات اصليا او اكتب المسار مباشرة.",
     "common.create": "إنشاء",
     "common.open": "فتح",
     "common.browse": "استعراض",
@@ -536,6 +580,14 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "أصبحت الحزم تحمل بيانات المرفقات الوصفية مع ملفات المحتوى المعنونة بالمحتوى للمرفقات النشطة.",
     "attachments.open": "فتح",
     "attachments.showInFolder": "إظهار في المجلد",
+    "attachments.preview": "معاينة",
+    "attachments.previewTooLarge":
+      "المعاينة المضمنة غير متاحة لأن هذا الملف كبير جدا على العرض المحلي.",
+    "attachments.previewUnsupported":
+      "المعاينة المضمنة غير متاحة لهذا النوع من الملفات.",
+    "attachments.previewBinaryText":
+      "تحتوي معاينة النص هذه على محارف بديلة لأن الملف ليس UTF-8 صالحا.",
+    "attachments.previewTruncated": "تم اقتطاع المعاينة إلى أول 128 كيلوبايت.",
     "exports.pdfTitle": "PDF تقرير المشروع",
     "exports.outputPath": "مسار الاخراج",
     "exports.pdfButton": "تصدير PDF تقرير المشروع",
@@ -573,8 +625,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.resolutionProgress": "تعارضات محددة",
     "transfer.resolutionReady":
       "كل التعارضات لها اجراء محدد. اعد الاستيراد لتطبيقها معا.",
-    "transfer.resolutionPending":
-      "اختر اجراء لكل تعارض قبل اعادة الاستيراد.",
+    "transfer.resolutionPending": "اختر اجراء لكل تعارض قبل اعادة الاستيراد.",
     "transfer.localVersion": "المحلي",
     "transfer.incomingVersion": "الوارد",
     "transfer.viewDetails": "عرض تفاصيل التعارض",
@@ -593,7 +644,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "dialog.bundleImport": "اختر حزمة لاستيرادها",
     "templates.title": "القوالب",
     "template.custom": "مخصص",
-    "template.noneSelected": "غير محدد"
+    "template.noneSelected": "غير محدد",
   },
   sw: {
     "sidebar.lede":
@@ -603,7 +654,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "workspace.sqlitePath": "Njia ya SQLite",
     "workspace.encrypt": "Funga kwa SQLCipher",
     "workspace.passphrase": "Nenosiri",
-    "workspace.fileDialogHint": "Tumia dirisha la faili asilia au andika njia moja kwa moja.",
+    "workspace.fileDialogHint":
+      "Tumia dirisha la faili asilia au andika njia moja kwa moja.",
     "common.create": "Unda",
     "common.open": "Fungua",
     "common.browse": "Vinjari",
@@ -654,6 +706,14 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "Bundle sasa hubeba metadata ya viambatisho na blobs zilizopunguzwa kwa anwani ya maudhui kwa viambatisho hai.",
     "attachments.open": "Fungua",
     "attachments.showInFolder": "Onyesha kwenye folda",
+    "attachments.preview": "Hakiki",
+    "attachments.previewTooLarge":
+      "Hakiki ya ndani haipatikani kwa sababu faili hili ni kubwa mno kulionyesha ndani ya programu.",
+    "attachments.previewUnsupported":
+      "Hakiki ya ndani haipatikani kwa aina hii ya faili.",
+    "attachments.previewBinaryText":
+      "Hakiki hii ya maandishi ina herufi mbadala kwa sababu faili si UTF-8 halali.",
+    "attachments.previewTruncated": "Hakiki imekatwa hadi KB 128 za kwanza.",
     "exports.pdfTitle": "PDF ya ripoti ya mradi",
     "exports.outputPath": "Njia ya matokeo",
     "exports.pdfButton": "Hamisha PDF ya mradi",
@@ -679,12 +739,14 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.importedHistory": "Historia iliyoingizwa",
     "transfer.resolvedEntities": "Rekodi zilizotatuliwa",
     "transfer.conflictCount": "Migongano",
-    "transfer.importNoConflicts": "Uingizaji umekamilika bila migongano iliyogunduliwa.",
+    "transfer.importNoConflicts":
+      "Uingizaji umekamilika bila migongano iliyogunduliwa.",
     "transfer.importBlocked":
       "Uingizaji ulisimamishwa kwa sababu historia inayokinzana iligunduliwa. Hakuna uandishi wa sehemu uliothibitishwa.",
     "transfer.importGuidance":
       "Chagua hapa chini kubaki na ya hapa au kutumia inayoingia, halafu rudia uingizaji huo huo ili kutumia maamuzi yote kwa muamala mmoja.",
-    "transfer.importEmpty": "Matokeo ya uingizaji na muhtasari wa migongano yataonekana hapa.",
+    "transfer.importEmpty":
+      "Matokeo ya uingizaji na muhtasari wa migongano yataonekana hapa.",
     "transfer.keepLocal": "Baki na ya hapa",
     "transfer.useIncoming": "Tumia inayoingia",
     "transfer.applyResolutions": "Rudia uingizaji na maamuzi",
@@ -696,7 +758,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.localVersion": "ya hapa",
     "transfer.incomingVersion": "inayoingia",
     "transfer.viewDetails": "Angalia maelezo ya mgongano",
-    "transfer.detailsEmpty": "Hakuna tofauti za sehemu zilizorekodiwa kwa mgongano huu.",
+    "transfer.detailsEmpty":
+      "Hakuna tofauti za sehemu zilizorekodiwa kwa mgongano huu.",
     "transfer.localValue": "Thamani ya hapa",
     "transfer.incomingValue": "Thamani inayoingia",
     "transfer.focusRecord": "Fungua rekodi ya hapa",
@@ -711,7 +774,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "dialog.bundleImport": "Chagua bundle ya kuingiza",
     "templates.title": "Templeti",
     "template.custom": "Maalum",
-    "template.noneSelected": "Haijachaguliwa"
+    "template.noneSelected": "Haijachaguliwa",
   },
   hi: {
     "sidebar.lede":
@@ -721,7 +784,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "workspace.sqlitePath": "SQLite पथ",
     "workspace.encrypt": "SQLCipher से एन्क्रिप्ट करें",
     "workspace.passphrase": "पासफ्रेज",
-    "workspace.fileDialogHint": "मूल फाइल डायलॉग का उपयोग करें या पथ सीधे लिखें।",
+    "workspace.fileDialogHint":
+      "मूल फाइल डायलॉग का उपयोग करें या पथ सीधे लिखें।",
     "common.create": "बनाएं",
     "common.open": "खोलें",
     "common.browse": "ब्राउज",
@@ -772,6 +836,14 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "बंडल अब सक्रिय अटैचमेंट्स के लिए अटैचमेंट मेटाडेटा और डिडुप्लिकेटेड कंटेंट-एड्रेस्ड ब्लॉब्स दोनों ले जाते हैं।",
     "attachments.open": "खोलें",
     "attachments.showInFolder": "फ़ोल्डर में दिखाएं",
+    "attachments.preview": "पूर्वावलोकन",
+    "attachments.previewTooLarge":
+      "इनलाइन पूर्वावलोकन उपलब्ध नहीं है क्योंकि यह फाइल स्थानीय रेंडरिंग के लिए बहुत बड़ी है।",
+    "attachments.previewUnsupported":
+      "इस फाइल प्रकार के लिए इनलाइन पूर्वावलोकन उपलब्ध नहीं है।",
+    "attachments.previewBinaryText":
+      "इस टेक्स्ट पूर्वावलोकन में replacement characters हैं क्योंकि फाइल वैध UTF-8 नहीं है।",
+    "attachments.previewTruncated": "पूर्वावलोकन पहले 128 KB तक सीमित है।",
     "exports.pdfTitle": "प्रोजेक्ट रिपोर्ट PDF",
     "exports.outputPath": "आउटपुट पथ",
     "exports.pdfButton": "प्रोजेक्ट रिपोर्ट PDF एक्सपोर्ट करें",
@@ -802,7 +874,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "संघर्षपूर्ण इतिहास मिलने के कारण इम्पोर्ट रोका गया। कोई आंशिक लिखाई commit नहीं हुई।",
     "transfer.importGuidance":
       "नीचे local ko rakhein ya incoming ko use karein, फिर उसी import ko dobara chala kar sabhi chuni hui decisions ko ek transaction mein apply karein.",
-    "transfer.importEmpty": "Bundle import परिणाम और conflict summaries यहां दिखाई देंगे।",
+    "transfer.importEmpty":
+      "Bundle import परिणाम और conflict summaries यहां दिखाई देंगे।",
     "transfer.keepLocal": "Local रखें",
     "transfer.useIncoming": "Incoming लें",
     "transfer.applyResolutions": "चुने गए actions के साथ import दोबारा चलाएं",
@@ -814,7 +887,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.localVersion": "स्थानीय",
     "transfer.incomingVersion": "आगमन",
     "transfer.viewDetails": "संघर्ष विवरण देखें",
-    "transfer.detailsEmpty": "इस संघर्ष के लिए फ़ील्ड स्तर के अंतर रिकॉर्ड नहीं हुए।",
+    "transfer.detailsEmpty":
+      "इस संघर्ष के लिए फ़ील्ड स्तर के अंतर रिकॉर्ड नहीं हुए।",
     "transfer.localValue": "स्थानीय मान",
     "transfer.incomingValue": "आगमन मान",
     "transfer.focusRecord": "स्थानीय रिकॉर्ड खोलें",
@@ -829,56 +903,64 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "dialog.bundleImport": "इम्पोर्ट के लिए bundle चुनें",
     "templates.title": "टेम्पलेट्स",
     "template.custom": "कस्टम",
-    "template.noneSelected": "चयनित नहीं"
-  }
+    "template.noneSelected": "चयनित नहीं",
+  },
 };
 
-const IMPORT_CONFLICT_REASON_LABELS: Record<SupportedLocale, Record<string, string>> = {
+const IMPORT_CONFLICT_REASON_LABELS: Record<
+  SupportedLocale,
+  Record<string, string>
+> = {
   en: {
     edit_vs_edit: "Concurrent edits",
     delete_vs_edit: "Delete vs edit",
     no_common_ancestor: "No common ancestor",
-    default: "Conflict"
+    default: "Conflict",
   },
   fr: {
     edit_vs_edit: "Modifications concurrentes",
     delete_vs_edit: "Suppression contre modification",
     no_common_ancestor: "Aucun ancetre commun",
-    default: "Conflit"
+    default: "Conflit",
   },
   es: {
     edit_vs_edit: "Ediciones concurrentes",
     delete_vs_edit: "Eliminacion contra edicion",
     no_common_ancestor: "Sin ancestro comun",
-    default: "Conflicto"
+    default: "Conflicto",
   },
   ar: {
     edit_vs_edit: "تعديلات متزامنة",
     delete_vs_edit: "حذف مقابل تعديل",
     no_common_ancestor: "لا يوجد اصل مشترك",
-    default: "تعارض"
+    default: "تعارض",
   },
   sw: {
     edit_vs_edit: "Marekebisho ya pande zote",
     delete_vs_edit: "Futa dhidi ya hariri",
     no_common_ancestor: "Hakuna historia ya pamoja",
-    default: "Mgongano"
+    default: "Mgongano",
   },
   hi: {
     edit_vs_edit: "एक साथ बदलाव",
     delete_vs_edit: "हटाना बनाम बदलाव",
     no_common_ancestor: "कोई साझा आधार नहीं",
-    default: "संघर्ष"
-  }
+    default: "संघर्ष",
+  },
 };
 
-const IMPORT_CONFLICT_GUIDANCE: Record<SupportedLocale, Record<string, string>> = {
+const IMPORT_CONFLICT_GUIDANCE: Record<
+  SupportedLocale,
+  Record<string, string>
+> = {
   en: {
-    edit_vs_edit: "Both workspaces changed the same record after their shared history split.",
-    delete_vs_edit: "One workspace deleted the record while the other continued editing it.",
+    edit_vs_edit:
+      "Both workspaces changed the same record after their shared history split.",
+    delete_vs_edit:
+      "One workspace deleted the record while the other continued editing it.",
     no_common_ancestor:
       "The local and incoming histories do not share a logged ancestor for this record.",
-    default: "Review both sides before retrying the import."
+    default: "Review both sides before retrying the import.",
   },
   fr: {
     edit_vs_edit:
@@ -887,7 +969,7 @@ const IMPORT_CONFLICT_GUIDANCE: Record<SupportedLocale, Record<string, string>> 
       "Un workspace a supprime le registre pendant que l'autre continuait a le modifier.",
     no_common_ancestor:
       "Les historiques local et entrant ne partagent pas d'ancetre enregistre pour ce registre.",
-    default: "Examinez les deux versions avant de relancer l'import."
+    default: "Examinez les deux versions avant de relancer l'import.",
   },
   es: {
     edit_vs_edit:
@@ -896,31 +978,39 @@ const IMPORT_CONFLICT_GUIDANCE: Record<SupportedLocale, Record<string, string>> 
       "Un espacio elimino el registro mientras el otro siguio editandolo.",
     no_common_ancestor:
       "Los historiales local y entrante no comparten un ancestro registrado para este registro.",
-    default: "Revisa ambos lados antes de intentar la importacion otra vez."
+    default: "Revisa ambos lados antes de intentar la importacion otra vez.",
   },
   ar: {
     edit_vs_edit: "عدلت مساحتا العمل السجل نفسه بعد انقسام تاريخهما المشترك.",
     delete_vs_edit: "حذفت مساحة عمل السجل بينما واصلت الاخرى تعديله.",
-    no_common_ancestor: "لا يشترك التاريخ المحلي والوارد في سلف مسجل لهذا السجل.",
-    default: "راجع الجانبين قبل اعادة محاولة الاستيراد."
+    no_common_ancestor:
+      "لا يشترك التاريخ المحلي والوارد في سلف مسجل لهذا السجل.",
+    default: "راجع الجانبين قبل اعادة محاولة الاستيراد.",
   },
   sw: {
     edit_vs_edit:
       "Workspace zote mbili zilibadilisha rekodi ile ile baada ya historia ya pamoja kutengana.",
-    delete_vs_edit: "Workspace moja ilifuta rekodi huku nyingine ikiendelea kuihariri.",
+    delete_vs_edit:
+      "Workspace moja ilifuta rekodi huku nyingine ikiendelea kuihariri.",
     no_common_ancestor:
       "Historia za ndani na zinazoingia hazina babu aliyorekodiwa kwa rekodi hii.",
-    default: "Kagua pande zote mbili kabla ya kujaribu import tena."
+    default: "Kagua pande zote mbili kabla ya kujaribu import tena.",
   },
   hi: {
-    edit_vs_edit: "दोनों workspace ने साझा इतिहास अलग होने के बाद उसी रिकॉर्ड को बदला।",
-    delete_vs_edit: "एक workspace ने रिकॉर्ड हटाया जबकि दूसरे ने उसी पर काम जारी रखा।",
-    no_common_ancestor: "इस रिकॉर्ड के लिए स्थानीय और आने वाले इतिहास में कोई दर्ज साझा आधार नहीं है।",
-    default: "इम्पोर्ट दोबारा चलाने से पहले दोनों पक्षों की समीक्षा करें।"
-  }
+    edit_vs_edit:
+      "दोनों workspace ने साझा इतिहास अलग होने के बाद उसी रिकॉर्ड को बदला।",
+    delete_vs_edit:
+      "एक workspace ने रिकॉर्ड हटाया जबकि दूसरे ने उसी पर काम जारी रखा।",
+    no_common_ancestor:
+      "इस रिकॉर्ड के लिए स्थानीय और आने वाले इतिहास में कोई दर्ज साझा आधार नहीं है।",
+    default: "इम्पोर्ट दोबारा चलाने से पहले दोनों पक्षों की समीक्षा करें।",
+  },
 };
 
-const IMPORT_CONFLICT_ENTITY_LABELS: Record<SupportedLocale, Record<string, string>> = {
+const IMPORT_CONFLICT_ENTITY_LABELS: Record<
+  SupportedLocale,
+  Record<string, string>
+> = {
   en: {
     projects: "Projects",
     tasks: "Tasks",
@@ -932,7 +1022,7 @@ const IMPORT_CONFLICT_ENTITY_LABELS: Record<SupportedLocale, Record<string, stri
     milestones: "Milestones",
     time_entries: "Time entries",
     attachments: "Attachments",
-    default: "Records"
+    default: "Records",
   },
   fr: {
     projects: "Projets",
@@ -945,7 +1035,7 @@ const IMPORT_CONFLICT_ENTITY_LABELS: Record<SupportedLocale, Record<string, stri
     milestones: "Jalons",
     time_entries: "Entrees de temps",
     attachments: "Pieces jointes",
-    default: "Registres"
+    default: "Registres",
   },
   es: {
     projects: "Proyectos",
@@ -958,7 +1048,7 @@ const IMPORT_CONFLICT_ENTITY_LABELS: Record<SupportedLocale, Record<string, stri
     milestones: "Hitos",
     time_entries: "Entradas de tiempo",
     attachments: "Adjuntos",
-    default: "Registros"
+    default: "Registros",
   },
   ar: {
     projects: "المشروعات",
@@ -971,7 +1061,7 @@ const IMPORT_CONFLICT_ENTITY_LABELS: Record<SupportedLocale, Record<string, stri
     milestones: "المعالم",
     time_entries: "سجلات الوقت",
     attachments: "المرفقات",
-    default: "السجلات"
+    default: "السجلات",
   },
   sw: {
     projects: "Miradi",
@@ -984,7 +1074,7 @@ const IMPORT_CONFLICT_ENTITY_LABELS: Record<SupportedLocale, Record<string, stri
     milestones: "Hatua kuu",
     time_entries: "Rekodi za muda",
     attachments: "Viambatisho",
-    default: "Rekodi"
+    default: "Rekodi",
   },
   hi: {
     projects: "प्रोजेक्ट",
@@ -997,20 +1087,46 @@ const IMPORT_CONFLICT_ENTITY_LABELS: Record<SupportedLocale, Record<string, stri
     milestones: "माइलस्टोन",
     time_entries: "टाइम एंट्री",
     attachments: "अटैचमेंट्स",
-    default: "रिकॉर्ड"
-  }
+    default: "रिकॉर्ड",
+  },
 };
 
-const IMPORT_CONFLICT_OPERATION_LABELS: Record<SupportedLocale, Record<string, string>> = {
-  en: { insert: "insert", update: "update", delete: "delete", unknown: "unknown" },
-  fr: { insert: "insertion", update: "mise a jour", delete: "suppression", unknown: "inconnu" },
-  es: { insert: "insercion", update: "actualizacion", delete: "eliminacion", unknown: "desconocido" },
+const IMPORT_CONFLICT_OPERATION_LABELS: Record<
+  SupportedLocale,
+  Record<string, string>
+> = {
+  en: {
+    insert: "insert",
+    update: "update",
+    delete: "delete",
+    unknown: "unknown",
+  },
+  fr: {
+    insert: "insertion",
+    update: "mise a jour",
+    delete: "suppression",
+    unknown: "inconnu",
+  },
+  es: {
+    insert: "insercion",
+    update: "actualizacion",
+    delete: "eliminacion",
+    unknown: "desconocido",
+  },
   ar: { insert: "اضافة", update: "تحديث", delete: "حذف", unknown: "غير معروف" },
-  sw: { insert: "ongeza", update: "sasisha", delete: "futa", unknown: "haijulikani" },
-  hi: { insert: "जोड़ना", update: "अपडेट", delete: "हटाना", unknown: "अज्ञात" }
+  sw: {
+    insert: "ongeza",
+    update: "sasisha",
+    delete: "futa",
+    unknown: "haijulikani",
+  },
+  hi: { insert: "जोड़ना", update: "अपडेट", delete: "हटाना", unknown: "अज्ञात" },
 };
 
-const IMPORT_CONFLICT_FIELD_LABELS: Record<SupportedLocale, Record<string, string>> = {
+const IMPORT_CONFLICT_FIELD_LABELS: Record<
+  SupportedLocale,
+  Record<string, string>
+> = {
   en: {
     name: "Name",
     description: "Description",
@@ -1048,7 +1164,7 @@ const IMPORT_CONFLICT_FIELD_LABELS: Record<SupportedLocale, Record<string, strin
     file_name: "File name",
     media_type: "Media type",
     byte_size: "Byte size",
-    sha256: "SHA-256"
+    sha256: "SHA-256",
   },
   fr: {
     name: "Nom",
@@ -1087,7 +1203,7 @@ const IMPORT_CONFLICT_FIELD_LABELS: Record<SupportedLocale, Record<string, strin
     file_name: "Nom du fichier",
     media_type: "Type de media",
     byte_size: "Taille en octets",
-    sha256: "SHA-256"
+    sha256: "SHA-256",
   },
   es: {
     name: "Nombre",
@@ -1126,7 +1242,7 @@ const IMPORT_CONFLICT_FIELD_LABELS: Record<SupportedLocale, Record<string, strin
     file_name: "Nombre del archivo",
     media_type: "Tipo de medio",
     byte_size: "Tamano en bytes",
-    sha256: "SHA-256"
+    sha256: "SHA-256",
   },
   ar: {
     name: "الاسم",
@@ -1165,7 +1281,7 @@ const IMPORT_CONFLICT_FIELD_LABELS: Record<SupportedLocale, Record<string, strin
     file_name: "اسم الملف",
     media_type: "نوع الوسائط",
     byte_size: "حجم البايتات",
-    sha256: "SHA-256"
+    sha256: "SHA-256",
   },
   sw: {
     name: "Jina",
@@ -1204,7 +1320,7 @@ const IMPORT_CONFLICT_FIELD_LABELS: Record<SupportedLocale, Record<string, strin
     file_name: "Jina la faili",
     media_type: "Aina ya media",
     byte_size: "Ukubwa wa baiti",
-    sha256: "SHA-256"
+    sha256: "SHA-256",
   },
   hi: {
     name: "नाम",
@@ -1243,80 +1359,301 @@ const IMPORT_CONFLICT_FIELD_LABELS: Record<SupportedLocale, Record<string, strin
     file_name: "फाइल नाम",
     media_type: "मीडिया प्रकार",
     byte_size: "बाइट आकार",
-    sha256: "SHA-256"
-  }
+    sha256: "SHA-256",
+  },
 };
 
 const TASK_STATUS_LABELS: Record<SupportedLocale, Record<string, string>> = {
-  en: { backlog: "Backlog", todo: "Todo", in_progress: "In Progress", review: "Review", done: "Done" },
-  fr: { backlog: "Backlog", todo: "A faire", in_progress: "En cours", review: "Revue", done: "Termine" },
-  es: { backlog: "Backlog", todo: "Por hacer", in_progress: "En progreso", review: "Revision", done: "Hecho" },
-  ar: { backlog: "المتراكم", todo: "للعمل", in_progress: "قيد التنفيذ", review: "مراجعة", done: "مكتمل" },
-  sw: { backlog: "Foleni", todo: "Ya kufanya", in_progress: "Inaendelea", review: "Mapitio", done: "Imekamilika" },
-  hi: { backlog: "बैकलॉग", todo: "करना है", in_progress: "प्रगति में", review: "समीक्षा", done: "पूर्ण" }
+  en: {
+    backlog: "Backlog",
+    todo: "Todo",
+    in_progress: "In Progress",
+    review: "Review",
+    done: "Done",
+  },
+  fr: {
+    backlog: "Backlog",
+    todo: "A faire",
+    in_progress: "En cours",
+    review: "Revue",
+    done: "Termine",
+  },
+  es: {
+    backlog: "Backlog",
+    todo: "Por hacer",
+    in_progress: "En progreso",
+    review: "Revision",
+    done: "Hecho",
+  },
+  ar: {
+    backlog: "المتراكم",
+    todo: "للعمل",
+    in_progress: "قيد التنفيذ",
+    review: "مراجعة",
+    done: "مكتمل",
+  },
+  sw: {
+    backlog: "Foleni",
+    todo: "Ya kufanya",
+    in_progress: "Inaendelea",
+    review: "Mapitio",
+    done: "Imekamilika",
+  },
+  hi: {
+    backlog: "बैकलॉग",
+    todo: "करना है",
+    in_progress: "प्रगति में",
+    review: "समीक्षा",
+    done: "पूर्ण",
+  },
 };
 
 const CALENDAR_EVENT_LABELS: Record<SupportedLocale, Record<string, string>> = {
-  en: { task_start: "Task start", task_due: "Task due", milestone: "Milestone", default: "Event" },
-  fr: { task_start: "Debut de tache", task_due: "Echeance de tache", milestone: "Jalon", default: "Evenement" },
-  es: { task_start: "Inicio de tarea", task_due: "Vencimiento de tarea", milestone: "Hito", default: "Evento" },
-  ar: { task_start: "بداية المهمة", task_due: "استحقاق المهمة", milestone: "معلم", default: "حدث" },
-  sw: { task_start: "Mwanzo wa kazi", task_due: "Mwisho wa kazi", milestone: "Hatua muhimu", default: "Tukio" },
-  hi: { task_start: "कार्य आरंभ", task_due: "कार्य नियत तिथि", milestone: "माइलस्टोन", default: "इवेंट" }
+  en: {
+    task_start: "Task start",
+    task_due: "Task due",
+    milestone: "Milestone",
+    default: "Event",
+  },
+  fr: {
+    task_start: "Debut de tache",
+    task_due: "Echeance de tache",
+    milestone: "Jalon",
+    default: "Evenement",
+  },
+  es: {
+    task_start: "Inicio de tarea",
+    task_due: "Vencimiento de tarea",
+    milestone: "Hito",
+    default: "Evento",
+  },
+  ar: {
+    task_start: "بداية المهمة",
+    task_due: "استحقاق المهمة",
+    milestone: "معلم",
+    default: "حدث",
+  },
+  sw: {
+    task_start: "Mwanzo wa kazi",
+    task_due: "Mwisho wa kazi",
+    milestone: "Hatua muhimu",
+    default: "Tukio",
+  },
+  hi: {
+    task_start: "कार्य आरंभ",
+    task_due: "कार्य नियत तिथि",
+    milestone: "माइलस्टोन",
+    default: "इवेंट",
+  },
 };
 
-const TEMPLATE_COPY: Record<string, Record<SupportedLocale, TemplateLocalization>> = {
+const TEMPLATE_COPY: Record<
+  string,
+  Record<SupportedLocale, TemplateLocalization>
+> = {
   blank: {
-    en: { name: "Blank", description: "Start from an empty delivery workspace.", sector: "General" },
-    fr: { name: "Vide", description: "Commencer avec un espace de travail vide.", sector: "General" },
-    es: { name: "En blanco", description: "Comenzar con un espacio de trabajo vacio.", sector: "General" },
+    en: {
+      name: "Blank",
+      description: "Start from an empty delivery workspace.",
+      sector: "General",
+    },
+    fr: {
+      name: "Vide",
+      description: "Commencer avec un espace de travail vide.",
+      sector: "General",
+    },
+    es: {
+      name: "En blanco",
+      description: "Comenzar con un espacio de trabajo vacio.",
+      sector: "General",
+    },
     ar: { name: "فارغ", description: "ابدأ بمساحة عمل فارغة.", sector: "عام" },
-    sw: { name: "Tupu", description: "Anza na workspace tupu ya utoaji.", sector: "Jumla" },
-    hi: { name: "खाली", description: "खाली डिलीवरी वर्कस्पेस से शुरू करें।", sector: "सामान्य" }
+    sw: {
+      name: "Tupu",
+      description: "Anza na workspace tupu ya utoaji.",
+      sector: "Jumla",
+    },
+    hi: {
+      name: "खाली",
+      description: "खाली डिलीवरी वर्कस्पेस से शुरू करें।",
+      sector: "सामान्य",
+    },
   },
   "software-sprint": {
-    en: { name: "Software Sprint", description: "Backlog, implementation, QA, and release scaffolding.", sector: "Software" },
-    fr: { name: "Sprint logiciel", description: "Backlog, implementation, QA et base de release.", sector: "Logiciel" },
-    es: { name: "Sprint de software", description: "Backlog, implementacion, QA y base de release.", sector: "Software" },
-    ar: { name: "سبرنت برمجي", description: "تراكم وتنفيذ وضمان جودة وهيكل إصدار.", sector: "برمجيات" },
-    sw: { name: "Sprint ya programu", description: "Backlog, utekelezaji, QA, na msingi wa release.", sector: "Programu" },
-    hi: { name: "सॉफ्टवेयर स्प्रिंट", description: "बैकलॉग, इम्प्लीमेंटेशन, QA और रिलीज आधार।", sector: "सॉफ्टवेयर" }
+    en: {
+      name: "Software Sprint",
+      description: "Backlog, implementation, QA, and release scaffolding.",
+      sector: "Software",
+    },
+    fr: {
+      name: "Sprint logiciel",
+      description: "Backlog, implementation, QA et base de release.",
+      sector: "Logiciel",
+    },
+    es: {
+      name: "Sprint de software",
+      description: "Backlog, implementacion, QA y base de release.",
+      sector: "Software",
+    },
+    ar: {
+      name: "سبرنت برمجي",
+      description: "تراكم وتنفيذ وضمان جودة وهيكل إصدار.",
+      sector: "برمجيات",
+    },
+    sw: {
+      name: "Sprint ya programu",
+      description: "Backlog, utekelezaji, QA, na msingi wa release.",
+      sector: "Programu",
+    },
+    hi: {
+      name: "सॉफ्टवेयर स्प्रिंट",
+      description: "बैकलॉग, इम्प्लीमेंटेशन, QA और रिलीज आधार।",
+      sector: "सॉफ्टवेयर",
+    },
   },
   ngo: {
-    en: { name: "NGO Program", description: "Field delivery, donor reporting, and milestone scaffolding.", sector: "NGO" },
-    fr: { name: "Programme ONG", description: "Execution terrain, reporting bailleur et jalons.", sector: "ONG" },
-    es: { name: "Programa ONG", description: "Trabajo de campo, reportes a donantes y jalones.", sector: "ONG" },
-    ar: { name: "برنامج منظمة", description: "تنفيذ ميداني وتقارير مانحين وهيكل معالم.", sector: "منظمة" },
-    sw: { name: "Programu ya NGO", description: "Utekelezaji wa shambani, ripoti za wafadhili, na hatua muhimu.", sector: "NGO" },
-    hi: { name: "NGO कार्यक्रम", description: "मैदानी कार्य, दाता रिपोर्टिंग, और माइलस्टोन ढांचा।", sector: "NGO" }
+    en: {
+      name: "NGO Program",
+      description:
+        "Field delivery, donor reporting, and milestone scaffolding.",
+      sector: "NGO",
+    },
+    fr: {
+      name: "Programme ONG",
+      description: "Execution terrain, reporting bailleur et jalons.",
+      sector: "ONG",
+    },
+    es: {
+      name: "Programa ONG",
+      description: "Trabajo de campo, reportes a donantes y jalones.",
+      sector: "ONG",
+    },
+    ar: {
+      name: "برنامج منظمة",
+      description: "تنفيذ ميداني وتقارير مانحين وهيكل معالم.",
+      sector: "منظمة",
+    },
+    sw: {
+      name: "Programu ya NGO",
+      description:
+        "Utekelezaji wa shambani, ripoti za wafadhili, na hatua muhimu.",
+      sector: "NGO",
+    },
+    hi: {
+      name: "NGO कार्यक्रम",
+      description: "मैदानी कार्य, दाता रिपोर्टिंग, और माइलस्टोन ढांचा।",
+      sector: "NGO",
+    },
   },
   construction: {
-    en: { name: "Construction Delivery", description: "Site planning, procurement, and handover scaffolding.", sector: "Construction" },
-    fr: { name: "Livraison construction", description: "Planification de site, achats et remise finale.", sector: "Construction" },
-    es: { name: "Entrega de construccion", description: "Planificacion de obra, compras y entrega final.", sector: "Construccion" },
-    ar: { name: "تسليم إنشائي", description: "تخطيط الموقع والمشتريات وهيكل التسليم.", sector: "إنشاءات" },
-    sw: { name: "Utekelezaji wa ujenzi", description: "Mipango ya eneo, ununuzi, na kukabidhi mradi.", sector: "Ujenzi" },
-    hi: { name: "निर्माण डिलीवरी", description: "साइट योजना, खरीद, और हैंडओवर ढांचा।", sector: "निर्माण" }
+    en: {
+      name: "Construction Delivery",
+      description: "Site planning, procurement, and handover scaffolding.",
+      sector: "Construction",
+    },
+    fr: {
+      name: "Livraison construction",
+      description: "Planification de site, achats et remise finale.",
+      sector: "Construction",
+    },
+    es: {
+      name: "Entrega de construccion",
+      description: "Planificacion de obra, compras y entrega final.",
+      sector: "Construccion",
+    },
+    ar: {
+      name: "تسليم إنشائي",
+      description: "تخطيط الموقع والمشتريات وهيكل التسليم.",
+      sector: "إنشاءات",
+    },
+    sw: {
+      name: "Utekelezaji wa ujenzi",
+      description: "Mipango ya eneo, ununuzi, na kukabidhi mradi.",
+      sector: "Ujenzi",
+    },
+    hi: {
+      name: "निर्माण डिलीवरी",
+      description: "साइट योजना, खरीद, और हैंडओवर ढांचा।",
+      sector: "निर्माण",
+    },
   },
   agriculture: {
-    en: { name: "Agriculture Program", description: "Season planning, field execution, and harvest reporting.", sector: "Agriculture" },
-    fr: { name: "Programme agricole", description: "Planification de saison, execution terrain et rapport de recolte.", sector: "Agriculture" },
-    es: { name: "Programa agricola", description: "Plan de temporada, ejecucion en campo y reporte de cosecha.", sector: "Agricultura" },
-    ar: { name: "برنامج زراعي", description: "تخطيط الموسم والتنفيذ الحقلي وتقارير الحصاد.", sector: "زراعة" },
-    sw: { name: "Programu ya kilimo", description: "Mipango ya msimu, utekelezaji shambani, na ripoti ya mavuno.", sector: "Kilimo" },
-    hi: { name: "कृषि कार्यक्रम", description: "मौसम योजना, फील्ड कार्यान्वयन, और फसल रिपोर्टिंग।", sector: "कृषि" }
+    en: {
+      name: "Agriculture Program",
+      description: "Season planning, field execution, and harvest reporting.",
+      sector: "Agriculture",
+    },
+    fr: {
+      name: "Programme agricole",
+      description:
+        "Planification de saison, execution terrain et rapport de recolte.",
+      sector: "Agriculture",
+    },
+    es: {
+      name: "Programa agricola",
+      description:
+        "Plan de temporada, ejecucion en campo y reporte de cosecha.",
+      sector: "Agricultura",
+    },
+    ar: {
+      name: "برنامج زراعي",
+      description: "تخطيط الموسم والتنفيذ الحقلي وتقارير الحصاد.",
+      sector: "زراعة",
+    },
+    sw: {
+      name: "Programu ya kilimo",
+      description:
+        "Mipango ya msimu, utekelezaji shambani, na ripoti ya mavuno.",
+      sector: "Kilimo",
+    },
+    hi: {
+      name: "कृषि कार्यक्रम",
+      description: "मौसम योजना, फील्ड कार्यान्वयन, और फसल रिपोर्टिंग।",
+      sector: "कृषि",
+    },
   },
   government: {
-    en: { name: "Government Delivery", description: "Approval gates, implementation tracking, and public reporting.", sector: "Government" },
-    fr: { name: "Livraison gouvernementale", description: "Etapes d'approbation, suivi d'execution et reporting public.", sector: "Gouvernement" },
-    es: { name: "Entrega gubernamental", description: "Aprobaciones, seguimiento de implementacion y reporte publico.", sector: "Gobierno" },
-    ar: { name: "تنفيذ حكومي", description: "بوابات اعتماد ومتابعة التنفيذ وتقارير عامة.", sector: "حكومة" },
-    sw: { name: "Utekelezaji wa serikali", description: "Hatua za idhini, ufuatiliaji wa utekelezaji, na ripoti za umma.", sector: "Serikali" },
-    hi: { name: "सरकारी डिलीवरी", description: "अनुमोदन चरण, कार्यान्वयन ट्रैकिंग, और सार्वजनिक रिपोर्टिंग।", sector: "सरकार" }
-  }
+    en: {
+      name: "Government Delivery",
+      description:
+        "Approval gates, implementation tracking, and public reporting.",
+      sector: "Government",
+    },
+    fr: {
+      name: "Livraison gouvernementale",
+      description:
+        "Etapes d'approbation, suivi d'execution et reporting public.",
+      sector: "Gouvernement",
+    },
+    es: {
+      name: "Entrega gubernamental",
+      description:
+        "Aprobaciones, seguimiento de implementacion y reporte publico.",
+      sector: "Gobierno",
+    },
+    ar: {
+      name: "تنفيذ حكومي",
+      description: "بوابات اعتماد ومتابعة التنفيذ وتقارير عامة.",
+      sector: "حكومة",
+    },
+    sw: {
+      name: "Utekelezaji wa serikali",
+      description:
+        "Hatua za idhini, ufuatiliaji wa utekelezaji, na ripoti za umma.",
+      sector: "Serikali",
+    },
+    hi: {
+      name: "सरकारी डिलीवरी",
+      description:
+        "अनुमोदन चरण, कार्यान्वयन ट्रैकिंग, और सार्वजनिक रिपोर्टिंग।",
+      sector: "सरकार",
+    },
+  },
 };
 
-export function normalizeLocale(value: string | null | undefined): SupportedLocale {
+export function normalizeLocale(
+  value: string | null | undefined,
+): SupportedLocale {
   const normalized = value?.toLowerCase().split(/[-_]/)[0];
   if (
     normalized === "fr" ||
@@ -1331,16 +1668,24 @@ export function normalizeLocale(value: string | null | undefined): SupportedLoca
   return "en";
 }
 
-export function localeDirection(value: string | null | undefined): "ltr" | "rtl" {
+export function localeDirection(
+  value: string | null | undefined,
+): "ltr" | "rtl" {
   return RTL_LOCALES.has(normalizeLocale(value)) ? "rtl" : "ltr";
 }
 
-export function translate(locale: string | null | undefined, key: MessageKey): string {
+export function translate(
+  locale: string | null | undefined,
+  key: MessageKey,
+): string {
   const normalizedLocale = normalizeLocale(locale);
   return MESSAGES[normalizedLocale][key] ?? MESSAGES.en[key] ?? key;
 }
 
-export function translateTaskStatus(locale: string | null | undefined, status: string): string {
+export function translateTaskStatus(
+  locale: string | null | undefined,
+  status: string,
+): string {
   const normalizedLocale = normalizeLocale(locale);
   return (
     TASK_STATUS_LABELS[normalizedLocale][status] ??
@@ -1351,7 +1696,7 @@ export function translateTaskStatus(locale: string | null | undefined, status: s
 
 export function translateCalendarEventLabel(
   locale: string | null | undefined,
-  sourceType: string
+  sourceType: string,
 ): string {
   const normalizedLocale = normalizeLocale(locale);
   return (
@@ -1363,7 +1708,7 @@ export function translateCalendarEventLabel(
 
 export function translateImportConflictReason(
   locale: string | null | undefined,
-  reason: string
+  reason: string,
 ): string {
   const normalizedLocale = normalizeLocale(locale);
   return (
@@ -1375,7 +1720,7 @@ export function translateImportConflictReason(
 
 export function translateImportConflictGuidance(
   locale: string | null | undefined,
-  reason: string
+  reason: string,
 ): string {
   const normalizedLocale = normalizeLocale(locale);
   return (
@@ -1387,7 +1732,7 @@ export function translateImportConflictGuidance(
 
 export function translateImportConflictEntityType(
   locale: string | null | undefined,
-  entityType: string
+  entityType: string,
 ): string {
   const normalizedLocale = normalizeLocale(locale);
   return (
@@ -1399,7 +1744,7 @@ export function translateImportConflictEntityType(
 
 export function translateImportConflictOperation(
   locale: string | null | undefined,
-  operation: string | null | undefined
+  operation: string | null | undefined,
 ): string {
   const normalizedLocale = normalizeLocale(locale);
   const key = operation ?? "unknown";
@@ -1413,7 +1758,7 @@ export function translateImportConflictOperation(
 export function translateImportConflictFieldLabel(
   locale: string | null | undefined,
   field: string,
-  fallback: string
+  fallback: string,
 ): string {
   const normalizedLocale = normalizeLocale(locale);
   return (
@@ -1426,7 +1771,7 @@ export function translateImportConflictFieldLabel(
 export function localizeTemplateName(
   locale: string | null | undefined,
   templateId: string | null,
-  fallback: string
+  fallback: string,
 ): string {
   if (!templateId) {
     return translate(locale, "template.custom");
@@ -1438,15 +1783,20 @@ export function localizeTemplateName(
 export function localizeTemplateDescription(
   locale: string | null | undefined,
   templateId: string,
-  fallback: string | null
+  fallback: string | null,
 ): string | null {
-  return TEMPLATE_COPY[templateId]?.[normalizeLocale(locale)]?.description ?? fallback;
+  return (
+    TEMPLATE_COPY[templateId]?.[normalizeLocale(locale)]?.description ??
+    fallback
+  );
 }
 
 export function localizeTemplateSector(
   locale: string | null | undefined,
   templateId: string,
-  fallback: string | null
+  fallback: string | null,
 ): string | null {
-  return TEMPLATE_COPY[templateId]?.[normalizeLocale(locale)]?.sector ?? fallback;
+  return (
+    TEMPLATE_COPY[templateId]?.[normalizeLocale(locale)]?.sector ?? fallback
+  );
 }
