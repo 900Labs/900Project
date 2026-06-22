@@ -53,6 +53,9 @@ type MessageKey =
   | "attachments.fileName"
   | "attachments.linkTask"
   | "attachments.projectLevel"
+  | "attachments.deletedTask"
+  | "attachments.reassignHint"
+  | "attachments.reassignTask"
   | "attachments.add"
   | "attachments.empty"
   | "attachments.storagePath"
@@ -168,6 +171,10 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "attachments.fileName": "Display name",
     "attachments.linkTask": "Link to task",
     "attachments.projectLevel": "Project-level attachment",
+    "attachments.deletedTask": "Linked task was deleted",
+    "attachments.reassignHint":
+      "Reassign this attachment to a live task or keep it at the project level.",
+    "attachments.reassignTask": "Reassign task",
     "attachments.add": "Add attachment",
     "attachments.empty": "No attachments stored for this project yet.",
     "attachments.storagePath": "Stored at",
@@ -282,6 +289,10 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "attachments.fileName": "Nom affiche",
     "attachments.linkTask": "Lier a la tache",
     "attachments.projectLevel": "Piece jointe au niveau projet",
+    "attachments.deletedTask": "La tache liee a ete supprimee",
+    "attachments.reassignHint":
+      "Reassignez cette piece jointe a une tache active ou gardez-la au niveau projet.",
+    "attachments.reassignTask": "Reaffecter la tache",
     "attachments.add": "Ajouter la piece jointe",
     "attachments.empty": "Aucune piece jointe pour ce projet.",
     "attachments.storagePath": "Stocke dans",
@@ -396,6 +407,10 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "attachments.fileName": "Nombre visible",
     "attachments.linkTask": "Vincular a tarea",
     "attachments.projectLevel": "Adjunto a nivel de proyecto",
+    "attachments.deletedTask": "La tarea vinculada fue eliminada",
+    "attachments.reassignHint":
+      "Reasigna este adjunto a una tarea activa o mantenlo al nivel del proyecto.",
+    "attachments.reassignTask": "Reasignar tarea",
     "attachments.add": "Agregar adjunto",
     "attachments.empty": "Todavia no hay adjuntos para este proyecto.",
     "attachments.storagePath": "Guardado en",
@@ -510,6 +525,10 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "attachments.fileName": "اسم العرض",
     "attachments.linkTask": "الربط بمهمة",
     "attachments.projectLevel": "مرفق على مستوى المشروع",
+    "attachments.deletedTask": "تم حذف المهمة المرتبطة",
+    "attachments.reassignHint":
+      "أعد ربط هذا المرفق بمهمة نشطة أو اتركه على مستوى المشروع.",
+    "attachments.reassignTask": "إعادة تعيين المهمة",
     "attachments.add": "إضافة مرفق",
     "attachments.empty": "لا توجد مرفقات محفوظة لهذا المشروع بعد.",
     "attachments.storagePath": "المسار المخزن",
@@ -624,6 +643,10 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "attachments.fileName": "Jina la kuonyesha",
     "attachments.linkTask": "Unganisha kwa kazi",
     "attachments.projectLevel": "Kiambatisho cha ngazi ya mradi",
+    "attachments.deletedTask": "Kazi iliyounganishwa ilifutwa",
+    "attachments.reassignHint":
+      "Hamisha kiambatisho hiki hadi kazi hai au ukihifadhi kwenye ngazi ya mradi.",
+    "attachments.reassignTask": "Hamisha kazi",
     "attachments.add": "Ongeza kiambatisho",
     "attachments.empty": "Bado hakuna viambatisho kwa mradi huu.",
     "attachments.storagePath": "Imehifadhiwa katika",
@@ -738,6 +761,10 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "attachments.fileName": "दिखने वाला नाम",
     "attachments.linkTask": "कार्य से जोड़ें",
     "attachments.projectLevel": "प्रोजेक्ट-स्तर अटैचमेंट",
+    "attachments.deletedTask": "जुड़ा हुआ कार्य हटा दिया गया",
+    "attachments.reassignHint":
+      "इस अटैचमेंट को किसी सक्रिय कार्य से फिर जोड़ें या इसे प्रोजेक्ट स्तर पर रखें।",
+    "attachments.reassignTask": "कार्य पुनः असाइन करें",
     "attachments.add": "अटैचमेंट जोड़ें",
     "attachments.empty": "इस प्रोजेक्ट के लिए अभी कोई अटैचमेंट नहीं है।",
     "attachments.storagePath": "संग्रहित पथ",

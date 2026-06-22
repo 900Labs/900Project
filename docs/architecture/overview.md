@@ -65,3 +65,4 @@ The application follows a three-layer desktop architecture:
 - Sprint 18: in-app import conflict resolution actions that let a user retry the same bundle with explicit keep-local or use-incoming decisions, still applied transactionally.
 - Sprint 19: backend-generated field-level conflict detail, localized side-by-side diff rendering, and local project/task focus actions layered on top of the existing in-app import resolution workflow.
 - Sprint 20: frontend localization of backend-authored conflict field keys plus attachment-specific open/reveal actions layered on top of the existing import review drawer and backend-owned attachment commands.
+- Sprint 21: deleted-task attachment reassignment controls plus backend attachment metadata updates layered on top of the existing content-addressed attachment model and conflict-review attachment flows.

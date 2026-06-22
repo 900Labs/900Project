@@ -356,6 +356,12 @@ export interface AttachmentCreateRequest {
   file_name?: string | null;
 }
 
+export interface AttachmentUpdateRequest {
+  id: string;
+  project_id: string;
+  task_id?: string | null;
+}
+
 export interface ProjectTemplateSummary {
   id: string;
   name: string;

@@ -21,22 +21,22 @@ use crate::{
     models::{
         AppLockConfigureRequest, AppLockStatus, AppOverview, AppSettingEntry,
         AppSettingUpsertRequest, AttachmentCreateRequest, AttachmentRecord, AttachmentSummary,
-        BudgetAllocationCreateRequest, BudgetAllocationRecord, BudgetAllocationSummary,
-        BudgetCategoryCreateRequest, BudgetCategoryRecord, BudgetCategorySummary, BurndownPoint,
-        BurnupPoint, CalendarEventSummary, ChangeLogEntryRecord, ConflictFieldDiff,
-        ConflictSummary, ExportArtifact, ExportManifest, ExportProjectBundleRequest,
-        ExportProjectPdfRequest, ExportProjectReportCsvRequest, ImportConflictResolution,
-        ImportConflictResolutionStrategy, ImportProjectBundleRequest, ImportProjectBundleResult,
-        LabelCreateRequest, LabelRecord, LabelSummary, ManifestFileEntry, MilestoneCreateRequest,
-        MilestoneRecord, MilestoneSummary, ProjectBudgetSnapshot, ProjectBundlePayload,
-        ProjectCreateRequest, ProjectDashboard, ProjectRecord, ProjectReportSnapshot,
-        ProjectSummary, ProjectTemplateSummary, ProjectUpdateRequest,
-        RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary, TaskCreateRequest,
-        TaskDependencyCreateRequest, TaskDependencyRecord, TaskDependencySummary, TaskLabelRecord,
-        TaskRecord, TaskSearchRequest, TaskSummary, TaskTreeNode, TaskUpdateRequest,
-        TeamMemberCreateRequest, TeamMemberRecord, TeamMemberSummary, TimeEntryRecord,
-        TimeEntrySummary, TimerStartRequest, TimerStateSummary, TimerStopRequest,
-        UtilizationSummary, VelocityBucket, WorkspaceBackupRequest,
+        AttachmentUpdateRequest, BudgetAllocationCreateRequest, BudgetAllocationRecord,
+        BudgetAllocationSummary, BudgetCategoryCreateRequest, BudgetCategoryRecord,
+        BudgetCategorySummary, BurndownPoint, BurnupPoint, CalendarEventSummary,
+        ChangeLogEntryRecord, ConflictFieldDiff, ConflictSummary, ExportArtifact, ExportManifest,
+        ExportProjectBundleRequest, ExportProjectPdfRequest, ExportProjectReportCsvRequest,
+        ImportConflictResolution, ImportConflictResolutionStrategy, ImportProjectBundleRequest,
+        ImportProjectBundleResult, LabelCreateRequest, LabelRecord, LabelSummary,
+        ManifestFileEntry, MilestoneCreateRequest, MilestoneRecord, MilestoneSummary,
+        ProjectBudgetSnapshot, ProjectBundlePayload, ProjectCreateRequest, ProjectDashboard,
+        ProjectRecord, ProjectReportSnapshot, ProjectSummary, ProjectTemplateSummary,
+        ProjectUpdateRequest, RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary,
+        TaskCreateRequest, TaskDependencyCreateRequest, TaskDependencyRecord,
+        TaskDependencySummary, TaskLabelRecord, TaskRecord, TaskSearchRequest, TaskSummary,
+        TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberRecord,
+        TeamMemberSummary, TimeEntryRecord, TimeEntrySummary, TimerStartRequest, TimerStateSummary,
+        TimerStopRequest, UtilizationSummary, VelocityBucket, WorkspaceBackupRequest,
     },
 };
 
@@ -1342,6 +1342,90 @@ impl WorkspaceDatabase {
         }
 
         self.fetch_attachment(&id)
+    }
+
+    pub fn update_attachment(
+        &self,
+        request: AttachmentUpdateRequest,
+        device_id: &str,
+    ) -> Result<AttachmentSummary, AppError> {
+        let AttachmentUpdateRequest {
+            id: attachment_id,
+            project_id,
+            task_id,
+        } = request;
+        let mut connection = self
+            .writer
+            .lock()
+            .map_err(|_| AppError::State("database mutex poisoned".into()))?;
+        let transaction = connection.transaction()?;
+        let existing = fetch_attachment_record(&transaction, &attachment_id)?;
+
+        if existing.deleted_at.is_some() {
+            return Err(AppError::InvalidInput(format!(
+                "attachment does not exist: {}",
+                attachment_id
+            )));
+        }
+
+        ensure_project_exists(&transaction, &project_id)?;
+        if existing.project_id != project_id {
+            return Err(AppError::InvalidInput(
+                "attachment must remain within its original project".into(),
+            ));
+        }
+        if let Some(task_id) = task_id.as_deref() {
+            ensure_live_task_belongs_to_project(&transaction, task_id, &project_id)?;
+        }
+
+        let version = current_version(&transaction, "attachments", &attachment_id)? + 1;
+        let now = now_ms();
+        ensure_update_applied(
+            transaction.execute(
+                "UPDATE attachments
+                 SET task_id = ?1,
+                     device_id = ?2,
+                     version = ?3,
+                     updated_at = ?4
+                 WHERE id = ?5 AND deleted_at IS NULL",
+                params![
+                    task_id.as_deref(),
+                    device_id,
+                    version,
+                    now,
+                    attachment_id.as_str()
+                ],
+            )?,
+            "attachment",
+            &attachment_id,
+        )?;
+        let AttachmentRecord {
+            project_id,
+            file_name,
+            media_type,
+            byte_size,
+            sha256,
+            ..
+        } = existing;
+        append_change_log(
+            &transaction,
+            "attachments",
+            &attachment_id,
+            "update",
+            Some(&serde_json::json!({
+                "project_id": project_id,
+                "task_id": task_id,
+                "file_name": file_name,
+                "media_type": media_type,
+                "byte_size": byte_size,
+                "sha256": sha256
+            })),
+            device_id,
+            version,
+        )?;
+        transaction.commit()?;
+
+        self.fetch_attachment(&attachment_id)
     }
 
     pub fn delete_attachment(&self, attachment_id: &str, device_id: &str) -> Result<(), AppError> {
@@ -3130,7 +3214,7 @@ impl WorkspaceDatabase {
                 "SELECT a.id, a.project_id, a.task_id, t.title, a.file_name, a.media_type,
                         a.byte_size, a.sha256, a.created_at, a.updated_at
                  FROM attachments a
-                 LEFT JOIN tasks t ON t.id = a.task_id
+                 LEFT JOIN tasks t ON t.id = a.task_id AND t.deleted_at IS NULL
                  WHERE a.id = ?1 AND a.deleted_at IS NULL",
                 [attachment_id],
                 |row| {
@@ -7727,10 +7811,10 @@ mod tests {
     use super::{format_iso_date, WorkspaceDatabase};
     use crate::models::{
         AppLockConfigureRequest, AppSettingUpsertRequest, AttachmentCreateRequest,
-        BudgetAllocationCreateRequest, BudgetCategoryCreateRequest, ExportProjectBundleRequest,
-        ExportProjectPdfRequest, ExportProjectReportCsvRequest, ImportConflictResolution,
-        ImportConflictResolutionStrategy, ImportProjectBundleRequest, LabelCreateRequest,
-        MilestoneCreateRequest, ProjectCreateRequest, ProjectUpdateRequest,
+        AttachmentUpdateRequest, BudgetAllocationCreateRequest, BudgetCategoryCreateRequest,
+        ExportProjectBundleRequest, ExportProjectPdfRequest, ExportProjectReportCsvRequest,
+        ImportConflictResolution, ImportConflictResolutionStrategy, ImportProjectBundleRequest,
+        LabelCreateRequest, MilestoneCreateRequest, ProjectCreateRequest, ProjectUpdateRequest,
         RecurringTaskRuleCreateRequest, TaskCreateRequest, TaskDependencyCreateRequest,
         TaskSearchRequest, TaskUpdateRequest, TeamMemberCreateRequest, TimerStartRequest,
         TimerStopRequest, WorkspaceBackupRequest,
@@ -8208,6 +8292,241 @@ mod tests {
 
         assert!(error.to_string().contains("task does not exist"));
         assert!(fs::metadata(blob_path).is_err());
+    }
+
+    #[test]
+    fn reassigns_deleted_task_attachment_to_project_level_and_logs_update() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("workspace.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Attachments".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+        let task = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Field packet".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-test",
+            )
+            .expect("create task");
+
+        let source_file = temp_dir.path().join("field-packet.txt");
+        fs::write(&source_file, "field-packet").expect("write attachment source");
+
+        let attachment = db
+            .create_attachment(
+                AttachmentCreateRequest {
+                    project_id: project.id.clone(),
+                    task_id: Some(task.id.clone()),
+                    source_path: source_file.display().to_string(),
+                    file_name: Some("field-packet.txt".into()),
+                },
+                "device-test",
+            )
+            .expect("create task attachment");
+
+        db.delete_task(&task.id, "device-test")
+            .expect("delete linked task");
+
+        let stale_attachment = db
+            .fetch_attachment(&attachment.id)
+            .expect("fetch stale attachment");
+        assert_eq!(stale_attachment.task_id.as_deref(), Some(task.id.as_str()));
+        assert_eq!(stale_attachment.task_title, None);
+
+        let updated = db
+            .update_attachment(
+                AttachmentUpdateRequest {
+                    id: attachment.id.clone(),
+                    project_id: project.id.clone(),
+                    task_id: None,
+                },
+                "device-reviewer",
+            )
+            .expect("reassign attachment to project level");
+        assert_eq!(updated.task_id, None);
+        assert_eq!(updated.task_title, None);
+
+        let connection = db.open_read_connection().expect("open read connection");
+        let (operation, version, field_changes): (String, i64, String) = connection
+            .query_row(
+                "SELECT operation, version, field_changes
+                 FROM change_log
+                 WHERE entity_type = 'attachments' AND entity_id = ?1
+                 ORDER BY version DESC
+                 LIMIT 1",
+                [attachment.id.as_str()],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .expect("fetch attachment change log");
+        assert_eq!(operation, "update");
+        assert_eq!(version, 2);
+        let payload: serde_json::Value =
+            serde_json::from_str(&field_changes).expect("parse change payload");
+        assert_eq!(
+            payload.get("project_id").and_then(|value| value.as_str()),
+            Some(project.id.as_str())
+        );
+        assert_eq!(payload.get("task_id"), Some(&serde_json::Value::Null));
+        assert_eq!(
+            payload.get("sha256").and_then(|value| value.as_str()),
+            Some(attachment.sha256.as_str())
+        );
+    }
+
+    #[test]
+    fn rejects_attachment_reassignment_to_task_in_another_project() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("workspace.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+        let first_project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Alpha".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create first project");
+        let second_project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Beta".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create second project");
+        let foreign_task = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: second_project.id.clone(),
+                    parent_id: None,
+                    title: "Foreign task".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-test",
+            )
+            .expect("create foreign task");
+
+        let source_file = temp_dir.path().join("cross-project.txt");
+        fs::write(&source_file, "cross-project").expect("write attachment source");
+        let attachment = db
+            .create_attachment(
+                AttachmentCreateRequest {
+                    project_id: first_project.id.clone(),
+                    task_id: None,
+                    source_path: source_file.display().to_string(),
+                    file_name: Some("cross-project.txt".into()),
+                },
+                "device-test",
+            )
+            .expect("create attachment");
+
+        let error = db
+            .update_attachment(
+                AttachmentUpdateRequest {
+                    id: attachment.id,
+                    project_id: first_project.id,
+                    task_id: Some(foreign_task.id),
+                },
+                "device-reviewer",
+            )
+            .expect_err("cross-project reassignment should be rejected");
+
+        assert!(error
+            .to_string()
+            .contains("task must belong to the selected project"));
+    }
+
+    #[test]
+    fn fetch_attachment_omits_deleted_task_titles() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("workspace.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Attachments".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+        let task = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Archived packet".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-test",
+            )
+            .expect("create task");
+
+        let source_file = temp_dir.path().join("archived-packet.txt");
+        fs::write(&source_file, "archived-packet").expect("write attachment source");
+        let attachment = db
+            .create_attachment(
+                AttachmentCreateRequest {
+                    project_id: project.id,
+                    task_id: Some(task.id.clone()),
+                    source_path: source_file.display().to_string(),
+                    file_name: Some("archived-packet.txt".into()),
+                },
+                "device-test",
+            )
+            .expect("create attachment");
+
+        db.delete_task(&task.id, "device-test")
+            .expect("delete task");
+
+        let fetched = db
+            .fetch_attachment(&attachment.id)
+            .expect("fetch deleted-task attachment");
+        assert_eq!(fetched.task_id.as_deref(), Some(task.id.as_str()));
+        assert_eq!(fetched.task_title, None);
     }
 
     #[test]

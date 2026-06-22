@@ -38,6 +38,8 @@ describe("i18n", () => {
     expect(translate("sw", "transfer.title")).toContain("hamisha");
     expect(translateImportConflictReason("fr", "delete_vs_edit")).toContain("Suppression");
     expect(translate("en", "attachments.showInFolder")).toContain("folder");
+    expect(translate("en", "attachments.deletedTask")).toContain("deleted");
+    expect(translate("fr", "attachments.reassignTask")).toContain("Reaffecter");
     expect(translate("en", "transfer.applyResolutions")).toContain("Retry");
     expect(translate("en", "transfer.viewDetails")).toContain("details");
     expect(translate("ar", "transfer.deletedState")).toContain("محذوف");

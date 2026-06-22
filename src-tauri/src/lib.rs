@@ -59,6 +59,7 @@ pub fn run() {
             commands::milestone_delete,
             commands::attachment_list,
             commands::attachment_create,
+            commands::attachment_update,
             commands::attachment_delete,
             commands::attachment_open,
             commands::attachment_reveal,

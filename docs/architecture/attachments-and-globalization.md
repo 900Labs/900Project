@@ -126,7 +126,7 @@ Sprint 11 extends the stable offline-first core in four directions:
 
 - Attachment blob writes now happen inside the create flow only after project/task validation and before the metadata transaction commits.
 - If attachment creation fails because the task is deleted or belongs to another project, the backend returns an error without leaving a new orphaned blob in the content store.
-- Attachment listing does not surface stale task titles for deleted tasks; rows linked to deleted tasks are treated as project-level display entries until a future conflict-resolution or reassignment workflow exists.
+- Attachment listing does not surface stale task titles for deleted tasks, which keeps broken task links detectable in the shell without inventing a second attachment state.
 
 ## Sprint 18 Extension: Conflict Resolution Import Path
 
@@ -150,7 +150,14 @@ Sprint 11 extends the stable offline-first core in four directions:
 - Rust still sends a first-pass English fallback label in `field_diffs[].label` for forward compatibility, but the shipped shell now prefers its own locale catalog whenever the field key is known.
 - Attachment conflicts with a live local row now expose `Open` and `Show in folder` actions directly from the conflict details drawer by reusing the backend-owned attachment commands added earlier.
 
+## Sprint 21 Extension: Deleted-Task Attachment Reassignment
+
+- Stale attachment rows linked to deleted tasks remain visible in the shell with a dedicated deleted-task label instead of being flattened into ordinary project-level attachments.
+- The backend now supports attachment metadata updates that keep the attachment inside its original project while allowing the optional `task_id` to be cleared or reassigned to another live task in that same project.
+- Attachment reassignment writes a normal `attachments` `update` entry into `change_log`, carrying the resolved `task_id` plus the existing file metadata needed for future merge review.
+- The shell keeps per-attachment reassignment selections only for currently stale links and drops them automatically once the attachment is repaired or the live task list changes.
+
 ## Known Gaps
 
 - Attachment preview still delegates to the OS default application; there is no inline preview pane inside the shell yet.
-- Richer attachment-specific conflict UX is still pending: inline preview, incoming-side preview for deleted local attachments, and reassignment flows for deleted-task attachments.
+- Richer attachment-specific conflict UX is still pending: inline preview and incoming-side preview for deleted local attachments during bundle review.

@@ -57,12 +57,18 @@
     timeEntries,
     timerState,
     unlockAppLock,
+    updateAttachment,
     updateProject,
     updateTask,
     upsertAppSetting,
     workspaceOverview,
     workspaceStatus
   } from "./lib/api";
+  import {
+    attachmentNeedsTaskReassignment,
+    attachmentScopeSelectionsEqual,
+    retainAttachmentScopeSelections
+  } from "./lib/attachments";
   import { summarizeBudgetDonors } from "./lib/budget";
   import {
     buildCalendarMonth,
@@ -258,6 +264,7 @@
   let attachmentSourcePath = "";
   let attachmentFileName = "";
   let attachmentTaskId = "";
+  let attachmentScopeSelections: Record<string, string> = {};
   let pdfOutputPath = "";
   let reportCsvOutputPath = "";
   let backupOutputPath = "";
@@ -410,6 +417,16 @@
   }
   $: if (attachmentTaskId && !tasks.some((task) => task.id === attachmentTaskId)) {
     attachmentTaskId = "";
+  }
+  $: {
+    const nextAttachmentScopeSelections = retainAttachmentScopeSelections(
+      attachments,
+      tasks,
+      attachmentScopeSelections
+    );
+    if (!attachmentScopeSelectionsEqual(attachmentScopeSelections, nextAttachmentScopeSelections)) {
+      attachmentScopeSelections = nextAttachmentScopeSelections;
+    }
   }
   $: if (selectedProject && selectedProject.id !== projectBudgetEditProjectId) {
     projectBudgetEditProjectId = selectedProject.id;
@@ -1131,6 +1148,17 @@
     });
   }
 
+  async function handleUpdateAttachmentScope(attachment: AttachmentSummary) {
+    await run(async () => {
+      await updateAttachment({
+        id: attachment.id,
+        project_id: attachment.project_id,
+        task_id: attachmentScopeSelections[attachment.id] || null
+      });
+      await refreshProjectData(attachment.project_id);
+    });
+  }
+
   async function handleOpenAttachment(attachmentId: string) {
     await run(async () => {
       await openAttachment(attachmentId);
@@ -1650,7 +1678,24 @@
   }
 
   function attachmentScopeLabel(attachment: AttachmentSummary) {
-    return attachment.task_title ?? t("attachments.projectLevel");
+    if (attachment.task_title) {
+      return attachment.task_title;
+    }
+
+    return attachmentNeedsTaskReassignment(attachment)
+      ? t("attachments.deletedTask")
+      : t("attachments.projectLevel");
+  }
+
+  function attachmentScopeSelectionValue(attachmentId: string) {
+    return attachmentScopeSelections[attachmentId] ?? "";
+  }
+
+  function handleAttachmentScopeSelectionChange(attachmentId: string, taskId: string) {
+    attachmentScopeSelections = {
+      ...attachmentScopeSelections,
+      [attachmentId]: taskId
+    };
   }
 
   function formatImportConflictVersions(conflict: ImportProjectBundleResult["conflicts"][number]) {
@@ -3166,8 +3211,36 @@
                   <p>{attachmentScopeLabel(attachment)} · {formatBytes(attachment.byte_size)}</p>
                   <p>{attachment.media_type ?? "application/octet-stream"} · {attachment.sha256.slice(0, 12)}</p>
                   <p>{t("attachments.storagePath")} {attachment.storage_path}</p>
+                  {#if attachmentNeedsTaskReassignment(attachment)}
+                    <p class="panel-note warning-note">{t("attachments.reassignHint")}</p>
+                    <label>
+                      {t("attachments.reassignTask")}
+                      <select
+                        value={attachmentScopeSelectionValue(attachment.id)}
+                        on:change={(event) =>
+                          handleAttachmentScopeSelectionChange(
+                            attachment.id,
+                            (event.currentTarget as HTMLSelectElement).value
+                          )}
+                      >
+                        <option value="">{t("attachments.projectLevel")}</option>
+                        {#each tasks as task}
+                          <option value={task.id}>{task.title}</option>
+                        {/each}
+                      </select>
+                    </label>
+                  {/if}
                 </div>
                 <div class="row-actions">
+                  {#if attachmentNeedsTaskReassignment(attachment)}
+                    <button
+                      class="secondary-button"
+                      disabled={loading}
+                      on:click={() => handleUpdateAttachmentScope(attachment)}
+                    >
+                      {t("common.save")}
+                    </button>
+                  {/if}
                   <button
                     class="secondary-button"
                     disabled={loading}
