@@ -22,10 +22,11 @@ function buildAvailableUpdateSummary(
   overrides: Partial<AvailableUpdateSummary> = {},
 ): AvailableUpdateSummary {
   return {
-    version: overrides.version ?? "0.1.1",
-    current_version: overrides.current_version ?? "0.1.0",
-    notes: overrides.notes ?? "Bug fixes.",
-    published_at: overrides.published_at ?? "2026-06-22T08:15:00Z",
+    version: "0.1.1",
+    current_version: "0.1.0",
+    notes: "Bug fixes.",
+    published_at: "2026-06-22T08:15:00Z",
+    ...overrides,
   };
 }
 
