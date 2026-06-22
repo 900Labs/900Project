@@ -37,10 +37,11 @@ Current behavior:
 5. When `sign_updater=true`, the release helper also injects the updater runtime config into updater-capable builds:
    - `NINE_HUNDRED_PROJECT_UPDATER_PUBLIC_KEY` from the repo variable `TAURI_UPDATER_PUBLIC_KEY`
    - `NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS` from the environment if set, otherwise a derived `https://github.com/<owner>/<repo>/releases/latest/download/latest.json` URL from `GITHUB_REPOSITORY`
-6. When `notarize_macos=true`, the macOS build additionally:
+6. When `notarize_macos=true`, only the notarized macOS build step receives Apple signing and notarization inputs, and the macOS build additionally:
    - requires `APPLE_CERTIFICATE` plus `APPLE_CERTIFICATE_PASSWORD`
    - accepts either Apple ID auth (`APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`) or App Store Connect API-key auth (`APPLE_API_KEY`, `APPLE_API_ISSUER`, plus `APPLE_API_KEY_CONTENT` or `APPLE_API_KEY_PATH`)
    - materializes `APPLE_API_KEY_CONTENT` to a temporary `AuthKey_<key-id>.p8` file and passes the resulting `APPLE_API_KEY_PATH` only to the macOS Tauri build child process
+   - prefers `APPLE_API_KEY_CONTENT` over `APPLE_API_KEY_PATH` when both are configured, so GitHub-hosted releases do not accidentally use a stale runner-local path
 7. When `publish_release=true`, downloads the staged artifacts, writes an aggregate `release-index.json`, optionally writes a static updater `latest.json`, and creates or updates a draft GitHub release with the assembled assets.
 
 ## Workflow Inputs
@@ -48,7 +49,7 @@ Current behavior:
 - `release_tag`: required SemVer-like tag, typically `v0.x.y`.
 - `publish_release`: when `true`, the workflow uploads assets to a draft GitHub release instead of leaving them only as workflow artifacts.
 - `sign_updater`: when `true`, the build expects signing secrets and emits signed updater-compatible assets plus `latest.json` during draft-release publication.
-- `notarize_macos`: when `true`, the macOS build expects Apple signing credentials and notarization auth. Other platforms ignore the flag and have the Apple env removed before `tauri build` starts.
+- `notarize_macos`: when `true`, the macOS build expects Apple signing credentials and notarization auth. Other platform build steps do not receive the Apple env.
 
 ## Release Artifacts
 
@@ -97,7 +98,7 @@ Repo variables supported for optional non-secret metadata:
 
 Recommended GitHub Actions setup:
 
-- Use `APPLE_API_KEY_CONTENT` for GitHub-hosted CI and release runners rather than `APPLE_API_KEY_PATH`. The release helper writes the secret contents to a reviewed temporary `AuthKey_<key-id>.p8` file and deletes it after the build process exits.
+- Use `APPLE_API_KEY_CONTENT` for GitHub-hosted CI and release runners rather than `APPLE_API_KEY_PATH`. The release helper writes the secret contents to a reviewed temporary `AuthKey_<key-id>.p8` file, prefers that content when both content and path are present, and deletes the temporary file after the build process exits.
 - Keep `APPLE_API_KEY_PATH` for trusted local maintainer runs or self-hosted runners where the key already exists on disk.
 
 ## Repo Variables and Build-Time Updater Inputs

@@ -157,6 +157,26 @@ test("prepareReleaseBuildEnv materializes App Store Connect API key content", ()
   assert.equal(fs.existsSync(path.dirname(keyPath)), false);
 });
 
+test("prepareReleaseBuildEnv prefers API key content over an explicit API key path", () => {
+  const plan = getReleaseVariantPlan("macos", { signUpdater: false });
+  const prepared = prepareReleaseBuildEnv(plan, {
+    NOTARIZE_MACOS: "true",
+    APPLE_CERTIFICATE: "base64-certificate",
+    APPLE_CERTIFICATE_PASSWORD: "certificate-password",
+    APPLE_API_KEY: "ABC123XYZ",
+    APPLE_API_ISSUER: "issuer-id",
+    APPLE_API_KEY_CONTENT: "private-key-from-secret",
+    APPLE_API_KEY_PATH: "/tmp/stale/AuthKey_ABC123XYZ.p8"
+  });
+
+  const keyPath = prepared.childEnv.APPLE_API_KEY_PATH;
+  assert.notEqual(keyPath, "/tmp/stale/AuthKey_ABC123XYZ.p8");
+  assert.equal(fs.readFileSync(keyPath, "utf8"), "private-key-from-secret");
+
+  prepared.cleanup();
+  assert.equal(fs.existsSync(path.dirname(keyPath)), false);
+});
+
 test("prepareReleaseBuildEnv preserves an explicit App Store Connect API key path", () => {
   const plan = getReleaseVariantPlan("macos", { signUpdater: false });
   const prepared = prepareReleaseBuildEnv(plan, {

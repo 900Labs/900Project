@@ -200,19 +200,19 @@ export function resolveMacosNotarizationConfig(plan, env) {
       );
     }
 
-    if (hasEnvValue(env.APPLE_API_KEY_PATH)) {
+    if (hasEnvValue(env.APPLE_API_KEY_CONTENT)) {
       return {
         ...config,
         auth: {
-          type: "api-key-path",
+          type: "api-key-content",
           keyId: env.APPLE_API_KEY,
           issuer: env.APPLE_API_ISSUER,
-          keyPath: env.APPLE_API_KEY_PATH
+          keyContent: env.APPLE_API_KEY_CONTENT
         }
       };
     }
 
-    if (!hasEnvValue(env.APPLE_API_KEY_CONTENT)) {
+    if (!hasEnvValue(env.APPLE_API_KEY_PATH)) {
       throw new Error(
         "APPLE_API_KEY_CONTENT or APPLE_API_KEY_PATH is required when NOTARIZE_MACOS=true with API key auth"
       );
@@ -221,10 +221,10 @@ export function resolveMacosNotarizationConfig(plan, env) {
     return {
       ...config,
       auth: {
-        type: "api-key-content",
+        type: "api-key-path",
         keyId: env.APPLE_API_KEY,
         issuer: env.APPLE_API_ISSUER,
-        keyContent: env.APPLE_API_KEY_CONTENT
+        keyPath: env.APPLE_API_KEY_PATH
       }
     };
   }

@@ -8,19 +8,20 @@ Close the remaining release-operations gap after the updater client sprint by te
 
 - Added optional macOS notarization control to `.github/workflows/release.yml`:
   - new `notarize_macos` `workflow_dispatch` input
-  - Apple signing and notarization secrets wired into the build step
+  - Apple signing and notarization secrets wired only into the notarized macOS build step
   - optional non-secret repo variables for `APPLE_SIGNING_IDENTITY` and `APPLE_PROVIDER_SHORT_NAME`
 - Extended the release helper in `scripts/release/release-artifacts.js`:
   - validates the exact Tauri macOS signing contract before `tauri build`
   - strips Apple signing env from non-macOS builds and from macOS builds where notarization is disabled
   - supports both Apple ID auth and App Store Connect API-key auth
-  - materializes `APPLE_API_KEY_CONTENT` into a temporary `AuthKey_<key-id>.p8` file and deletes it after the child build exits
+  - prefers `APPLE_API_KEY_CONTENT` over a configured `APPLE_API_KEY_PATH`, materializes the content into a temporary `AuthKey_<key-id>.p8` file, and deletes it after the child build exits
 - Updated `scripts/release/build-variant.js` so release builds use the prepared child env plus cleanup instead of only updater env normalization.
 - Added release-helper regression coverage in `scripts/release/release-artifacts.test.js` for:
   - required certificate validation
   - incomplete Apple ID auth rejection
   - Apple env stripping on non-macOS builds
   - temporary API-key file materialization and cleanup
+  - API-key content precedence over stale path config
 - Updated README, release docs, architecture docs, and `LEARNINGS.md` so maintainers can reproduce the release contract without chat history.
 
 ## Validation

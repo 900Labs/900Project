@@ -35,8 +35,9 @@ Sprint 7 adds the first hardening layer on top of the offline planning core.
   - unsigned/dev builds and the offline Windows installer surface explicit disabled-state reasons instead of failing at click time
 - Sprint 25 adds optional macOS release signing and notarization plumbing:
   - the manual release workflow now has a dedicated `notarize_macos` toggle
+  - Apple signing and notarization inputs are scoped to the notarized macOS build step instead of every release matrix child
   - the release helper normalizes Apple ID or App Store Connect API-key auth into the exact Tauri environment contract
-  - App Store Connect `.p8` key content can be stored as a repo secret and materialized to a reviewed temporary file only for the macOS build process
+  - App Store Connect `.p8` key content can be stored as a repo secret, takes precedence over a configured path, and is materialized to a reviewed temporary file only for the macOS build process
 
 ## Follow-on Notes
 
