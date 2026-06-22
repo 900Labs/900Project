@@ -9,6 +9,8 @@ import {
   createUpdaterReleaseManifest,
   getReleaseVariantPlan,
   parseBoolean,
+  prepareReleaseBuildEnv,
+  resolveMacosNotarizationConfig,
   resolveUpdaterBuildEnv,
   stageFileNameForPlan
 } from "./release-artifacts.js";
@@ -78,6 +80,95 @@ test("resolveUpdaterBuildEnv derives latest.json endpoint from github repository
     resolved.NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS,
     "https://github.com/900Labs/900Project/releases/latest/download/latest.json"
   );
+});
+
+test("resolveMacosNotarizationConfig requires macOS signing certificate inputs", () => {
+  const plan = getReleaseVariantPlan("macos", { signUpdater: false });
+
+  assert.throws(
+    () =>
+      resolveMacosNotarizationConfig(plan, {
+        NOTARIZE_MACOS: "true",
+        APPLE_ID: "dev@example.com",
+        APPLE_PASSWORD: "app-password",
+        APPLE_TEAM_ID: "TEAM123"
+      }),
+    /APPLE_CERTIFICATE/
+  );
+});
+
+test("resolveMacosNotarizationConfig requires complete Apple ID auth", () => {
+  const plan = getReleaseVariantPlan("macos", { signUpdater: false });
+
+  assert.throws(
+    () =>
+      resolveMacosNotarizationConfig(plan, {
+        NOTARIZE_MACOS: "true",
+        APPLE_CERTIFICATE: "base64-certificate",
+        APPLE_CERTIFICATE_PASSWORD: "certificate-password",
+        APPLE_ID: "dev@example.com",
+        APPLE_PASSWORD: "app-password"
+      }),
+    /APPLE_TEAM_ID/
+  );
+});
+
+test("prepareReleaseBuildEnv strips macOS signing inputs from non-mac builds", () => {
+  const plan = getReleaseVariantPlan("linux", { signUpdater: false });
+  const prepared = prepareReleaseBuildEnv(plan, {
+    NOTARIZE_MACOS: "true",
+    APPLE_CERTIFICATE: "base64-certificate",
+    APPLE_CERTIFICATE_PASSWORD: "certificate-password",
+    APPLE_ID: "dev@example.com",
+    APPLE_PASSWORD: "app-password",
+    APPLE_TEAM_ID: "TEAM123",
+    APPLE_API_KEY_CONTENT: "private-key"
+  });
+
+  assert.equal(prepared.childEnv.APPLE_CERTIFICATE, undefined);
+  assert.equal(prepared.childEnv.APPLE_ID, undefined);
+  assert.equal(prepared.childEnv.APPLE_API_KEY_CONTENT, undefined);
+});
+
+test("prepareReleaseBuildEnv materializes App Store Connect API key content", () => {
+  const plan = getReleaseVariantPlan("macos", { signUpdater: false });
+  const prepared = prepareReleaseBuildEnv(plan, {
+    NOTARIZE_MACOS: "true",
+    APPLE_CERTIFICATE: "base64-certificate",
+    APPLE_CERTIFICATE_PASSWORD: "certificate-password",
+    APPLE_API_KEY: "ABC123XYZ",
+    APPLE_API_ISSUER: "issuer-id",
+    APPLE_API_KEY_CONTENT: "-----BEGIN PRIVATE KEY-----\nfixture\n-----END PRIVATE KEY-----\n",
+    APPLE_SIGNING_IDENTITY: "Developer ID Application: 900 Labs",
+    APPLE_PROVIDER_SHORT_NAME: "NINELABS"
+  });
+
+  const keyPath = prepared.childEnv.APPLE_API_KEY_PATH;
+  assert.ok(keyPath);
+  assert.match(keyPath, /AuthKey_ABC123XYZ\.p8$/);
+  assert.equal(
+    fs.readFileSync(keyPath, "utf8"),
+    "-----BEGIN PRIVATE KEY-----\nfixture\n-----END PRIVATE KEY-----\n"
+  );
+  assert.equal(prepared.childEnv.APPLE_SIGNING_IDENTITY, "Developer ID Application: 900 Labs");
+  assert.equal(prepared.childEnv.APPLE_PROVIDER_SHORT_NAME, "NINELABS");
+
+  prepared.cleanup();
+  assert.equal(fs.existsSync(path.dirname(keyPath)), false);
+});
+
+test("prepareReleaseBuildEnv preserves an explicit App Store Connect API key path", () => {
+  const plan = getReleaseVariantPlan("macos", { signUpdater: false });
+  const prepared = prepareReleaseBuildEnv(plan, {
+    NOTARIZE_MACOS: "true",
+    APPLE_CERTIFICATE: "base64-certificate",
+    APPLE_CERTIFICATE_PASSWORD: "certificate-password",
+    APPLE_API_KEY: "ABC123XYZ",
+    APPLE_API_ISSUER: "issuer-id",
+    APPLE_API_KEY_PATH: "/tmp/AuthKey_ABC123XYZ.p8"
+  });
+
+  assert.equal(prepared.childEnv.APPLE_API_KEY_PATH, "/tmp/AuthKey_ABC123XYZ.p8");
 });
 
 test("offline Windows staging renames installers before upload", () => {

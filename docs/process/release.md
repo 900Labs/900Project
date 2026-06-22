@@ -22,6 +22,7 @@ This repo now has two automation layers:
 - Optional input:
   - `publish_release`
   - `sign_updater`
+  - `notarize_macos`
 
 Current behavior:
 
@@ -36,13 +37,18 @@ Current behavior:
 5. When `sign_updater=true`, the release helper also injects the updater runtime config into updater-capable builds:
    - `NINE_HUNDRED_PROJECT_UPDATER_PUBLIC_KEY` from the repo variable `TAURI_UPDATER_PUBLIC_KEY`
    - `NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS` from the environment if set, otherwise a derived `https://github.com/<owner>/<repo>/releases/latest/download/latest.json` URL from `GITHUB_REPOSITORY`
-6. When `publish_release=true`, downloads the staged artifacts, writes an aggregate `release-index.json`, optionally writes a static updater `latest.json`, and creates or updates a draft GitHub release with the assembled assets.
+6. When `notarize_macos=true`, the macOS build additionally:
+   - requires `APPLE_CERTIFICATE` plus `APPLE_CERTIFICATE_PASSWORD`
+   - accepts either Apple ID auth (`APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`) or App Store Connect API-key auth (`APPLE_API_KEY`, `APPLE_API_ISSUER`, plus `APPLE_API_KEY_CONTENT` or `APPLE_API_KEY_PATH`)
+   - materializes `APPLE_API_KEY_CONTENT` to a temporary `AuthKey_<key-id>.p8` file and passes the resulting `APPLE_API_KEY_PATH` only to the macOS Tauri build child process
+7. When `publish_release=true`, downloads the staged artifacts, writes an aggregate `release-index.json`, optionally writes a static updater `latest.json`, and creates or updates a draft GitHub release with the assembled assets.
 
 ## Workflow Inputs
 
 - `release_tag`: required SemVer-like tag, typically `v0.x.y`.
 - `publish_release`: when `true`, the workflow uploads assets to a draft GitHub release instead of leaving them only as workflow artifacts.
 - `sign_updater`: when `true`, the build expects signing secrets and emits signed updater-compatible assets plus `latest.json` during draft-release publication.
+- `notarize_macos`: when `true`, the macOS build expects Apple signing credentials and notarization auth. Other platforms ignore the flag and have the Apple env removed before `tauri build` starts.
 
 ## Release Artifacts
 
@@ -67,6 +73,33 @@ Current behavior:
 
 These are only required when `sign_updater=true`. The workflow deliberately keeps draft-release creation separate from updater signing so forks and contributor repos can still exercise the standard bundle path without production signing material.
 
+When `notarize_macos=true`, the workflow also expects:
+
+- Required for signing:
+  - `APPLE_CERTIFICATE`
+  - `APPLE_CERTIFICATE_PASSWORD`
+- Required for Apple ID notarization:
+  - `APPLE_ID`
+  - `APPLE_PASSWORD`
+  - `APPLE_TEAM_ID`
+- Required for App Store Connect API-key notarization:
+  - `APPLE_API_KEY`
+  - `APPLE_API_ISSUER`
+  - one of:
+    - `APPLE_API_KEY_CONTENT`
+    - `APPLE_API_KEY_PATH`
+
+Repo variables supported for optional non-secret metadata:
+
+- `APPLE_API_KEY_PATH`
+- `APPLE_SIGNING_IDENTITY`
+- `APPLE_PROVIDER_SHORT_NAME`
+
+Recommended GitHub Actions setup:
+
+- Use `APPLE_API_KEY_CONTENT` for GitHub-hosted CI and release runners rather than `APPLE_API_KEY_PATH`. The release helper writes the secret contents to a reviewed temporary `AuthKey_<key-id>.p8` file and deletes it after the build process exits.
+- Keep `APPLE_API_KEY_PATH` for trusted local maintainer runs or self-hosted runners where the key already exists on disk.
+
 ## Repo Variables and Build-Time Updater Inputs
 
 - Repo variable: `TAURI_UPDATER_PUBLIC_KEY`
@@ -86,16 +119,18 @@ These are only required when `sign_updater=true`. The workflow deliberately keep
 3. Confirm the sprint notes and `LEARNINGS.md` are up to date.
 4. Trigger the `Release` workflow with the intended `release_tag`.
 5. Set `sign_updater=true` only when the updater signing secrets are available and the release should emit `latest.json`.
-6. Set `publish_release=true` when the workflow should create or update a draft GitHub release instead of leaving assets only in the workflow run.
-7. Inspect the draft release or downloaded workflow artifacts:
+6. Set `notarize_macos=true` only when the Apple signing certificate and one complete notarization auth mode are configured.
+7. Set `publish_release=true` when the workflow should create or update a draft GitHub release instead of leaving assets only in the workflow run.
+8. Inspect the draft release or downloaded workflow artifacts:
    - verify the offline Windows artifact names end with `-offline-webview2`
    - verify `release-index.json` matches the expected variant/file inventory
    - verify `latest.json` exists only when updater signing was enabled
+   - if macOS notarization was enabled, validate the DMG or unpacked app with the usual maintainer-side Apple verification commands before public release
    - if a signed updater-capable build was produced, open the app and confirm the updater panel reports an enabled state instead of a missing-config reason
-8. Publish the GitHub draft release manually only after any external signing/notarization requirements are satisfied.
+9. Publish the GitHub draft release manually only after any external signing/notarization requirements are satisfied.
 
 ## Known Release Gaps
 
 - The updater client is now wired into the app runtime, but it only becomes active in builds that embed the public key and updater endpoints. Unsigned/dev builds and the offline Windows installer intentionally remain updater-disabled.
-- macOS signing and notarization credentials are not yet represented in workflow secrets.
+- The workflow now represents the macOS signing/notarization credential contract, but it still depends on maintainer-provided Apple credentials and a real notarized release rehearsal outside CI.
 - The pinned macOS release runner is `macos-15`, which currently produces an arm64 updater target. Universal or Intel-specific macOS release automation would be a separate follow-on slice.

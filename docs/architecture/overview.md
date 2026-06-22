@@ -69,3 +69,4 @@ The application follows a three-layer desktop architecture:
 - Sprint 22: explicit release-build variants for Linux, macOS, Windows online, and Windows offline installers, plus staged release manifests, optional signed updater artifacts, and draft-release publication plumbing.
 - Sprint 23: bounded inline preview for local attachments plus reviewed incoming-side attachment preview/open/reveal flows tied to the current import-conflict bundle context.
 - Sprint 24: signed-build updater client integration through Rust-owned status/check/install/restart commands, release-helper updater config gating, and disabled-state messaging for unsigned or offline variants.
+- Sprint 25: optional macOS release signing and notarization plumbing, including Apple credential normalization and temporary App Store Connect API-key materialization inside the release helper.
