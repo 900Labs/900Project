@@ -394,6 +394,13 @@ pub struct AttachmentCreateRequest {
     pub file_name: Option<String>,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+pub struct AttachmentUpdateRequest {
+    pub id: String,
+    pub project_id: String,
+    pub task_id: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct ProjectTemplateSummary {
     pub id: String,

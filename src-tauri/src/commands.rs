@@ -8,15 +8,15 @@ use crate::{
     models::{
         AppLockConfigureRequest, AppLockStatus, AppLockUnlockRequest, AppOverview, AppSettingEntry,
         AppSettingUpsertRequest, AttachmentCreateRequest, AttachmentSummary,
-        BudgetAllocationCreateRequest, BudgetAllocationSummary, BudgetCategoryCreateRequest,
-        BudgetCategorySummary, ExportArtifact, ExportProjectBundleRequest, ExportProjectPdfRequest,
-        ExportProjectReportCsvRequest, ImportProjectBundleRequest, ImportProjectBundleResult,
-        LabelCreateRequest, LabelSummary, MilestoneCreateRequest, MilestoneSummary,
-        ProjectBudgetSnapshot, ProjectCreateRequest, ProjectDashboard, ProjectReportSnapshot,
-        ProjectSummary, ProjectTemplateSummary, ProjectUpdateRequest,
-        RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary, TaskCreateRequest,
-        TaskDependencyCreateRequest, TaskDependencySummary, TaskSearchRequest, TaskSummary,
-        TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberSummary,
+        AttachmentUpdateRequest, BudgetAllocationCreateRequest, BudgetAllocationSummary,
+        BudgetCategoryCreateRequest, BudgetCategorySummary, ExportArtifact,
+        ExportProjectBundleRequest, ExportProjectPdfRequest, ExportProjectReportCsvRequest,
+        ImportProjectBundleRequest, ImportProjectBundleResult, LabelCreateRequest, LabelSummary,
+        MilestoneCreateRequest, MilestoneSummary, ProjectBudgetSnapshot, ProjectCreateRequest,
+        ProjectDashboard, ProjectReportSnapshot, ProjectSummary, ProjectTemplateSummary,
+        ProjectUpdateRequest, RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary,
+        TaskCreateRequest, TaskDependencyCreateRequest, TaskDependencySummary, TaskSearchRequest,
+        TaskSummary, TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberSummary,
         TimeEntrySummary, TimerStartRequest, TimerStateSummary, TimerStopRequest,
         WorkspaceBackupRequest, WorkspaceCreateRequest, WorkspaceOpenRequest, WorkspaceStatus,
     },
@@ -451,6 +451,17 @@ pub fn attachment_create(
     let device_id = state.device_id.clone();
     state
         .with_workspace(|db| db.create_attachment(request, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn attachment_update(
+    state: State<'_, AppState>,
+    request: AttachmentUpdateRequest,
+) -> Result<AttachmentSummary, ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| db.update_attachment(request, &device_id))
         .map_err(ErrorPayload::from)
 }
 

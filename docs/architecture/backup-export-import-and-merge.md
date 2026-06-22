@@ -138,8 +138,14 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 - The shell now localizes known `field_diffs[].field` keys through its own locale catalog and falls back to the backend-supplied display label only for unknown future keys.
 - Live local attachment conflicts can now launch the stored blob or reveal it in the containing folder directly from the conflict details drawer, without widening the existing backend capability boundary.
 
+## Sprint 21 Extension: Attachment Repair After Local Deletes
+
+- Attachment rows that still point at a deleted local task now stay visibly distinguishable in the shell instead of being rendered as ordinary project-level attachments.
+- The same attachment record can now be repaired in place by clearing its `task_id` or pointing it at another live task in the same project.
+- The repair path is a normal attachment metadata update, so it keeps bundle portability and merge history aligned with the existing `attachments` change-log model.
+
 ## Follow-on Work
 
 - Future sync and bundle work should keep the same local-only table boundary and avoid collapsing temporary local state into portable history.
 - Sprint 18 intentionally resolves the current bundle against the local workspace. It does not yet create a full cross-device merge lineage that would automatically propagate the same decision into future divergent bundles from another device.
-- Richer preview-aware review remains open for attachments, especially when the local row is already deleted and the user needs to inspect or reassign the incoming-side attachment state.
+- Richer preview-aware review remains open for attachments, especially when the local row is already deleted and the user needs to inspect incoming-side attachment state during conflict review.

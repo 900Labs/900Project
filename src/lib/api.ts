@@ -8,6 +8,7 @@ import type {
   AppSettingUpsertRequest,
   AttachmentCreateRequest,
   AttachmentSummary,
+  AttachmentUpdateRequest,
   BudgetAllocationCreateRequest,
   BudgetAllocationSummary,
   BudgetCategoryCreateRequest,
@@ -244,6 +245,12 @@ export async function createAttachment(
   request: AttachmentCreateRequest
 ): Promise<AttachmentSummary> {
   return invoke("attachment_create", { request });
+}
+
+export async function updateAttachment(
+  request: AttachmentUpdateRequest
+): Promise<AttachmentSummary> {
+  return invoke("attachment_update", { request });
 }
 
 export async function deleteAttachment(attachmentId: string): Promise<void> {

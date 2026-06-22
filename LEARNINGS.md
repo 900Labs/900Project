@@ -155,3 +155,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Attachment-conflict actions should stay attachment-ID-based and reuse the existing backend `open` and `reveal` commands. Do not widen the shell boundary with generic file-path actions just to improve the conflict drawer.
 - Local attachment actions only make sense when the local row still exists. Gate open/reveal affordances off the directional conflict metadata instead of letting a delete-vs-edit conflict offer buttons that must fail.
 - In this Codex desktop environment, Sprint 20 again saw silent local Node hangs, including `./node_modules/.bin/vitest run src/lib/i18n.test.ts` and `npm exec -- eslint src/App.svelte src/lib/i18n.ts src/lib/i18n.test.ts`. Treat CI or a normal terminal as the authoritative frontend signal when both local-bin and npm-exec paths stall without diagnostics.
+
+## Sprint 21 Attachment Reassignment
+
+- Deleted-task attachment links are already representable with the existing payload shape: `task_id !== null` plus `task_title === null`. Reassignment UI does not need a schema expansion if the backend already hides deleted task titles consistently.
+- Attachment update writes should reuse the existing `attachments` versioning and `change_log` contract instead of inventing a special-case repair path. Reassignment is still an ordinary metadata update.
+- `fetch_attachment` and `list_attachments` must apply the same deleted-task join rule. If one path hides deleted task titles and the other still resolves them, the shell will show inconsistent attachment scope state during repair flows.
