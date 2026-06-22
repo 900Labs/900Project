@@ -26,13 +26,16 @@ Sprint 7 adds the first hardening layer on top of the offline planning core.
 ## Release Foundations
 
 - `release.yml` is intentionally manual for now.
-- It builds signed-ready desktop bundles once release signing material and platform notarization credentials are supplied.
-- The workflow currently uploads artifacts instead of publishing releases automatically because the repo still needs production signing secrets and the dual Windows installer split is not fully automated yet.
+- Sprint 22 extends it into an explicit release-ops workflow:
+  - Linux, macOS, Windows online, and Windows offline installers build as separate variants.
+  - The offline Windows installer uses Tauri's `offlineInstaller` WebView2 mode and is renamed with an `-offline-webview2` suffix before publication.
+  - Optional signed updater artifacts are generated only for Linux, macOS, and Windows online builds, and the publish job can emit a static `latest.json` updater manifest plus a draft GitHub release.
+- macOS notarization credentials and the in-app updater client remain follow-on work.
 
 ## Follow-on Notes
 
-- The offline WebView2-bundled Windows installer still needs a dedicated release job path.
-- Signed updater publication still needs secret-backed release credentials and client-side updater integration.
+- Updater client integration still needs the Tauri updater plugin, public-key configuration, and endpoint wiring in the app runtime before end users can consume the published `latest.json`.
+- macOS signing and notarization credentials are still not represented in workflow secrets, so the current release automation stops at unsigned build artifacts and draft-release publication.
 - Sprint 15 refreshed the shared GitHub Actions dependencies onto current Node 24-based majors. Keep those action versions current whenever GitHub announces a runner-runtime deprecation cycle.
 - Sprint 16 added a maintainer-side merge guard because this repository's hosting plan does not enforce protected-branch checks on `main`. Workflow discipline has to be encoded in tooling, not just assumed from GitHub settings.
 - Sprint 11 later expanded the locale layer to Spanish, Arabic, Swahili, and Hindi, plus RTL document direction for Arabic. Some long-tail shell copy still falls back to English and should keep moving into the shared catalog instead of growing new hard-coded strings.

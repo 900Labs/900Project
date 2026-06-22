@@ -23,7 +23,7 @@ This repo uses a single-application layout rather than a monorepo.
 - `tests/`
   - Frontend tests, Rust integration/unit test helpers, and E2E scaffolding.
 - `scripts/`
-  - Local developer automation and verification entrypoints.
+  - Local developer automation, verification entrypoints, and release-helper tooling.
 
 ## Intended Ownership Split
 

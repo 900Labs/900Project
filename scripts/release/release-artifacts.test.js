@@ -1,0 +1,198 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  collectReleaseArtifacts,
+  createUpdaterReleaseManifest,
+  getReleaseVariantPlan,
+  parseBoolean,
+  stageFileNameForPlan
+} from "./release-artifacts.js";
+
+function withTempDirectory(callback) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "900project-release-"));
+  try {
+    callback(root);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+function writeFile(filePath, contents = "fixture") {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, contents);
+}
+
+test("parseBoolean accepts common release workflow values", () => {
+  assert.equal(parseBoolean("true"), true);
+  assert.equal(parseBoolean("false"), false);
+  assert.equal(parseBoolean("1"), true);
+  assert.equal(parseBoolean("", true), true);
+  assert.throws(() => parseBoolean("maybe"));
+});
+
+test("windows offline plan does not opt into updater artifacts", () => {
+  const plan = getReleaseVariantPlan("windows-offline", { signUpdater: true });
+  assert.equal(plan.includeUpdaterArtifacts, false);
+  assert.deepEqual(plan.configFiles, ["src-tauri/tauri.windows.offline.conf.json"]);
+});
+
+test("offline Windows staging renames installers before upload", () => {
+  const plan = getReleaseVariantPlan("windows-offline", { signUpdater: false });
+  assert.equal(
+    stageFileNameForPlan("900Project_0.1.0_x64-setup.exe", plan),
+    "900Project_0.1.0_x64-setup-offline-webview2.exe"
+  );
+  assert.equal(
+    stageFileNameForPlan("900Project_0.1.0_x64-setup.exe.sig", plan),
+    "900Project_0.1.0_x64-setup-offline-webview2.exe.sig"
+  );
+});
+
+test("collectReleaseArtifacts classifies online and offline Windows bundles", () => {
+  withTempDirectory((root) => {
+    writeFile(path.join(root, "nsis", "900Project_0.1.0_x64-setup.exe"));
+    writeFile(path.join(root, "nsis", "900Project_0.1.0_x64-setup.exe.sig"), "signature");
+    writeFile(path.join(root, "msi", "900Project_0.1.0_x64_en-US.msi"));
+    writeFile(path.join(root, "msi", "900Project_0.1.0_x64_en-US.msi.sig"), "signature");
+    writeFile(path.join(root, "nsis", "README.txt"), "ignored");
+
+    const onlineArtifacts = collectReleaseArtifacts(
+      root,
+      getReleaseVariantPlan("windows-online", { signUpdater: true })
+    );
+    assert.deepEqual(
+      onlineArtifacts.map((artifact) => ({
+        kind: artifact.kind,
+        staged: artifact.stagedFileName
+      })),
+      [
+        { kind: "standard-bundle", staged: "900Project_0.1.0_x64_en-US.msi" },
+        { kind: "updater-signature", staged: "900Project_0.1.0_x64_en-US.msi.sig" },
+        { kind: "standard-bundle", staged: "900Project_0.1.0_x64-setup.exe" },
+        { kind: "updater-signature", staged: "900Project_0.1.0_x64-setup.exe.sig" }
+      ]
+    );
+
+    const offlineArtifacts = collectReleaseArtifacts(
+      root,
+      getReleaseVariantPlan("windows-offline", { signUpdater: false })
+    );
+    assert.deepEqual(
+      offlineArtifacts.map((artifact) => artifact.stagedFileName),
+      [
+        "900Project_0.1.0_x64_en-US-offline-webview2.msi",
+        "900Project_0.1.0_x64-setup-offline-webview2.exe"
+      ]
+    );
+  });
+});
+
+test("createUpdaterReleaseManifest prefers the Windows NSIS updater path", () => {
+  withTempDirectory((root) => {
+    const linuxDir = path.join(root, "linux");
+    const macosDir = path.join(root, "macos");
+    const windowsDir = path.join(root, "windows-online");
+    fs.mkdirSync(linuxDir, { recursive: true });
+    fs.mkdirSync(macosDir, { recursive: true });
+    fs.mkdirSync(windowsDir, { recursive: true });
+
+    const linuxSig = "900Project_0.1.0_x64.AppImage.sig";
+    const macSig = "900Project_0.1.0_aarch64.app.tar.gz.sig";
+    const winExeSig = "900Project_0.1.0_x64-setup.exe.sig";
+    const winMsiSig = "900Project_0.1.0_x64_en-US.msi.sig";
+
+    fs.writeFileSync(path.join(root, linuxSig), "linux-signature\n");
+    fs.writeFileSync(path.join(root, macSig), "mac-signature\n");
+    fs.writeFileSync(path.join(root, winExeSig), "windows-exe-signature\n");
+    fs.writeFileSync(path.join(root, winMsiSig), "windows-msi-signature\n");
+
+    const payload = createUpdaterReleaseManifest(
+      [
+        {
+          variant: "linux",
+          artifacts: [
+            {
+              kind: "standard-bundle",
+              staged_file_name: "900Project_0.1.0_x64.AppImage",
+              updater_target: "linux-x86_64"
+            },
+            {
+              kind: "updater-signature",
+              staged_file_name: linuxSig,
+              subject_staged_file_name: "900Project_0.1.0_x64.AppImage",
+              updater_target: "linux-x86_64"
+            }
+          ]
+        },
+        {
+          variant: "macos",
+          artifacts: [
+            {
+              kind: "updater-bundle",
+              staged_file_name: "900Project_0.1.0_aarch64.app.tar.gz",
+              updater_target: "darwin-aarch64"
+            },
+            {
+              kind: "updater-signature",
+              staged_file_name: macSig,
+              subject_staged_file_name: "900Project_0.1.0_aarch64.app.tar.gz",
+              updater_target: "darwin-aarch64"
+            }
+          ]
+        },
+        {
+          variant: "windows-online",
+          artifacts: [
+            {
+              kind: "standard-bundle",
+              staged_file_name: "900Project_0.1.0_x64-setup.exe",
+              updater_target: "windows-x86_64"
+            },
+            {
+              kind: "updater-signature",
+              staged_file_name: winExeSig,
+              subject_staged_file_name: "900Project_0.1.0_x64-setup.exe",
+              updater_target: "windows-x86_64"
+            },
+            {
+              kind: "standard-bundle",
+              staged_file_name: "900Project_0.1.0_x64_en-US.msi",
+              updater_target: "windows-x86_64"
+            },
+            {
+              kind: "updater-signature",
+              staged_file_name: winMsiSig,
+              subject_staged_file_name: "900Project_0.1.0_x64_en-US.msi",
+              updater_target: "windows-x86_64"
+            }
+          ]
+        }
+      ],
+      {
+        releaseTag: "v0.1.0",
+        repo: "900Labs/900Project",
+        notes: "Release notes",
+        assetDirectory: root
+      }
+    );
+
+    assert.equal(payload.version, "0.1.0");
+    assert.equal(payload.notes, "Release notes");
+    assert.deepEqual(payload.platforms["linux-x86_64"], {
+      signature: "linux-signature",
+      url: "https://github.com/900Labs/900Project/releases/download/v0.1.0/900Project_0.1.0_x64.AppImage"
+    });
+    assert.deepEqual(payload.platforms["darwin-aarch64"], {
+      signature: "mac-signature",
+      url: "https://github.com/900Labs/900Project/releases/download/v0.1.0/900Project_0.1.0_aarch64.app.tar.gz"
+    });
+    assert.deepEqual(payload.platforms["windows-x86_64"], {
+      signature: "windows-exe-signature",
+      url: "https://github.com/900Labs/900Project/releases/download/v0.1.0/900Project_0.1.0_x64-setup.exe"
+    });
+  });
+});

@@ -62,8 +62,11 @@ run_pnpm_script() {
 run_local_bin_task() {
   case "$1" in
     check) ./node_modules/.bin/svelte-check --tsconfig ./tsconfig.json ;;
-    lint) ./node_modules/.bin/eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js ;;
-    test) ./node_modules/.bin/vitest run ;;
+    lint) ./node_modules/.bin/eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js scripts/release/*.js ;;
+    test)
+      ./node_modules/.bin/vitest run
+      node --test scripts/release/release-artifacts.test.js
+      ;;
     build) ./node_modules/.bin/vite build ;;
     *)
       echo "unsupported frontend task for VERIFY_FRONTEND_RUNNER=local-bin: $1" >&2
@@ -86,8 +89,11 @@ frontend_runner() {
     npm-exec)
       case "$1" in
         check) npm exec -- svelte-check --tsconfig ./tsconfig.json ;;
-        lint) npm exec -- eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js ;;
-        test) npm exec -- vitest run ;;
+        lint) npm exec -- eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js scripts/release/*.js ;;
+        test)
+          npm exec -- vitest run
+          node --test scripts/release/release-artifacts.test.js
+          ;;
         build) npm exec -- vite build ;;
         *)
           echo "unsupported frontend task for VERIFY_FRONTEND_RUNNER=npm-exec: $1" >&2
