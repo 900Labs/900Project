@@ -161,3 +161,11 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Deleted-task attachment links are already representable with the existing payload shape: `task_id !== null` plus `task_title === null`. Reassignment UI does not need a schema expansion if the backend already hides deleted task titles consistently.
 - Attachment update writes should reuse the existing `attachments` versioning and `change_log` contract instead of inventing a special-case repair path. Reassignment is still an ordinary metadata update.
 - `fetch_attachment` and `list_attachments` must apply the same deleted-task join rule. If one path hides deleted task titles and the other still resolves them, the shell will show inconsistent attachment scope state during repair flows.
+
+## Sprint 22 Release Automation
+
+- Treat release variants as first-class workflow inputs instead of trying to infer them from one generic cross-platform bundle job. The offline Windows installer and updater-signed online builds have different rules and should not share implicit staging logic.
+- Rename the offline Windows installers before publication, not in the Tauri product metadata. The product name and default installer names should stay stable in-app; the release layer is where coexistence with the normal Windows installer matters.
+- Static `latest.json` generation should consume the actual staged `.sig` files at publish time, not just manifest metadata. The signature contents are the updater contract; paths or file names alone are not enough.
+- Prefer the Windows NSIS `.exe` installer over MSI for updater publication. The repo's packaging ADR already treats NSIS as the primary Windows download path, and the updater JSON only supports one URL per target.
+- Pin release runners when artifact architecture matters. `macos-latest` can drift between architectures; a static updater target such as `darwin-aarch64` needs an explicit runner label instead of a floating alias.

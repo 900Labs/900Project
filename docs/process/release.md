@@ -21,23 +21,65 @@ This repo now has two automation layers:
   - `release_tag`
 - Optional input:
   - `publish_release`
+  - `sign_updater`
 
 Current behavior:
 
-1. Builds desktop bundles on Linux, Windows, and macOS.
-2. Uploads bundle artifacts from `src-tauri/target/release/bundle/**`.
+1. Builds four explicit release variants:
+   - `linux` on `ubuntu-24.04`
+   - `macos` on `macos-15`
+   - `windows-online` on `windows-2022`
+   - `windows-offline` on `windows-2022`
+2. Stages deterministic release artifacts plus a per-variant `release-manifest.json` before upload.
+3. Renames the offline Windows installer artifacts with an `-offline-webview2` suffix so they can coexist with the normal Windows installer in one release.
+4. When `sign_updater=true`, enables Tauri `createUpdaterArtifacts` for Linux, macOS, and Windows online builds only.
+5. When `publish_release=true`, downloads the staged artifacts, writes an aggregate `release-index.json`, optionally writes a static updater `latest.json`, and creates or updates a draft GitHub release with the assembled assets.
+
+## Workflow Inputs
+
+- `release_tag`: required SemVer-like tag, typically `v0.x.y`.
+- `publish_release`: when `true`, the workflow uploads assets to a draft GitHub release instead of leaving them only as workflow artifacts.
+- `sign_updater`: when `true`, the build expects signing secrets and emits signed updater-compatible assets plus `latest.json` during draft-release publication.
+
+## Release Artifacts
+
+- Linux:
+  - standard bundles such as `.AppImage`, `.deb`, or `.rpm` if produced by the runner toolchain
+  - when updater signing is enabled, the AppImage plus `.AppImage.sig`
+- macOS:
+  - standard `.dmg`
+  - when updater signing is enabled, `.app.tar.gz` plus `.app.tar.gz.sig`
+- Windows online:
+  - normal `.exe` and `.msi` installers
+  - when updater signing is enabled, matching `.sig` files
+  - `latest.json` prefers the NSIS `.exe` updater path over MSI so the updater stays aligned with the default Windows download path
+- Windows offline:
+  - offline-WebView2 `.exe` and `.msi` installers renamed with `-offline-webview2`
+  - no updater artifacts, because this variant is for disconnected manual installs rather than in-app update delivery
+
+## Secrets
+
+- `TAURI_SIGNING_PRIVATE_KEY`
+- `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
+
+These are only required when `sign_updater=true`. The workflow deliberately keeps draft-release creation separate from updater signing so forks and contributor repos can still exercise the standard bundle path without production signing material.
 
 ## Current Operator Checklist
 
 1. Start from `main` after the target sprint has been squash-merged.
 2. Run `./scripts/verify-local.sh`.
 3. Confirm the sprint notes and `LEARNINGS.md` are up to date.
-4. Trigger the `Release` workflow with the intended tag.
-5. Download and inspect the uploaded artifacts for each platform.
-6. Create the public GitHub release only after signing/notarization requirements are met.
+4. Trigger the `Release` workflow with the intended `release_tag`.
+5. Set `sign_updater=true` only when the updater signing secrets are available and the release should emit `latest.json`.
+6. Set `publish_release=true` when the workflow should create or update a draft GitHub release instead of leaving assets only in the workflow run.
+7. Inspect the draft release or downloaded workflow artifacts:
+   - verify the offline Windows artifact names end with `-offline-webview2`
+   - verify `release-index.json` matches the expected variant/file inventory
+   - verify `latest.json` exists only when updater signing was enabled
+8. Publish the GitHub draft release manually only after any external signing/notarization requirements are satisfied.
 
 ## Known Release Gaps
 
-- The dual Windows installer contract is only partially automated. The normal NSIS build is covered; the offline WebView2-bundled installer still needs a dedicated release path.
-- Signed updater publishing is not fully wired yet. The repo now has release scaffolding, but production signing keys and final updater client integration are still pending.
+- The app runtime does not yet integrate Tauri's updater plugin, public key, or endpoint configuration, so `latest.json` publication is maintainer plumbing only for now.
 - macOS signing and notarization credentials are not yet represented in workflow secrets.
+- The pinned macOS release runner is `macos-15`, which currently produces an arm64 updater target. Universal or Intel-specific macOS release automation would be a separate follow-on slice.

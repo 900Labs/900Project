@@ -9,13 +9,18 @@
     "build": "vite build",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json",
-    "lint": "eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js",
-    "test": "vitest run",
+    "lint": "eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js scripts/release/*.js",
+    "test": "vitest run && node --test scripts/release/release-artifacts.test.js",
+    "test:release": "node --test scripts/release/release-artifacts.test.js",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build"
+    "tauri:build": "tauri build",
+    "release:build:linux": "node scripts/release/build-variant.js linux",
+    "release:build:macos": "node scripts/release/build-variant.js macos",
+    "release:build:windows:online": "node scripts/release/build-variant.js windows-online",
+    "release:build:windows:offline": "node scripts/release/build-variant.js windows-offline"
   },
   "dependencies": {
     "@tauri-apps/api": "2.10.1",
