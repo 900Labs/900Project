@@ -23,6 +23,7 @@ type MessageKey =
   | "common.locked"
   | "common.loading"
   | "common.none"
+  | "common.clear"
   | "common.save"
   | "error.title"
   | "status.open"
@@ -78,11 +79,18 @@ type MessageKey =
   | "transfer.appliedEntities"
   | "transfer.skippedEntities"
   | "transfer.importedHistory"
+  | "transfer.resolvedEntities"
   | "transfer.conflictCount"
   | "transfer.importNoConflicts"
   | "transfer.importBlocked"
   | "transfer.importGuidance"
   | "transfer.importEmpty"
+  | "transfer.keepLocal"
+  | "transfer.useIncoming"
+  | "transfer.applyResolutions"
+  | "transfer.resolutionProgress"
+  | "transfer.resolutionReady"
+  | "transfer.resolutionPending"
   | "transfer.localVersion"
   | "transfer.incomingVersion"
   | "dialog.workspaceCreate"
@@ -108,7 +116,7 @@ const RTL_LOCALES = new Set<SupportedLocale>(["ar"]);
 const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
   en: {
     "sidebar.lede":
-      "Sprint 12 adds native desktop file dialogs, clearer bundle-import conflict reporting, and broader localized shell coverage for transfer-heavy workflows.",
+      "Sprint 18 turns bundle-import conflicts into an actionable in-app workflow with explicit keep-local and use-incoming retry paths.",
     "workspace.create": "Create workspace",
     "workspace.open": "Open workspace",
     "workspace.sqlitePath": "SQLite path",
@@ -121,11 +129,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "common.locked": "Locked",
     "common.loading": "Loading...",
     "common.none": "none",
+    "common.clear": "Clear",
     "common.save": "Save",
     "error.title": "Last error",
     "status.open": "Workspace open",
     "status.closed": "No workspace open",
-    "hero.title": "Native file dialogs and clearer import recovery",
+    "hero.title": "In-app conflict resolution for bundle imports",
     "overview.deviceId": "Device ID",
     "overview.workspace": "Workspace",
     "overview.projects": "Projects",
@@ -144,7 +153,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "settings.title": "Settings",
     "settings.language": "Language",
     "settings.languageHelp":
-      "Sprint 12 keeps extending the locale pack across export paths, bundle transfer, attachment picking, and conflict summaries.",
+      "Sprint 18 extends the locale pack across conflict-resolution actions, transfer guidance, and import retry flows.",
     "settings.workspaceLock": "Workspace lock",
     "settings.workspaceLockHelp":
       "The PIN hash is stored only in the local workspace settings table and the shell blocks all workspace commands while locked.",
@@ -183,13 +192,22 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.appliedEntities": "Applied entities",
     "transfer.skippedEntities": "Skipped entities",
     "transfer.importedHistory": "Imported history",
+    "transfer.resolvedEntities": "Resolved entities",
     "transfer.conflictCount": "Conflicts",
     "transfer.importNoConflicts": "Import completed with no detected conflicts.",
     "transfer.importBlocked":
       "Import was blocked because conflicting history was detected. No partial writes were committed.",
     "transfer.importGuidance":
-      "Review the grouped conflicts below, resolve the records locally or in the source workspace, then retry the bundle transfer.",
+      "Choose keep-local or use-incoming actions below, then retry the same bundle import to apply every selected resolution in one transaction.",
     "transfer.importEmpty": "Bundle import results and conflict summaries appear here.",
+    "transfer.keepLocal": "Keep local",
+    "transfer.useIncoming": "Use incoming",
+    "transfer.applyResolutions": "Retry import with selections",
+    "transfer.resolutionProgress": "conflicts selected",
+    "transfer.resolutionReady":
+      "All conflicts have a selected action. Retry the import to apply them together.",
+    "transfer.resolutionPending":
+      "Select one action for each conflict before retrying the import.",
     "transfer.localVersion": "local",
     "transfer.incomingVersion": "incoming",
     "dialog.workspaceCreate": "Choose a new workspace file",
@@ -206,7 +224,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
   },
   fr: {
     "sidebar.lede":
-      "Le sprint 12 ajoute des dialogues natifs, un rapport de conflit plus clair, et plus de texte localise pour les transferts.",
+      "Le sprint 18 transforme les conflits d'import en choix clairs dans l'application pour garder le local ou accepter l'entrant.",
     "workspace.create": "Creer un espace de travail",
     "workspace.open": "Ouvrir un espace de travail",
     "workspace.sqlitePath": "Chemin SQLite",
@@ -219,11 +237,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "common.locked": "Verrouille",
     "common.loading": "Chargement...",
     "common.none": "aucun",
+    "common.clear": "Effacer",
     "common.save": "Enregistrer",
     "error.title": "Derniere erreur",
     "status.open": "Espace de travail ouvert",
     "status.closed": "Aucun espace de travail ouvert",
-    "hero.title": "Dialogues natifs et reprise d'import plus claire",
+    "hero.title": "Resolution des conflits d'import dans l'application",
     "overview.deviceId": "ID appareil",
     "overview.workspace": "Espace de travail",
     "overview.projects": "Projets",
@@ -242,7 +261,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "settings.title": "Parametres",
     "settings.language": "Langue",
     "settings.languageHelp":
-      "Le sprint 12 etend encore la localisation aux chemins d'export, aux transferts de bundle, aux dialogues et aux resumes de conflit.",
+      "Le sprint 18 etend la localisation aux actions de resolution, aux indications de transfert et aux relances d'import.",
     "settings.workspaceLock": "Verrouillage",
     "settings.workspaceLockHelp":
       "Le hachage du PIN reste uniquement dans la table locale `app_settings` et l'application bloque toutes les commandes du workspace tant qu'il est verrouille.",
@@ -281,13 +300,22 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.appliedEntities": "Entites appliquees",
     "transfer.skippedEntities": "Entites ignorees",
     "transfer.importedHistory": "Historique importe",
+    "transfer.resolvedEntities": "Entites resolues",
     "transfer.conflictCount": "Conflits",
     "transfer.importNoConflicts": "Import termine sans conflit detecte.",
     "transfer.importBlocked":
       "L'import a ete bloque car un historique divergent a ete detecte. Aucune ecriture partielle n'a ete validee.",
     "transfer.importGuidance":
-      "Examinez les groupes ci-dessous, corrigez le registre local ou source, puis relancez le transfert.",
+      "Choisissez ci-dessous de garder le local ou d'utiliser l'entrant, puis relancez le meme import pour appliquer tous les choix dans une seule transaction.",
     "transfer.importEmpty": "Les resultats d'import et les resumes de conflit apparaissent ici.",
+    "transfer.keepLocal": "Garder local",
+    "transfer.useIncoming": "Utiliser entrant",
+    "transfer.applyResolutions": "Relancer l'import avec les choix",
+    "transfer.resolutionProgress": "conflits selectionnes",
+    "transfer.resolutionReady":
+      "Tous les conflits ont une action choisie. Relancez l'import pour les appliquer ensemble.",
+    "transfer.resolutionPending":
+      "Choisissez une action pour chaque conflit avant de relancer l'import.",
     "transfer.localVersion": "locale",
     "transfer.incomingVersion": "entrante",
     "dialog.workspaceCreate": "Choisir un nouveau fichier workspace",
@@ -304,7 +332,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
   },
   es: {
     "sidebar.lede":
-      "El sprint 12 agrega dialogos nativos, un reporte de conflictos mas claro y mas texto localizado para transferencias.",
+      "El sprint 18 convierte los conflictos de importacion en acciones claras dentro de la app para conservar lo local o aceptar lo entrante.",
     "workspace.create": "Crear espacio de trabajo",
     "workspace.open": "Abrir espacio de trabajo",
     "workspace.sqlitePath": "Ruta SQLite",
@@ -317,11 +345,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "common.locked": "Bloqueado",
     "common.loading": "Cargando...",
     "common.none": "ninguno",
+    "common.clear": "Limpiar",
     "common.save": "Guardar",
     "error.title": "Ultimo error",
     "status.open": "Espacio de trabajo abierto",
     "status.closed": "No hay espacio de trabajo abierto",
-    "hero.title": "Dialogos nativos y recuperacion de importacion mas clara",
+    "hero.title": "Resolucion de conflictos de importacion en la app",
     "overview.deviceId": "ID del dispositivo",
     "overview.workspace": "Espacio de trabajo",
     "overview.projects": "Proyectos",
@@ -340,7 +369,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "settings.title": "Configuracion",
     "settings.language": "Idioma",
     "settings.languageHelp":
-      "El sprint 12 sigue extendiendo el catalogo a rutas de exportacion, transferencias de bundle, dialogos y resumenes de conflicto.",
+      "El sprint 18 amplia el catalogo a acciones de resolucion, ayuda de transferencia y reintentos de importacion.",
     "settings.workspaceLock": "Bloqueo del espacio",
     "settings.workspaceLockHelp":
       "El hash del PIN solo se guarda en la tabla local de configuracion y la interfaz bloquea todos los comandos del espacio mientras esta bloqueado.",
@@ -379,13 +408,22 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.appliedEntities": "Entidades aplicadas",
     "transfer.skippedEntities": "Entidades omitidas",
     "transfer.importedHistory": "Historial importado",
+    "transfer.resolvedEntities": "Entidades resueltas",
     "transfer.conflictCount": "Conflictos",
     "transfer.importNoConflicts": "La importacion termino sin conflictos detectados.",
     "transfer.importBlocked":
       "La importacion fue bloqueada porque se detecto historial en conflicto. No se confirmaron escrituras parciales.",
     "transfer.importGuidance":
-      "Revisa los grupos de conflicto, corrige los registros en local o en el origen y vuelve a intentar la transferencia.",
+      "Elige abajo conservar lo local o usar lo entrante y luego repite la misma importacion para aplicar todas las decisiones en una sola transaccion.",
     "transfer.importEmpty": "Los resultados de importacion y los resumenes de conflicto apareceran aqui.",
+    "transfer.keepLocal": "Conservar local",
+    "transfer.useIncoming": "Usar entrante",
+    "transfer.applyResolutions": "Reintentar importacion con decisiones",
+    "transfer.resolutionProgress": "conflictos seleccionados",
+    "transfer.resolutionReady":
+      "Todos los conflictos tienen una accion elegida. Reintenta la importacion para aplicarlas juntas.",
+    "transfer.resolutionPending":
+      "Elige una accion para cada conflicto antes de reintentar la importacion.",
     "transfer.localVersion": "local",
     "transfer.incomingVersion": "entrante",
     "dialog.workspaceCreate": "Elegir un nuevo archivo de espacio",
@@ -402,7 +440,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
   },
   ar: {
     "sidebar.lede":
-      "يضيف السبرنت 12 حوارات ملفات اصلية، وتقارير اوضح لتعارضات الاستيراد، وتغطية لغوية اوسع لتدفقات النقل.",
+      "يحول السبرنت 18 تعارضات الاستيراد الى اجراءات واضحة داخل التطبيق للاحتفاظ بالمحلي او قبول الوارد.",
     "workspace.create": "إنشاء مساحة عمل",
     "workspace.open": "فتح مساحة عمل",
     "workspace.sqlitePath": "مسار SQLite",
@@ -415,11 +453,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "common.locked": "مقفل",
     "common.loading": "جار التحميل...",
     "common.none": "لا يوجد",
+    "common.clear": "مسح",
     "common.save": "حفظ",
     "error.title": "اخر خطا",
     "status.open": "مساحة العمل مفتوحة",
     "status.closed": "لا توجد مساحة عمل مفتوحة",
-    "hero.title": "حوارات ملفات اصلية واستعادة اوضح للاستيراد",
+    "hero.title": "حل تعارضات الاستيراد داخل التطبيق",
     "overview.deviceId": "معرف الجهاز",
     "overview.workspace": "مساحة العمل",
     "overview.projects": "المشروعات",
@@ -438,7 +477,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "settings.title": "الإعدادات",
     "settings.language": "اللغة",
     "settings.languageHelp":
-      "يوسع السبرنت 12 الترجمة عبر مسارات التصدير ونقل الحزم وحوارات الملفات وملخصات التعارض.",
+      "يوسع السبرنت 18 الترجمة عبر اجراءات الحل وارشادات النقل ومسارات اعادة الاستيراد.",
     "settings.workspaceLock": "قفل مساحة العمل",
     "settings.workspaceLockHelp":
       "يتم حفظ تجزئة رمز PIN في جدول الإعدادات المحلي فقط وتمنع الواجهة كل أوامر مساحة العمل أثناء القفل.",
@@ -477,13 +516,22 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.appliedEntities": "السجلات المطبقة",
     "transfer.skippedEntities": "السجلات المتخطاة",
     "transfer.importedHistory": "السجل المستورد",
+    "transfer.resolvedEntities": "السجلات المحلولة",
     "transfer.conflictCount": "التعارضات",
     "transfer.importNoConflicts": "اكتمل الاستيراد بدون تعارضات مكتشفة.",
     "transfer.importBlocked":
       "تم ايقاف الاستيراد بسبب سجل متعارض. لم يتم اعتماد اي كتابة جزئية.",
     "transfer.importGuidance":
-      "راجع مجموعات التعارض بالاسفل، ثم صحح السجلات محليا او في مساحة العمل المصدر، وبعدها اعد المحاولة.",
+      "اختر ادناه الاحتفاظ بالمحلي او استخدام الوارد ثم اعد نفس الاستيراد لتطبيق كل القرارات في معاملة واحدة.",
     "transfer.importEmpty": "ستظهر هنا نتائج الاستيراد وملخصات التعارض.",
+    "transfer.keepLocal": "الاحتفاظ بالمحلي",
+    "transfer.useIncoming": "استخدام الوارد",
+    "transfer.applyResolutions": "اعادة الاستيراد بالاختيارات",
+    "transfer.resolutionProgress": "تعارضات محددة",
+    "transfer.resolutionReady":
+      "كل التعارضات لها اجراء محدد. اعد الاستيراد لتطبيقها معا.",
+    "transfer.resolutionPending":
+      "اختر اجراء لكل تعارض قبل اعادة الاستيراد.",
     "transfer.localVersion": "المحلي",
     "transfer.incomingVersion": "الوارد",
     "dialog.workspaceCreate": "اختر ملف مساحة عمل جديدا",
@@ -500,7 +548,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
   },
   sw: {
     "sidebar.lede":
-      "Sprint 12 inaongeza madirisha asilia ya faili, taarifa wazi zaidi za migongano ya uingizaji, na tafsiri zaidi za mtiririko wa uhamisho.",
+      "Sprint 18 inageuza migongano ya uingizaji kuwa hatua wazi ndani ya programu za kubaki na ya hapa au kutumia inayoingia.",
     "workspace.create": "Unda workspace",
     "workspace.open": "Fungua workspace",
     "workspace.sqlitePath": "Njia ya SQLite",
@@ -513,11 +561,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "common.locked": "Imefungwa",
     "common.loading": "Inapakia...",
     "common.none": "hakuna",
+    "common.clear": "Futa",
     "common.save": "Hifadhi",
     "error.title": "Hitilafu ya mwisho",
     "status.open": "Workspace imefunguliwa",
     "status.closed": "Hakuna workspace iliyofunguliwa",
-    "hero.title": "Madirisha ya faili na urejeshaji wazi wa uingizaji",
+    "hero.title": "Utatuzi wa migongano ya uingizaji ndani ya programu",
     "overview.deviceId": "Kitambulisho cha kifaa",
     "overview.workspace": "Workspace",
     "overview.projects": "Miradi",
@@ -536,7 +585,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "settings.title": "Mipangilio",
     "settings.language": "Lugha",
     "settings.languageHelp":
-      "Sprint 12 inaongeza tafsiri kwenye njia za export, uhamisho wa bundle, madirisha ya faili, na muhtasari wa migongano.",
+      "Sprint 18 inaongeza tafsiri kwa hatua za utatuzi, maelekezo ya uhamisho, na njia za kujaribu uingizaji tena.",
     "settings.workspaceLock": "Kufuli ya workspace",
     "settings.workspaceLockHelp":
       "Hash ya PIN huhifadhiwa tu kwenye jedwali la mipangilio ya ndani na shell huzuia amri zote za workspace wakati imefungwa.",
@@ -575,13 +624,22 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.appliedEntities": "Rekodi zilizotumika",
     "transfer.skippedEntities": "Rekodi zilizorukwa",
     "transfer.importedHistory": "Historia iliyoingizwa",
+    "transfer.resolvedEntities": "Rekodi zilizotatuliwa",
     "transfer.conflictCount": "Migongano",
     "transfer.importNoConflicts": "Uingizaji umekamilika bila migongano iliyogunduliwa.",
     "transfer.importBlocked":
       "Uingizaji ulisimamishwa kwa sababu historia inayokinzana iligunduliwa. Hakuna uandishi wa sehemu uliothibitishwa.",
     "transfer.importGuidance":
-      "Kagua makundi ya migongano hapa chini, rekebisha rekodi ndani au kwenye chanzo, kisha ujaribu tena uhamisho.",
+      "Chagua hapa chini kubaki na ya hapa au kutumia inayoingia, halafu rudia uingizaji huo huo ili kutumia maamuzi yote kwa muamala mmoja.",
     "transfer.importEmpty": "Matokeo ya uingizaji na muhtasari wa migongano yataonekana hapa.",
+    "transfer.keepLocal": "Baki na ya hapa",
+    "transfer.useIncoming": "Tumia inayoingia",
+    "transfer.applyResolutions": "Rudia uingizaji na maamuzi",
+    "transfer.resolutionProgress": "migongano imechaguliwa",
+    "transfer.resolutionReady":
+      "Migongano yote ina hatua iliyochaguliwa. Rudia uingizaji ili kuzitumia pamoja.",
+    "transfer.resolutionPending":
+      "Chagua hatua moja kwa kila mgongano kabla ya kurudia uingizaji.",
     "transfer.localVersion": "ya hapa",
     "transfer.incomingVersion": "inayoingia",
     "dialog.workspaceCreate": "Chagua faili mpya ya workspace",
@@ -598,7 +656,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
   },
   hi: {
     "sidebar.lede":
-      "स्प्रिंट 12 मूल फाइल डायलॉग, स्पष्ट इम्पोर्ट संघर्ष रिपोर्ट, और ट्रांसफर वर्कफ्लो के लिए व्यापक भाषा कवरेज जोड़ता है।",
+      "स्प्रिंट 18 इम्पोर्ट संघर्षों को ऐप के अंदर ऐसे स्पष्ट actions में बदलता है जहां local या incoming version चुना जा सकता है।",
     "workspace.create": "वर्कस्पेस बनाएं",
     "workspace.open": "वर्कस्पेस खोलें",
     "workspace.sqlitePath": "SQLite पथ",
@@ -611,11 +669,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "common.locked": "लॉक है",
     "common.loading": "लोड हो रहा है...",
     "common.none": "कोई नहीं",
+    "common.clear": "साफ करें",
     "common.save": "सहेजें",
     "error.title": "पिछली त्रुटि",
     "status.open": "वर्कस्पेस खुला है",
     "status.closed": "कोई वर्कस्पेस खुला नहीं है",
-    "hero.title": "मूल फाइल डायलॉग और स्पष्ट इम्पोर्ट रिकवरी",
+    "hero.title": "ऐप के अंदर इम्पोर्ट conflict resolution",
     "overview.deviceId": "डिवाइस आईडी",
     "overview.workspace": "वर्कस्पेस",
     "overview.projects": "प्रोजेक्ट",
@@ -634,7 +693,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "settings.title": "सेटिंग्स",
     "settings.language": "भाषा",
     "settings.languageHelp":
-      "स्प्रिंट 12 एक्सपोर्ट पथ, बंडल ट्रांसफर, फाइल डायलॉग, और संघर्ष सारांशों तक भाषा कवरेज बढ़ाता है।",
+      "स्प्रिंट 18 resolution actions, transfer guidance, और import retry flows तक भाषा कवरेज बढ़ाता है।",
     "settings.workspaceLock": "वर्कस्पेस लॉक",
     "settings.workspaceLockHelp":
       "PIN हैश केवल लोकल सेटिंग्स टेबल में रखा जाता है और लॉक रहने पर शेल सभी वर्कस्पेस कमांड रोक देता है।",
@@ -673,13 +732,22 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.appliedEntities": "लागू रिकॉर्ड",
     "transfer.skippedEntities": "छोड़े गए रिकॉर्ड",
     "transfer.importedHistory": "इम्पोर्ट किया गया इतिहास",
+    "transfer.resolvedEntities": "सुलझाए गए रिकॉर्ड",
     "transfer.conflictCount": "संघर्ष",
     "transfer.importNoConflicts": "इम्पोर्ट बिना किसी संघर्ष के पूरा हुआ।",
     "transfer.importBlocked":
       "संघर्षपूर्ण इतिहास मिलने के कारण इम्पोर्ट रोका गया। कोई आंशिक लिखाई commit नहीं हुई।",
     "transfer.importGuidance":
-      "नीचे दिए गए समूहों की समीक्षा करें, रिकॉर्ड को स्थानीय या स्रोत workspace में ठीक करें, फिर bundle transfer दोबारा चलाएं।",
+      "नीचे local ko rakhein ya incoming ko use karein, फिर उसी import ko dobara chala kar sabhi chuni hui decisions ko ek transaction mein apply karein.",
     "transfer.importEmpty": "Bundle import परिणाम और conflict summaries यहां दिखाई देंगे।",
+    "transfer.keepLocal": "Local रखें",
+    "transfer.useIncoming": "Incoming लें",
+    "transfer.applyResolutions": "चुने गए actions के साथ import दोबारा चलाएं",
+    "transfer.resolutionProgress": "conflicts selected",
+    "transfer.resolutionReady":
+      "सभी conflicts के लिए action चुन लिया गया है। उन्हें साथ में apply करने के लिए import दोबारा चलाएं।",
+    "transfer.resolutionPending":
+      "Import दोबारा चलाने से पहले हर conflict के लिए एक action चुनिए।",
     "transfer.localVersion": "स्थानीय",
     "transfer.incomingVersion": "आगमन",
     "dialog.workspaceCreate": "नई workspace फाइल चुनें",
@@ -864,6 +932,15 @@ const IMPORT_CONFLICT_ENTITY_LABELS: Record<SupportedLocale, Record<string, stri
   }
 };
 
+const IMPORT_CONFLICT_OPERATION_LABELS: Record<SupportedLocale, Record<string, string>> = {
+  en: { insert: "insert", update: "update", delete: "delete", unknown: "unknown" },
+  fr: { insert: "insertion", update: "mise a jour", delete: "suppression", unknown: "inconnu" },
+  es: { insert: "insercion", update: "actualizacion", delete: "eliminacion", unknown: "desconocido" },
+  ar: { insert: "اضافة", update: "تحديث", delete: "حذف", unknown: "غير معروف" },
+  sw: { insert: "ongeza", update: "sasisha", delete: "futa", unknown: "haijulikani" },
+  hi: { insert: "जोड़ना", update: "अपडेट", delete: "हटाना", unknown: "अज्ञात" }
+};
+
 const TASK_STATUS_LABELS: Record<SupportedLocale, Record<string, string>> = {
   en: { backlog: "Backlog", todo: "Todo", in_progress: "In Progress", review: "Review", done: "Done" },
   fr: { backlog: "Backlog", todo: "A faire", in_progress: "En cours", review: "Revue", done: "Termine" },
@@ -1011,6 +1088,19 @@ export function translateImportConflictEntityType(
     IMPORT_CONFLICT_ENTITY_LABELS[normalizedLocale][entityType] ??
     IMPORT_CONFLICT_ENTITY_LABELS.en[entityType] ??
     entityType.replaceAll("_", " ")
+  );
+}
+
+export function translateImportConflictOperation(
+  locale: string | null | undefined,
+  operation: string | null | undefined
+): string {
+  const normalizedLocale = normalizeLocale(locale);
+  const key = operation ?? "unknown";
+  return (
+    IMPORT_CONFLICT_OPERATION_LABELS[normalizedLocale][key] ??
+    IMPORT_CONFLICT_OPERATION_LABELS.en[key] ??
+    IMPORT_CONFLICT_OPERATION_LABELS[normalizedLocale].unknown
   );
 }
 

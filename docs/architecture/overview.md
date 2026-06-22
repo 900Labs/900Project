@@ -61,3 +61,5 @@ The application follows a three-layer desktop architecture:
 - Sprint 14: CI trigger deduplication and workflow-hygiene updates so sprint work validates once on the PR to `main` and again after merge on `main`.
 - Sprint 15: GitHub Actions runtime refresh so CI and release automation use current Node 24-based action releases instead of deprecated Node 20-era majors.
 - Sprint 16: maintainer-side merge guarding so a private-repo workflow can still wait for green PR checks and the exact post-merge `main` run even when GitHub plan limits prevent branch-protection enforcement.
+- Sprint 17: integrity and validation hardening for import graphs, attachment/task references, active-timer deletion, backup targets, and local verifier defaults.
+- Sprint 18: in-app import conflict resolution actions that let a user retry the same bundle with explicit keep-local or use-incoming decisions, still applied transactionally.

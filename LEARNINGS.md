@@ -123,3 +123,21 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - When post-merge `main` workflows use concurrency on `main`, an older `main` run can be cancelled by a newer merge. A maintainer-side merge guard should watch the `main` run that matches the actual merge commit SHA, not just "the latest main run".
 - In `zsh`, `status` is a read-only special variable for the last exit code. Shell scripts that want to capture an explicit command result should use a different name such as `exit_code`.
 - Immediately after a PR branch push, `gh pr checks` can briefly report "no checks reported" before the new workflow run attaches to the PR. A merge guard should treat an empty status rollup as another pending state, not as a hard failure.
+
+## Sprint 17 Integrity and Validation Hardening
+
+- Conflict-copy files named like `* 2.*` and `* 3.*` can silently preserve stale source and docs snapshots in the working tree. Compare them before deletion, but keep the repo tree free of those duplicate artifacts once the intended tracked files are confirmed.
+- Prefer the `packageManager`-pinned pnpm script for local verification. A broken global `pnpm` shim should not block the repo when the pinned pnpm package is already present in the local pnpm store.
+- A pnpm store can have the pinned CLI package while still missing package tarballs needed to rebuild `node_modules`. When that happens, repair the install with the pinned pnpm path and keep the lockfile frozen instead of changing package-manager policy.
+- Task hierarchy and dependency graph rules need backend enforcement in both command paths and import paths. UI-only prevention is not enough because bundles and future sync can introduce records without using the current Svelte controls.
+- Local-only `timer_state` can still become an integrity problem when sync-participating tasks/projects are deleted. Block deletion while a timer is active rather than leaving the timer pointing at a soft-deleted task.
+- Attachment metadata and blob writes must be ordered so validation failure does not leave a new orphaned blob. Validate project/task ownership first, insert metadata and history in the transaction, then write the content-addressed blob before commit.
+
+## Sprint 18 In-App Import Conflict Resolution
+
+- Keep the first bundle import pass analysis-only even after adding resolution actions. The shell should collect explicit per-record decisions and then retry the same import path; that preserves the no-partial-write contract and keeps backend validation simpler.
+- `change_log.operation` is schema-constrained to `insert`, `update`, or `delete`. Synthetic merge-resolution entries should therefore use an allowed operation like `update` and store the resolution-specific metadata in `field_changes` instead of inventing a new operation name.
+- Exact same-bundle retry suppression is easiest to reason about when the local resolution entry records the resolved incoming change-log ID. Future imports can then skip only that already-reviewed incoming state without pretending later divergent bundles are automatically safe.
+- Attachment blob restoration should follow the final live attachment rows after merge decisions and resolutions, not the raw incoming payload list. Otherwise skipped incoming attachments can still leave fresh orphan blobs on disk.
+- Conflict resolutions must echo the reviewed conflict fingerprint, not just entity ID and strategy. Validate local/incoming versions plus change-log IDs on retry so a path edit, bundle replacement, or intervening local edit cannot apply an old decision to a different conflict.
+- Delete-vs-edit conflict reports need directional operation metadata. A generic reason label is not enough for a user to know whether keep-local or use-incoming will preserve an edit or apply a delete.

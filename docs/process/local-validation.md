@@ -10,21 +10,42 @@ The baseline sprint closeout command is:
 ./scripts/verify-local.sh
 ```
 
-If the Codex desktop environment stalls on `pnpm run ...` without diagnostics, the script now supports an explicit direct-binary fallback:
+The script runs frontend tools through local `node_modules/.bin` binaries by default. That keeps local closeout focused on the actual compiler, linter, test runner, and bundler instead of the package-runner layer that can stall in this Codex desktop environment.
+
+The repo contract remains `pnpm` for dependency installation and lockfile policy. If a contributor needs to validate through package scripts, use:
+
+```bash
+VERIFY_FRONTEND_RUNNER=pnpm ./scripts/verify-local.sh
+```
+
+That runner reads `package.json` and tries to run the repository-pinned `pnpm` version from the local pnpm store before falling back to PATH-level `pnpm` or npm. To force a specific pnpm script path, use:
+
+```bash
+VERIFY_FRONTEND_RUNNER=pnpm VERIFY_PNPM_SCRIPT=/absolute/path/to/pnpm.cjs ./scripts/verify-local.sh
+```
+
+If the Codex desktop environment stalls on the default local-binary path without diagnostics, the script also supports npm runners:
 
 ```bash
 VERIFY_FRONTEND_RUNNER=npm-exec ./scripts/verify-local.sh
 ```
 
-The script runs:
+The default script path runs:
 
-- `pnpm run check` when `pnpm` is available, otherwise `npm run check`
-- `pnpm run lint` when `pnpm` is available, otherwise `npm run lint`
-- `pnpm run test` when `pnpm` is available, otherwise `npm run test`
-- `pnpm run build` when `pnpm` is available, otherwise `npm run build`
+- `./node_modules/.bin/svelte-check --tsconfig ./tsconfig.json`
+- `./node_modules/.bin/eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js`
+- `./node_modules/.bin/vitest run`
+- `./node_modules/.bin/vite build`
 - `cargo fmt --check --manifest-path src-tauri/Cargo.toml`
 - `cargo check --manifest-path src-tauri/Cargo.toml`
 - `cargo test --lib --bins --tests --manifest-path src-tauri/Cargo.toml`
+
+With `VERIFY_FRONTEND_RUNNER=pnpm`, the frontend half uses:
+
+- repository-pinned `pnpm run check` when available, otherwise PATH `pnpm run check`, otherwise `npm run check`
+- repository-pinned `pnpm run lint` when available, otherwise PATH `pnpm run lint`, otherwise `npm run lint`
+- repository-pinned `pnpm run test` when available, otherwise PATH `pnpm run test`, otherwise `npm run test`
+- repository-pinned `pnpm run build` when available, otherwise PATH `pnpm run build`, otherwise `npm run build`
 
 With `VERIFY_FRONTEND_RUNNER=npm-exec`, the frontend half uses:
 
@@ -51,6 +72,9 @@ CARGO_TARGET_DIR=/tmp/900project-manual-check cargo test --lib --bins --tests --
 ## Frontend Validation Notes
 
 - The repo contract remains `pnpm`, and the repo now carries a committed `pnpm-lock.yaml` so CI and release workflows can use `--frozen-lockfile`.
+- Local validation defaults to local tool binaries because package runners have repeatedly stalled in this Codex desktop environment even when the underlying tools return cleanly.
+- When a package-runner validation is needed, prefer the `packageManager`-pinned pnpm script over a global Homebrew/Corepack shim. A broken global shim should not make the repository look broken.
+- A local pnpm store can have metadata for the pinned version while still missing tarballs needed by `node_modules`. In that case, rerun the pinned install path with network access rather than editing package policy.
 - After any dependency-specifier change in `package.json`, rerun a frozen install path before pushing. `pnpm install --frozen-lockfile` will fail if the importer `specifier:` values in `pnpm-lock.yaml` still reflect the old range or pin, even when the resolved package version did not change.
 - This machine did not initially have `pnpm` installed. Early bootstrap validation used `npm` without changing repo policy.
 - If frontend validation appears to hang in the Codex desktop execution environment, rerun the same commands in a normal terminal session before treating the result as a code failure. This has occurred intermittently even for simple Node-based commands.

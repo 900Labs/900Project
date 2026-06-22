@@ -104,6 +104,13 @@ These commands are registered in [`src-tauri/src/lib.rs`](/Users/samirusani/Desk
 - Task search uses FTS5 over title and description, backed by `tasks_fts` triggers in the main migration.
 - Generated recurring tasks now carry `recurrence_rule_id` and `recurrence_key` columns. Those columns are part of the sync-participating task record so catch-up generation remains idempotent even after export/import.
 
+## Integrity Invariants
+
+- A task cannot be updated to point at itself, a task in another project, a deleted task, or any descendant that would create a parent-cycle.
+- Live task dependencies are a project-local DAG. The backend rejects self-links, cross-project links, duplicate live links, and new dependency edges that would create a cycle.
+- A task or project with the active local timer cannot be soft-deleted. The timer must be stopped or moved through the normal time-tracking workflow first so `timer_state` never points at a deleted task.
+- Bundle import validates task parent graphs and dependency graphs before committing imported records. Imported data must satisfy the same graph invariants as direct command writes.
+
 ## Change Log Behavior
 
 Current project, task, team member, label, and milestone mutations append to `change_log` with:

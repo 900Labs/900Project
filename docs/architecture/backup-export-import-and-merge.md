@@ -16,6 +16,7 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 - Workspace backup is implemented inside the Rust backend, not by copying the SQLite file from the UI.
 - The workspace runs in WAL mode, so a naive file copy of only the main database file is not a safe backup strategy.
 - The current backup flow uses SQLite's online backup API and preserves the workspace's encryption mode.
+- The backup destination must be different from the open workspace path. The backend rejects exact matches and same-file aliases so a backup cannot overwrite the database it is currently reading.
 
 ## Bundle Format
 
@@ -71,9 +72,11 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 ## Import Semantics
 
 - Manifest and checksum validation happen before import writes.
+- Manifest validation includes the bundle format version and schema version. Newer schema bundles are rejected instead of being partially interpreted by an older app build.
 - If any conflicts are detected, the current import returns a conflict report and does not commit partial writes.
 - If no conflicts are detected, import upserts the bundle records and inserts any missing `change_log` entries.
-- When live attachments are present, import also restores their deduplicated content-addressed blobs into the local workspace attachment store before committing the transaction.
+- Before commit, import validates that the resulting task parent graph is acyclic and that the resulting task dependency graph is a project-local DAG.
+- When live attachments are present, import also restores their deduplicated content-addressed blobs into the local workspace attachment store after validation and before committing the transaction.
 - This gives Sprint 6 a safe transfer path and a reviewable merge report without pretending manual resolution is finished.
 
 ## Command Surface Added In Sprint 6
@@ -100,7 +103,27 @@ This is the first concrete step from "sync-ready" architecture toward real multi
   - successful imports still restore records, history, and referenced attachment blobs in one transaction
 - This keeps Sprint 12 as a UX and operability layer on top of the existing merge model rather than a semantic rewrite of bundle import.
 
+## Sprint 18 Extension: In-App Conflict Resolution
+
+- Bundle import still starts as a no-partial-write analysis pass.
+- When conflicts are returned, the shell now lets the user choose one action per conflicted record:
+  - keep local
+  - use incoming
+- Conflict reports include each side's latest operation, version, and change-log ID so delete-vs-edit choices can show which side deleted and which side edited.
+- A second import request resubmits the same bundle path plus explicit per-record resolutions.
+- Each submitted resolution echoes the reviewed conflict fingerprint: entity, reason, local version, incoming version, local change-log ID, and incoming change-log ID.
+- The backend validates that the submitted resolutions still match the current conflict set before any write is committed. If the bundle path now points at different incoming history, or the local record changed after review, the retry is rejected.
+- Resolution application remains transactional:
+  - if any unresolved conflicts remain, the import still returns a report and commits nothing
+  - if every conflict has a valid action, the backend applies all chosen outcomes in one transaction
+- Resolved records do not replay the conflicting foreign branch verbatim into local history. Instead, the backend:
+  - applies the chosen record state locally
+  - writes a local `change_log` update entry whose `field_changes` capture the resolved incoming change ID and chosen strategy
+- Reimporting the exact same conflicting bundle after resolution will now skip those already-resolved records instead of surfacing the same conflict again.
+- Attachment blob restoration now targets the final live attachment rows after merge decisions and resolutions, rather than blindly writing every incoming attachment payload. That avoids creating new orphan blobs for skipped records.
+
 ## Follow-on Work
 
-- Manual conflict resolution is still review-only. The shell now explains grouped conflicts more clearly, but it still does not offer in-app "pick local/pick incoming" actions.
 - Future sync and bundle work should keep the same local-only table boundary and avoid collapsing temporary local state into portable history.
+- Sprint 18 intentionally resolves the current bundle against the local workspace. It does not yet create a full cross-device merge lineage that would automatically propagate the same decision into future divergent bundles from another device.
+- Richer conflict-detail UX is still open: field-level diffs, side-by-side values, and entity-type-specific jump-to-record actions can still improve reviewer confidence.

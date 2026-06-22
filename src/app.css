@@ -301,6 +301,15 @@ small,
   gap: 0.7rem;
 }
 
+.resolution-toolbar,
+.conflict-group-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.8rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
 .path-picker {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
@@ -337,6 +346,7 @@ small,
   justify-content: space-between;
   gap: 1rem;
   padding: 0.9rem 1rem;
+  align-items: center;
 }
 
 .task-row.selected,
@@ -367,6 +377,11 @@ small,
   border-radius: 999px;
   background: rgba(42, 167, 181, 0.18);
   color: #b9edf2;
+}
+
+.conflict-actions {
+  min-width: 13rem;
+  justify-content: flex-end;
 }
 
 .detail-grid div {
