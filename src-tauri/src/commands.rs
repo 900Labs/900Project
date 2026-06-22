@@ -143,13 +143,18 @@ pub async fn updater_install(
         .take_pending_update(&expected_version)
         .map_err(ErrorPayload::from)?;
 
-    update
-        .download_and_install(|_, _| {}, || {})
-        .await
-        .map_err(|cause| ErrorPayload {
-            message: cause.to_string(),
-        })?;
-    Ok(())
+    let install_result = update.download_and_install(|_, _| {}, || {}).await;
+
+    match install_result {
+        Ok(()) => Ok(()),
+        Err(cause) => {
+            let message = cause.to_string();
+            state
+                .replace_pending_update(Some(update))
+                .map_err(ErrorPayload::from)?;
+            Err(ErrorPayload { message })
+        }
+    }
 }
 
 #[tauri::command]

@@ -150,7 +150,8 @@
     upcomingCalendarEvents,
   } from "./lib/reporting";
   import { describeRecurringRule } from "./lib/recurrence";
-  import { updaterCanCheck, type UpdaterPhase } from "./lib/updater";
+  import { updaterCanCheck } from "./lib/updater";
+  import type { UpdaterPhase } from "./lib/updater";
   import type {
     AppLockStatus,
     AppOverview,

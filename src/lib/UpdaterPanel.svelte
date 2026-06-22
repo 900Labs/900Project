@@ -2,7 +2,8 @@
   import { createEventDispatcher } from "svelte";
 
   import { formatDateTime } from "./format";
-  import { translate, type SupportedLocale } from "./i18n";
+  import { translate } from "./i18n";
+  import type { SupportedLocale } from "./i18n";
   import {
     updaterCanCheck,
     updaterDisabledReasonKey,
