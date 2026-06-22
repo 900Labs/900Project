@@ -29,7 +29,7 @@ Close the attachment-review gap left after the earlier attachment sprints by add
 
 - Passed: `cargo fmt --check --manifest-path src-tauri/Cargo.toml`
 - Passed: `CARGO_TARGET_DIR=/tmp/900project-cargo-check cargo check --manifest-path src-tauri/Cargo.toml`
-- Passed: `CARGO_TARGET_DIR=/tmp/900project-cargo-check cargo test --lib --bins --tests --manifest-path src-tauri/Cargo.toml` with 24 tests
+- Passed: `CARGO_TARGET_DIR=/tmp/900project-cargo-check cargo test --lib --bins --tests --manifest-path src-tauri/Cargo.toml` with 26 tests
 
 ## Validation Notes
 
@@ -40,6 +40,7 @@ Close the attachment-review gap left after the earlier attachment sprints by add
   - targeted `./node_modules/.bin/eslint ...`
   - `node -e "import('./vite.config.ts')"`
 - Repo and dependency hydration was attempted with `brctl download`, and the local-validation docs were updated accordingly, but a clean frontend command completion was still not available from the Codex desktop shell during this sprint closeout.
+- A post-review CI fix also tightened the frontend test fixtures so explicit `incoming_attachment: null` overrides are preserved instead of being hidden by default-value helpers.
 - No validation processes should be left running after sprint closeout.
 
 ## Follow-on Work

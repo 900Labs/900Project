@@ -71,6 +71,18 @@ function buildAttachmentPreview(
 function buildConflictSummary(
   overrides: Partial<ConflictSummary> = {},
 ): ConflictSummary {
+  const incomingAttachment = Object.prototype.hasOwnProperty.call(
+    overrides,
+    "incoming_attachment",
+  )
+    ? overrides.incoming_attachment
+    : {
+        file_name: "incoming.pdf",
+        media_type: "application/pdf",
+        byte_size: 21,
+        sha256: "def456",
+      };
+
   return {
     entity_type: overrides.entity_type ?? "attachments",
     entity_id: overrides.entity_id ?? "attachment-1",
@@ -84,12 +96,7 @@ function buildConflictSummary(
     display_name: overrides.display_name ?? "handoff.pdf",
     project_id: overrides.project_id ?? "project-1",
     related_task_id: overrides.related_task_id ?? "task-1",
-    incoming_attachment: overrides.incoming_attachment ?? {
-      file_name: "incoming.pdf",
-      media_type: "application/pdf",
-      byte_size: 21,
-      sha256: "def456",
-    },
+    incoming_attachment: incomingAttachment,
     field_diffs: overrides.field_diffs ?? [],
   };
 }
