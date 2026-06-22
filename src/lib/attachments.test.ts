@@ -1,14 +1,24 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  attachmentHasInlinePreview,
   attachmentNeedsTaskReassignment,
   attachmentScopeSelectionsEqual,
   attachmentScopeStatus,
-  retainAttachmentScopeSelections
+  conflictHasIncomingAttachment,
+  conflictHasLocalAttachment,
+  retainAttachmentScopeSelections,
 } from "./attachments";
-import type { AttachmentSummary, TaskSummary } from "./types";
+import type {
+  AttachmentPreview,
+  AttachmentSummary,
+  ConflictSummary,
+  TaskSummary,
+} from "./types";
 
-function buildAttachmentSummary(overrides: Partial<AttachmentSummary> = {}): AttachmentSummary {
+function buildAttachmentSummary(
+  overrides: Partial<AttachmentSummary> = {},
+): AttachmentSummary {
   return {
     id: overrides.id ?? "attachment-1",
     project_id: overrides.project_id ?? "project-1",
@@ -20,7 +30,7 @@ function buildAttachmentSummary(overrides: Partial<AttachmentSummary> = {}): Att
     sha256: overrides.sha256 ?? "abc123",
     storage_path: overrides.storage_path ?? "/tmp/handoff.pdf",
     created_at: overrides.created_at ?? 1,
-    updated_at: overrides.updated_at ?? 1
+    updated_at: overrides.updated_at ?? 1,
   };
 }
 
@@ -39,7 +49,55 @@ function buildTaskSummary(overrides: Partial<TaskSummary> = {}): TaskSummary {
     due_date: overrides.due_date ?? null,
     estimated_minutes: overrides.estimated_minutes ?? null,
     created_at: overrides.created_at ?? 1,
-    updated_at: overrides.updated_at ?? 1
+    updated_at: overrides.updated_at ?? 1,
+  };
+}
+
+function buildAttachmentPreview(
+  overrides: Partial<AttachmentPreview> = {},
+): AttachmentPreview {
+  return {
+    display_name: overrides.display_name ?? "handoff.pdf",
+    media_type: overrides.media_type ?? "application/pdf",
+    byte_size: overrides.byte_size ?? 42,
+    kind: overrides.kind ?? "pdf",
+    reason: overrides.reason ?? null,
+    data_url: overrides.data_url ?? "data:application/pdf;base64,ZmFrZQ==",
+    text_content: overrides.text_content ?? null,
+    truncated: overrides.truncated ?? false,
+  };
+}
+
+function buildConflictSummary(
+  overrides: Partial<ConflictSummary> = {},
+): ConflictSummary {
+  const incomingAttachment = Object.prototype.hasOwnProperty.call(
+    overrides,
+    "incoming_attachment",
+  )
+    ? overrides.incoming_attachment
+    : {
+        file_name: "incoming.pdf",
+        media_type: "application/pdf",
+        byte_size: 21,
+        sha256: "def456",
+      };
+
+  return {
+    entity_type: overrides.entity_type ?? "attachments",
+    entity_id: overrides.entity_id ?? "attachment-1",
+    reason: overrides.reason ?? "edit_vs_edit",
+    local_version: overrides.local_version ?? 2,
+    incoming_version: overrides.incoming_version ?? 3,
+    local_change_id: overrides.local_change_id ?? "local-change",
+    incoming_change_id: overrides.incoming_change_id ?? "incoming-change",
+    local_operation: overrides.local_operation ?? "update",
+    incoming_operation: overrides.incoming_operation ?? "update",
+    display_name: overrides.display_name ?? "handoff.pdf",
+    project_id: overrides.project_id ?? "project-1",
+    related_task_id: overrides.related_task_id ?? "task-1",
+    incoming_attachment: incomingAttachment,
+    field_diffs: overrides.field_diffs ?? [],
   };
 }
 
@@ -50,25 +108,25 @@ describe("attachments", () => {
       attachmentScopeStatus(
         buildAttachmentSummary({
           task_id: "task-1",
-          task_title: "Live task"
-        })
-      )
+          task_title: "Live task",
+        }),
+      ),
     ).toBe("task");
     expect(
       attachmentScopeStatus(
         buildAttachmentSummary({
           task_id: "task-1",
-          task_title: null
-        })
-      )
+          task_title: null,
+        }),
+      ),
     ).toBe("deleted_task");
     expect(
       attachmentNeedsTaskReassignment(
         buildAttachmentSummary({
           task_id: "task-1",
-          task_title: null
-        })
-      )
+          task_title: null,
+        }),
+      ),
     ).toBe(true);
   });
 
@@ -77,31 +135,31 @@ describe("attachments", () => {
       buildAttachmentSummary({
         id: "deleted-attachment",
         task_id: "deleted-task",
-        task_title: null
+        task_title: null,
       }),
       buildAttachmentSummary({
         id: "live-attachment",
         task_id: "task-2",
-        task_title: "Live task"
-      })
+        task_title: "Live task",
+      }),
     ];
     const tasks = [buildTaskSummary({ id: "task-1", title: "Replacement" })];
 
     expect(
       retainAttachmentScopeSelections(attachments, tasks, {
         "deleted-attachment": "task-1",
-        "live-attachment": "task-2"
-      })
+        "live-attachment": "task-2",
+      }),
     ).toEqual({
-      "deleted-attachment": "task-1"
+      "deleted-attachment": "task-1",
     });
 
     expect(
       retainAttachmentScopeSelections(attachments, tasks, {
-        "deleted-attachment": "missing-task"
-      })
+        "deleted-attachment": "missing-task",
+      }),
     ).toEqual({
-      "deleted-attachment": ""
+      "deleted-attachment": "",
     });
   });
 
@@ -109,14 +167,64 @@ describe("attachments", () => {
     expect(
       attachmentScopeSelectionsEqual(
         { "attachment-1": "", "attachment-2": "task-1" },
-        { "attachment-1": "", "attachment-2": "task-1" }
-      )
+        { "attachment-1": "", "attachment-2": "task-1" },
+      ),
     ).toBe(true);
     expect(
       attachmentScopeSelectionsEqual(
         { "attachment-1": "", "attachment-2": "task-1" },
-        { "attachment-1": "" }
-      )
+        { "attachment-1": "" },
+      ),
+    ).toBe(false);
+  });
+
+  it("recognizes inline-previewable attachments", () => {
+    expect(
+      attachmentHasInlinePreview(buildAttachmentPreview({ kind: "image" })),
+    ).toBe(true);
+    expect(
+      attachmentHasInlinePreview(buildAttachmentPreview({ kind: "pdf" })),
+    ).toBe(true);
+    expect(
+      attachmentHasInlinePreview(buildAttachmentPreview({ kind: "text" })),
+    ).toBe(true);
+    expect(
+      attachmentHasInlinePreview(
+        buildAttachmentPreview({ kind: "unsupported" }),
+      ),
+    ).toBe(false);
+  });
+
+  it("distinguishes local and incoming conflict-side attachments", () => {
+    expect(conflictHasLocalAttachment(buildConflictSummary())).toBe(true);
+    expect(conflictHasIncomingAttachment(buildConflictSummary())).toBe(true);
+    expect(
+      conflictHasLocalAttachment(
+        buildConflictSummary({
+          local_operation: "delete",
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      conflictHasIncomingAttachment(
+        buildConflictSummary({
+          incoming_attachment: null,
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      conflictHasIncomingAttachment(
+        buildConflictSummary({
+          incoming_operation: "delete",
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      conflictHasLocalAttachment(
+        buildConflictSummary({
+          entity_type: "tasks",
+        }),
+      ),
     ).toBe(false);
   });
 });

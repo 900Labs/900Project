@@ -4,7 +4,11 @@
   line-height: 1.5;
   font-weight: 400;
   background:
-    radial-gradient(circle at top left, rgba(34, 128, 141, 0.24), transparent 38%),
+    radial-gradient(
+      circle at top left,
+      rgba(34, 128, 141, 0.24),
+      transparent 38%
+    ),
     linear-gradient(180deg, #08141b 0%, #0f2028 52%, #12262f 100%);
   color: #e9f2f4;
 }
@@ -443,6 +447,69 @@ small,
 .conflict-details-actions {
   display: flex;
   justify-content: flex-end;
+  margin-top: 0.9rem;
+}
+
+.attachment-item {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.attachment-preview {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  border-radius: 1rem;
+  background: rgba(8, 24, 31, 0.78);
+  border: 1px solid rgba(125, 161, 170, 0.14);
+}
+
+.attachment-preview-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-items: start;
+}
+
+.attachment-preview-header p {
+  margin: 0.3rem 0 0;
+}
+
+.attachment-preview-image,
+.attachment-preview-frame {
+  width: 100%;
+  max-width: 100%;
+  border: 0;
+  border-radius: 0.85rem;
+  background: rgba(3, 10, 14, 0.65);
+}
+
+.attachment-preview-image {
+  max-height: 24rem;
+  object-fit: contain;
+}
+
+.attachment-preview-frame {
+  min-height: 26rem;
+}
+
+.attachment-preview-text {
+  margin: 0;
+  padding: 1rem;
+  border-radius: 0.85rem;
+  background: rgba(3, 10, 14, 0.7);
+  border: 1px solid rgba(125, 161, 170, 0.12);
+  color: #dbe8ea;
+  font:
+    0.9rem/1.5 "IBM Plex Mono",
+    "SFMono-Regular",
+    monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: auto;
+}
+
+.conflict-preview {
   margin-top: 0.9rem;
 }
 

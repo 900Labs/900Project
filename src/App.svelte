@@ -43,12 +43,16 @@
     listTasks,
     listTeamMembers,
     openAttachment,
+    openImportConflictAttachment,
     openWorkspace,
     projectBudgetSnapshot,
     pauseTimer,
+    previewAttachment,
+    previewImportConflictAttachment,
     projectDashboard,
     projectReportSnapshot,
     revealAttachment,
+    revealImportConflictAttachment,
     resumeTimer,
     searchTasks,
     startTimer,
@@ -62,19 +66,22 @@
     updateTask,
     upsertAppSetting,
     workspaceOverview,
-    workspaceStatus
+    workspaceStatus,
   } from "./lib/api";
   import {
+    attachmentHasInlinePreview,
     attachmentNeedsTaskReassignment,
+    conflictHasIncomingAttachment,
+    conflictHasLocalAttachment,
     attachmentScopeSelectionsEqual,
-    retainAttachmentScopeSelections
+    retainAttachmentScopeSelections,
   } from "./lib/attachments";
   import { summarizeBudgetDonors } from "./lib/budget";
   import {
     buildCalendarMonth,
     buildCalendarWeekdayLabels,
     currentCalendarMonthAnchor,
-    shiftCalendarMonth
+    shiftCalendarMonth,
   } from "./lib/calendar";
   import {
     BUNDLE_DIALOG_FILTERS,
@@ -82,7 +89,7 @@
     REPORT_CSV_DIALOG_FILTERS,
     WORKSPACE_DIALOG_FILTERS,
     pickOpenPath,
-    pickSavePath
+    pickSavePath,
   } from "./lib/file-dialog";
   import { formatDate, formatDateTime, formatNumber } from "./lib/format";
   import {
@@ -91,7 +98,7 @@
     chooseZoomToFit,
     GANTT_ZOOM_LEVELS,
     type GanttDragMode,
-    type GanttZoom
+    type GanttZoom,
   } from "./lib/gantt";
   import {
     LOCALE_OPTIONS,
@@ -107,7 +114,7 @@
     translateImportConflictGuidance,
     translateImportConflictOperation,
     translateImportConflictReason,
-    type SupportedLocale
+    type SupportedLocale,
   } from "./lib/i18n";
   import { buildImportConflictGroups } from "./lib/import-conflicts";
   import {
@@ -116,7 +123,7 @@
     conflictResolutionKey,
     countResolvedConflicts,
     retainMatchingResolutionSelections,
-    type ImportResolutionSelections
+    type ImportResolutionSelections,
   } from "./lib/import-resolutions";
   import {
     buildBoardColumns,
@@ -126,7 +133,7 @@
     planTaskMove,
     TASK_STATUS_ORDER,
     type TaskFilters,
-    type TaskMoveDirection
+    type TaskMoveDirection,
   } from "./lib/task-board";
   import {
     buildTrendPath,
@@ -135,12 +142,13 @@
     burnupScopeValues,
     formatUtilizationPercent,
     peakVelocity,
-    upcomingCalendarEvents
+    upcomingCalendarEvents,
   } from "./lib/reporting";
   import { describeRecurringRule } from "./lib/recurrence";
   import type {
     AppLockStatus,
     AppOverview,
+    AttachmentPreview,
     AttachmentSummary,
     CalendarEventSummary,
     AppSettingEntry,
@@ -162,7 +170,7 @@
     TeamMemberSummary,
     TimerStateSummary,
     TimeEntrySummary,
-    WorkspaceStatus
+    WorkspaceStatus,
   } from "./lib/types";
 
   type TaskViewMode = "list" | "kanban" | "gantt" | "calendar";
@@ -265,6 +273,9 @@
   let attachmentFileName = "";
   let attachmentTaskId = "";
   let attachmentScopeSelections: Record<string, string> = {};
+  let expandedAttachmentPreviewId = "";
+  let attachmentPreviewLoadingId = "";
+  let attachmentPreviewById: Record<string, AttachmentPreview> = {};
   let pdfOutputPath = "";
   let reportCsvOutputPath = "";
   let backupOutputPath = "";
@@ -275,12 +286,22 @@
   let importConflictGroups = buildImportConflictGroups([]);
   let pendingImportResolutions: ImportConflictResolution[] = [];
   let resolvedImportConflictCount = 0;
+  let expandedConflictLocalPreviewId = "";
+  let expandedConflictIncomingPreviewId = "";
+  let conflictLocalPreviewLoadingId = "";
+  let conflictIncomingPreviewLoadingId = "";
+  let conflictLocalPreviewById: Record<string, AttachmentPreview> = {};
+  let conflictIncomingPreviewById: Record<string, AttachmentPreview> = {};
   let currentLocale: SupportedLocale = "en";
   let calendarMonthAnchor = currentCalendarMonthAnchor();
   let appLockEnabled = false;
   let appLockPin = "";
   let unlockPin = "";
-  let ganttDragState: { taskId: string; mode: GanttDragMode; originX: number } | null = null;
+  let ganttDragState: {
+    taskId: string;
+    mode: GanttDragMode;
+    originX: number;
+  } | null = null;
   let ganttDragUnits = 0;
   let suggestedPdfOutputPath = "";
   let suggestedReportCsvOutputPath = "";
@@ -293,7 +314,7 @@
   let taskFilters: TaskFilters = {
     assigneeId: "all",
     status: "all",
-    searchIds: null
+    searchIds: null,
   };
   let boardColumns = buildBoardColumns([], taskFilters);
   let visibleTaskTreeRows: TaskTreeNode[] = [];
@@ -304,10 +325,24 @@
   let ganttPreviewTasks: TaskSummary[] = [];
   let taskStatusOptions = TASK_STATUS_ORDER.map((status) => ({
     value: status,
-    label: getTaskStatusLabel(status, currentLocale)
+    label: getTaskStatusLabel(status, currentLocale),
   }));
-  let ganttModel = buildGanttModel([], [], [], taskFilters, ganttZoom, currentLocale);
-  let calendarModel = buildCalendarMonth([], [], [], taskFilters, calendarMonthAnchor, currentLocale);
+  let ganttModel = buildGanttModel(
+    [],
+    [],
+    [],
+    taskFilters,
+    ganttZoom,
+    currentLocale,
+  );
+  let calendarModel = buildCalendarMonth(
+    [],
+    [],
+    [],
+    taskFilters,
+    calendarMonthAnchor,
+    currentLocale,
+  );
   let calendarWeekdayLabels = buildCalendarWeekdayLabels(currentLocale);
   let donorBudgetSummaries = summarizeBudgetDonors(null);
   let burndownPath = "";
@@ -318,40 +353,62 @@
   let latestBurnupScope = 0;
   let latestBurnupCompleted = 0;
 
-  $: selectedProject = projects.find((project) => project.id === selectedProjectId) ?? null;
+  $: selectedProject =
+    projects.find((project) => project.id === selectedProjectId) ?? null;
   $: taskLookup = new Map(tasks.map((task) => [task.id, task]));
-  $: selectedTask = selectedTaskId ? taskLookup.get(selectedTaskId) ?? null : null;
+  $: selectedTask = selectedTaskId
+    ? (taskLookup.get(selectedTaskId) ?? null)
+    : null;
   $: donorBudgetSummaries = summarizeBudgetDonors(projectBudgetSummary);
   $: if (
     selectedTaskId &&
-    (!dependencySuccessorId || !tasks.some((task) => task.id === dependencySuccessorId))
+    (!dependencySuccessorId ||
+      !tasks.some((task) => task.id === dependencySuccessorId))
   ) {
     dependencySuccessorId = selectedTaskId;
   }
   $: taskFilters = {
     assigneeId: assigneeFilter,
     status: statusFilter,
-    searchIds: activeSearchQuery ? new Set(searchResults.map((task) => task.id)) : null
+    searchIds: activeSearchQuery
+      ? new Set(searchResults.map((task) => task.id))
+      : null,
   };
   $: taskStatusOptions = TASK_STATUS_ORDER.map((status) => ({
     value: status,
-    label: getTaskStatusLabel(status, currentLocale)
+    label: getTaskStatusLabel(status, currentLocale),
   }));
   $: boardColumns = buildBoardColumns(tasks, taskFilters, currentLocale);
-  $: visibleTaskTreeRows = buildVisibleTaskTree(taskTreeRows, tasks, taskFilters);
+  $: visibleTaskTreeRows = buildVisibleTaskTree(
+    taskTreeRows,
+    tasks,
+    taskFilters,
+  );
   $: visibleMilestones = selectedProjectId
-    ? milestones.filter((milestone) => milestone.project_id === selectedProjectId)
+    ? milestones.filter(
+        (milestone) => milestone.project_id === selectedProjectId,
+      )
     : milestones;
   $: visibleLabels = selectedProjectId
-    ? labels.filter((label) => label.project_id === null || label.project_id === selectedProjectId)
+    ? labels.filter(
+        (label) =>
+          label.project_id === null || label.project_id === selectedProjectId,
+      )
     : labels;
-  $: filteredTasks = tasks.filter((task) => matchesTaskFilters(task, taskFilters));
+  $: filteredTasks = tasks.filter((task) =>
+    matchesTaskFilters(task, taskFilters),
+  );
   $: matchingTaskCount = filteredTasks.length;
   $: ganttPreviewTasks = ganttDragState
     ? tasks.map((task) =>
         task.id === ganttDragState?.taskId
-          ? applyTaskDateDelta(task, ganttDragState.mode, ganttDragUnits, ganttZoom)
-          : task
+          ? applyTaskDateDelta(
+              task,
+              ganttDragState.mode,
+              ganttDragUnits,
+              ganttZoom,
+            )
+          : task,
       )
     : tasks;
   $: ganttModel = buildGanttModel(
@@ -360,7 +417,7 @@
     taskDependencies,
     taskFilters,
     ganttZoom,
-    currentLocale
+    currentLocale,
   );
   $: calendarModel = buildCalendarMonth(
     tasks,
@@ -368,97 +425,123 @@
     teamMembers,
     taskFilters,
     calendarMonthAnchor,
-    currentLocale
+    currentLocale,
   );
   $: calendarWeekdayLabels = buildCalendarWeekdayLabels(currentLocale);
   $: burndownPath = buildTrendPath(
     burndownValues(projectReportSummary?.burndown ?? []),
     220,
-    72
+    72,
   );
   $: burnupCompletedPath = buildTrendPath(
     burnupCompletedValues(projectReportSummary?.burnup ?? []),
     220,
-    72
+    72,
   );
   $: burnupScopePath = buildTrendPath(
     burnupScopeValues(projectReportSummary?.burnup ?? []),
     220,
-    72
+    72,
   );
   $: upcomingReportEvents = upcomingCalendarEvents(
     projectReportSummary?.calendar_events ?? [],
     currentLocalIsoDate(),
-    14
+    14,
   );
   $: latestBurndownRemaining =
     projectReportSummary && projectReportSummary.burndown.length > 0
-      ? projectReportSummary.burndown[projectReportSummary.burndown.length - 1]?.remaining_tasks ?? 0
+      ? (projectReportSummary.burndown[projectReportSummary.burndown.length - 1]
+          ?.remaining_tasks ?? 0)
       : 0;
   $: latestBurnupScope =
     projectReportSummary && projectReportSummary.burnup.length > 0
-      ? projectReportSummary.burnup[projectReportSummary.burnup.length - 1]?.scope_total ?? 0
+      ? (projectReportSummary.burnup[projectReportSummary.burnup.length - 1]
+          ?.scope_total ?? 0)
       : 0;
   $: latestBurnupCompleted =
     projectReportSummary && projectReportSummary.burnup.length > 0
-      ? projectReportSummary.burnup[projectReportSummary.burnup.length - 1]?.completed_total ?? 0
+      ? (projectReportSummary.burnup[projectReportSummary.burnup.length - 1]
+          ?.completed_total ?? 0)
       : 0;
-  $: importConflictGroups = buildImportConflictGroups(lastImportResult?.conflicts ?? []);
+  $: importConflictGroups = buildImportConflictGroups(
+    lastImportResult?.conflicts ?? [],
+  );
   $: pendingImportResolutions = buildImportConflictResolutions(
     lastImportResult?.conflicts ?? [],
-    importResolutionSelections
+    importResolutionSelections,
   );
   $: resolvedImportConflictCount = countResolvedConflicts(
     lastImportResult?.conflicts ?? [],
-    importResolutionSelections
+    importResolutionSelections,
   );
   $: if (!selectedTemplateId && projectTemplates.length > 0) {
     selectedTemplateId = projectTemplates[0].id;
   }
-  $: if (attachmentTaskId && !tasks.some((task) => task.id === attachmentTaskId)) {
+  $: if (
+    attachmentTaskId &&
+    !tasks.some((task) => task.id === attachmentTaskId)
+  ) {
     attachmentTaskId = "";
   }
   $: {
     const nextAttachmentScopeSelections = retainAttachmentScopeSelections(
       attachments,
       tasks,
-      attachmentScopeSelections
+      attachmentScopeSelections,
     );
-    if (!attachmentScopeSelectionsEqual(attachmentScopeSelections, nextAttachmentScopeSelections)) {
+    if (
+      !attachmentScopeSelectionsEqual(
+        attachmentScopeSelections,
+        nextAttachmentScopeSelections,
+      )
+    ) {
       attachmentScopeSelections = nextAttachmentScopeSelections;
     }
   }
   $: if (selectedProject && selectedProject.id !== projectBudgetEditProjectId) {
     projectBudgetEditProjectId = selectedProject.id;
     projectBudgetEditAmount =
-      selectedProject.budget_amount !== null ? String(selectedProject.budget_amount) : "";
+      selectedProject.budget_amount !== null
+        ? String(selectedProject.budget_amount)
+        : "";
     projectBudgetEditCurrency = selectedProject.budget_currency ?? "KES";
   }
   $: if (
     projectBudgetSummary &&
     (!budgetAllocationCategoryId ||
-      !projectBudgetSummary.categories.some((category) => category.id === budgetAllocationCategoryId))
+      !projectBudgetSummary.categories.some(
+        (category) => category.id === budgetAllocationCategoryId,
+      ))
   ) {
     budgetAllocationCategoryId = projectBudgetSummary.categories[0]?.id ?? "";
   }
   $: if (selectedProject && status?.workspace_path) {
-    const nextPdfOutputPath = buildPdfOutputPath(status.workspace_path, selectedProject.name);
-    const nextReportCsvOutputPath = buildReportCsvOutputPath(status.workspace_path, selectedProject.name);
-    const nextBundleOutputPath = buildBundleOutputPath(status.workspace_path, selectedProject.name);
+    const nextPdfOutputPath = buildPdfOutputPath(
+      status.workspace_path,
+      selectedProject.name,
+    );
+    const nextReportCsvOutputPath = buildReportCsvOutputPath(
+      status.workspace_path,
+      selectedProject.name,
+    );
+    const nextBundleOutputPath = buildBundleOutputPath(
+      status.workspace_path,
+      selectedProject.name,
+    );
     pdfOutputPath = applySuggestedPath(
       pdfOutputPath,
       suggestedPdfOutputPath,
-      nextPdfOutputPath
+      nextPdfOutputPath,
     );
     reportCsvOutputPath = applySuggestedPath(
       reportCsvOutputPath,
       suggestedReportCsvOutputPath,
-      nextReportCsvOutputPath
+      nextReportCsvOutputPath,
     );
     bundleOutputPath = applySuggestedPath(
       bundleOutputPath,
       suggestedBundleOutputPath,
-      nextBundleOutputPath
+      nextBundleOutputPath,
     );
     suggestedPdfOutputPath = nextPdfOutputPath;
     suggestedReportCsvOutputPath = nextReportCsvOutputPath;
@@ -469,7 +552,7 @@
     backupOutputPath = applySuggestedPath(
       backupOutputPath,
       suggestedBackupOutputPath,
-      nextBackupOutputPath
+      nextBackupOutputPath,
     );
     suggestedBackupOutputPath = nextBackupOutputPath;
   }
@@ -501,6 +584,21 @@
     }
   }
 
+  function resetAttachmentPreviewState() {
+    expandedAttachmentPreviewId = "";
+    attachmentPreviewLoadingId = "";
+    attachmentPreviewById = {};
+  }
+
+  function resetImportConflictPreviewState() {
+    expandedConflictLocalPreviewId = "";
+    expandedConflictIncomingPreviewId = "";
+    conflictLocalPreviewLoadingId = "";
+    conflictIncomingPreviewLoadingId = "";
+    conflictLocalPreviewById = {};
+    conflictIncomingPreviewById = {};
+  }
+
   async function refreshStatus() {
     status = await workspaceStatus();
   }
@@ -515,6 +613,8 @@
       projects = [];
       projectTemplates = [];
       appSettings = [];
+      resetAttachmentPreviewState();
+      resetImportConflictPreviewState();
       attachments = [];
       tasks = [];
       taskDependencies = [];
@@ -540,6 +640,8 @@
       projects = [];
       projectTemplates = [];
       appSettings = [];
+      resetAttachmentPreviewState();
+      resetImportConflictPreviewState();
       attachments = [];
       tasks = [];
       taskDependencies = [];
@@ -565,14 +667,18 @@
     projectTemplates = await listProjectTemplates();
     appSettings = await listAppSettings();
     currentLocale = normalizeLocale(
-      appSettings.find((setting) => setting.key === "locale")?.value ?? currentLocale
+      appSettings.find((setting) => setting.key === "locale")?.value ??
+        currentLocale,
     );
     workspaceTimer = await timerState();
     teamMembers = await listTeamMembers();
     labels = await listLabels();
     milestones = await listMilestones();
 
-    if (selectedProjectId && projects.some((project) => project.id === selectedProjectId)) {
+    if (
+      selectedProjectId &&
+      projects.some((project) => project.id === selectedProjectId)
+    ) {
       await refreshProjectData(selectedProjectId);
     } else if (projects[0]) {
       selectedProjectId = projects[0].id;
@@ -580,6 +686,7 @@
     } else {
       selectedProjectId = "";
       selectedTaskId = "";
+      resetAttachmentPreviewState();
       tasks = [];
       taskDependencies = [];
       taskTreeRows = [];
@@ -606,7 +713,7 @@
       nextRecurringRules,
       nextTimeEntries,
       nextTimer,
-      nextAttachments
+      nextAttachments,
     ] = await Promise.all([
       listTasks(projectId),
       listTaskDependencies(projectId),
@@ -618,7 +725,7 @@
       listRecurringTaskRules(projectId),
       timeEntries(projectId),
       timerState(),
-      listAttachments(projectId)
+      listAttachments(projectId),
     ]);
 
     tasks = nextTasks;
@@ -632,9 +739,13 @@
     recentTimeEntries = nextTimeEntries;
     workspaceTimer = nextTimer;
     attachments = nextAttachments;
+    resetAttachmentPreviewState();
 
     if (activeSearchQuery) {
-      searchResults = await searchTasks({ query: activeSearchQuery, project_id: projectId });
+      searchResults = await searchTasks({
+        query: activeSearchQuery,
+        project_id: projectId,
+      });
     } else {
       searchResults = [];
     }
@@ -649,7 +760,7 @@
       await createWorkspace({
         workspace_path: createPath,
         encrypted: createEncrypted,
-        passphrase: createEncrypted ? createPassphrase : null
+        passphrase: createEncrypted ? createPassphrase : null,
       });
       openPath = createPath;
       openEncrypted = createEncrypted;
@@ -662,7 +773,7 @@
       await openWorkspace({
         workspace_path: openPath,
         encrypted: openEncrypted,
-        passphrase: openEncrypted ? openPassphrase : null
+        passphrase: openEncrypted ? openPassphrase : null,
       });
       await refreshWorkspaceData();
     });
@@ -673,7 +784,7 @@
       const path = await pickSavePath({
         title: t("dialog.workspaceCreate"),
         defaultPath: createPath || "900project.sqlite",
-        filters: WORKSPACE_DIALOG_FILTERS
+        filters: WORKSPACE_DIALOG_FILTERS,
       });
 
       if (path) {
@@ -686,8 +797,9 @@
     await browse(async () => {
       const path = await pickOpenPath({
         title: t("dialog.workspaceOpen"),
-        defaultPath: openPath || createPath || status?.workspace_path || undefined,
-        filters: WORKSPACE_DIALOG_FILTERS
+        defaultPath:
+          openPath || createPath || status?.workspace_path || undefined,
+        filters: WORKSPACE_DIALOG_FILTERS,
       });
 
       if (path) {
@@ -708,7 +820,7 @@
         description: projectDescription || null,
         template_id: selectedTemplateId || null,
         budget_amount: projectBudgetAmount ? Number(projectBudgetAmount) : null,
-        budget_currency: projectBudgetAmount ? projectBudgetCurrency : null
+        budget_currency: projectBudgetAmount ? projectBudgetCurrency : null,
       });
       projectName = "";
       projectDescription = "";
@@ -730,8 +842,12 @@
         name: selectedProject.name,
         description: selectedProject.description,
         status: selectedProject.status,
-        budget_amount: projectBudgetEditAmount ? Number(projectBudgetEditAmount) : null,
-        budget_currency: projectBudgetEditAmount ? projectBudgetEditCurrency : null
+        budget_amount: projectBudgetEditAmount
+          ? Number(projectBudgetEditAmount)
+          : null,
+        budget_currency: projectBudgetEditAmount
+          ? projectBudgetEditCurrency
+          : null,
       });
       projects = await listProjects();
       await refreshProjectData(selectedProject.id);
@@ -753,7 +869,7 @@
         project_id: selectedProjectId,
         name: budgetCategoryName,
         amount_minor: budgetCategoryAmount ? Number(budgetCategoryAmount) : 0,
-        notes: budgetCategoryNotes || null
+        notes: budgetCategoryNotes || null,
       });
       budgetCategoryName = "";
       budgetCategoryAmount = "";
@@ -792,8 +908,10 @@
         project_id: selectedProjectId,
         category_id: budgetAllocationCategoryId,
         donor_name: budgetAllocationDonorName,
-        amount_minor: budgetAllocationAmount ? Number(budgetAllocationAmount) : 0,
-        notes: budgetAllocationNotes || null
+        amount_minor: budgetAllocationAmount
+          ? Number(budgetAllocationAmount)
+          : 0,
+        notes: budgetAllocationNotes || null,
       });
       budgetAllocationDonorName = "";
       budgetAllocationAmount = "";
@@ -831,12 +949,20 @@
         status: recurrenceStatus,
         priority: recurrencePriority,
         assignee_id: recurrenceAssigneeId || null,
-        estimated_minutes: recurrenceEstimatedMinutes ? Number(recurrenceEstimatedMinutes) : null,
+        estimated_minutes: recurrenceEstimatedMinutes
+          ? Number(recurrenceEstimatedMinutes)
+          : null,
         frequency: recurrenceFrequency,
-        interval_count: recurrenceIntervalCount ? Number(recurrenceIntervalCount) : 1,
+        interval_count: recurrenceIntervalCount
+          ? Number(recurrenceIntervalCount)
+          : 1,
         next_run_date: recurrenceNextRunDate,
-        start_date_offset_days: recurrenceStartOffsetDays ? Number(recurrenceStartOffsetDays) : 0,
-        due_date_offset_days: recurrenceDueOffsetDays ? Number(recurrenceDueOffsetDays) : null
+        start_date_offset_days: recurrenceStartOffsetDays
+          ? Number(recurrenceStartOffsetDays)
+          : 0,
+        due_date_offset_days: recurrenceDueOffsetDays
+          ? Number(recurrenceDueOffsetDays)
+          : null,
       });
       recurrenceTitle = "";
       recurrenceDescription = "";
@@ -883,7 +1009,7 @@
         description: project.description,
         status: project.status,
         budget_amount: project.budget_amount,
-        budget_currency: project.budget_currency
+        budget_currency: project.budget_currency,
       });
       await refreshWorkspaceData();
     });
@@ -917,7 +1043,9 @@
         assignee_id: taskAssigneeId || null,
         start_date: taskStartDate || null,
         due_date: taskDueDate || null,
-        estimated_minutes: taskEstimatedMinutes ? Number(taskEstimatedMinutes) : null
+        estimated_minutes: taskEstimatedMinutes
+          ? Number(taskEstimatedMinutes)
+          : null,
       });
       taskTitle = "";
       taskDescription = "";
@@ -962,7 +1090,7 @@
           assignee_id: task.assignee_id,
           start_date: task.start_date,
           due_date: task.due_date,
-          estimated_minutes: task.estimated_minutes
+          estimated_minutes: task.estimated_minutes,
         });
       }
 
@@ -994,7 +1122,7 @@
         predecessor_id: dependencyPredecessorId,
         successor_id: dependencySuccessorId,
         dependency_type: dependencyType,
-        lag_minutes: dependencyLagMinutes ? Number(dependencyLagMinutes) : 0
+        lag_minutes: dependencyLagMinutes ? Number(dependencyLagMinutes) : 0,
       });
       dependencyType = "finish_to_start";
       dependencyLagMinutes = "0";
@@ -1023,7 +1151,10 @@
     await run(async () => {
       activeSearchQuery = searchQuery.trim();
       searchResults = activeSearchQuery
-        ? await searchTasks({ query: activeSearchQuery, project_id: selectedProjectId })
+        ? await searchTasks({
+            query: activeSearchQuery,
+            project_id: selectedProjectId,
+          })
         : [];
     });
   }
@@ -1045,7 +1176,7 @@
         name: teamMemberName,
         email: teamMemberEmail || null,
         role: teamMemberRole,
-        avatar_color: teamMemberColor || null
+        avatar_color: teamMemberColor || null,
       });
       teamMemberName = "";
       teamMemberEmail = "";
@@ -1070,7 +1201,7 @@
       await createLabel({
         name: labelName,
         color: labelColor,
-        project_id: selectedProjectId || null
+        project_id: selectedProjectId || null,
       });
       labelName = "";
       await refreshWorkspaceData();
@@ -1100,7 +1231,7 @@
         project_id: selectedProjectId,
         title: milestoneTitle,
         due_date: milestoneDueDate || null,
-        status: milestoneStatus
+        status: milestoneStatus,
       });
       milestoneTitle = "";
       milestoneDueDate = "";
@@ -1131,7 +1262,7 @@
         project_id: selectedProjectId,
         task_id: attachmentTaskId || null,
         source_path: attachmentSourcePath.trim(),
-        file_name: attachmentFileName.trim() || null
+        file_name: attachmentFileName.trim() || null,
       });
       attachmentSourcePath = "";
       attachmentFileName = "";
@@ -1153,7 +1284,7 @@
       await updateAttachment({
         id: attachment.id,
         project_id: attachment.project_id,
-        task_id: attachmentScopeSelections[attachment.id] || null
+        task_id: attachmentScopeSelections[attachment.id] || null,
       });
       await refreshProjectData(attachment.project_id);
     });
@@ -1171,11 +1302,41 @@
     });
   }
 
+  async function handleToggleAttachmentPreview(attachmentId: string) {
+    if (expandedAttachmentPreviewId === attachmentId) {
+      expandedAttachmentPreviewId = "";
+      return;
+    }
+
+    expandedAttachmentPreviewId = attachmentId;
+    if (attachmentPreviewById[attachmentId]) {
+      return;
+    }
+
+    error = "";
+    attachmentPreviewLoadingId = attachmentId;
+
+    try {
+      attachmentPreviewById = {
+        ...attachmentPreviewById,
+        [attachmentId]: await previewAttachment(attachmentId),
+      };
+    } catch (cause) {
+      expandedAttachmentPreviewId = "";
+      error = cause instanceof Error ? cause.message : String(cause);
+    } finally {
+      if (attachmentPreviewLoadingId === attachmentId) {
+        attachmentPreviewLoadingId = "";
+      }
+    }
+  }
+
   async function handleBrowseAttachmentSource() {
     await browse(async () => {
       const path = await pickOpenPath({
         title: t("dialog.attachmentOpen"),
-        defaultPath: attachmentSourcePath || status?.workspace_path || undefined
+        defaultPath:
+          attachmentSourcePath || status?.workspace_path || undefined,
       });
 
       if (path) {
@@ -1193,7 +1354,7 @@
     await run(async () => {
       workspaceTimer = await startTimer({
         task_id: selectedTask.id,
-        member_id: selectedTask.assignee_id
+        member_id: selectedTask.assignee_id,
       });
       if (selectedProjectId) {
         await refreshProjectData(selectedProjectId);
@@ -1241,7 +1402,7 @@
       const pinHash = appLockEnabled ? await hashPin(appLockPin.trim()) : null;
       appLockStatus = await configureAppLock({
         enabled: appLockEnabled,
-        pin_hash: pinHash
+        pin_hash: pinHash,
       });
       appLockPin = "";
       await refreshWorkspaceData();
@@ -1255,7 +1416,9 @@
     }
 
     await run(async () => {
-      appLockStatus = await unlockAppLock({ pin_hash: await hashPin(unlockPin.trim()) });
+      appLockStatus = await unlockAppLock({
+        pin_hash: await hashPin(unlockPin.trim()),
+      });
       unlockPin = "";
       await refreshWorkspaceData();
     });
@@ -1282,7 +1445,7 @@
     await run(async () => {
       await exportProjectPdf({
         project_id: selectedProjectId,
-        output_path: pdfOutputPath.trim()
+        output_path: pdfOutputPath.trim(),
       });
     });
   }
@@ -1292,7 +1455,7 @@
       const path = await pickSavePath({
         title: t("dialog.pdfSave"),
         defaultPath: pdfOutputPath || suggestedPdfOutputPath || undefined,
-        filters: PDF_DIALOG_FILTERS
+        filters: PDF_DIALOG_FILTERS,
       });
 
       if (path) {
@@ -1315,7 +1478,7 @@
     await run(async () => {
       await exportProjectReportCsv({
         project_id: selectedProjectId,
-        output_path: reportCsvOutputPath.trim()
+        output_path: reportCsvOutputPath.trim(),
       });
     });
   }
@@ -1324,8 +1487,9 @@
     await browse(async () => {
       const path = await pickSavePath({
         title: t("dialog.reportCsvSave"),
-        defaultPath: reportCsvOutputPath || suggestedReportCsvOutputPath || undefined,
-        filters: REPORT_CSV_DIALOG_FILTERS
+        defaultPath:
+          reportCsvOutputPath || suggestedReportCsvOutputPath || undefined,
+        filters: REPORT_CSV_DIALOG_FILTERS,
       });
 
       if (path) {
@@ -1350,7 +1514,7 @@
       const path = await pickSavePath({
         title: t("dialog.backupSave"),
         defaultPath: backupOutputPath || suggestedBackupOutputPath || undefined,
-        filters: WORKSPACE_DIALOG_FILTERS
+        filters: WORKSPACE_DIALOG_FILTERS,
       });
 
       if (path) {
@@ -1373,7 +1537,7 @@
     await run(async () => {
       await exportProjectBundle({
         project_id: selectedProjectId,
-        output_path: bundleOutputPath.trim()
+        output_path: bundleOutputPath.trim(),
       });
     });
   }
@@ -1383,7 +1547,7 @@
       const path = await pickSavePath({
         title: t("dialog.bundleExport"),
         defaultPath: bundleOutputPath || suggestedBundleOutputPath || undefined,
-        filters: BUNDLE_DIALOG_FILTERS
+        filters: BUNDLE_DIALOG_FILTERS,
       });
 
       if (path) {
@@ -1401,9 +1565,10 @@
     await run(async () => {
       lastImportResult = await importProjectBundle({
         input_path: bundleInputPath.trim(),
-        resolutions: []
+        resolutions: [],
       });
       importResolutionSelections = {};
+      resetImportConflictPreviewState();
       await refreshWorkspaceData();
     });
   }
@@ -1418,21 +1583,23 @@
       return;
     }
     if (pendingImportResolutions.length !== lastImportResult.conflicts.length) {
-      error = "Select one resolution for each conflict before retrying the import.";
+      error =
+        "Select one resolution for each conflict before retrying the import.";
       return;
     }
 
     await run(async () => {
       lastImportResult = await importProjectBundle({
         input_path: bundleInputPath.trim(),
-        resolutions: pendingImportResolutions
+        resolutions: pendingImportResolutions,
       });
+      resetImportConflictPreviewState();
       importResolutionSelections =
         lastImportResult.conflicts.length === 0
           ? {}
           : retainMatchingResolutionSelections(
               lastImportResult.conflicts,
-              importResolutionSelections
+              importResolutionSelections,
             );
       await refreshWorkspaceData();
     });
@@ -1440,29 +1607,30 @@
 
   function handleSelectImportResolution(
     conflict: ConflictSummary,
-    strategy: ImportConflictResolutionStrategy
+    strategy: ImportConflictResolutionStrategy,
   ) {
     importResolutionSelections = {
       ...importResolutionSelections,
-      [conflictResolutionKey(conflict)]: strategy
+      [conflictResolutionKey(conflict)]: strategy,
     };
   }
 
   function handleApplyResolutionGroup(
     reason: string,
-    strategy: ImportConflictResolutionStrategy
+    strategy: ImportConflictResolutionStrategy,
   ) {
     importResolutionSelections = applyResolutionToReason(
       lastImportResult?.conflicts ?? [],
       importResolutionSelections,
       reason,
-      strategy
+      strategy,
     );
   }
 
   function canFocusImportConflict(conflict: ConflictSummary) {
     return Boolean(
-      conflict.project_id && projects.some((project) => project.id === conflict.project_id)
+      conflict.project_id &&
+      projects.some((project) => project.id === conflict.project_id),
     );
   }
 
@@ -1485,37 +1653,139 @@
     });
   }
 
-  function canOpenImportConflictAttachment(conflict: ConflictSummary) {
-    return conflict.entity_type === "attachments" && conflict.local_operation !== "delete";
+  function canOpenLocalImportConflictAttachment(conflict: ConflictSummary) {
+    return conflictHasLocalAttachment(conflict);
   }
 
-  async function handleOpenImportConflictAttachment(conflict: ConflictSummary) {
-    if (!canOpenImportConflictAttachment(conflict)) {
+  async function handleOpenLocalImportConflictAttachment(
+    conflict: ConflictSummary,
+  ) {
+    if (!canOpenLocalImportConflictAttachment(conflict)) {
       return;
     }
 
     await handleOpenAttachment(conflict.entity_id);
   }
 
-  async function handleRevealImportConflictAttachment(conflict: ConflictSummary) {
-    if (!canOpenImportConflictAttachment(conflict)) {
+  async function handleRevealLocalImportConflictAttachment(
+    conflict: ConflictSummary,
+  ) {
+    if (!canOpenLocalImportConflictAttachment(conflict)) {
       return;
     }
 
     await handleRevealAttachment(conflict.entity_id);
   }
 
+  async function handleOpenIncomingImportConflictAttachment(
+    conflict: ConflictSummary,
+  ) {
+    if (!conflictHasIncomingAttachment(conflict)) {
+      return;
+    }
+
+    await run(async () => {
+      await openImportConflictAttachment(conflict.entity_id);
+    });
+  }
+
+  async function handleRevealIncomingImportConflictAttachment(
+    conflict: ConflictSummary,
+  ) {
+    if (!conflictHasIncomingAttachment(conflict)) {
+      return;
+    }
+
+    await run(async () => {
+      await revealImportConflictAttachment(conflict.entity_id);
+    });
+  }
+
+  async function handleToggleImportConflictLocalPreview(
+    conflict: ConflictSummary,
+  ) {
+    if (!conflictHasLocalAttachment(conflict)) {
+      return;
+    }
+
+    if (expandedConflictLocalPreviewId === conflict.entity_id) {
+      expandedConflictLocalPreviewId = "";
+      return;
+    }
+
+    expandedConflictLocalPreviewId = conflict.entity_id;
+    if (conflictLocalPreviewById[conflict.entity_id]) {
+      return;
+    }
+
+    error = "";
+    conflictLocalPreviewLoadingId = conflict.entity_id;
+
+    try {
+      conflictLocalPreviewById = {
+        ...conflictLocalPreviewById,
+        [conflict.entity_id]: await previewAttachment(conflict.entity_id),
+      };
+    } catch (cause) {
+      expandedConflictLocalPreviewId = "";
+      error = cause instanceof Error ? cause.message : String(cause);
+    } finally {
+      if (conflictLocalPreviewLoadingId === conflict.entity_id) {
+        conflictLocalPreviewLoadingId = "";
+      }
+    }
+  }
+
+  async function handleToggleImportConflictIncomingPreview(
+    conflict: ConflictSummary,
+  ) {
+    if (!conflictHasIncomingAttachment(conflict)) {
+      return;
+    }
+
+    if (expandedConflictIncomingPreviewId === conflict.entity_id) {
+      expandedConflictIncomingPreviewId = "";
+      return;
+    }
+
+    expandedConflictIncomingPreviewId = conflict.entity_id;
+    if (conflictIncomingPreviewById[conflict.entity_id]) {
+      return;
+    }
+
+    error = "";
+    conflictIncomingPreviewLoadingId = conflict.entity_id;
+
+    try {
+      conflictIncomingPreviewById = {
+        ...conflictIncomingPreviewById,
+        [conflict.entity_id]: await previewImportConflictAttachment(
+          conflict.entity_id,
+        ),
+      };
+    } catch (cause) {
+      expandedConflictIncomingPreviewId = "";
+      error = cause instanceof Error ? cause.message : String(cause);
+    } finally {
+      if (conflictIncomingPreviewLoadingId === conflict.entity_id) {
+        conflictIncomingPreviewLoadingId = "";
+      }
+    }
+  }
+
   function hasImportConflictDetails(conflict: ConflictSummary) {
     return (
       conflict.field_diffs.length > 0 ||
       canFocusImportConflict(conflict) ||
-      canOpenImportConflictAttachment(conflict)
+      conflictHasLocalAttachment(conflict) ||
+      conflictHasIncomingAttachment(conflict)
     );
   }
 
   function clearImportReport() {
     lastImportResult = null;
     importResolutionSelections = {};
+    resetImportConflictPreviewState();
   }
 
   async function handleBrowseBundleInputPath() {
@@ -1523,7 +1793,7 @@
       const path = await pickOpenPath({
         title: t("dialog.bundleImport"),
         defaultPath: bundleInputPath || status?.workspace_path || undefined,
-        filters: BUNDLE_DIALOG_FILTERS
+        filters: BUNDLE_DIALOG_FILTERS,
       });
 
       if (path) {
@@ -1532,7 +1802,11 @@
     });
   }
 
-  function startGanttDrag(taskId: string, mode: GanttDragMode, event: PointerEvent) {
+  function startGanttDrag(
+    taskId: string,
+    mode: GanttDragMode,
+    event: PointerEvent,
+  ) {
     if (loading) {
       return;
     }
@@ -1577,7 +1851,7 @@
         assignee_id: updatedTask.assignee_id,
         start_date: updatedTask.start_date,
         due_date: updatedTask.due_date,
-        estimated_minutes: updatedTask.estimated_minutes
+        estimated_minutes: updatedTask.estimated_minutes,
       });
       await refreshProjectData(selectedProjectId);
     });
@@ -1600,7 +1874,9 @@
       return "Unassigned";
     }
 
-    return teamMembers.find((member) => member.id === assigneeId)?.name ?? "Unknown";
+    return (
+      teamMembers.find((member) => member.id === assigneeId)?.name ?? "Unknown"
+    );
   }
 
   function canMoveTask(task: TaskSummary, direction: TaskMoveDirection) {
@@ -1612,12 +1888,22 @@
       return t("template.custom");
     }
 
-    const template = projectTemplates.find((candidate) => candidate.id === templateId);
-    return localizeTemplateName(currentLocale, templateId, template?.name ?? templateId);
+    const template = projectTemplates.find(
+      (candidate) => candidate.id === templateId,
+    );
+    return localizeTemplateName(
+      currentLocale,
+      templateId,
+      template?.name ?? templateId,
+    );
   }
 
   function templateDescription(template: ProjectTemplateSummary) {
-    return localizeTemplateDescription(currentLocale, template.id, template.description);
+    return localizeTemplateDescription(
+      currentLocale,
+      template.id,
+      template.description,
+    );
   }
 
   function templateSectorLabel(template: ProjectTemplateSummary) {
@@ -1625,12 +1911,23 @@
   }
 
   function buildPdfOutputPath(workspacePath: string, projectName: string) {
-    const slug = projectName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const slug = projectName
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
     return `${workspacePath}.${slug || "project"}-report.pdf`;
   }
 
-  function buildReportCsvOutputPath(workspacePath: string, projectName: string) {
-    const slug = projectName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  function buildReportCsvOutputPath(
+    workspacePath: string,
+    projectName: string,
+  ) {
+    const slug = projectName
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
     return `${workspacePath}.${slug || "project"}-report.csv`;
   }
 
@@ -1639,11 +1936,19 @@
   }
 
   function buildBundleOutputPath(workspacePath: string, projectName: string) {
-    const slug = projectName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const slug = projectName
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
     return `${workspacePath}.${slug || "project"}.900proj`;
   }
 
-  function applySuggestedPath(currentValue: string, previousSuggested: string, nextSuggested: string) {
+  function applySuggestedPath(
+    currentValue: string,
+    previousSuggested: string,
+    nextSuggested: string,
+  ) {
     if (!currentValue.trim() || currentValue === previousSuggested) {
       return nextSuggested;
     }
@@ -1691,23 +1996,34 @@
     return attachmentScopeSelections[attachmentId] ?? "";
   }
 
-  function handleAttachmentScopeSelectionChange(attachmentId: string, taskId: string) {
+  function handleAttachmentScopeSelectionChange(
+    attachmentId: string,
+    taskId: string,
+  ) {
     attachmentScopeSelections = {
       ...attachmentScopeSelections,
-      [attachmentId]: taskId
+      [attachmentId]: taskId,
     };
   }
 
-  function formatImportConflictVersions(conflict: ImportProjectBundleResult["conflicts"][number]) {
-    const localOperation = translateImportConflictOperation(currentLocale, conflict.local_operation);
+  function formatImportConflictVersions(
+    conflict: ImportProjectBundleResult["conflicts"][number],
+  ) {
+    const localOperation = translateImportConflictOperation(
+      currentLocale,
+      conflict.local_operation,
+    );
     const incomingOperation = translateImportConflictOperation(
       currentLocale,
-      conflict.incoming_operation
+      conflict.incoming_operation,
     );
     return `${t("transfer.localVersion")} ${localOperation} ${conflict.local_version ?? t("common.none")} / ${t("transfer.incomingVersion")} ${incomingOperation} ${conflict.incoming_version}`;
   }
 
-  function formatImportConflictFieldValue(value: string | null, operation: string | null) {
+  function formatImportConflictFieldValue(
+    value: string | null,
+    operation: string | null,
+  ) {
     if (operation === "delete") {
       return t("transfer.deletedState");
     }
@@ -1715,8 +2031,14 @@
     return value && value.trim().length > 0 ? value : t("common.none");
   }
 
-  function formatImportConflictFieldLabel(diff: ConflictSummary["field_diffs"][number]) {
-    return translateImportConflictFieldLabel(currentLocale, diff.field, diff.label);
+  function formatImportConflictFieldLabel(
+    diff: ConflictSummary["field_diffs"][number],
+  ) {
+    return translateImportConflictFieldLabel(
+      currentLocale,
+      diff.field,
+      diff.label,
+    );
   }
 
   function formatBytes(value: number) {
@@ -1731,6 +2053,21 @@
     return `${(value / (1024 * 1024)).toFixed(1)} MB`;
   }
 
+  function attachmentPreviewReasonLabel(preview: AttachmentPreview) {
+    switch (preview.reason) {
+      case "too_large":
+        return t("attachments.previewTooLarge");
+      case "unsupported_type":
+        return t("attachments.previewUnsupported");
+      case "binary_text":
+        return t("attachments.previewBinaryText");
+      default:
+        return preview.kind === "unsupported"
+          ? t("attachments.previewUnsupported")
+          : "";
+    }
+  }
+
   function formatDuration(durationMs: number) {
     const totalMinutes = Math.max(0, Math.floor(durationMs / 60000));
     const hours = Math.floor(totalMinutes / 60);
@@ -1742,8 +2079,13 @@
   }
 
   async function hashPin(pin: string) {
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(pin));
-    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    const digest = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(pin),
+    );
+    return Array.from(new Uint8Array(digest), (byte) =>
+      byte.toString(16).padStart(2, "0"),
+    ).join("");
   }
 
   onMount(() => {
@@ -1752,7 +2094,9 @@
         return;
       }
 
-      ganttDragUnits = Math.round((event.clientX - ganttDragState.originX) / ganttModel.unitWidth);
+      ganttDragUnits = Math.round(
+        (event.clientX - ganttDragState.originX) / ganttModel.unitWidth,
+      );
     };
 
     const handlePointerUp = () => {
@@ -1791,8 +2135,15 @@
       <label>
         {t("workspace.sqlitePath")}
         <div class="path-picker">
-          <input bind:value={createPath} placeholder="/path/to/workspace/900project.sqlite" />
-          <button class="secondary-button" disabled={loading} on:click={handleBrowseCreateWorkspace}>
+          <input
+            bind:value={createPath}
+            placeholder="/path/to/workspace/900project.sqlite"
+          />
+          <button
+            class="secondary-button"
+            disabled={loading}
+            on:click={handleBrowseCreateWorkspace}
+          >
             {t("common.browse")}
           </button>
         </div>
@@ -1808,7 +2159,9 @@
           <input bind:value={createPassphrase} type="password" />
         </label>
       {/if}
-      <button disabled={loading} on:click={handleCreateWorkspace}>{t("common.create")}</button>
+      <button disabled={loading} on:click={handleCreateWorkspace}
+        >{t("common.create")}</button
+      >
     </section>
 
     <section class="panel">
@@ -1816,8 +2169,15 @@
       <label>
         {t("workspace.sqlitePath")}
         <div class="path-picker">
-          <input bind:value={openPath} placeholder="/path/to/workspace/900project.sqlite" />
-          <button class="secondary-button" disabled={loading} on:click={handleBrowseOpenWorkspace}>
+          <input
+            bind:value={openPath}
+            placeholder="/path/to/workspace/900project.sqlite"
+          />
+          <button
+            class="secondary-button"
+            disabled={loading}
+            on:click={handleBrowseOpenWorkspace}
+          >
             {t("common.browse")}
           </button>
         </div>
@@ -1833,7 +2193,9 @@
           <input bind:value={openPassphrase} type="password" />
         </label>
       {/if}
-      <button disabled={loading} on:click={handleOpenWorkspace}>{t("common.open")}</button>
+      <button disabled={loading} on:click={handleOpenWorkspace}
+        >{t("common.open")}</button
+      >
     </section>
 
     {#if error}
@@ -1850,7 +2212,11 @@
         <p class="eyebrow">Sprint 12</p>
         <h2>{t("hero.title")}</h2>
       </div>
-      <div class:locked={appLockStatus.locked} class:open={status?.is_open && !appLockStatus.locked} class="status-pill">
+      <div
+        class:locked={appLockStatus.locked}
+        class:open={status?.is_open && !appLockStatus.locked}
+        class="status-pill"
+      >
         {#if appLockStatus.locked}
           {t("common.locked")}
         {:else}
@@ -1890,1702 +2256,2537 @@
             <input bind:value={unlockPin} type="password" />
           </label>
           <div class="row-actions">
-            <button disabled={loading || !status?.is_open} on:click={handleUnlockWorkspace}>
+            <button
+              disabled={loading || !status?.is_open}
+              on:click={handleUnlockWorkspace}
+            >
               {t("lock.unlock")}
             </button>
           </div>
         </article>
       </section>
     {:else}
-
-    <section class="workspace-panel">
-      <article class="panel data-panel">
-        <div class="section-header">
-          <div>
-            <p class="eyebrow">Projects</p>
-            <h2>Project roster</h2>
-          </div>
-          <div class="project-meta">
-            <strong>{selectedProject?.name ?? "No project selected"}</strong>
-            <small>{selectedProject?.description ?? "Select a project to load its workflow."}</small>
-          </div>
-        </div>
-
-        <div class="project-tabs">
-          {#each projects as project}
-            <button
-              class:selected={project.id === selectedProjectId}
-              on:click={() => handleSelectProject(project.id)}
-            >
-              {project.name}
-            </button>
-          {/each}
-        </div>
-
-        <div class="task-list">
-          {#each projects as project}
-            <div class="task-row">
-              <div>
-                <strong>{project.name}</strong>
-                <p>{project.status} · {templateName(project.template_id)} · {projectTaskSummary(project.id)}</p>
-                <p>Updated {formatLocalizedDateTime(project.updated_at)}</p>
-              </div>
-              <div class="row-actions">
-                <button on:click={() => handleArchiveProject(project.id)}>Archive</button>
-                <button on:click={() => handleUpdateProject(project)}>Refresh</button>
-                <button on:click={() => handleDeleteProject(project.id)}>Delete</button>
-              </div>
-            </div>
-          {/each}
-        </div>
-      </article>
-
-      <div class="stack">
-        <article class="panel">
-          <p class="eyebrow">Create project</p>
-          <label>
-            Project name
-            <input bind:value={projectName} placeholder="Community health rollout" />
-          </label>
-          <label>
-            Description
-            <textarea bind:value={projectDescription}></textarea>
-          </label>
-          <label>
-            Template
-            <select bind:value={selectedTemplateId}>
-              {#each projectTemplates as template}
-                <option value={template.id}>
-                  {localizeTemplateName(currentLocale, template.id, template.name)}
-                </option>
-              {/each}
-            </select>
-          </label>
-          <div class="two-up">
-            <label>
-              Budget amount
-              <input bind:value={projectBudgetAmount} inputmode="numeric" />
-            </label>
-            <label>
-              Currency
-              <input bind:value={projectBudgetCurrency} />
-            </label>
-          </div>
-          <button disabled={loading} on:click={handleCreateProject}>Add project</button>
-        </article>
-
-        <article class="panel">
-          <p class="eyebrow">Project dashboard</p>
-          <div class="metric-grid">
-            <div class="metric-tile">
-              <span>Template</span>
-              <strong>{selectedProject ? templateName(selectedProject.template_id) : t("template.noneSelected")}</strong>
-            </div>
-            <div class="metric-tile">
-              <span>Total tasks</span>
-              <strong>{formatLocalizedNumber(projectDashboardSummary?.total_tasks ?? 0)}</strong>
-            </div>
-            <div class="metric-tile">
-              <span>Done</span>
-              <strong>{formatLocalizedNumber(projectDashboardSummary?.completed_tasks ?? 0)}</strong>
-            </div>
-            <div class="metric-tile">
-              <span>In progress</span>
-              <strong>{formatLocalizedNumber(projectDashboardSummary?.in_progress_tasks ?? 0)}</strong>
-            </div>
-            <div class="metric-tile">
-              <span>Overdue</span>
-              <strong>{formatLocalizedNumber(projectDashboardSummary?.overdue_tasks ?? 0)}</strong>
-            </div>
-            <div class="metric-tile">
-              <span>Tracked time</span>
-              <strong>{formatDuration(projectDashboardSummary?.tracked_duration_ms ?? 0)}</strong>
-            </div>
-          </div>
-          <div class="detail-grid">
+      <section class="workspace-panel">
+        <article class="panel data-panel">
+          <div class="section-header">
             <div>
-              <span>Milestones</span>
-              <strong>{formatLocalizedNumber(projectDashboardSummary?.milestone_count ?? visibleMilestones.length)}</strong>
+              <p class="eyebrow">Projects</p>
+              <h2>Project roster</h2>
             </div>
-            <div>
-              <span>Budget</span>
-              <strong>
-                {selectedProject?.budget_amount !== null && selectedProject?.budget_currency
-                  ? `${formatLocalizedNumber(selectedProject.budget_amount)} ${selectedProject.budget_currency}`
-                  : "Not set"}
-              </strong>
-            </div>
-          </div>
-        </article>
-      </div>
-    </section>
-
-    <section class="workspace-panel">
-      <article class="panel data-panel">
-        <div class="section-header">
-          <div>
-            <p class="eyebrow">Tasks</p>
-            <h2>{selectedProject ? `${selectedProject.name} workflow` : "Task workspace"}</h2>
-          </div>
-          <div class="segmented">
-            <button class:selected={taskViewMode === "kanban"} on:click={() => (taskViewMode = "kanban")}>
-              Kanban
-            </button>
-            <button class:selected={taskViewMode === "list"} on:click={() => (taskViewMode = "list")}>
-              List
-            </button>
-            <button class:selected={taskViewMode === "gantt"} on:click={() => (taskViewMode = "gantt")}>
-              Gantt
-            </button>
-            <button
-              class:selected={taskViewMode === "calendar"}
-              on:click={() => (taskViewMode = "calendar")}
-            >
-              Calendar
-            </button>
-          </div>
-        </div>
-
-        <div class="toolbar-grid">
-          <label class="toolbar-search">
-            Search tasks
-            <input bind:value={searchQuery} placeholder="kickoff donor review" />
-          </label>
-          <div class="toolbar-actions">
-            <button disabled={loading || !selectedProjectId} on:click={handleSearch}>Search</button>
-            <button class="secondary-button" disabled={!activeSearchQuery} on:click={clearSearch}>
-              Clear
-            </button>
-          </div>
-          <label>
-            Status filter
-            <select bind:value={statusFilter}>
-              <option value="all">All statuses</option>
-              {#each taskStatusOptions as option}
-                <option value={option.value}>{option.label}</option>
-              {/each}
-            </select>
-          </label>
-          <label>
-            Assignee filter
-            <select bind:value={assigneeFilter}>
-              <option value="all">Anyone</option>
-              <option value="unassigned">Unassigned</option>
-              {#each teamMembers as member}
-                <option value={member.id}>{member.name}</option>
-              {/each}
-            </select>
-          </label>
-        </div>
-
-        <p class="panel-note">
-          {#if activeSearchQuery}
-            Search for "{activeSearchQuery}" matched {formatLocalizedNumber(searchResults.length)} tasks in this
-            project.
-          {:else}
-            Shared filters drive the list, Kanban, Gantt, and calendar views while Sprint 10
-            layers reporting and dated planning on top of the same task model.
-          {/if}
-        </p>
-
-        {#if taskViewMode === "gantt"}
-          <div class="zoom-toolbar">
-            <p class="eyebrow">Zoom</p>
-            <div class="row-actions">
-              <div class="segmented">
-                {#each GANTT_ZOOM_LEVELS as level}
-                  <button class:selected={ganttZoom === level} on:click={() => (ganttZoom = level)}>
-                    {level}
-                  </button>
-                {/each}
-              </div>
-              <button class="secondary-button" on:click={zoomToFitGantt}>Fit</button>
-            </div>
-          </div>
-        {:else if taskViewMode === "calendar"}
-          <div class="zoom-toolbar">
-            <p class="eyebrow">Month</p>
-            <div class="row-actions">
-              <button
-                class="secondary-button"
-                on:click={() => (calendarMonthAnchor = shiftCalendarMonth(calendarMonthAnchor, -1))}
+            <div class="project-meta">
+              <strong>{selectedProject?.name ?? "No project selected"}</strong>
+              <small
+                >{selectedProject?.description ??
+                  "Select a project to load its workflow."}</small
               >
-                Prev
-              </button>
-              <button
-                class="secondary-button"
-                on:click={() => (calendarMonthAnchor = currentCalendarMonthAnchor())}
-              >
-                Today
-              </button>
-              <button
-                class="secondary-button"
-                on:click={() => (calendarMonthAnchor = shiftCalendarMonth(calendarMonthAnchor, 1))}
-              >
-                Next
-              </button>
             </div>
           </div>
-        {/if}
 
-        {#if !selectedProjectId}
-          <p class="empty">Create or select a project to load its tasks.</p>
-        {:else if tasks.length === 0}
-          <p class="empty">Create the first task for this project.</p>
-        {:else if matchingTaskCount === 0}
-          <p class="empty">No tasks match the current search and filter combination.</p>
-        {:else if taskViewMode === "gantt"}
-          {#if ganttModel.rows.length === 0 && ganttModel.milestones.length === 0}
-            <p class="empty">Add start dates, due dates, or milestone dates to render the timeline.</p>
-          {:else}
-            <div class="gantt-frame">
-              <div class="gantt-summary">
-                <strong>{formatLocalizedNumber(ganttModel.rows.length)} scheduled tasks</strong>
-                <small>
-                  {ganttModel.unscheduledCount > 0
-                    ? `${formatLocalizedNumber(ganttModel.unscheduledCount)} visible tasks still need dates.`
-                    : "Every visible task is scheduled."}
-                </small>
-              </div>
-              <p class="panel-note">
-                Drag the bar body to move dates, or drag either handle to resize. Dependencies and
-                critical-path tasks render directly in the same timeline.
-              </p>
+          <div class="project-tabs">
+            {#each projects as project}
+              <button
+                class:selected={project.id === selectedProjectId}
+                on:click={() => handleSelectProject(project.id)}
+              >
+                {project.name}
+              </button>
+            {/each}
+          </div>
 
-              <div class="gantt-shell">
-                <div class="gantt-rows">
-                  <div class="gantt-row-label header">Task</div>
-                  {#if ganttModel.milestones.length > 0}
-                    <div class="gantt-row-label milestones">Milestones</div>
-                  {/if}
-                  {#each ganttModel.rows as row}
-                    <button
-                      class="gantt-row-label"
-                      class:critical={row.isCritical}
-                      class:selected={selectedTaskId === row.id}
-                      on:click={() => (selectedTaskId = row.id)}
-                    >
-                      <span>{row.title}</span>
-                      <small>{getTaskStatusLabel(row.status, currentLocale)}</small>
-                    </button>
-                  {/each}
+          <div class="task-list">
+            {#each projects as project}
+              <div class="task-row">
+                <div>
+                  <strong>{project.name}</strong>
+                  <p>
+                    {project.status} · {templateName(project.template_id)} · {projectTaskSummary(
+                      project.id,
+                    )}
+                  </p>
+                  <p>Updated {formatLocalizedDateTime(project.updated_at)}</p>
                 </div>
-
-                <div class="gantt-canvas">
-                  <svg
-                    aria-label="Project timeline"
-                    height={ganttModel.height}
-                    viewBox={`0 0 ${ganttModel.width} ${ganttModel.height}`}
-                    width={ganttModel.width}
+                <div class="row-actions">
+                  <button on:click={() => handleArchiveProject(project.id)}
+                    >Archive</button
                   >
-                    {#each ganttModel.headers as header}
-                      <rect
-                        fill="rgba(18, 42, 53, 0.92)"
-                        height={ganttModel.headerHeight}
-                        stroke="rgba(125, 161, 170, 0.18)"
-                        width={header.width}
-                        x={header.x}
-                        y="0"
-                      />
-                      <text class="gantt-header-label" x={header.x + 10} y="30">{header.label}</text>
-                      <line
-                        stroke="rgba(125, 161, 170, 0.1)"
-                        x1={header.x}
-                        x2={header.x}
-                        y1={ganttModel.headerHeight}
-                        y2={ganttModel.height}
-                      />
-                    {/each}
-
-                    {#if ganttModel.milestones.length > 0}
-                      <rect
-                        fill="rgba(10, 26, 34, 0.88)"
-                        height={ganttModel.milestoneHeight}
-                        width={ganttModel.width}
-                        x="0"
-                        y={ganttModel.headerHeight}
-                      />
-                      {#each ganttModel.milestones as milestone}
-                        <polygon
-                          fill="#f4c76c"
-                          points={`${milestone.x},${milestone.y - 8} ${milestone.x + 8},${milestone.y} ${milestone.x},${milestone.y + 8} ${milestone.x - 8},${milestone.y}`}
-                        />
-                        <text class="gantt-milestone-label" x={milestone.x + 12} y={milestone.y + 4}>
-                          {milestone.title}
-                        </text>
-                      {/each}
-                    {/if}
-
-                    {#each ganttModel.dependencies as dependency}
-                      <path
-                        class="gantt-dependency"
-                        class:critical={dependency.isCritical}
-                        d={dependency.path}
-                        marker-end="url(#ganttArrow)"
-                      />
-                    {/each}
-
-                    {#each ganttModel.rows as row, index}
-                      <rect
-                        fill={index % 2 === 0 ? "rgba(10, 26, 34, 0.82)" : "rgba(7, 20, 27, 0.82)"}
-                        height={ganttModel.rowHeight}
-                        width={ganttModel.width}
-                        x="0"
-                        y={ganttModel.headerHeight + ganttModel.milestoneHeight + index * ganttModel.rowHeight}
-                      />
-                      <!-- svelte-ignore a11y_no_static_element_interactions -->
-                      <rect
-                        fill={row.isCritical ? "url(#ganttCriticalGradient)" : "url(#ganttBarGradient)"}
-                        height="28"
-                        rx="14"
-                        ry="14"
-                        stroke={selectedTaskId === row.id ? "rgba(255, 255, 255, 0.8)" : "transparent"}
-                        stroke-width="2"
-                        width={row.width}
-                        x={row.x}
-                        y={row.y}
-                        on:pointerdown={(event) => startGanttDrag(row.id, "move", event)}
-                      />
-                      <!-- svelte-ignore a11y_no_static_element_interactions -->
-                      <rect
-                        class="gantt-handle"
-                        height="20"
-                        rx="4"
-                        ry="4"
-                        width="8"
-                        x={row.x - 4}
-                        y={row.y + 4}
-                        on:pointerdown={(event) => startGanttDrag(row.id, "resize-start", event)}
-                      />
-                      <!-- svelte-ignore a11y_no_static_element_interactions -->
-                      <rect
-                        class="gantt-handle"
-                        height="20"
-                        rx="4"
-                        ry="4"
-                        width="8"
-                        x={row.x + row.width - 4}
-                        y={row.y + 4}
-                        on:pointerdown={(event) => startGanttDrag(row.id, "resize-end", event)}
-                      />
-                      <text class="gantt-bar-label" x={row.x + 12} y={row.y + 18}>
-                        {row.startLabel} to {row.endLabel}
-                      </text>
-                    {/each}
-
-                    <defs>
-                      <linearGradient id="ganttBarGradient" x1="0%" x2="100%" y1="0%" y2="0%">
-                        <stop offset="0%" stop-color="#2aa7b5" />
-                        <stop offset="100%" stop-color="#7ecfbe" />
-                      </linearGradient>
-                      <linearGradient id="ganttCriticalGradient" x1="0%" x2="100%" y1="0%" y2="0%">
-                        <stop offset="0%" stop-color="#f4c76c" />
-                        <stop offset="100%" stop-color="#f07b62" />
-                      </linearGradient>
-                      <marker
-                        id="ganttArrow"
-                        fill="#87b4bc"
-                        markerHeight="8"
-                        markerWidth="8"
-                        orient="auto-start-reverse"
-                        refX="7"
-                        refY="4"
-                      >
-                        <path d="M 0 0 L 8 4 L 0 8 z" />
-                      </marker>
-                    </defs>
-                  </svg>
+                  <button on:click={() => handleUpdateProject(project)}
+                    >Refresh</button
+                  >
+                  <button on:click={() => handleDeleteProject(project.id)}
+                    >Delete</button
+                  >
                 </div>
               </div>
-            </div>
-          {/if}
-        {:else if taskViewMode === "calendar"}
-          {#if !calendarModel.weeks.some((week) => week.some((day) => day.events.length > 0))}
-            <p class="empty">Add task start dates, due dates, or milestone dates to populate the calendar.</p>
-          {:else}
-            <div class="calendar-frame">
-              <div class="calendar-header">
-                <strong>{calendarModel.monthLabel}</strong>
-                <small>{formatLocalizedNumber(matchingTaskCount)} filtered tasks visible in this month view.</small>
-              </div>
-              <div class="calendar-weekdays">
-                {#each calendarWeekdayLabels as label}
-                  <div>{label}</div>
-                {/each}
-              </div>
-              <div class="calendar-grid">
-                {#each calendarModel.weeks as week}
-                  {#each week as day}
-                    <article class="calendar-day" class:outside-month={!day.inMonth} class:today={day.isToday}>
-                      <div class="calendar-day-header">
-                        <strong>{day.dayNumber}</strong>
-                        {#if day.isToday}
-                          <span class="task-chip">Today</span>
-                        {/if}
-                      </div>
-                      <div class="calendar-events">
-                        {#each day.events as event}
-                          <button
-                            class="calendar-event"
-                            class:milestone={event.source_type === "milestone"}
-                            class:start={event.source_type === "task_start"}
-                            class:due={event.source_type === "task_due"}
-                            on:click={() =>
-                              event.source_type !== "milestone" && (selectedTaskId = event.source_id)}
-                          >
-                            <strong>{event.title}</strong>
-                            <small>
-                              {calendarEventLabel(event.source_type)}
-                              {#if event.assignee_name}
-                                · {event.assignee_name}
-                              {/if}
-                            </small>
-                          </button>
-                        {/each}
-                      </div>
-                    </article>
-                  {/each}
-                {/each}
-              </div>
-            </div>
-          {/if}
-        {:else if taskViewMode === "list"}
-          <div class="task-scroll">
-            <div class="task-list">
-              {#each visibleTaskTreeRows as row}
-                {@const task = taskLookup.get(row.id)}
-                <article class="task-row task-tree-row" class:selected={selectedTaskId === row.id}>
-                  <div class="task-primary" style={`padding-left: ${0.9 + row.depth * 1.25}rem`}>
-                    <strong>{row.title}</strong>
-                    <div class="task-meta">
-                      <span class="task-chip">{getTaskStatusLabel(row.status, currentLocale)}</span>
-                      <span>{row.priority}</span>
-                      <span>{assigneeLabel(row.assignee_id)}</span>
-                      <span>{row.due_date ? `Due ${row.due_date}` : "No due date"}</span>
-                    </div>
-                  </div>
-                  {#if task}
-                    <div class="row-actions">
-                      <button on:click={() => (selectedTaskId = task.id)}>Select</button>
-                      <button
-                        disabled={!canMoveTask(task, "left")}
-                        on:click={() => handleTaskMove(task.id, "left")}
-                      >
-                        Back
-                      </button>
-                      <button
-                        disabled={!canMoveTask(task, "right")}
-                        on:click={() => handleTaskMove(task.id, "right")}
-                      >
-                        Forward
-                      </button>
-                      <button on:click={() => handleDeleteTask(task.id)}>Delete</button>
-                    </div>
-                  {/if}
-                </article>
-              {/each}
-            </div>
+            {/each}
           </div>
-        {:else}
-          <div class="task-scroll">
-            <div class="kanban-board">
-              {#each boardColumns as column}
-                <section class="kanban-column">
-                  <header class="kanban-column-header">
-                    <div>
-                      <p class="eyebrow">{column.label}</p>
-                      <h3>{formatLocalizedNumber(column.tasks.length)} tasks</h3>
-                    </div>
-                  </header>
+        </article>
 
-                  {#if column.tasks.length === 0}
-                    <p class="empty compact-empty">No tasks in this lane.</p>
-                  {:else}
-                    <div class="kanban-cards">
-                      {#each column.tasks as task}
-                        <article class="kanban-card" class:selected={selectedTaskId === task.id}>
-                          <div class="card-top">
-                            <div>
-                              <strong>{task.title}</strong>
-                              <p>{task.description ?? "No description yet."}</p>
-                            </div>
-                            <button class="secondary-button" on:click={() => (selectedTaskId = task.id)}>
-                              Select
-                            </button>
-                          </div>
-                          <div class="task-meta">
-                            <span class="task-chip">{task.priority}</span>
-                            <span>{assigneeLabel(task.assignee_id)}</span>
-                            <span>{task.due_date ? `Due ${task.due_date}` : "No due date"}</span>
-                          </div>
-                          <div class="row-actions board-actions">
-                            <button
-                              disabled={!canMoveTask(task, "up")}
-                              on:click={() => handleTaskMove(task.id, "up")}
-                            >
-                              Up
-                            </button>
-                            <button
-                              disabled={!canMoveTask(task, "down")}
-                              on:click={() => handleTaskMove(task.id, "down")}
-                            >
-                              Down
-                            </button>
-                            <button
-                              disabled={!canMoveTask(task, "left")}
-                              on:click={() => handleTaskMove(task.id, "left")}
-                            >
-                              Left
-                            </button>
-                            <button
-                              disabled={!canMoveTask(task, "right")}
-                              on:click={() => handleTaskMove(task.id, "right")}
-                            >
-                              Right
-                            </button>
-                          </div>
-                        </article>
-                      {/each}
-                    </div>
-                  {/if}
-                </section>
-              {/each}
-            </div>
-          </div>
-        {/if}
-      </article>
-
-      <div class="stack">
-        <article class="panel">
-          <p class="eyebrow">Create task</p>
-          <label>
-            Title
-            <input bind:value={taskTitle} placeholder="Draft donor reporting backlog" />
-          </label>
-          <label>
-            Description
-            <textarea bind:value={taskDescription}></textarea>
-          </label>
-          <div class="two-up">
+        <div class="stack">
+          <article class="panel">
+            <p class="eyebrow">Create project</p>
             <label>
-              Status
-              <select bind:value={taskStatus}>
+              Project name
+              <input
+                bind:value={projectName}
+                placeholder="Community health rollout"
+              />
+            </label>
+            <label>
+              Description
+              <textarea bind:value={projectDescription}></textarea>
+            </label>
+            <label>
+              Template
+              <select bind:value={selectedTemplateId}>
+                {#each projectTemplates as template}
+                  <option value={template.id}>
+                    {localizeTemplateName(
+                      currentLocale,
+                      template.id,
+                      template.name,
+                    )}
+                  </option>
+                {/each}
+              </select>
+            </label>
+            <div class="two-up">
+              <label>
+                Budget amount
+                <input bind:value={projectBudgetAmount} inputmode="numeric" />
+              </label>
+              <label>
+                Currency
+                <input bind:value={projectBudgetCurrency} />
+              </label>
+            </div>
+            <button disabled={loading} on:click={handleCreateProject}
+              >Add project</button
+            >
+          </article>
+
+          <article class="panel">
+            <p class="eyebrow">Project dashboard</p>
+            <div class="metric-grid">
+              <div class="metric-tile">
+                <span>Template</span>
+                <strong
+                  >{selectedProject
+                    ? templateName(selectedProject.template_id)
+                    : t("template.noneSelected")}</strong
+                >
+              </div>
+              <div class="metric-tile">
+                <span>Total tasks</span>
+                <strong
+                  >{formatLocalizedNumber(
+                    projectDashboardSummary?.total_tasks ?? 0,
+                  )}</strong
+                >
+              </div>
+              <div class="metric-tile">
+                <span>Done</span>
+                <strong
+                  >{formatLocalizedNumber(
+                    projectDashboardSummary?.completed_tasks ?? 0,
+                  )}</strong
+                >
+              </div>
+              <div class="metric-tile">
+                <span>In progress</span>
+                <strong
+                  >{formatLocalizedNumber(
+                    projectDashboardSummary?.in_progress_tasks ?? 0,
+                  )}</strong
+                >
+              </div>
+              <div class="metric-tile">
+                <span>Overdue</span>
+                <strong
+                  >{formatLocalizedNumber(
+                    projectDashboardSummary?.overdue_tasks ?? 0,
+                  )}</strong
+                >
+              </div>
+              <div class="metric-tile">
+                <span>Tracked time</span>
+                <strong
+                  >{formatDuration(
+                    projectDashboardSummary?.tracked_duration_ms ?? 0,
+                  )}</strong
+                >
+              </div>
+            </div>
+            <div class="detail-grid">
+              <div>
+                <span>Milestones</span>
+                <strong
+                  >{formatLocalizedNumber(
+                    projectDashboardSummary?.milestone_count ??
+                      visibleMilestones.length,
+                  )}</strong
+                >
+              </div>
+              <div>
+                <span>Budget</span>
+                <strong>
+                  {selectedProject?.budget_amount !== null &&
+                  selectedProject?.budget_currency
+                    ? `${formatLocalizedNumber(selectedProject.budget_amount)} ${selectedProject.budget_currency}`
+                    : "Not set"}
+                </strong>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="workspace-panel">
+        <article class="panel data-panel">
+          <div class="section-header">
+            <div>
+              <p class="eyebrow">Tasks</p>
+              <h2>
+                {selectedProject
+                  ? `${selectedProject.name} workflow`
+                  : "Task workspace"}
+              </h2>
+            </div>
+            <div class="segmented">
+              <button
+                class:selected={taskViewMode === "kanban"}
+                on:click={() => (taskViewMode = "kanban")}
+              >
+                Kanban
+              </button>
+              <button
+                class:selected={taskViewMode === "list"}
+                on:click={() => (taskViewMode = "list")}
+              >
+                List
+              </button>
+              <button
+                class:selected={taskViewMode === "gantt"}
+                on:click={() => (taskViewMode = "gantt")}
+              >
+                Gantt
+              </button>
+              <button
+                class:selected={taskViewMode === "calendar"}
+                on:click={() => (taskViewMode = "calendar")}
+              >
+                Calendar
+              </button>
+            </div>
+          </div>
+
+          <div class="toolbar-grid">
+            <label class="toolbar-search">
+              Search tasks
+              <input
+                bind:value={searchQuery}
+                placeholder="kickoff donor review"
+              />
+            </label>
+            <div class="toolbar-actions">
+              <button
+                disabled={loading || !selectedProjectId}
+                on:click={handleSearch}>Search</button
+              >
+              <button
+                class="secondary-button"
+                disabled={!activeSearchQuery}
+                on:click={clearSearch}
+              >
+                Clear
+              </button>
+            </div>
+            <label>
+              Status filter
+              <select bind:value={statusFilter}>
+                <option value="all">All statuses</option>
                 {#each taskStatusOptions as option}
                   <option value={option.value}>{option.label}</option>
                 {/each}
               </select>
             </label>
             <label>
-              Priority
-              <select bind:value={taskPriority}>
-                <option value="low">Low</option>
-                <option value="medium">Medium</option>
-                <option value="high">High</option>
-              </select>
-            </label>
-          </div>
-          <div class="two-up">
-            <label>
-              Parent task
-              <select bind:value={taskParentId}>
-                <option value="">None</option>
-                {#each tasks as task}
-                  <option value={task.id}>{task.title}</option>
-                {/each}
-              </select>
-            </label>
-            <label>
-              Assignee
-              <select bind:value={taskAssigneeId}>
-                <option value="">Unassigned</option>
+              Assignee filter
+              <select bind:value={assigneeFilter}>
+                <option value="all">Anyone</option>
+                <option value="unassigned">Unassigned</option>
                 {#each teamMembers as member}
                   <option value={member.id}>{member.name}</option>
                 {/each}
               </select>
             </label>
           </div>
-          <div class="two-up">
-            <label>
-              Start date
-              <input bind:value={taskStartDate} type="date" />
-            </label>
-            <label>
-              Due date
-              <input bind:value={taskDueDate} type="date" />
-            </label>
-            <label>
-              Estimated minutes
-              <input bind:value={taskEstimatedMinutes} inputmode="numeric" />
-            </label>
-          </div>
-          <button disabled={loading || !selectedProjectId} on:click={handleCreateTask}>Add task</button>
-        </article>
 
-        <article class="panel">
-          <p class="eyebrow">Timer</p>
-          {#if workspaceTimer}
-            <div class="timer-banner" class:paused={workspaceTimer.state === "paused"}>
-              <strong>{workspaceTimer.task_title}</strong>
-              <small>
-                {workspaceTimer.state === "paused" ? "Paused" : "Running"} ·
-                {formatDuration(workspaceTimer.accumulated_ms)}
-              </small>
+          <p class="panel-note">
+            {#if activeSearchQuery}
+              Search for "{activeSearchQuery}" matched {formatLocalizedNumber(
+                searchResults.length,
+              )} tasks in this project.
+            {:else}
+              Shared filters drive the list, Kanban, Gantt, and calendar views
+              while Sprint 10 layers reporting and dated planning on top of the
+              same task model.
+            {/if}
+          </p>
+
+          {#if taskViewMode === "gantt"}
+            <div class="zoom-toolbar">
+              <p class="eyebrow">Zoom</p>
+              <div class="row-actions">
+                <div class="segmented">
+                  {#each GANTT_ZOOM_LEVELS as level}
+                    <button
+                      class:selected={ganttZoom === level}
+                      on:click={() => (ganttZoom = level)}
+                    >
+                      {level}
+                    </button>
+                  {/each}
+                </div>
+                <button class="secondary-button" on:click={zoomToFitGantt}
+                  >Fit</button
+                >
+              </div>
+            </div>
+          {:else if taskViewMode === "calendar"}
+            <div class="zoom-toolbar">
+              <p class="eyebrow">Month</p>
+              <div class="row-actions">
+                <button
+                  class="secondary-button"
+                  on:click={() =>
+                    (calendarMonthAnchor = shiftCalendarMonth(
+                      calendarMonthAnchor,
+                      -1,
+                    ))}
+                >
+                  Prev
+                </button>
+                <button
+                  class="secondary-button"
+                  on:click={() =>
+                    (calendarMonthAnchor = currentCalendarMonthAnchor())}
+                >
+                  Today
+                </button>
+                <button
+                  class="secondary-button"
+                  on:click={() =>
+                    (calendarMonthAnchor = shiftCalendarMonth(
+                      calendarMonthAnchor,
+                      1,
+                    ))}
+                >
+                  Next
+                </button>
+              </div>
             </div>
           {/if}
-          {#if selectedTask}
-            <h3>{selectedTask.title}</h3>
-            <p class="panel-note">{selectedTask.description ?? "No description provided yet."}</p>
-            <div class="detail-grid">
-              <div>
-                <span>Status</span>
-                <strong>{getTaskStatusLabel(selectedTask.status, currentLocale)}</strong>
+
+          {#if !selectedProjectId}
+            <p class="empty">Create or select a project to load its tasks.</p>
+          {:else if tasks.length === 0}
+            <p class="empty">Create the first task for this project.</p>
+          {:else if matchingTaskCount === 0}
+            <p class="empty">
+              No tasks match the current search and filter combination.
+            </p>
+          {:else if taskViewMode === "gantt"}
+            {#if ganttModel.rows.length === 0 && ganttModel.milestones.length === 0}
+              <p class="empty">
+                Add start dates, due dates, or milestone dates to render the
+                timeline.
+              </p>
+            {:else}
+              <div class="gantt-frame">
+                <div class="gantt-summary">
+                  <strong
+                    >{formatLocalizedNumber(ganttModel.rows.length)} scheduled tasks</strong
+                  >
+                  <small>
+                    {ganttModel.unscheduledCount > 0
+                      ? `${formatLocalizedNumber(ganttModel.unscheduledCount)} visible tasks still need dates.`
+                      : "Every visible task is scheduled."}
+                  </small>
+                </div>
+                <p class="panel-note">
+                  Drag the bar body to move dates, or drag either handle to
+                  resize. Dependencies and critical-path tasks render directly
+                  in the same timeline.
+                </p>
+
+                <div class="gantt-shell">
+                  <div class="gantt-rows">
+                    <div class="gantt-row-label header">Task</div>
+                    {#if ganttModel.milestones.length > 0}
+                      <div class="gantt-row-label milestones">Milestones</div>
+                    {/if}
+                    {#each ganttModel.rows as row}
+                      <button
+                        class="gantt-row-label"
+                        class:critical={row.isCritical}
+                        class:selected={selectedTaskId === row.id}
+                        on:click={() => (selectedTaskId = row.id)}
+                      >
+                        <span>{row.title}</span>
+                        <small
+                          >{getTaskStatusLabel(
+                            row.status,
+                            currentLocale,
+                          )}</small
+                        >
+                      </button>
+                    {/each}
+                  </div>
+
+                  <div class="gantt-canvas">
+                    <svg
+                      aria-label="Project timeline"
+                      height={ganttModel.height}
+                      viewBox={`0 0 ${ganttModel.width} ${ganttModel.height}`}
+                      width={ganttModel.width}
+                    >
+                      {#each ganttModel.headers as header}
+                        <rect
+                          fill="rgba(18, 42, 53, 0.92)"
+                          height={ganttModel.headerHeight}
+                          stroke="rgba(125, 161, 170, 0.18)"
+                          width={header.width}
+                          x={header.x}
+                          y="0"
+                        />
+                        <text
+                          class="gantt-header-label"
+                          x={header.x + 10}
+                          y="30">{header.label}</text
+                        >
+                        <line
+                          stroke="rgba(125, 161, 170, 0.1)"
+                          x1={header.x}
+                          x2={header.x}
+                          y1={ganttModel.headerHeight}
+                          y2={ganttModel.height}
+                        />
+                      {/each}
+
+                      {#if ganttModel.milestones.length > 0}
+                        <rect
+                          fill="rgba(10, 26, 34, 0.88)"
+                          height={ganttModel.milestoneHeight}
+                          width={ganttModel.width}
+                          x="0"
+                          y={ganttModel.headerHeight}
+                        />
+                        {#each ganttModel.milestones as milestone}
+                          <polygon
+                            fill="#f4c76c"
+                            points={`${milestone.x},${milestone.y - 8} ${milestone.x + 8},${milestone.y} ${milestone.x},${milestone.y + 8} ${milestone.x - 8},${milestone.y}`}
+                          />
+                          <text
+                            class="gantt-milestone-label"
+                            x={milestone.x + 12}
+                            y={milestone.y + 4}
+                          >
+                            {milestone.title}
+                          </text>
+                        {/each}
+                      {/if}
+
+                      {#each ganttModel.dependencies as dependency}
+                        <path
+                          class="gantt-dependency"
+                          class:critical={dependency.isCritical}
+                          d={dependency.path}
+                          marker-end="url(#ganttArrow)"
+                        />
+                      {/each}
+
+                      {#each ganttModel.rows as row, index}
+                        <rect
+                          fill={index % 2 === 0
+                            ? "rgba(10, 26, 34, 0.82)"
+                            : "rgba(7, 20, 27, 0.82)"}
+                          height={ganttModel.rowHeight}
+                          width={ganttModel.width}
+                          x="0"
+                          y={ganttModel.headerHeight +
+                            ganttModel.milestoneHeight +
+                            index * ganttModel.rowHeight}
+                        />
+                        <!-- svelte-ignore a11y_no_static_element_interactions -->
+                        <rect
+                          fill={row.isCritical
+                            ? "url(#ganttCriticalGradient)"
+                            : "url(#ganttBarGradient)"}
+                          height="28"
+                          rx="14"
+                          ry="14"
+                          stroke={selectedTaskId === row.id
+                            ? "rgba(255, 255, 255, 0.8)"
+                            : "transparent"}
+                          stroke-width="2"
+                          width={row.width}
+                          x={row.x}
+                          y={row.y}
+                          on:pointerdown={(event) =>
+                            startGanttDrag(row.id, "move", event)}
+                        />
+                        <!-- svelte-ignore a11y_no_static_element_interactions -->
+                        <rect
+                          class="gantt-handle"
+                          height="20"
+                          rx="4"
+                          ry="4"
+                          width="8"
+                          x={row.x - 4}
+                          y={row.y + 4}
+                          on:pointerdown={(event) =>
+                            startGanttDrag(row.id, "resize-start", event)}
+                        />
+                        <!-- svelte-ignore a11y_no_static_element_interactions -->
+                        <rect
+                          class="gantt-handle"
+                          height="20"
+                          rx="4"
+                          ry="4"
+                          width="8"
+                          x={row.x + row.width - 4}
+                          y={row.y + 4}
+                          on:pointerdown={(event) =>
+                            startGanttDrag(row.id, "resize-end", event)}
+                        />
+                        <text
+                          class="gantt-bar-label"
+                          x={row.x + 12}
+                          y={row.y + 18}
+                        >
+                          {row.startLabel} to {row.endLabel}
+                        </text>
+                      {/each}
+
+                      <defs>
+                        <linearGradient
+                          id="ganttBarGradient"
+                          x1="0%"
+                          x2="100%"
+                          y1="0%"
+                          y2="0%"
+                        >
+                          <stop offset="0%" stop-color="#2aa7b5" />
+                          <stop offset="100%" stop-color="#7ecfbe" />
+                        </linearGradient>
+                        <linearGradient
+                          id="ganttCriticalGradient"
+                          x1="0%"
+                          x2="100%"
+                          y1="0%"
+                          y2="0%"
+                        >
+                          <stop offset="0%" stop-color="#f4c76c" />
+                          <stop offset="100%" stop-color="#f07b62" />
+                        </linearGradient>
+                        <marker
+                          id="ganttArrow"
+                          fill="#87b4bc"
+                          markerHeight="8"
+                          markerWidth="8"
+                          orient="auto-start-reverse"
+                          refX="7"
+                          refY="4"
+                        >
+                          <path d="M 0 0 L 8 4 L 0 8 z" />
+                        </marker>
+                      </defs>
+                    </svg>
+                  </div>
+                </div>
               </div>
-              <div>
-                <span>Priority</span>
-                <strong>{selectedTask.priority}</strong>
+            {/if}
+          {:else if taskViewMode === "calendar"}
+            {#if !calendarModel.weeks.some( (week) => week.some((day) => day.events.length > 0), )}
+              <p class="empty">
+                Add task start dates, due dates, or milestone dates to populate
+                the calendar.
+              </p>
+            {:else}
+              <div class="calendar-frame">
+                <div class="calendar-header">
+                  <strong>{calendarModel.monthLabel}</strong>
+                  <small
+                    >{formatLocalizedNumber(matchingTaskCount)} filtered tasks visible
+                    in this month view.</small
+                  >
+                </div>
+                <div class="calendar-weekdays">
+                  {#each calendarWeekdayLabels as label}
+                    <div>{label}</div>
+                  {/each}
+                </div>
+                <div class="calendar-grid">
+                  {#each calendarModel.weeks as week}
+                    {#each week as day}
+                      <article
+                        class="calendar-day"
+                        class:outside-month={!day.inMonth}
+                        class:today={day.isToday}
+                      >
+                        <div class="calendar-day-header">
+                          <strong>{day.dayNumber}</strong>
+                          {#if day.isToday}
+                            <span class="task-chip">Today</span>
+                          {/if}
+                        </div>
+                        <div class="calendar-events">
+                          {#each day.events as event}
+                            <button
+                              class="calendar-event"
+                              class:milestone={event.source_type ===
+                                "milestone"}
+                              class:start={event.source_type === "task_start"}
+                              class:due={event.source_type === "task_due"}
+                              on:click={() =>
+                                event.source_type !== "milestone" &&
+                                (selectedTaskId = event.source_id)}
+                            >
+                              <strong>{event.title}</strong>
+                              <small>
+                                {calendarEventLabel(event.source_type)}
+                                {#if event.assignee_name}
+                                  · {event.assignee_name}
+                                {/if}
+                              </small>
+                            </button>
+                          {/each}
+                        </div>
+                      </article>
+                    {/each}
+                  {/each}
+                </div>
               </div>
-              <div>
-                <span>Assignee</span>
-                <strong>{assigneeLabel(selectedTask.assignee_id)}</strong>
+            {/if}
+          {:else if taskViewMode === "list"}
+            <div class="task-scroll">
+              <div class="task-list">
+                {#each visibleTaskTreeRows as row}
+                  {@const task = taskLookup.get(row.id)}
+                  <article
+                    class="task-row task-tree-row"
+                    class:selected={selectedTaskId === row.id}
+                  >
+                    <div
+                      class="task-primary"
+                      style={`padding-left: ${0.9 + row.depth * 1.25}rem`}
+                    >
+                      <strong>{row.title}</strong>
+                      <div class="task-meta">
+                        <span class="task-chip"
+                          >{getTaskStatusLabel(row.status, currentLocale)}</span
+                        >
+                        <span>{row.priority}</span>
+                        <span>{assigneeLabel(row.assignee_id)}</span>
+                        <span
+                          >{row.due_date
+                            ? `Due ${row.due_date}`
+                            : "No due date"}</span
+                        >
+                      </div>
+                    </div>
+                    {#if task}
+                      <div class="row-actions">
+                        <button on:click={() => (selectedTaskId = task.id)}
+                          >Select</button
+                        >
+                        <button
+                          disabled={!canMoveTask(task, "left")}
+                          on:click={() => handleTaskMove(task.id, "left")}
+                        >
+                          Back
+                        </button>
+                        <button
+                          disabled={!canMoveTask(task, "right")}
+                          on:click={() => handleTaskMove(task.id, "right")}
+                        >
+                          Forward
+                        </button>
+                        <button on:click={() => handleDeleteTask(task.id)}
+                          >Delete</button
+                        >
+                      </div>
+                    {/if}
+                  </article>
+                {/each}
               </div>
-              <div>
-                <span>Estimate</span>
-                <strong>
-                  {selectedTask.estimated_minutes !== null
-                    ? `${formatLocalizedNumber(selectedTask.estimated_minutes)} min`
-                    : "Not estimated"}
-                </strong>
-              </div>
-            </div>
-            <label>
-              Time entry note
-              <input bind:value={timerDescription} placeholder="Pairing, field visit, donor prep" />
-            </label>
-            <div class="row-actions">
-              <button disabled={loading || !!workspaceTimer} on:click={handleStartTimer}>Start</button>
-              <button disabled={loading || workspaceTimer?.state !== "running"} on:click={handlePauseTimer}>
-                Pause
-              </button>
-              <button disabled={loading || workspaceTimer?.state !== "paused"} on:click={handleResumeTimer}>
-                Resume
-              </button>
-              <button disabled={loading || !workspaceTimer} on:click={handleStopTimer}>Stop</button>
             </div>
           {:else}
-            <p class="empty">Select a task from the list or the board.</p>
+            <div class="task-scroll">
+              <div class="kanban-board">
+                {#each boardColumns as column}
+                  <section class="kanban-column">
+                    <header class="kanban-column-header">
+                      <div>
+                        <p class="eyebrow">{column.label}</p>
+                        <h3>
+                          {formatLocalizedNumber(column.tasks.length)} tasks
+                        </h3>
+                      </div>
+                    </header>
+
+                    {#if column.tasks.length === 0}
+                      <p class="empty compact-empty">No tasks in this lane.</p>
+                    {:else}
+                      <div class="kanban-cards">
+                        {#each column.tasks as task}
+                          <article
+                            class="kanban-card"
+                            class:selected={selectedTaskId === task.id}
+                          >
+                            <div class="card-top">
+                              <div>
+                                <strong>{task.title}</strong>
+                                <p>
+                                  {task.description ?? "No description yet."}
+                                </p>
+                              </div>
+                              <button
+                                class="secondary-button"
+                                on:click={() => (selectedTaskId = task.id)}
+                              >
+                                Select
+                              </button>
+                            </div>
+                            <div class="task-meta">
+                              <span class="task-chip">{task.priority}</span>
+                              <span>{assigneeLabel(task.assignee_id)}</span>
+                              <span
+                                >{task.due_date
+                                  ? `Due ${task.due_date}`
+                                  : "No due date"}</span
+                              >
+                            </div>
+                            <div class="row-actions board-actions">
+                              <button
+                                disabled={!canMoveTask(task, "up")}
+                                on:click={() => handleTaskMove(task.id, "up")}
+                              >
+                                Up
+                              </button>
+                              <button
+                                disabled={!canMoveTask(task, "down")}
+                                on:click={() => handleTaskMove(task.id, "down")}
+                              >
+                                Down
+                              </button>
+                              <button
+                                disabled={!canMoveTask(task, "left")}
+                                on:click={() => handleTaskMove(task.id, "left")}
+                              >
+                                Left
+                              </button>
+                              <button
+                                disabled={!canMoveTask(task, "right")}
+                                on:click={() =>
+                                  handleTaskMove(task.id, "right")}
+                              >
+                                Right
+                              </button>
+                            </div>
+                          </article>
+                        {/each}
+                      </div>
+                    {/if}
+                  </section>
+                {/each}
+              </div>
+            </div>
           {/if}
         </article>
 
-        <article class="panel">
-          <p class="eyebrow">{taskViewMode === "gantt" ? "Dependencies" : "Recent time entries"}</p>
-          {#if taskViewMode === "gantt"}
+        <div class="stack">
+          <article class="panel">
+            <p class="eyebrow">Create task</p>
+            <label>
+              Title
+              <input
+                bind:value={taskTitle}
+                placeholder="Draft donor reporting backlog"
+              />
+            </label>
+            <label>
+              Description
+              <textarea bind:value={taskDescription}></textarea>
+            </label>
             <div class="two-up">
               <label>
-                Predecessor
-                <select bind:value={dependencyPredecessorId}>
-                  <option value="">Select task</option>
-                  {#each filteredTasks as task}
+                Status
+                <select bind:value={taskStatus}>
+                  {#each taskStatusOptions as option}
+                    <option value={option.value}>{option.label}</option>
+                  {/each}
+                </select>
+              </label>
+              <label>
+                Priority
+                <select bind:value={taskPriority}>
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                </select>
+              </label>
+            </div>
+            <div class="two-up">
+              <label>
+                Parent task
+                <select bind:value={taskParentId}>
+                  <option value="">None</option>
+                  {#each tasks as task}
                     <option value={task.id}>{task.title}</option>
                   {/each}
                 </select>
               </label>
               <label>
-                Successor
-                <select bind:value={dependencySuccessorId}>
-                  <option value="">Select task</option>
-                  {#each filteredTasks as task}
-                    <option value={task.id}>{task.title}</option>
+                Assignee
+                <select bind:value={taskAssigneeId}>
+                  <option value="">Unassigned</option>
+                  {#each teamMembers as member}
+                    <option value={member.id}>{member.name}</option>
                   {/each}
                 </select>
               </label>
             </div>
-            <label>
-              Type
-              <select bind:value={dependencyType}>
-                <option value="finish_to_start">Finish to start</option>
-                <option value="start_to_start">Start to start</option>
-                <option value="finish_to_finish">Finish to finish</option>
-                <option value="start_to_finish">Start to finish</option>
-              </select>
-            </label>
-            <label>
-              Lag minutes
-              <input bind:value={dependencyLagMinutes} inputmode="numeric" />
-            </label>
-            <button disabled={loading || !selectedProjectId} on:click={handleCreateDependency}>
-              Add dependency
-            </button>
-            {#if taskDependencies.length === 0}
-              <p class="empty">Dependencies appear here after the first linked task pair.</p>
+            <div class="two-up">
+              <label>
+                Start date
+                <input bind:value={taskStartDate} type="date" />
+              </label>
+              <label>
+                Due date
+                <input bind:value={taskDueDate} type="date" />
+              </label>
+              <label>
+                Estimated minutes
+                <input bind:value={taskEstimatedMinutes} inputmode="numeric" />
+              </label>
+            </div>
+            <button
+              disabled={loading || !selectedProjectId}
+              on:click={handleCreateTask}>Add task</button
+            >
+          </article>
+
+          <article class="panel">
+            <p class="eyebrow">Timer</p>
+            {#if workspaceTimer}
+              <div
+                class="timer-banner"
+                class:paused={workspaceTimer.state === "paused"}
+              >
+                <strong>{workspaceTimer.task_title}</strong>
+                <small>
+                  {workspaceTimer.state === "paused" ? "Paused" : "Running"} ·
+                  {formatDuration(workspaceTimer.accumulated_ms)}
+                </small>
+              </div>
+            {/if}
+            {#if selectedTask}
+              <h3>{selectedTask.title}</h3>
+              <p class="panel-note">
+                {selectedTask.description ?? "No description provided yet."}
+              </p>
+              <div class="detail-grid">
+                <div>
+                  <span>Status</span>
+                  <strong
+                    >{getTaskStatusLabel(
+                      selectedTask.status,
+                      currentLocale,
+                    )}</strong
+                  >
+                </div>
+                <div>
+                  <span>Priority</span>
+                  <strong>{selectedTask.priority}</strong>
+                </div>
+                <div>
+                  <span>Assignee</span>
+                  <strong>{assigneeLabel(selectedTask.assignee_id)}</strong>
+                </div>
+                <div>
+                  <span>Estimate</span>
+                  <strong>
+                    {selectedTask.estimated_minutes !== null
+                      ? `${formatLocalizedNumber(selectedTask.estimated_minutes)} min`
+                      : "Not estimated"}
+                  </strong>
+                </div>
+              </div>
+              <label>
+                Time entry note
+                <input
+                  bind:value={timerDescription}
+                  placeholder="Pairing, field visit, donor prep"
+                />
+              </label>
+              <div class="row-actions">
+                <button
+                  disabled={loading || !!workspaceTimer}
+                  on:click={handleStartTimer}>Start</button
+                >
+                <button
+                  disabled={loading || workspaceTimer?.state !== "running"}
+                  on:click={handlePauseTimer}
+                >
+                  Pause
+                </button>
+                <button
+                  disabled={loading || workspaceTimer?.state !== "paused"}
+                  on:click={handleResumeTimer}
+                >
+                  Resume
+                </button>
+                <button
+                  disabled={loading || !workspaceTimer}
+                  on:click={handleStopTimer}>Stop</button
+                >
+              </div>
+            {:else}
+              <p class="empty">Select a task from the list or the board.</p>
+            {/if}
+          </article>
+
+          <article class="panel">
+            <p class="eyebrow">
+              {taskViewMode === "gantt"
+                ? "Dependencies"
+                : "Recent time entries"}
+            </p>
+            {#if taskViewMode === "gantt"}
+              <div class="two-up">
+                <label>
+                  Predecessor
+                  <select bind:value={dependencyPredecessorId}>
+                    <option value="">Select task</option>
+                    {#each filteredTasks as task}
+                      <option value={task.id}>{task.title}</option>
+                    {/each}
+                  </select>
+                </label>
+                <label>
+                  Successor
+                  <select bind:value={dependencySuccessorId}>
+                    <option value="">Select task</option>
+                    {#each filteredTasks as task}
+                      <option value={task.id}>{task.title}</option>
+                    {/each}
+                  </select>
+                </label>
+              </div>
+              <label>
+                Type
+                <select bind:value={dependencyType}>
+                  <option value="finish_to_start">Finish to start</option>
+                  <option value="start_to_start">Start to start</option>
+                  <option value="finish_to_finish">Finish to finish</option>
+                  <option value="start_to_finish">Start to finish</option>
+                </select>
+              </label>
+              <label>
+                Lag minutes
+                <input bind:value={dependencyLagMinutes} inputmode="numeric" />
+              </label>
+              <button
+                disabled={loading || !selectedProjectId}
+                on:click={handleCreateDependency}
+              >
+                Add dependency
+              </button>
+              {#if taskDependencies.length === 0}
+                <p class="empty">
+                  Dependencies appear here after the first linked task pair.
+                </p>
+              {:else}
+                <div class="task-list compact">
+                  {#each taskDependencies as dependency}
+                    <div class="task-row">
+                      <div>
+                        <strong
+                          >{dependency.predecessor_title} -> {dependency.successor_title}</strong
+                        >
+                        <p>
+                          {dependency.dependency_type} · lag {dependency.lag_minutes}m
+                        </p>
+                      </div>
+                      <button
+                        on:click={() => handleDeleteDependency(dependency.id)}
+                        >Delete</button
+                      >
+                    </div>
+                  {/each}
+                </div>
+              {/if}
+            {:else if recentTimeEntries.length === 0}
+              <p class="empty">
+                Tracked time appears here after the first completed timer.
+              </p>
             {:else}
               <div class="task-list compact">
-                {#each taskDependencies as dependency}
+                {#each recentTimeEntries as entry}
                   <div class="task-row">
                     <div>
-                      <strong>{dependency.predecessor_title} -> {dependency.successor_title}</strong>
-                      <p>{dependency.dependency_type} · lag {dependency.lag_minutes}m</p>
+                      <strong>{entry.task_title}</strong>
+                      <p>
+                        {formatDuration(entry.duration_ms)} · {entry.member_name ??
+                          "Unassigned"}
+                      </p>
+                      <p>{formatLocalizedDateTime(entry.started_at)}</p>
                     </div>
-                    <button on:click={() => handleDeleteDependency(dependency.id)}>Delete</button>
+                    <small>{entry.description ?? "No note"}</small>
                   </div>
                 {/each}
               </div>
             {/if}
-          {:else if recentTimeEntries.length === 0}
-            <p class="empty">Tracked time appears here after the first completed timer.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="workspace-panel">
+        <article class="panel">
+          <p class="eyebrow">Budgets</p>
+          {#if !selectedProject}
+            <p class="empty">
+              Select a project to manage its budget categories and donor
+              allocations.
+            </p>
           {:else}
-            <div class="task-list compact">
-              {#each recentTimeEntries as entry}
-                <div class="task-row">
-                  <div>
-                    <strong>{entry.task_title}</strong>
-                    <p>{formatDuration(entry.duration_ms)} · {entry.member_name ?? "Unassigned"}</p>
-                    <p>{formatLocalizedDateTime(entry.started_at)}</p>
+            <div class="two-up">
+              <label>
+                Total budget
+                <input
+                  bind:value={projectBudgetEditAmount}
+                  inputmode="numeric"
+                />
+              </label>
+              <label>
+                Currency
+                <input bind:value={projectBudgetEditCurrency} />
+              </label>
+            </div>
+            <button disabled={loading} on:click={handleSaveProjectBudget}
+              >Save project budget</button
+            >
+            <div class="metric-grid">
+              <div class="metric-tile">
+                <span>Planned</span>
+                <strong>
+                  {projectBudgetSummary?.budget_amount != null &&
+                  selectedProject.budget_currency
+                    ? `${formatLocalizedNumber(projectBudgetSummary.budget_amount)} ${selectedProject.budget_currency}`
+                    : "Not set"}
+                </strong>
+              </div>
+              <div class="metric-tile">
+                <span>Categorized</span>
+                <strong
+                  >{formatLocalizedNumber(
+                    projectBudgetSummary?.category_total_minor ?? 0,
+                  )}</strong
+                >
+              </div>
+              <div class="metric-tile">
+                <span>Donor funded</span>
+                <strong
+                  >{formatLocalizedNumber(
+                    projectBudgetSummary?.allocation_total_minor ?? 0,
+                  )}</strong
+                >
+              </div>
+              <div class="metric-tile">
+                <span>Unassigned</span>
+                <strong>
+                  {projectBudgetSummary?.unassigned_minor != null
+                    ? formatLocalizedNumber(
+                        projectBudgetSummary?.unassigned_minor ?? 0,
+                      )
+                    : "Not set"}
+                </strong>
+              </div>
+            </div>
+            <div class="two-up">
+              <label>
+                Category name
+                <input
+                  bind:value={budgetCategoryName}
+                  placeholder="Field delivery"
+                />
+              </label>
+              <label>
+                Category amount
+                <input
+                  bind:value={budgetCategoryAmount}
+                  inputmode="numeric"
+                  placeholder="25000"
+                />
+              </label>
+            </div>
+            <label>
+              Category notes
+              <input
+                bind:value={budgetCategoryNotes}
+                placeholder="Vehicles, fuel, and local logistics"
+              />
+            </label>
+            <button
+              disabled={loading || !selectedProjectId}
+              on:click={handleCreateBudgetCategory}
+            >
+              Add category
+            </button>
+            {#if !projectBudgetSummary || projectBudgetSummary.categories.length === 0}
+              <p class="empty">
+                Budget categories appear here after the first planned line item.
+              </p>
+            {:else}
+              <div class="task-list compact">
+                {#each projectBudgetSummary.categories as category}
+                  <div class="task-row">
+                    <div>
+                      <strong>{category.name}</strong>
+                      <p>
+                        {formatLocalizedNumber(category.amount_minor)} planned ·
+                        {formatLocalizedNumber(category.allocated_minor)} funded ·
+                        {formatLocalizedNumber(category.remaining_minor)} remaining
+                      </p>
+                      <p>{category.notes ?? "No category notes"}</p>
+                    </div>
+                    <button
+                      on:click={() => handleDeleteBudgetCategory(category.id)}
+                      >Delete</button
+                    >
                   </div>
-                  <small>{entry.description ?? "No note"}</small>
+                {/each}
+              </div>
+            {/if}
+            <div class="two-up">
+              <label>
+                Donor
+                <input
+                  bind:value={budgetAllocationDonorName}
+                  placeholder="Acme Foundation"
+                />
+              </label>
+              <label>
+                Category
+                <select bind:value={budgetAllocationCategoryId}>
+                  <option value="">Select category</option>
+                  {#each projectBudgetSummary?.categories ?? [] as category}
+                    <option value={category.id}>{category.name}</option>
+                  {/each}
+                </select>
+              </label>
+            </div>
+            <div class="two-up">
+              <label>
+                Donor amount
+                <input
+                  bind:value={budgetAllocationAmount}
+                  inputmode="numeric"
+                  placeholder="10000"
+                />
+              </label>
+              <label>
+                Allocation notes
+                <input
+                  bind:value={budgetAllocationNotes}
+                  placeholder="Restricted to reporting and audits"
+                />
+              </label>
+            </div>
+            <button
+              disabled={loading ||
+                !selectedProjectId ||
+                !budgetAllocationCategoryId}
+              on:click={handleCreateBudgetAllocation}
+            >
+              Add donor allocation
+            </button>
+            {#if donorBudgetSummaries.length > 0}
+              <div class="task-list compact">
+                {#each donorBudgetSummaries as donor}
+                  <div class="task-row">
+                    <div>
+                      <strong>{donor.donor_name}</strong>
+                      <p>
+                        {formatLocalizedNumber(donor.amount_minor)} across
+                        {formatLocalizedNumber(donor.allocation_count)} allocations
+                      </p>
+                    </div>
+                  </div>
+                {/each}
+              </div>
+            {/if}
+            {#if projectBudgetSummary?.allocations.length}
+              <div class="task-list compact">
+                {#each projectBudgetSummary.allocations as allocation}
+                  <div class="task-row">
+                    <div>
+                      <strong
+                        >{allocation.donor_name} -> {allocation.category_name}</strong
+                      >
+                      <p>
+                        {formatLocalizedNumber(allocation.amount_minor)} committed
+                      </p>
+                      <p>{allocation.notes ?? "No allocation notes"}</p>
+                    </div>
+                    <button
+                      on:click={() =>
+                        handleDeleteBudgetAllocation(allocation.id)}
+                      >Delete</button
+                    >
+                  </div>
+                {/each}
+              </div>
+            {/if}
+          {/if}
+        </article>
+
+        <article class="panel">
+          <p class="eyebrow">Recurring tasks</p>
+          {#if !selectedProjectId}
+            <p class="empty">
+              Select a project to define recurring task rules.
+            </p>
+          {:else}
+            <label>
+              Title
+              <input
+                bind:value={recurrenceTitle}
+                placeholder="Monthly donor narrative"
+              />
+            </label>
+            <label>
+              Description
+              <textarea
+                bind:value={recurrenceDescription}
+                placeholder="Prepare the monthly evidence pack and draft."
+              ></textarea>
+            </label>
+            <div class="two-up">
+              <label>
+                Frequency
+                <select bind:value={recurrenceFrequency}>
+                  <option value="daily">Daily</option>
+                  <option value="weekly">Weekly</option>
+                  <option value="monthly">Monthly</option>
+                </select>
+              </label>
+              <label>
+                Interval
+                <input
+                  bind:value={recurrenceIntervalCount}
+                  inputmode="numeric"
+                />
+              </label>
+            </div>
+            <div class="two-up">
+              <label>
+                Next run date
+                <input bind:value={recurrenceNextRunDate} type="date" />
+              </label>
+              <label>
+                Assignee
+                <select bind:value={recurrenceAssigneeId}>
+                  <option value="">Unassigned</option>
+                  {#each teamMembers as member}
+                    <option value={member.id}>{member.name}</option>
+                  {/each}
+                </select>
+              </label>
+            </div>
+            <div class="two-up">
+              <label>
+                Status
+                <select bind:value={recurrenceStatus}>
+                  {#each taskStatusOptions as option}
+                    <option value={option.value}>{option.label}</option>
+                  {/each}
+                </select>
+              </label>
+              <label>
+                Priority
+                <select bind:value={recurrencePriority}>
+                  <option value="low">low</option>
+                  <option value="medium">medium</option>
+                  <option value="high">high</option>
+                </select>
+              </label>
+            </div>
+            <div class="two-up">
+              <label>
+                Start offset days
+                <input
+                  bind:value={recurrenceStartOffsetDays}
+                  inputmode="numeric"
+                />
+              </label>
+              <label>
+                Due offset days
+                <input
+                  bind:value={recurrenceDueOffsetDays}
+                  inputmode="numeric"
+                  placeholder="optional"
+                />
+              </label>
+            </div>
+            <label>
+              Estimated minutes
+              <input
+                bind:value={recurrenceEstimatedMinutes}
+                inputmode="numeric"
+                placeholder="90"
+              />
+            </label>
+            <button
+              disabled={loading || !selectedProjectId}
+              on:click={handleCreateRecurringRule}
+            >
+              Add recurring rule
+            </button>
+            <p class="panel-note">
+              Rules create due tasks on workspace open and catch up overdue runs
+              without duplicates.
+            </p>
+            {#if recurringTaskRules.length === 0}
+              <p class="empty">
+                Recurring rules appear here after the first saved cadence.
+              </p>
+            {:else}
+              <div class="task-list compact">
+                {#each recurringTaskRules as rule}
+                  <div class="task-row">
+                    <div>
+                      <strong>{rule.title}</strong>
+                      <p>{describeRecurringRule(rule)}</p>
+                      <p>
+                        Next {formatLocalizedDate(rule.next_run_date)} · Last {formatLocalizedDate(
+                          rule.last_run_date,
+                        )}
+                      </p>
+                    </div>
+                    <button on:click={() => handleDeleteRecurringRule(rule.id)}
+                      >Delete</button
+                    >
+                  </div>
+                {/each}
+              </div>
+            {/if}
+          {/if}
+        </article>
+      </section>
+
+      <section class="workspace-panel">
+        <article class="panel">
+          <p class="eyebrow">Reports</p>
+          {#if !selectedProjectId || !projectReportSummary}
+            <p class="empty">
+              Select a project to review burndown, burnup, velocity, and
+              utilization.
+            </p>
+          {:else}
+            <div class="metric-grid">
+              <div class="metric-tile">
+                <span>Peak velocity</span>
+                <strong
+                  >{formatLocalizedNumber(
+                    peakVelocity(projectReportSummary.velocity),
+                  )} tasks/week</strong
+                >
+              </div>
+              <div class="metric-tile">
+                <span>Upcoming dated items</span>
+                <strong
+                  >{formatLocalizedNumber(upcomingReportEvents.length)}</strong
+                >
+              </div>
+              <div class="metric-tile">
+                <span>Funded budget</span>
+                <strong>
+                  {projectReportSummary.budget_currency
+                    ? `${formatLocalizedNumber(projectReportSummary.funded_minor)} ${projectReportSummary.budget_currency}`
+                    : formatLocalizedNumber(projectReportSummary.funded_minor)}
+                </strong>
+              </div>
+            </div>
+
+            <div class="report-grid">
+              <article class="report-card">
+                <div class="report-card-header">
+                  <strong>Burndown</strong>
+                  <small
+                    >{formatLocalizedNumber(latestBurndownRemaining)} remaining</small
+                  >
                 </div>
-              {/each}
+                {#if burndownPath}
+                  <svg
+                    aria-label="Burndown chart"
+                    class="report-chart"
+                    viewBox="0 0 220 72"
+                  >
+                    <path d={burndownPath} />
+                  </svg>
+                {:else}
+                  <p class="empty">
+                    Burndown appears after task history is recorded.
+                  </p>
+                {/if}
+              </article>
+
+              <article class="report-card">
+                <div class="report-card-header">
+                  <strong>Burnup</strong>
+                  <small>
+                    {formatLocalizedNumber(latestBurnupCompleted)} of
+                    {formatLocalizedNumber(latestBurnupScope)} completed
+                  </small>
+                </div>
+                {#if burnupCompletedPath && burnupScopePath}
+                  <svg
+                    aria-label="Burnup chart"
+                    class="report-chart"
+                    viewBox="0 0 220 72"
+                  >
+                    <path class="secondary" d={burnupScopePath} />
+                    <path d={burnupCompletedPath} />
+                  </svg>
+                {:else}
+                  <p class="empty">
+                    Burnup appears after task history is recorded.
+                  </p>
+                {/if}
+              </article>
+            </div>
+
+            <div class="two-up report-columns">
+              <div class="task-list compact">
+                {#each projectReportSummary.velocity as bucket}
+                  <div class="task-row">
+                    <div>
+                      <strong
+                        >{formatLocalizedDate(bucket.week_start)} to {formatLocalizedDate(
+                          bucket.week_end,
+                        )}</strong
+                      >
+                      <p>
+                        {formatLocalizedNumber(bucket.completed_task_count)} tasks
+                        ·
+                        {formatLocalizedNumber(
+                          bucket.completed_estimated_minutes,
+                        )} estimated minutes
+                      </p>
+                    </div>
+                  </div>
+                {/each}
+              </div>
+
+              <div class="task-list compact">
+                {#if projectReportSummary.utilization.length === 0}
+                  <p class="empty">
+                    Utilization populates after completed time entries exist.
+                  </p>
+                {:else}
+                  {#each projectReportSummary.utilization as summary}
+                    <div class="task-row">
+                      <div class="utilization-block">
+                        <strong>{summary.member_name}</strong>
+                        <p>
+                          {formatLocalizedNumber(summary.tracked_minutes)} tracked
+                          /
+                          {formatLocalizedNumber(summary.available_minutes)} available
+                          minutes
+                        </p>
+                        <div class="utilization-bar">
+                          <span
+                            style={`width: ${Math.min(100, summary.utilization_ratio * 100)}%`}
+                          ></span>
+                        </div>
+                      </div>
+                      <strong
+                        >{formatUtilizationPercent(
+                          summary.utilization_ratio,
+                        )}</strong
+                      >
+                    </div>
+                  {/each}
+                {/if}
+              </div>
             </div>
           {/if}
         </article>
-      </div>
-    </section>
 
-    <section class="workspace-panel">
-      <article class="panel">
-        <p class="eyebrow">Budgets</p>
-        {#if !selectedProject}
-          <p class="empty">Select a project to manage its budget categories and donor allocations.</p>
-        {:else}
-          <div class="two-up">
-            <label>
-              Total budget
-              <input bind:value={projectBudgetEditAmount} inputmode="numeric" />
-            </label>
-            <label>
-              Currency
-              <input bind:value={projectBudgetEditCurrency} />
-            </label>
-          </div>
-          <button disabled={loading} on:click={handleSaveProjectBudget}>Save project budget</button>
-          <div class="metric-grid">
-            <div class="metric-tile">
-              <span>Planned</span>
-              <strong>
-                {projectBudgetSummary?.budget_amount != null && selectedProject.budget_currency
-                  ? `${formatLocalizedNumber(projectBudgetSummary.budget_amount)} ${selectedProject.budget_currency}`
-                  : "Not set"}
-              </strong>
-            </div>
-            <div class="metric-tile">
-              <span>Categorized</span>
-              <strong>{formatLocalizedNumber(projectBudgetSummary?.category_total_minor ?? 0)}</strong>
-            </div>
-            <div class="metric-tile">
-              <span>Donor funded</span>
-              <strong>{formatLocalizedNumber(projectBudgetSummary?.allocation_total_minor ?? 0)}</strong>
-            </div>
-            <div class="metric-tile">
-              <span>Unassigned</span>
-              <strong>
-                {projectBudgetSummary?.unassigned_minor != null
-                  ? formatLocalizedNumber(projectBudgetSummary?.unassigned_minor ?? 0)
-                  : "Not set"}
-              </strong>
-            </div>
-          </div>
-          <div class="two-up">
-            <label>
-              Category name
-              <input bind:value={budgetCategoryName} placeholder="Field delivery" />
-            </label>
-            <label>
-              Category amount
-              <input bind:value={budgetCategoryAmount} inputmode="numeric" placeholder="25000" />
-            </label>
-          </div>
-          <label>
-            Category notes
-            <input bind:value={budgetCategoryNotes} placeholder="Vehicles, fuel, and local logistics" />
-          </label>
-          <button disabled={loading || !selectedProjectId} on:click={handleCreateBudgetCategory}>
-            Add category
-          </button>
-          {#if !projectBudgetSummary || projectBudgetSummary.categories.length === 0}
-            <p class="empty">Budget categories appear here after the first planned line item.</p>
+        <article class="panel">
+          <p class="eyebrow">Calendar share</p>
+          {#if !selectedProjectId || !projectReportSummary}
+            <p class="empty">
+              Select a project to prepare calendar-based exports and WhatsApp
+              updates.
+            </p>
           {:else}
-            <div class="task-list compact">
-              {#each projectBudgetSummary.categories as category}
-                <div class="task-row">
-                  <div>
-                    <strong>{category.name}</strong>
-                    <p>
-                      {formatLocalizedNumber(category.amount_minor)} planned ·
-                      {formatLocalizedNumber(category.allocated_minor)} funded ·
-                      {formatLocalizedNumber(category.remaining_minor)} remaining
-                    </p>
-                    <p>{category.notes ?? "No category notes"}</p>
-                  </div>
-                  <button on:click={() => handleDeleteBudgetCategory(category.id)}>Delete</button>
-                </div>
-              {/each}
-            </div>
-          {/if}
-          <div class="two-up">
             <label>
-              Donor
-              <input bind:value={budgetAllocationDonorName} placeholder="Acme Foundation" />
+              {t("exports.reportCsvPath")}
+              <div class="path-picker">
+                <input
+                  bind:value={reportCsvOutputPath}
+                  placeholder="/path/to/project-report.csv"
+                />
+                <button
+                  class="secondary-button"
+                  disabled={loading || !selectedProjectId}
+                  on:click={handleBrowseReportCsvOutputPath}
+                >
+                  {t("common.browse")}
+                </button>
+              </div>
             </label>
-            <label>
-              Category
-              <select bind:value={budgetAllocationCategoryId}>
-                <option value="">Select category</option>
-                {#each projectBudgetSummary?.categories ?? [] as category}
-                  <option value={category.id}>{category.name}</option>
+            <button
+              disabled={loading || !selectedProjectId}
+              on:click={handleExportReportCsv}
+            >
+              {t("exports.reportCsvButton")}
+            </button>
+            <p class="panel-note">{t("exports.reportNote")}</p>
+            <div class="task-list compact">
+              {#if upcomingReportEvents.length === 0}
+                <p class="empty">
+                  No dated task or milestone events fall in the next 14 days.
+                </p>
+              {:else}
+                {#each upcomingReportEvents as event}
+                  <div class="task-row">
+                    <div>
+                      <strong>{event.title}</strong>
+                      <p>
+                        {formatLocalizedDate(event.date)} · {calendarEventLabel(
+                          event.source_type,
+                        )}
+                      </p>
+                      <p>
+                        {event.assignee_name ?? "No assignee"} · {event.status}
+                      </p>
+                    </div>
+                  </div>
                 {/each}
-              </select>
-            </label>
-          </div>
-          <div class="two-up">
-            <label>
-              Donor amount
-              <input bind:value={budgetAllocationAmount} inputmode="numeric" placeholder="10000" />
-            </label>
-            <label>
-              Allocation notes
-              <input bind:value={budgetAllocationNotes} placeholder="Restricted to reporting and audits" />
-            </label>
-          </div>
-          <button
-            disabled={loading || !selectedProjectId || !budgetAllocationCategoryId}
-            on:click={handleCreateBudgetAllocation}
-          >
-            Add donor allocation
-          </button>
-          {#if donorBudgetSummaries.length > 0}
-            <div class="task-list compact">
-              {#each donorBudgetSummaries as donor}
-                <div class="task-row">
-                  <div>
-                    <strong>{donor.donor_name}</strong>
-                    <p>
-                      {formatLocalizedNumber(donor.amount_minor)} across
-                      {formatLocalizedNumber(donor.allocation_count)} allocations
-                    </p>
-                  </div>
-                </div>
-              {/each}
+              {/if}
             </div>
+            <label>
+              WhatsApp share preview
+              <textarea readonly
+                >{projectReportSummary.whatsapp_share_text}</textarea
+              >
+            </label>
           {/if}
-          {#if projectBudgetSummary?.allocations.length}
-            <div class="task-list compact">
-              {#each projectBudgetSummary.allocations as allocation}
-                <div class="task-row">
-                  <div>
-                    <strong>{allocation.donor_name} -> {allocation.category_name}</strong>
-                    <p>{formatLocalizedNumber(allocation.amount_minor)} committed</p>
-                    <p>{allocation.notes ?? "No allocation notes"}</p>
-                  </div>
-                  <button on:click={() => handleDeleteBudgetAllocation(allocation.id)}>Delete</button>
-                </div>
-              {/each}
-            </div>
-          {/if}
-        {/if}
-      </article>
+        </article>
+      </section>
 
-      <article class="panel">
-        <p class="eyebrow">Recurring tasks</p>
-        {#if !selectedProjectId}
-          <p class="empty">Select a project to define recurring task rules.</p>
-        {:else}
-          <label>
-            Title
-            <input bind:value={recurrenceTitle} placeholder="Monthly donor narrative" />
-          </label>
-          <label>
-            Description
-            <textarea
-              bind:value={recurrenceDescription}
-              placeholder="Prepare the monthly evidence pack and draft."
-            ></textarea>
-          </label>
+      <section class="workspace-panel">
+        <article class="panel">
+          <p class="eyebrow">{t("settings.title")}</p>
           <div class="two-up">
             <label>
-              Frequency
-              <select bind:value={recurrenceFrequency}>
-                <option value="daily">Daily</option>
-                <option value="weekly">Weekly</option>
-                <option value="monthly">Monthly</option>
-              </select>
-            </label>
-            <label>
-              Interval
-              <input bind:value={recurrenceIntervalCount} inputmode="numeric" />
-            </label>
-          </div>
-          <div class="two-up">
-            <label>
-              Next run date
-              <input bind:value={recurrenceNextRunDate} type="date" />
-            </label>
-            <label>
-              Assignee
-              <select bind:value={recurrenceAssigneeId}>
-                <option value="">Unassigned</option>
-                {#each teamMembers as member}
-                  <option value={member.id}>{member.name}</option>
-                {/each}
-              </select>
-            </label>
-          </div>
-          <div class="two-up">
-            <label>
-              Status
-              <select bind:value={recurrenceStatus}>
-                {#each taskStatusOptions as option}
+              {t("settings.language")}
+              <select bind:value={currentLocale}>
+                {#each LOCALE_OPTIONS as option}
                   <option value={option.value}>{option.label}</option>
                 {/each}
               </select>
             </label>
-            <label>
-              Priority
-              <select bind:value={recurrencePriority}>
-                <option value="low">low</option>
-                <option value="medium">medium</option>
-                <option value="high">high</option>
-              </select>
+            <label class="checkbox">
+              <input bind:checked={appLockEnabled} type="checkbox" />
+              {t("settings.workspaceLock")}
             </label>
           </div>
-          <div class="two-up">
-            <label>
-              Start offset days
-              <input bind:value={recurrenceStartOffsetDays} inputmode="numeric" />
-            </label>
-            <label>
-              Due offset days
-              <input bind:value={recurrenceDueOffsetDays} inputmode="numeric" placeholder="optional" />
-            </label>
-          </div>
-          <label>
-            Estimated minutes
-            <input bind:value={recurrenceEstimatedMinutes} inputmode="numeric" placeholder="90" />
-          </label>
-          <button disabled={loading || !selectedProjectId} on:click={handleCreateRecurringRule}>
-            Add recurring rule
-          </button>
-          <p class="panel-note">
-            Rules create due tasks on workspace open and catch up overdue runs without duplicates.
-          </p>
-          {#if recurringTaskRules.length === 0}
-            <p class="empty">Recurring rules appear here after the first saved cadence.</p>
-          {:else}
-            <div class="task-list compact">
-              {#each recurringTaskRules as rule}
-                <div class="task-row">
-                  <div>
-                    <strong>{rule.title}</strong>
-                    <p>{describeRecurringRule(rule)}</p>
-                    <p>
-                      Next {formatLocalizedDate(rule.next_run_date)} ·
-                      Last {formatLocalizedDate(rule.last_run_date)}
-                    </p>
-                  </div>
-                  <button on:click={() => handleDeleteRecurringRule(rule.id)}>Delete</button>
-                </div>
-              {/each}
-            </div>
+          <p class="panel-note">{t("settings.languageHelp")}</p>
+          <button
+            disabled={loading || !status?.is_open}
+            on:click={handleSaveLocale}>{t("common.save")}</button
+          >
+          <p class="panel-note">{t("settings.workspaceLockHelp")}</p>
+          {#if appLockStatus.enabled}
+            <p class="panel-note">{t("lock.enabled")}</p>
           {/if}
-        {/if}
-      </article>
-    </section>
-
-    <section class="workspace-panel">
-      <article class="panel">
-        <p class="eyebrow">Reports</p>
-        {#if !selectedProjectId || !projectReportSummary}
-          <p class="empty">Select a project to review burndown, burnup, velocity, and utilization.</p>
-        {:else}
-          <div class="metric-grid">
-            <div class="metric-tile">
-              <span>Peak velocity</span>
-              <strong>{formatLocalizedNumber(peakVelocity(projectReportSummary.velocity))} tasks/week</strong>
-            </div>
-            <div class="metric-tile">
-              <span>Upcoming dated items</span>
-              <strong>{formatLocalizedNumber(upcomingReportEvents.length)}</strong>
-            </div>
-            <div class="metric-tile">
-              <span>Funded budget</span>
-              <strong>
-                {projectReportSummary.budget_currency
-                  ? `${formatLocalizedNumber(projectReportSummary.funded_minor)} ${projectReportSummary.budget_currency}`
-                  : formatLocalizedNumber(projectReportSummary.funded_minor)}
-              </strong>
-            </div>
-          </div>
-
-          <div class="report-grid">
-            <article class="report-card">
-              <div class="report-card-header">
-                <strong>Burndown</strong>
-                <small>{formatLocalizedNumber(latestBurndownRemaining)} remaining</small>
-              </div>
-              {#if burndownPath}
-                <svg aria-label="Burndown chart" class="report-chart" viewBox="0 0 220 72">
-                  <path d={burndownPath} />
-                </svg>
-              {:else}
-                <p class="empty">Burndown appears after task history is recorded.</p>
-              {/if}
-            </article>
-
-            <article class="report-card">
-              <div class="report-card-header">
-                <strong>Burnup</strong>
-                <small>
-                  {formatLocalizedNumber(latestBurnupCompleted)} of
-                  {formatLocalizedNumber(latestBurnupScope)} completed
-                </small>
-              </div>
-              {#if burnupCompletedPath && burnupScopePath}
-                <svg aria-label="Burnup chart" class="report-chart" viewBox="0 0 220 72">
-                  <path class="secondary" d={burnupScopePath} />
-                  <path d={burnupCompletedPath} />
-                </svg>
-              {:else}
-                <p class="empty">Burnup appears after task history is recorded.</p>
-              {/if}
-            </article>
-          </div>
-
-          <div class="two-up report-columns">
-            <div class="task-list compact">
-              {#each projectReportSummary.velocity as bucket}
-                <div class="task-row">
-                  <div>
-                    <strong>{formatLocalizedDate(bucket.week_start)} to {formatLocalizedDate(bucket.week_end)}</strong>
-                    <p>
-                      {formatLocalizedNumber(bucket.completed_task_count)} tasks ·
-                      {formatLocalizedNumber(bucket.completed_estimated_minutes)} estimated minutes
-                    </p>
-                  </div>
-                </div>
-              {/each}
-            </div>
-
-            <div class="task-list compact">
-              {#if projectReportSummary.utilization.length === 0}
-                <p class="empty">Utilization populates after completed time entries exist.</p>
-              {:else}
-                {#each projectReportSummary.utilization as summary}
-                  <div class="task-row">
-                    <div class="utilization-block">
-                      <strong>{summary.member_name}</strong>
-                      <p>
-                        {formatLocalizedNumber(summary.tracked_minutes)} tracked /
-                        {formatLocalizedNumber(summary.available_minutes)} available minutes
-                      </p>
-                      <div class="utilization-bar">
-                        <span style={`width: ${Math.min(100, summary.utilization_ratio * 100)}%`}></span>
-                      </div>
-                    </div>
-                    <strong>{formatUtilizationPercent(summary.utilization_ratio)}</strong>
-                  </div>
-                {/each}
-              {/if}
-            </div>
-          </div>
-        {/if}
-      </article>
-
-      <article class="panel">
-        <p class="eyebrow">Calendar share</p>
-        {#if !selectedProjectId || !projectReportSummary}
-          <p class="empty">Select a project to prepare calendar-based exports and WhatsApp updates.</p>
-        {:else}
           <label>
-            {t("exports.reportCsvPath")}
+            {t("lock.pin")}
+            <input bind:value={appLockPin} type="password" />
+          </label>
+          <div class="row-actions">
+            <button
+              disabled={loading || !status?.is_open}
+              on:click={handleConfigureWorkspaceLock}
+            >
+              {appLockEnabled ? t("lock.enable") : t("lock.disable")}
+            </button>
+            <button
+              class="secondary-button"
+              disabled={loading || !status?.is_open || !appLockStatus.enabled}
+              on:click={handleLockWorkspace}
+            >
+              {t("lock.lockNow")}
+            </button>
+          </div>
+          <div class="task-list compact">
+            {#each appSettings as setting}
+              <div class="task-row">
+                <div>
+                  <strong>{setting.key}</strong>
+                  <p>{setting.value}</p>
+                </div>
+              </div>
+            {/each}
+          </div>
+        </article>
+
+        <article class="panel">
+          <p class="eyebrow">{t("exports.pdfTitle")}</p>
+          <label>
+            {t("exports.outputPath")}
             <div class="path-picker">
-              <input bind:value={reportCsvOutputPath} placeholder="/path/to/project-report.csv" />
+              <input
+                bind:value={pdfOutputPath}
+                placeholder="/path/to/export/project-report.pdf"
+              />
               <button
                 class="secondary-button"
                 disabled={loading || !selectedProjectId}
-                on:click={handleBrowseReportCsvOutputPath}
+                on:click={handleBrowsePdfOutputPath}
               >
                 {t("common.browse")}
               </button>
             </div>
           </label>
-          <button disabled={loading || !selectedProjectId} on:click={handleExportReportCsv}>
-            {t("exports.reportCsvButton")}
+          <button
+            disabled={loading || !selectedProjectId}
+            on:click={handleExportPdf}
+          >
+            {t("exports.pdfButton")}
           </button>
-          <p class="panel-note">{t("exports.reportNote")}</p>
+          <p class="panel-note">{t("exports.pdfNote")}</p>
+        </article>
+
+        <article class="panel">
+          <p class="eyebrow">{t("transfer.title")}</p>
+          <label>
+            {t("transfer.backupPath")}
+            <div class="path-picker">
+              <input
+                bind:value={backupOutputPath}
+                placeholder="/path/to/workspace.backup.sqlite"
+              />
+              <button
+                class="secondary-button"
+                disabled={loading || !status?.is_open}
+                on:click={handleBrowseBackupOutputPath}
+              >
+                {t("common.browse")}
+              </button>
+            </div>
+          </label>
+          <button
+            disabled={loading || !status?.is_open}
+            on:click={handleBackupWorkspace}
+          >
+            {t("transfer.backupButton")}
+          </button>
+          <label>
+            {t("transfer.bundleExportPath")}
+            <div class="path-picker">
+              <input
+                bind:value={bundleOutputPath}
+                placeholder="/path/to/project.900proj"
+              />
+              <button
+                class="secondary-button"
+                disabled={loading || !selectedProjectId}
+                on:click={handleBrowseBundleOutputPath}
+              >
+                {t("common.browse")}
+              </button>
+            </div>
+          </label>
+          <button
+            disabled={loading || !selectedProjectId}
+            on:click={handleExportBundle}
+          >
+            {t("transfer.bundleExportButton")}
+          </button>
+          <label>
+            {t("transfer.bundleImportPath")}
+            <div class="path-picker">
+              <input
+                bind:value={bundleInputPath}
+                placeholder="/path/to/project.900proj"
+              />
+              <button
+                class="secondary-button"
+                disabled={loading || !status?.is_open}
+                on:click={handleBrowseBundleInputPath}
+              >
+                {t("common.browse")}
+              </button>
+            </div>
+          </label>
+          <button
+            disabled={loading || !status?.is_open}
+            on:click={handleImportBundle}
+          >
+            {t("transfer.bundleImportButton")}
+          </button>
+          <p class="panel-note">{t("transfer.note")}</p>
+          <p class="panel-note">{t("attachments.bundleNote")}</p>
+        </article>
+
+        <article class="panel">
+          <p class="eyebrow">{t("attachments.title")}</p>
+          <label>
+            {t("attachments.sourcePath")}
+            <div class="path-picker">
+              <input
+                bind:value={attachmentSourcePath}
+                placeholder="/path/to/source/file.pdf"
+              />
+              <button
+                class="secondary-button"
+                disabled={loading || !selectedProjectId}
+                on:click={handleBrowseAttachmentSource}
+              >
+                {t("common.browse")}
+              </button>
+            </div>
+          </label>
+          <label>
+            {t("attachments.fileName")}
+            <input
+              bind:value={attachmentFileName}
+              placeholder="optional-visible-name.pdf"
+            />
+          </label>
+          <label>
+            {t("attachments.linkTask")}
+            <select bind:value={attachmentTaskId}>
+              <option value="">{t("attachments.projectLevel")}</option>
+              {#each tasks as task}
+                <option value={task.id}>{task.title}</option>
+              {/each}
+            </select>
+          </label>
+          <button
+            disabled={loading || !selectedProjectId}
+            on:click={handleCreateAttachment}
+          >
+            {t("attachments.add")}
+          </button>
           <div class="task-list compact">
-            {#if upcomingReportEvents.length === 0}
-              <p class="empty">No dated task or milestone events fall in the next 14 days.</p>
+            {#if attachments.length === 0}
+              <p class="empty">{t("attachments.empty")}</p>
             {:else}
-              {#each upcomingReportEvents as event}
-                <div class="task-row">
-                  <div>
-                    <strong>{event.title}</strong>
-                    <p>{formatLocalizedDate(event.date)} · {calendarEventLabel(event.source_type)}</p>
-                    <p>{event.assignee_name ?? "No assignee"} · {event.status}</p>
+              {#each attachments as attachment}
+                <div class="attachment-item">
+                  <div class="task-row">
+                    <div>
+                      <strong>{attachment.file_name}</strong>
+                      <p>
+                        {attachmentScopeLabel(attachment)} · {formatBytes(
+                          attachment.byte_size,
+                        )}
+                      </p>
+                      <p>
+                        {attachment.media_type ?? "application/octet-stream"} · {attachment.sha256.slice(
+                          0,
+                          12,
+                        )}
+                      </p>
+                      <p>
+                        {t("attachments.storagePath")}
+                        {attachment.storage_path}
+                      </p>
+                      {#if attachmentNeedsTaskReassignment(attachment)}
+                        <p class="panel-note warning-note">
+                          {t("attachments.reassignHint")}
+                        </p>
+                        <label>
+                          {t("attachments.reassignTask")}
+                          <select
+                            value={attachmentScopeSelectionValue(attachment.id)}
+                            on:change={(event) =>
+                              handleAttachmentScopeSelectionChange(
+                                attachment.id,
+                                (event.currentTarget as HTMLSelectElement)
+                                  .value,
+                              )}
+                          >
+                            <option value=""
+                              >{t("attachments.projectLevel")}</option
+                            >
+                            {#each tasks as task}
+                              <option value={task.id}>{task.title}</option>
+                            {/each}
+                          </select>
+                        </label>
+                      {/if}
+                    </div>
+                    <div class="row-actions">
+                      {#if attachmentNeedsTaskReassignment(attachment)}
+                        <button
+                          class="secondary-button"
+                          disabled={loading}
+                          on:click={() =>
+                            handleUpdateAttachmentScope(attachment)}
+                        >
+                          {t("common.save")}
+                        </button>
+                      {/if}
+                      <button
+                        class="secondary-button"
+                        disabled={loading ||
+                          attachmentPreviewLoadingId === attachment.id}
+                        on:click={() =>
+                          void handleToggleAttachmentPreview(attachment.id)}
+                      >
+                        {t("attachments.preview")}
+                      </button>
+                      <button
+                        class="secondary-button"
+                        disabled={loading}
+                        on:click={() => handleOpenAttachment(attachment.id)}
+                      >
+                        {t("attachments.open")}
+                      </button>
+                      <button
+                        class="secondary-button"
+                        disabled={loading}
+                        on:click={() => handleRevealAttachment(attachment.id)}
+                      >
+                        {t("attachments.showInFolder")}
+                      </button>
+                      <button
+                        class="secondary-button"
+                        on:click={() => handleDeleteAttachment(attachment.id)}
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </div>
+                  {#if expandedAttachmentPreviewId === attachment.id}
+                    <div class="attachment-preview">
+                      {#if attachmentPreviewLoadingId === attachment.id}
+                        <p class="panel-note">{t("common.loading")}</p>
+                      {:else if attachmentPreviewById[attachment.id]}
+                        <div class="attachment-preview-header">
+                          <div>
+                            <strong
+                              >{attachmentPreviewById[attachment.id]
+                                .display_name}</strong
+                            >
+                            <p>
+                              {formatBytes(
+                                attachmentPreviewById[attachment.id].byte_size,
+                              )} ·
+                              {attachmentPreviewById[attachment.id]
+                                .media_type ?? "application/octet-stream"}
+                            </p>
+                          </div>
+                        </div>
+                        {#if attachmentPreviewReasonLabel(attachmentPreviewById[attachment.id])}
+                          <p
+                            class="panel-note"
+                            class:warning-note={attachmentPreviewById[
+                              attachment.id
+                            ].reason === "binary_text"}
+                          >
+                            {attachmentPreviewReasonLabel(
+                              attachmentPreviewById[attachment.id],
+                            )}
+                          </p>
+                        {/if}
+                        {#if attachmentHasInlinePreview(attachmentPreviewById[attachment.id])}
+                          {#if attachmentPreviewById[attachment.id].kind === "image" && attachmentPreviewById[attachment.id].data_url}
+                            <img
+                              class="attachment-preview-image"
+                              alt={attachmentPreviewById[attachment.id]
+                                .display_name}
+                              src={attachmentPreviewById[attachment.id]
+                                .data_url}
+                            />
+                          {:else if attachmentPreviewById[attachment.id].kind === "pdf" && attachmentPreviewById[attachment.id].data_url}
+                            <iframe
+                              class="attachment-preview-frame"
+                              src={attachmentPreviewById[attachment.id]
+                                .data_url}
+                              title={attachmentPreviewById[attachment.id]
+                                .display_name}
+                            />
+                          {:else if attachmentPreviewById[attachment.id].kind === "text" && attachmentPreviewById[attachment.id].text_content !== null}
+                            <pre class="attachment-preview-text">
+{attachmentPreviewById[attachment.id].text_content}</pre>
+                            {#if attachmentPreviewById[attachment.id].truncated}
+                              <p class="panel-note">
+                                {t("attachments.previewTruncated")}
+                              </p>
+                            {/if}
+                          {/if}
+                        {/if}
+                      {/if}
+                    </div>
+                  {/if}
                 </div>
               {/each}
             {/if}
           </div>
-          <label>
-            WhatsApp share preview
-            <textarea readonly>{projectReportSummary.whatsapp_share_text}</textarea>
-          </label>
-        {/if}
-      </article>
-    </section>
+        </article>
 
-    <section class="workspace-panel">
-      <article class="panel">
-        <p class="eyebrow">{t("settings.title")}</p>
-        <div class="two-up">
-          <label>
-            {t("settings.language")}
-            <select bind:value={currentLocale}>
-              {#each LOCALE_OPTIONS as option}
-                <option value={option.value}>{option.label}</option>
-              {/each}
-            </select>
-          </label>
-          <label class="checkbox">
-            <input bind:checked={appLockEnabled} type="checkbox" />
-            {t("settings.workspaceLock")}
-          </label>
-        </div>
-        <p class="panel-note">{t("settings.languageHelp")}</p>
-        <button disabled={loading || !status?.is_open} on:click={handleSaveLocale}>{t("common.save")}</button>
-        <p class="panel-note">{t("settings.workspaceLockHelp")}</p>
-        {#if appLockStatus.enabled}
-          <p class="panel-note">{t("lock.enabled")}</p>
-        {/if}
-        <label>
-          {t("lock.pin")}
-          <input bind:value={appLockPin} type="password" />
-        </label>
-        <div class="row-actions">
-          <button disabled={loading || !status?.is_open} on:click={handleConfigureWorkspaceLock}>
-            {appLockEnabled ? t("lock.enable") : t("lock.disable")}
-          </button>
-          <button
-            class="secondary-button"
-            disabled={loading || !status?.is_open || !appLockStatus.enabled}
-            on:click={handleLockWorkspace}
-          >
-            {t("lock.lockNow")}
-          </button>
-        </div>
-        <div class="task-list compact">
-          {#each appSettings as setting}
-            <div class="task-row">
-              <div>
-                <strong>{setting.key}</strong>
-                <p>{setting.value}</p>
-              </div>
-            </div>
-          {/each}
-        </div>
-      </article>
-
-      <article class="panel">
-        <p class="eyebrow">{t("exports.pdfTitle")}</p>
-        <label>
-          {t("exports.outputPath")}
-          <div class="path-picker">
-            <input bind:value={pdfOutputPath} placeholder="/path/to/export/project-report.pdf" />
-            <button
-              class="secondary-button"
-              disabled={loading || !selectedProjectId}
-              on:click={handleBrowsePdfOutputPath}
-            >
-              {t("common.browse")}
-            </button>
-          </div>
-        </label>
-        <button disabled={loading || !selectedProjectId} on:click={handleExportPdf}>
-          {t("exports.pdfButton")}
-        </button>
-        <p class="panel-note">{t("exports.pdfNote")}</p>
-      </article>
-
-      <article class="panel">
-        <p class="eyebrow">{t("transfer.title")}</p>
-        <label>
-          {t("transfer.backupPath")}
-          <div class="path-picker">
-            <input bind:value={backupOutputPath} placeholder="/path/to/workspace.backup.sqlite" />
-            <button
-              class="secondary-button"
-              disabled={loading || !status?.is_open}
-              on:click={handleBrowseBackupOutputPath}
-            >
-              {t("common.browse")}
-            </button>
-          </div>
-        </label>
-        <button disabled={loading || !status?.is_open} on:click={handleBackupWorkspace}>
-          {t("transfer.backupButton")}
-        </button>
-        <label>
-          {t("transfer.bundleExportPath")}
-          <div class="path-picker">
-            <input bind:value={bundleOutputPath} placeholder="/path/to/project.900proj" />
-            <button
-              class="secondary-button"
-              disabled={loading || !selectedProjectId}
-              on:click={handleBrowseBundleOutputPath}
-            >
-              {t("common.browse")}
-            </button>
-          </div>
-        </label>
-        <button disabled={loading || !selectedProjectId} on:click={handleExportBundle}>
-          {t("transfer.bundleExportButton")}
-        </button>
-        <label>
-          {t("transfer.bundleImportPath")}
-          <div class="path-picker">
-            <input bind:value={bundleInputPath} placeholder="/path/to/project.900proj" />
-            <button
-              class="secondary-button"
-              disabled={loading || !status?.is_open}
-              on:click={handleBrowseBundleInputPath}
-            >
-              {t("common.browse")}
-            </button>
-          </div>
-        </label>
-        <button disabled={loading || !status?.is_open} on:click={handleImportBundle}>
-          {t("transfer.bundleImportButton")}
-        </button>
-        <p class="panel-note">{t("transfer.note")}</p>
-        <p class="panel-note">{t("attachments.bundleNote")}</p>
-      </article>
-
-      <article class="panel">
-        <p class="eyebrow">{t("attachments.title")}</p>
-        <label>
-          {t("attachments.sourcePath")}
-          <div class="path-picker">
-            <input bind:value={attachmentSourcePath} placeholder="/path/to/source/file.pdf" />
-            <button
-              class="secondary-button"
-              disabled={loading || !selectedProjectId}
-              on:click={handleBrowseAttachmentSource}
-            >
-              {t("common.browse")}
-            </button>
-          </div>
-        </label>
-        <label>
-          {t("attachments.fileName")}
-          <input bind:value={attachmentFileName} placeholder="optional-visible-name.pdf" />
-        </label>
-        <label>
-          {t("attachments.linkTask")}
-          <select bind:value={attachmentTaskId}>
-            <option value="">{t("attachments.projectLevel")}</option>
-            {#each tasks as task}
-              <option value={task.id}>{task.title}</option>
-            {/each}
-          </select>
-        </label>
-        <button disabled={loading || !selectedProjectId} on:click={handleCreateAttachment}>
-          {t("attachments.add")}
-        </button>
-        <div class="task-list compact">
-          {#if attachments.length === 0}
-            <p class="empty">{t("attachments.empty")}</p>
-          {:else}
-            {#each attachments as attachment}
+        <article class="panel">
+          <p class="eyebrow">{t("templates.title")}</p>
+          <div class="task-list compact">
+            {#each projectTemplates as template}
               <div class="task-row">
                 <div>
-                  <strong>{attachment.file_name}</strong>
-                  <p>{attachmentScopeLabel(attachment)} · {formatBytes(attachment.byte_size)}</p>
-                  <p>{attachment.media_type ?? "application/octet-stream"} · {attachment.sha256.slice(0, 12)}</p>
-                  <p>{t("attachments.storagePath")} {attachment.storage_path}</p>
-                  {#if attachmentNeedsTaskReassignment(attachment)}
-                    <p class="panel-note warning-note">{t("attachments.reassignHint")}</p>
-                    <label>
-                      {t("attachments.reassignTask")}
-                      <select
-                        value={attachmentScopeSelectionValue(attachment.id)}
-                        on:change={(event) =>
-                          handleAttachmentScopeSelectionChange(
-                            attachment.id,
-                            (event.currentTarget as HTMLSelectElement).value
-                          )}
-                      >
-                        <option value="">{t("attachments.projectLevel")}</option>
-                        {#each tasks as task}
-                          <option value={task.id}>{task.title}</option>
-                        {/each}
-                      </select>
-                    </label>
-                  {/if}
-                </div>
-                <div class="row-actions">
-                  {#if attachmentNeedsTaskReassignment(attachment)}
-                    <button
-                      class="secondary-button"
-                      disabled={loading}
-                      on:click={() => handleUpdateAttachmentScope(attachment)}
-                    >
-                      {t("common.save")}
-                    </button>
-                  {/if}
-                  <button
-                    class="secondary-button"
-                    disabled={loading}
-                    on:click={() => handleOpenAttachment(attachment.id)}
+                  <strong
+                    >{localizeTemplateName(
+                      currentLocale,
+                      template.id,
+                      template.name,
+                    )}</strong
                   >
-                    {t("attachments.open")}
-                  </button>
-                  <button
-                    class="secondary-button"
-                    disabled={loading}
-                    on:click={() => handleRevealAttachment(attachment.id)}
-                  >
-                    {t("attachments.showInFolder")}
-                  </button>
-                  <button class="secondary-button" on:click={() => handleDeleteAttachment(attachment.id)}>
-                    Delete
-                  </button>
+                  <p>
+                    {templateSectorLabel(template) ?? "general"} ·
+                    {templateDescription(template) ?? "No description"}
+                  </p>
                 </div>
               </div>
             {/each}
-          {/if}
-        </div>
-      </article>
-
-      <article class="panel">
-        <p class="eyebrow">{t("templates.title")}</p>
-        <div class="task-list compact">
-          {#each projectTemplates as template}
-            <div class="task-row">
-              <div>
-                <strong>{localizeTemplateName(currentLocale, template.id, template.name)}</strong>
-                <p>
-                  {templateSectorLabel(template) ?? "general"} ·
-                  {templateDescription(template) ?? "No description"}
-                </p>
-              </div>
-            </div>
-          {/each}
-        </div>
-      </article>
-    </section>
-
-    <section class="workspace-panel">
-      <article class="panel">
-        <p class="eyebrow">{t("transfer.importReportTitle")}</p>
-        {#if lastImportResult}
-          <div class="detail-grid">
-            <div>
-              <span>{t("transfer.project")}</span>
-              <strong>{lastImportResult.project_name}</strong>
-            </div>
-            <div>
-              <span>{t("transfer.appliedEntities")}</span>
-              <strong>{formatLocalizedNumber(lastImportResult.applied_entity_count)}</strong>
-            </div>
-            <div>
-              <span>{t("transfer.skippedEntities")}</span>
-              <strong>{formatLocalizedNumber(lastImportResult.skipped_entity_count)}</strong>
-            </div>
-            <div>
-              <span>{t("transfer.importedHistory")}</span>
-              <strong>{formatLocalizedNumber(lastImportResult.imported_change_log_count)}</strong>
-            </div>
-            <div>
-              <span>{t("transfer.resolvedEntities")}</span>
-              <strong>{formatLocalizedNumber(lastImportResult.resolved_entity_count)}</strong>
-            </div>
-            <div>
-              <span>{t("transfer.conflictCount")}</span>
-              <strong>{formatLocalizedNumber(lastImportResult.conflicts.length)}</strong>
-            </div>
           </div>
-          {#if lastImportResult.conflicts.length === 0}
-            <p class="panel-note">{t("transfer.importNoConflicts")}</p>
-          {:else}
-            <p class="panel-note warning-note">{t("transfer.importBlocked")}</p>
-            <p class="panel-note">{t("transfer.importGuidance")}</p>
-            <div class="resolution-toolbar">
+        </article>
+      </section>
+
+      <section class="workspace-panel">
+        <article class="panel">
+          <p class="eyebrow">{t("transfer.importReportTitle")}</p>
+          {#if lastImportResult}
+            <div class="detail-grid">
               <div>
-                <strong>
-                  {formatLocalizedNumber(resolvedImportConflictCount)} / {formatLocalizedNumber(lastImportResult.conflicts.length)}
-                  {t("transfer.resolutionProgress")}
-                </strong>
-                <p class="panel-note">
-                  {#if resolvedImportConflictCount === lastImportResult.conflicts.length}
-                    {t("transfer.resolutionReady")}
-                  {:else}
-                    {t("transfer.resolutionPending")}
-                  {/if}
-                </p>
+                <span>{t("transfer.project")}</span>
+                <strong>{lastImportResult.project_name}</strong>
               </div>
-              <div class="row-actions">
-                <button class="secondary-button" type="button" on:click={clearImportReport}>
-                  {t("common.clear")}
-                </button>
-                <button
-                  type="button"
-                  disabled={pendingImportResolutions.length !== lastImportResult.conflicts.length || loading}
-                  on:click={handleApplyImportResolutions}
+              <div>
+                <span>{t("transfer.appliedEntities")}</span>
+                <strong
+                  >{formatLocalizedNumber(
+                    lastImportResult.applied_entity_count,
+                  )}</strong
                 >
-                  {t("transfer.applyResolutions")}
-                </button>
+              </div>
+              <div>
+                <span>{t("transfer.skippedEntities")}</span>
+                <strong
+                  >{formatLocalizedNumber(
+                    lastImportResult.skipped_entity_count,
+                  )}</strong
+                >
+              </div>
+              <div>
+                <span>{t("transfer.importedHistory")}</span>
+                <strong
+                  >{formatLocalizedNumber(
+                    lastImportResult.imported_change_log_count,
+                  )}</strong
+                >
+              </div>
+              <div>
+                <span>{t("transfer.resolvedEntities")}</span>
+                <strong
+                  >{formatLocalizedNumber(
+                    lastImportResult.resolved_entity_count,
+                  )}</strong
+                >
+              </div>
+              <div>
+                <span>{t("transfer.conflictCount")}</span>
+                <strong
+                  >{formatLocalizedNumber(
+                    lastImportResult.conflicts.length,
+                  )}</strong
+                >
               </div>
             </div>
-            <div class="conflict-groups">
-              {#each importConflictGroups as group}
-                <section class="conflict-group">
-                  <div class="report-card-header">
-                    <div>
-                      <strong>{translateImportConflictReason(currentLocale, group.reason)}</strong>
-                      <p class="panel-note">{translateImportConflictGuidance(currentLocale, group.reason)}</p>
-                    </div>
-                    <div class="conflict-group-actions">
-                      <span class="task-chip">{formatLocalizedNumber(group.count)}</span>
-                      <button
-                        class="secondary-button"
-                        type="button"
-                        on:click={() => handleApplyResolutionGroup(group.reason, "keep_local")}
-                      >
-                        {t("transfer.keepLocal")}
-                      </button>
-                      <button
-                        class="secondary-button"
-                        type="button"
-                        on:click={() => handleApplyResolutionGroup(group.reason, "use_incoming")}
-                      >
-                        {t("transfer.useIncoming")}
-                      </button>
-                    </div>
-                  </div>
-                  <div class="task-list compact">
-                    {#each group.conflicts as conflict}
-                      <div class="conflict-item">
-                        <div class="task-row">
-                          <div class="task-primary">
-                            <strong>
-                              {conflict.display_name ??
-                                translateImportConflictEntityType(currentLocale, conflict.entity_type)}
-                            </strong>
-                            <p class="task-meta">
-                              {translateImportConflictEntityType(currentLocale, conflict.entity_type)} · {conflict.entity_id}
-                            </p>
-                            <p>{formatImportConflictVersions(conflict)}</p>
-                          </div>
-                          <div class="segmented conflict-actions">
-                            <button
-                              class:selected={importResolutionSelections[conflictResolutionKey(conflict)] === "keep_local"}
-                              type="button"
-                              on:click={() => handleSelectImportResolution(conflict, "keep_local")}
-                            >
-                              {t("transfer.keepLocal")}
-                            </button>
-                            <button
-                              class:selected={importResolutionSelections[conflictResolutionKey(conflict)] === "use_incoming"}
-                              type="button"
-                              on:click={() => handleSelectImportResolution(conflict, "use_incoming")}
-                            >
-                              {t("transfer.useIncoming")}
-                            </button>
-                          </div>
-                        </div>
-                        {#if hasImportConflictDetails(conflict)}
-                          <details class="conflict-details">
-                            <summary>{t("transfer.viewDetails")}</summary>
-                            {#if conflict.field_diffs.length === 0}
-                              <p class="panel-note">{t("transfer.detailsEmpty")}</p>
-                            {:else}
-                              <div class="conflict-diff-list">
-                                {#each conflict.field_diffs as diff}
-                                  <div class="conflict-diff-row">
-                                    <strong class="conflict-diff-field">
-                                      {formatImportConflictFieldLabel(diff)}
-                                    </strong>
-                                    <div class="conflict-diff-side">
-                                      <span>{t("transfer.localValue")}</span>
-                                      <p>
-                                        {formatImportConflictFieldValue(
-                                          diff.local_value,
-                                          conflict.local_operation
-                                        )}
-                                      </p>
-                                    </div>
-                                    <div class="conflict-diff-side">
-                                      <span>{t("transfer.incomingValue")}</span>
-                                      <p>
-                                        {formatImportConflictFieldValue(
-                                          diff.incoming_value,
-                                          conflict.incoming_operation
-                                        )}
-                                      </p>
-                                    </div>
-                                  </div>
-                                {/each}
-                              </div>
-                            {/if}
-                            {#if canFocusImportConflict(conflict) || canOpenImportConflictAttachment(conflict)}
-                              <div class="conflict-details-actions">
-                                {#if canFocusImportConflict(conflict)}
-                                  <button
-                                    class="secondary-button"
-                                    type="button"
-                                    disabled={loading}
-                                    on:click={() => void handleFocusImportConflict(conflict)}
-                                  >
-                                    {t("transfer.focusRecord")}
-                                  </button>
-                                {/if}
-                                {#if canOpenImportConflictAttachment(conflict)}
-                                  <button
-                                    class="secondary-button"
-                                    type="button"
-                                    disabled={loading}
-                                    on:click={() => void handleOpenImportConflictAttachment(conflict)}
-                                  >
-                                    {t("attachments.open")}
-                                  </button>
-                                  <button
-                                    class="secondary-button"
-                                    type="button"
-                                    disabled={loading}
-                                    on:click={() => void handleRevealImportConflictAttachment(conflict)}
-                                  >
-                                    {t("attachments.showInFolder")}
-                                  </button>
-                                {/if}
-                              </div>
-                            {/if}
-                          </details>
-                        {/if}
+            {#if lastImportResult.conflicts.length === 0}
+              <p class="panel-note">{t("transfer.importNoConflicts")}</p>
+            {:else}
+              <p class="panel-note warning-note">
+                {t("transfer.importBlocked")}
+              </p>
+              <p class="panel-note">{t("transfer.importGuidance")}</p>
+              <div class="resolution-toolbar">
+                <div>
+                  <strong>
+                    {formatLocalizedNumber(resolvedImportConflictCount)} / {formatLocalizedNumber(
+                      lastImportResult.conflicts.length,
+                    )}
+                    {t("transfer.resolutionProgress")}
+                  </strong>
+                  <p class="panel-note">
+                    {#if resolvedImportConflictCount === lastImportResult.conflicts.length}
+                      {t("transfer.resolutionReady")}
+                    {:else}
+                      {t("transfer.resolutionPending")}
+                    {/if}
+                  </p>
+                </div>
+                <div class="row-actions">
+                  <button
+                    class="secondary-button"
+                    type="button"
+                    on:click={clearImportReport}
+                  >
+                    {t("common.clear")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pendingImportResolutions.length !==
+                      lastImportResult.conflicts.length || loading}
+                    on:click={handleApplyImportResolutions}
+                  >
+                    {t("transfer.applyResolutions")}
+                  </button>
+                </div>
+              </div>
+              <div class="conflict-groups">
+                {#each importConflictGroups as group}
+                  <section class="conflict-group">
+                    <div class="report-card-header">
+                      <div>
+                        <strong
+                          >{translateImportConflictReason(
+                            currentLocale,
+                            group.reason,
+                          )}</strong
+                        >
+                        <p class="panel-note">
+                          {translateImportConflictGuidance(
+                            currentLocale,
+                            group.reason,
+                          )}
+                        </p>
                       </div>
-                    {/each}
-                  </div>
-                </section>
-              {/each}
-            </div>
+                      <div class="conflict-group-actions">
+                        <span class="task-chip"
+                          >{formatLocalizedNumber(group.count)}</span
+                        >
+                        <button
+                          class="secondary-button"
+                          type="button"
+                          on:click={() =>
+                            handleApplyResolutionGroup(
+                              group.reason,
+                              "keep_local",
+                            )}
+                        >
+                          {t("transfer.keepLocal")}
+                        </button>
+                        <button
+                          class="secondary-button"
+                          type="button"
+                          on:click={() =>
+                            handleApplyResolutionGroup(
+                              group.reason,
+                              "use_incoming",
+                            )}
+                        >
+                          {t("transfer.useIncoming")}
+                        </button>
+                      </div>
+                    </div>
+                    <div class="task-list compact">
+                      {#each group.conflicts as conflict}
+                        <div class="conflict-item">
+                          <div class="task-row">
+                            <div class="task-primary">
+                              <strong>
+                                {conflict.display_name ??
+                                  translateImportConflictEntityType(
+                                    currentLocale,
+                                    conflict.entity_type,
+                                  )}
+                              </strong>
+                              <p class="task-meta">
+                                {translateImportConflictEntityType(
+                                  currentLocale,
+                                  conflict.entity_type,
+                                )} · {conflict.entity_id}
+                              </p>
+                              <p>{formatImportConflictVersions(conflict)}</p>
+                            </div>
+                            <div class="segmented conflict-actions">
+                              <button
+                                class:selected={importResolutionSelections[
+                                  conflictResolutionKey(conflict)
+                                ] === "keep_local"}
+                                type="button"
+                                on:click={() =>
+                                  handleSelectImportResolution(
+                                    conflict,
+                                    "keep_local",
+                                  )}
+                              >
+                                {t("transfer.keepLocal")}
+                              </button>
+                              <button
+                                class:selected={importResolutionSelections[
+                                  conflictResolutionKey(conflict)
+                                ] === "use_incoming"}
+                                type="button"
+                                on:click={() =>
+                                  handleSelectImportResolution(
+                                    conflict,
+                                    "use_incoming",
+                                  )}
+                              >
+                                {t("transfer.useIncoming")}
+                              </button>
+                            </div>
+                          </div>
+                          {#if hasImportConflictDetails(conflict)}
+                            <details class="conflict-details">
+                              <summary>{t("transfer.viewDetails")}</summary>
+                              {#if conflict.field_diffs.length === 0}
+                                <p class="panel-note">
+                                  {t("transfer.detailsEmpty")}
+                                </p>
+                              {:else}
+                                <div class="conflict-diff-list">
+                                  {#each conflict.field_diffs as diff}
+                                    <div class="conflict-diff-row">
+                                      <strong class="conflict-diff-field">
+                                        {formatImportConflictFieldLabel(diff)}
+                                      </strong>
+                                      <div class="conflict-diff-side">
+                                        <span>{t("transfer.localValue")}</span>
+                                        <p>
+                                          {formatImportConflictFieldValue(
+                                            diff.local_value,
+                                            conflict.local_operation,
+                                          )}
+                                        </p>
+                                      </div>
+                                      <div class="conflict-diff-side">
+                                        <span
+                                          >{t("transfer.incomingValue")}</span
+                                        >
+                                        <p>
+                                          {formatImportConflictFieldValue(
+                                            diff.incoming_value,
+                                            conflict.incoming_operation,
+                                          )}
+                                        </p>
+                                      </div>
+                                    </div>
+                                  {/each}
+                                </div>
+                              {/if}
+                              {#if canFocusImportConflict(conflict) || conflictHasLocalAttachment(conflict) || conflictHasIncomingAttachment(conflict)}
+                                <div class="conflict-details-actions">
+                                  {#if canFocusImportConflict(conflict)}
+                                    <button
+                                      class="secondary-button"
+                                      type="button"
+                                      disabled={loading}
+                                      on:click={() =>
+                                        void handleFocusImportConflict(
+                                          conflict,
+                                        )}
+                                    >
+                                      {t("transfer.focusRecord")}
+                                    </button>
+                                  {/if}
+                                  {#if conflictHasLocalAttachment(conflict)}
+                                    <button
+                                      class="secondary-button"
+                                      type="button"
+                                      disabled={loading ||
+                                        conflictLocalPreviewLoadingId ===
+                                          conflict.entity_id}
+                                      on:click={() =>
+                                        void handleToggleImportConflictLocalPreview(
+                                          conflict,
+                                        )}
+                                    >
+                                      {t("attachments.preview")} ({t(
+                                        "transfer.localVersion",
+                                      )})
+                                    </button>
+                                    <button
+                                      class="secondary-button"
+                                      type="button"
+                                      disabled={loading}
+                                      on:click={() =>
+                                        void handleOpenLocalImportConflictAttachment(
+                                          conflict,
+                                        )}
+                                    >
+                                      {t("attachments.open")} ({t(
+                                        "transfer.localVersion",
+                                      )})
+                                    </button>
+                                    <button
+                                      class="secondary-button"
+                                      type="button"
+                                      disabled={loading}
+                                      on:click={() =>
+                                        void handleRevealLocalImportConflictAttachment(
+                                          conflict,
+                                        )}
+                                    >
+                                      {t("attachments.showInFolder")} ({t(
+                                        "transfer.localVersion",
+                                      )})
+                                    </button>
+                                  {/if}
+                                  {#if conflictHasIncomingAttachment(conflict)}
+                                    <button
+                                      class="secondary-button"
+                                      type="button"
+                                      disabled={loading ||
+                                        conflictIncomingPreviewLoadingId ===
+                                          conflict.entity_id}
+                                      on:click={() =>
+                                        void handleToggleImportConflictIncomingPreview(
+                                          conflict,
+                                        )}
+                                    >
+                                      {t("attachments.preview")} ({t(
+                                        "transfer.incomingVersion",
+                                      )})
+                                    </button>
+                                    <button
+                                      class="secondary-button"
+                                      type="button"
+                                      disabled={loading}
+                                      on:click={() =>
+                                        void handleOpenIncomingImportConflictAttachment(
+                                          conflict,
+                                        )}
+                                    >
+                                      {t("attachments.open")} ({t(
+                                        "transfer.incomingVersion",
+                                      )})
+                                    </button>
+                                    <button
+                                      class="secondary-button"
+                                      type="button"
+                                      disabled={loading}
+                                      on:click={() =>
+                                        void handleRevealIncomingImportConflictAttachment(
+                                          conflict,
+                                        )}
+                                    >
+                                      {t("attachments.showInFolder")} ({t(
+                                        "transfer.incomingVersion",
+                                      )})
+                                    </button>
+                                  {/if}
+                                </div>
+                              {/if}
+                              {#if expandedConflictLocalPreviewId === conflict.entity_id}
+                                <div
+                                  class="attachment-preview conflict-preview"
+                                >
+                                  {#if conflictLocalPreviewLoadingId === conflict.entity_id}
+                                    <p class="panel-note">
+                                      {t("common.loading")}
+                                    </p>
+                                  {:else if conflictLocalPreviewById[conflict.entity_id]}
+                                    <div class="attachment-preview-header">
+                                      <div>
+                                        <strong
+                                          >{conflictLocalPreviewById[
+                                            conflict.entity_id
+                                          ].display_name}</strong
+                                        >
+                                        <p>
+                                          {t("transfer.localVersion")} ·
+                                          {formatBytes(
+                                            conflictLocalPreviewById[
+                                              conflict.entity_id
+                                            ].byte_size,
+                                          )} ·
+                                          {conflictLocalPreviewById[
+                                            conflict.entity_id
+                                          ].media_type ??
+                                            "application/octet-stream"}
+                                        </p>
+                                      </div>
+                                    </div>
+                                    {#if attachmentPreviewReasonLabel(conflictLocalPreviewById[conflict.entity_id])}
+                                      <p
+                                        class="panel-note"
+                                        class:warning-note={conflictLocalPreviewById[
+                                          conflict.entity_id
+                                        ].reason === "binary_text"}
+                                      >
+                                        {attachmentPreviewReasonLabel(
+                                          conflictLocalPreviewById[
+                                            conflict.entity_id
+                                          ],
+                                        )}
+                                      </p>
+                                    {/if}
+                                    {#if attachmentHasInlinePreview(conflictLocalPreviewById[conflict.entity_id])}
+                                      {#if conflictLocalPreviewById[conflict.entity_id].kind === "image" && conflictLocalPreviewById[conflict.entity_id].data_url}
+                                        <img
+                                          class="attachment-preview-image"
+                                          alt={conflictLocalPreviewById[
+                                            conflict.entity_id
+                                          ].display_name}
+                                          src={conflictLocalPreviewById[
+                                            conflict.entity_id
+                                          ].data_url}
+                                        />
+                                      {:else if conflictLocalPreviewById[conflict.entity_id].kind === "pdf" && conflictLocalPreviewById[conflict.entity_id].data_url}
+                                        <iframe
+                                          class="attachment-preview-frame"
+                                          src={conflictLocalPreviewById[
+                                            conflict.entity_id
+                                          ].data_url}
+                                          title={conflictLocalPreviewById[
+                                            conflict.entity_id
+                                          ].display_name}
+                                        />
+                                      {:else if conflictLocalPreviewById[conflict.entity_id].kind === "text" && conflictLocalPreviewById[conflict.entity_id].text_content !== null}
+                                        <pre class="attachment-preview-text">
+{conflictLocalPreviewById[conflict.entity_id].text_content}</pre>
+                                        {#if conflictLocalPreviewById[conflict.entity_id].truncated}
+                                          <p class="panel-note">
+                                            {t("attachments.previewTruncated")}
+                                          </p>
+                                        {/if}
+                                      {/if}
+                                    {/if}
+                                  {/if}
+                                </div>
+                              {/if}
+                              {#if expandedConflictIncomingPreviewId === conflict.entity_id}
+                                <div
+                                  class="attachment-preview conflict-preview"
+                                >
+                                  {#if conflictIncomingPreviewLoadingId === conflict.entity_id}
+                                    <p class="panel-note">
+                                      {t("common.loading")}
+                                    </p>
+                                  {:else if conflictIncomingPreviewById[conflict.entity_id]}
+                                    <div class="attachment-preview-header">
+                                      <div>
+                                        <strong
+                                          >{conflictIncomingPreviewById[
+                                            conflict.entity_id
+                                          ].display_name}</strong
+                                        >
+                                        <p>
+                                          {t("transfer.incomingVersion")} ·
+                                          {formatBytes(
+                                            conflictIncomingPreviewById[
+                                              conflict.entity_id
+                                            ].byte_size,
+                                          )} ·
+                                          {conflictIncomingPreviewById[
+                                            conflict.entity_id
+                                          ].media_type ??
+                                            "application/octet-stream"}
+                                        </p>
+                                      </div>
+                                    </div>
+                                    {#if attachmentPreviewReasonLabel(conflictIncomingPreviewById[conflict.entity_id])}
+                                      <p
+                                        class="panel-note"
+                                        class:warning-note={conflictIncomingPreviewById[
+                                          conflict.entity_id
+                                        ].reason === "binary_text"}
+                                      >
+                                        {attachmentPreviewReasonLabel(
+                                          conflictIncomingPreviewById[
+                                            conflict.entity_id
+                                          ],
+                                        )}
+                                      </p>
+                                    {/if}
+                                    {#if attachmentHasInlinePreview(conflictIncomingPreviewById[conflict.entity_id])}
+                                      {#if conflictIncomingPreviewById[conflict.entity_id].kind === "image" && conflictIncomingPreviewById[conflict.entity_id].data_url}
+                                        <img
+                                          class="attachment-preview-image"
+                                          alt={conflictIncomingPreviewById[
+                                            conflict.entity_id
+                                          ].display_name}
+                                          src={conflictIncomingPreviewById[
+                                            conflict.entity_id
+                                          ].data_url}
+                                        />
+                                      {:else if conflictIncomingPreviewById[conflict.entity_id].kind === "pdf" && conflictIncomingPreviewById[conflict.entity_id].data_url}
+                                        <iframe
+                                          class="attachment-preview-frame"
+                                          src={conflictIncomingPreviewById[
+                                            conflict.entity_id
+                                          ].data_url}
+                                          title={conflictIncomingPreviewById[
+                                            conflict.entity_id
+                                          ].display_name}
+                                        />
+                                      {:else if conflictIncomingPreviewById[conflict.entity_id].kind === "text" && conflictIncomingPreviewById[conflict.entity_id].text_content !== null}
+                                        <pre class="attachment-preview-text">
+{conflictIncomingPreviewById[conflict.entity_id].text_content}</pre>
+                                        {#if conflictIncomingPreviewById[conflict.entity_id].truncated}
+                                          <p class="panel-note">
+                                            {t("attachments.previewTruncated")}
+                                          </p>
+                                        {/if}
+                                      {/if}
+                                    {/if}
+                                  {/if}
+                                </div>
+                              {/if}
+                            </details>
+                          {/if}
+                        </div>
+                      {/each}
+                    </div>
+                  </section>
+                {/each}
+              </div>
+            {/if}
+          {:else}
+            <p class="empty">{t("transfer.importEmpty")}</p>
           {/if}
-        {:else}
-          <p class="empty">{t("transfer.importEmpty")}</p>
-        {/if}
-      </article>
-    </section>
+        </article>
+      </section>
 
-    <section class="workspace-panel">
-      <article class="panel">
-        <p class="eyebrow">Team members</p>
-        <div class="two-up">
-          <label>
-            Name
-            <input bind:value={teamMemberName} />
-          </label>
-          <label>
-            Email
-            <input bind:value={teamMemberEmail} />
-          </label>
-        </div>
-        <div class="two-up">
-          <label>
-            Role
-            <select bind:value={teamMemberRole}>
-              <option value="member">Member</option>
-              <option value="manager">Manager</option>
-              <option value="viewer">Viewer</option>
-              <option value="admin">Admin</option>
-            </select>
-          </label>
-          <label>
-            Color
-            <input bind:value={teamMemberColor} type="color" />
-          </label>
-        </div>
-        <button disabled={loading} on:click={handleCreateTeamMember}>Add member</button>
-        <div class="task-list compact">
-          {#each teamMembers as member}
-            <div class="task-row">
-              <div>
-                <strong>{member.name}</strong>
-                <p>{member.role} · {member.email ?? "No email"}</p>
+      <section class="workspace-panel">
+        <article class="panel">
+          <p class="eyebrow">Team members</p>
+          <div class="two-up">
+            <label>
+              Name
+              <input bind:value={teamMemberName} />
+            </label>
+            <label>
+              Email
+              <input bind:value={teamMemberEmail} />
+            </label>
+          </div>
+          <div class="two-up">
+            <label>
+              Role
+              <select bind:value={teamMemberRole}>
+                <option value="member">Member</option>
+                <option value="manager">Manager</option>
+                <option value="viewer">Viewer</option>
+                <option value="admin">Admin</option>
+              </select>
+            </label>
+            <label>
+              Color
+              <input bind:value={teamMemberColor} type="color" />
+            </label>
+          </div>
+          <button disabled={loading} on:click={handleCreateTeamMember}
+            >Add member</button
+          >
+          <div class="task-list compact">
+            {#each teamMembers as member}
+              <div class="task-row">
+                <div>
+                  <strong>{member.name}</strong>
+                  <p>{member.role} · {member.email ?? "No email"}</p>
+                </div>
+                <button on:click={() => handleDeleteTeamMember(member.id)}
+                  >Delete</button
+                >
               </div>
-              <button on:click={() => handleDeleteTeamMember(member.id)}>Delete</button>
-            </div>
-          {/each}
-        </div>
-      </article>
+            {/each}
+          </div>
+        </article>
 
-      <article class="panel">
-        <p class="eyebrow">Labels</p>
-        <div class="two-up">
-          <label>
-            Name
-            <input bind:value={labelName} />
-          </label>
-          <label>
-            Color
-            <input bind:value={labelColor} type="color" />
-          </label>
-        </div>
-        <button disabled={loading} on:click={handleCreateLabel}>Add label</button>
-        <div class="task-list compact">
-          {#each visibleLabels as label}
-            <div class="task-row">
-              <div>
-                <strong>{label.name}</strong>
-                <p>{label.color} {label.project_id ? "· project-scoped" : "· workspace"}</p>
+        <article class="panel">
+          <p class="eyebrow">Labels</p>
+          <div class="two-up">
+            <label>
+              Name
+              <input bind:value={labelName} />
+            </label>
+            <label>
+              Color
+              <input bind:value={labelColor} type="color" />
+            </label>
+          </div>
+          <button disabled={loading} on:click={handleCreateLabel}
+            >Add label</button
+          >
+          <div class="task-list compact">
+            {#each visibleLabels as label}
+              <div class="task-row">
+                <div>
+                  <strong>{label.name}</strong>
+                  <p>
+                    {label.color}
+                    {label.project_id ? "· project-scoped" : "· workspace"}
+                  </p>
+                </div>
+                <button on:click={() => handleDeleteLabel(label.id)}
+                  >Delete</button
+                >
               </div>
-              <button on:click={() => handleDeleteLabel(label.id)}>Delete</button>
-            </div>
-          {/each}
-        </div>
-      </article>
+            {/each}
+          </div>
+        </article>
 
-      <article class="panel">
-        <p class="eyebrow">Milestones</p>
-        <label>
-          Title
-          <input bind:value={milestoneTitle} />
-        </label>
-        <div class="two-up">
+        <article class="panel">
+          <p class="eyebrow">Milestones</p>
           <label>
-            Due date
-            <input bind:value={milestoneDueDate} type="date" />
+            Title
+            <input bind:value={milestoneTitle} />
           </label>
-          <label>
-            Status
-            <select bind:value={milestoneStatus}>
-              <option value="pending">Pending</option>
-              <option value="done">Done</option>
-            </select>
-          </label>
-        </div>
-        <button disabled={loading || !selectedProjectId} on:click={handleCreateMilestone}>
-          Add milestone
-        </button>
-        <div class="task-list compact">
-          {#each visibleMilestones as milestone}
-            <div class="task-row">
-              <div>
-                <strong>{milestone.title}</strong>
-                <p>{milestone.status} · {milestone.due_date ?? "No due date"}</p>
+          <div class="two-up">
+            <label>
+              Due date
+              <input bind:value={milestoneDueDate} type="date" />
+            </label>
+            <label>
+              Status
+              <select bind:value={milestoneStatus}>
+                <option value="pending">Pending</option>
+                <option value="done">Done</option>
+              </select>
+            </label>
+          </div>
+          <button
+            disabled={loading || !selectedProjectId}
+            on:click={handleCreateMilestone}
+          >
+            Add milestone
+          </button>
+          <div class="task-list compact">
+            {#each visibleMilestones as milestone}
+              <div class="task-row">
+                <div>
+                  <strong>{milestone.title}</strong>
+                  <p>
+                    {milestone.status} · {milestone.due_date ?? "No due date"}
+                  </p>
+                </div>
+                <button on:click={() => handleDeleteMilestone(milestone.id)}
+                  >Delete</button
+                >
               </div>
-              <button on:click={() => handleDeleteMilestone(milestone.id)}>Delete</button>
-            </div>
-          {/each}
-        </div>
-      </article>
-    </section>
+            {/each}
+          </div>
+        </article>
+      </section>
     {/if}
   </main>
 </div>

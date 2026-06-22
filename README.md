@@ -54,6 +54,7 @@ The repository is in active delivery and has completed the Sprint 22 release aut
 37. Deleted-task attachment reassignment controls that keep stale attachment links visible, allow reassignment to a live task or project level, and record the resulting update through the same attachment `change_log` contract.
 38. A release workflow that builds Linux, macOS, Windows online, and Windows offline-WebView2 variants separately, stages deterministic release manifests, and can create or update a draft GitHub release.
 39. Optional signed updater artifact generation plus static `latest.json` publication for Linux, macOS, and the preferred Windows NSIS updater path when signing secrets are configured.
+40. Inline local attachment preview plus incoming-side bundle attachment inspection inside the import conflict drawer, with backend-generated preview payloads and reviewed temporary materialization for incoming open and reveal actions.
 
 ## Core Decisions Already Locked
 
@@ -123,13 +124,14 @@ The repository is in active delivery and has completed the Sprint 22 release aut
 - [Sprint 20 implementation notes](docs/sprints/sprint-20-attachment-conflict-actions.md)
 - [Sprint 21 implementation notes](docs/sprints/sprint-21-attachment-reassignment.md)
 - [Sprint 22 implementation notes](docs/sprints/sprint-22-release-automation.md)
+- [Sprint 23 implementation notes](docs/sprints/sprint-23-attachment-preview-inspection.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
 
 ## Near-Term Milestones
 
-- Post-v1.1 polish: updater client integration, macOS notarization credentials, and deeper attachment conflict review for inline preview and incoming-side inspection flows.
+- Post-v1.1 polish: updater client integration, macOS notarization credentials, and any follow-on attachment merge ergonomics beyond the new inline preview and incoming-side inspection surface.
 
 ## Delivery Workflow
 

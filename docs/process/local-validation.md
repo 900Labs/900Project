@@ -80,6 +80,20 @@ CARGO_TARGET_DIR=/tmp/900project-manual-check cargo test --lib --bins --tests --
 - After any dependency-specifier change in `package.json`, rerun a frozen install path before pushing. `pnpm install --frozen-lockfile` will fail if the importer `specifier:` values in `pnpm-lock.yaml` still reflect the old range or pin, even when the resolved package version did not change.
 - This machine did not initially have `pnpm` installed. Early bootstrap validation used `npm` without changing repo policy.
 - If frontend validation appears to hang in the Codex desktop execution environment, rerun the same commands in a normal terminal session before treating the result as a code failure. This has occurred intermittently even for simple Node-based commands.
+- `compressed,dataless` placeholders can exist inside `node_modules` as well as repo source files on this Mac. If `svelte-check`, `eslint`, `vitest`, `vite build`, or even `node -e "import('./vite.config.ts')"` idles with no diagnostics, inspect both the repo tree and the dependency tree:
+
+```bash
+ls -lO src/App.svelte src/lib/i18n.ts
+find node_modules -flags +dataless | head
+```
+
+- If placeholders are present, hydrate them before retrying the same validation command:
+
+```bash
+brctl download src
+find node_modules -flags +dataless -print0 | xargs -0 brctl download
+```
+
 - Sprint 3 repeated the same behavior for `npm run build`, `npm run lint`, and `npm run test`, with timed subprocess runs printing only the command banner before stalling. Record that exact outcome in sprint notes when it happens.
 - Sprint 8 repeated the pattern for `npm run test`, `npm run check`, Node-20 `npm run check`, targeted `npx eslint`, and single-file `npx vitest`. At that point the issue is broader than one script or one Node major version, so do not waste sprint closeout time pretending a local green run is available in this execution environment.
 - Sprint 9 repeated the pattern again for `npm run check`, which printed only the `svelte-check --tsconfig ./tsconfig.json` startup banner before manual interruption. Treat that as the same known environment limitation, not as a new repo-specific failure, unless a normal terminal reproduces it.

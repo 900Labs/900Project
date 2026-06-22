@@ -386,6 +386,26 @@ pub struct AttachmentSummary {
     pub updated_at: i64,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct AttachmentConflictPreview {
+    pub file_name: String,
+    pub media_type: Option<String>,
+    pub byte_size: i64,
+    pub sha256: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AttachmentPreview {
+    pub display_name: String,
+    pub media_type: Option<String>,
+    pub byte_size: i64,
+    pub kind: String,
+    pub reason: Option<String>,
+    pub data_url: Option<String>,
+    pub text_content: Option<String>,
+    pub truncated: bool,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct AttachmentCreateRequest {
     pub project_id: String,
@@ -790,6 +810,7 @@ pub struct ConflictSummary {
     pub display_name: Option<String>,
     pub project_id: Option<String>,
     pub related_task_id: Option<String>,
+    pub incoming_attachment: Option<AttachmentConflictPreview>,
     pub field_diffs: Vec<ConflictFieldDiff>,
 }
 

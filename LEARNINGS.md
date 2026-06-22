@@ -169,3 +169,11 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Static `latest.json` generation should consume the actual staged `.sig` files at publish time, not just manifest metadata. The signature contents are the updater contract; paths or file names alone are not enough.
 - Prefer the Windows NSIS `.exe` installer over MSI for updater publication. The repo's packaging ADR already treats NSIS as the primary Windows download path, and the updater JSON only supports one URL per target.
 - Pin release runners when artifact architecture matters. `macos-latest` can drift between architectures; a static updater target such as `darwin-aarch64` needs an explicit runner label instead of a floating alias.
+
+## Sprint 23 Attachment Preview and Incoming Inspection
+
+- Keep inline attachment preview behind backend-owned attachment commands. The shell should request a reviewed `AttachmentPreview` payload by attachment ID or reviewed import-conflict context, not read arbitrary file paths directly.
+- Incoming bundle attachment inspection should stay tied to the reviewed conflict set. Cache the current bundle path plus incoming attachment metadata in app state, and clear that context on workspace switches or conflict-free imports so stale bundle retries cannot inspect the wrong file.
+- Open and reveal actions for incoming bundle attachments should materialize a temporary file only on demand and only after re-reading the archived bytes and re-checking the stored SHA-256. Preview, open, and reveal do not need three separate archive formats or generic temp-file plumbing.
+- Frontend conflict test fixtures must preserve explicit `null` overrides instead of collapsing them through `??` defaults. For attachment conflict coverage, `incoming_attachment: null` is a real delete-side case, and masking it can make local review look clean while CI still catches the wrong expectation.
+- On this Mac, `compressed,dataless` placeholders can live inside `node_modules`, not just repo source files. When `svelte-check`, `eslint`, `vitest`, `vite build`, or `node -e "import('./vite.config.ts')"` sits at 0 percent CPU with no diagnostics, inspect `find node_modules -flags +dataless` and hydrate the remaining package files before assuming the repo change is the problem.

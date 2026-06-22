@@ -7,6 +7,7 @@ import type {
   AppSettingEntry,
   AppSettingUpsertRequest,
   AttachmentCreateRequest,
+  AttachmentPreview,
   AttachmentSummary,
   AttachmentUpdateRequest,
   BudgetAllocationCreateRequest,
@@ -48,7 +49,7 @@ import type {
   WorkspaceBackupRequest,
   WorkspaceCreateRequest,
   WorkspaceOpenRequest,
-  WorkspaceStatus
+  WorkspaceStatus,
 } from "./types";
 
 export async function workspaceStatus(): Promise<WorkspaceStatus> {
@@ -56,13 +57,13 @@ export async function workspaceStatus(): Promise<WorkspaceStatus> {
 }
 
 export async function createWorkspace(
-  request: WorkspaceCreateRequest
+  request: WorkspaceCreateRequest,
 ): Promise<WorkspaceStatus> {
   return invoke("workspace_create", { request });
 }
 
 export async function openWorkspace(
-  request: WorkspaceOpenRequest
+  request: WorkspaceOpenRequest,
 ): Promise<WorkspaceStatus> {
   return invoke("workspace_open", { request });
 }
@@ -72,7 +73,7 @@ export async function workspaceOverview(): Promise<AppOverview> {
 }
 
 export async function backupWorkspace(
-  request: WorkspaceBackupRequest
+  request: WorkspaceBackupRequest,
 ): Promise<ExportArtifact> {
   return invoke("workspace_backup", { request });
 }
@@ -82,18 +83,20 @@ export async function listProjects(): Promise<ProjectSummary[]> {
 }
 
 export async function createProject(
-  request: ProjectCreateRequest
+  request: ProjectCreateRequest,
 ): Promise<ProjectSummary> {
   return invoke("project_create", { request });
 }
 
 export async function updateProject(
-  request: ProjectUpdateRequest
+  request: ProjectUpdateRequest,
 ): Promise<ProjectSummary> {
   return invoke("project_update", { request });
 }
 
-export async function archiveProject(projectId: string): Promise<ProjectSummary> {
+export async function archiveProject(
+  projectId: string,
+): Promise<ProjectSummary> {
   return invoke("project_archive", { projectId });
 }
 
@@ -101,24 +104,26 @@ export async function deleteProject(projectId: string): Promise<void> {
   return invoke("project_delete", { projectId });
 }
 
-export async function projectDashboard(projectId: string): Promise<ProjectDashboard> {
+export async function projectDashboard(
+  projectId: string,
+): Promise<ProjectDashboard> {
   return invoke("project_dashboard", { projectId });
 }
 
 export async function projectReportSnapshot(
-  projectId: string
+  projectId: string,
 ): Promise<ProjectReportSnapshot> {
   return invoke("report_project_snapshot", { projectId });
 }
 
 export async function projectBudgetSnapshot(
-  projectId: string
+  projectId: string,
 ): Promise<ProjectBudgetSnapshot> {
   return invoke("project_budget_snapshot", { projectId });
 }
 
 export async function createBudgetCategory(
-  request: BudgetCategoryCreateRequest
+  request: BudgetCategoryCreateRequest,
 ): Promise<BudgetCategorySummary> {
   return invoke("project_budget_category_create", { request });
 }
@@ -128,12 +133,14 @@ export async function deleteBudgetCategory(categoryId: string): Promise<void> {
 }
 
 export async function createBudgetAllocation(
-  request: BudgetAllocationCreateRequest
+  request: BudgetAllocationCreateRequest,
 ): Promise<BudgetAllocationSummary> {
   return invoke("project_budget_allocation_create", { request });
 }
 
-export async function deleteBudgetAllocation(allocationId: string): Promise<void> {
+export async function deleteBudgetAllocation(
+  allocationId: string,
+): Promise<void> {
   return invoke("project_budget_allocation_delete", { allocationId });
 }
 
@@ -146,16 +153,20 @@ export async function taskTree(projectId: string): Promise<TaskTreeNode[]> {
 }
 
 export async function searchTasks(
-  request: TaskSearchRequest
+  request: TaskSearchRequest,
 ): Promise<TaskSummary[]> {
   return invoke("task_search", { request });
 }
 
-export async function createTask(request: TaskCreateRequest): Promise<TaskSummary> {
+export async function createTask(
+  request: TaskCreateRequest,
+): Promise<TaskSummary> {
   return invoke("task_create", { request });
 }
 
-export async function updateTask(request: TaskUpdateRequest): Promise<TaskSummary> {
+export async function updateTask(
+  request: TaskUpdateRequest,
+): Promise<TaskSummary> {
   return invoke("task_update", { request });
 }
 
@@ -164,29 +175,31 @@ export async function deleteTask(taskId: string): Promise<void> {
 }
 
 export async function listTaskDependencies(
-  projectId: string
+  projectId: string,
 ): Promise<TaskDependencySummary[]> {
   return invoke("dependency_list", { projectId });
 }
 
 export async function createTaskDependency(
-  request: TaskDependencyCreateRequest
+  request: TaskDependencyCreateRequest,
 ): Promise<TaskDependencySummary> {
   return invoke("dependency_create", { request });
 }
 
-export async function deleteTaskDependency(dependencyId: string): Promise<void> {
+export async function deleteTaskDependency(
+  dependencyId: string,
+): Promise<void> {
   return invoke("dependency_delete", { dependencyId });
 }
 
 export async function listRecurringTaskRules(
-  projectId: string
+  projectId: string,
 ): Promise<RecurringTaskRuleSummary[]> {
   return invoke("task_recurrence_list", { projectId });
 }
 
 export async function createRecurringTaskRule(
-  request: RecurringTaskRuleCreateRequest
+  request: RecurringTaskRuleCreateRequest,
 ): Promise<RecurringTaskRuleSummary> {
   return invoke("task_recurrence_create", { request });
 }
@@ -200,7 +213,7 @@ export async function listTeamMembers(): Promise<TeamMemberSummary[]> {
 }
 
 export async function createTeamMember(
-  request: TeamMemberCreateRequest
+  request: TeamMemberCreateRequest,
 ): Promise<TeamMemberSummary> {
   return invoke("team_member_create", { request });
 }
@@ -214,7 +227,7 @@ export async function listLabels(): Promise<LabelSummary[]> {
 }
 
 export async function createLabel(
-  request: LabelCreateRequest
+  request: LabelCreateRequest,
 ): Promise<LabelSummary> {
   return invoke("label_create", { request });
 }
@@ -228,7 +241,7 @@ export async function listMilestones(): Promise<MilestoneSummary[]> {
 }
 
 export async function createMilestone(
-  request: MilestoneCreateRequest
+  request: MilestoneCreateRequest,
 ): Promise<MilestoneSummary> {
   return invoke("milestone_create", { request });
 }
@@ -237,18 +250,20 @@ export async function deleteMilestone(milestoneId: string): Promise<void> {
   return invoke("milestone_delete", { milestoneId });
 }
 
-export async function listAttachments(projectId: string): Promise<AttachmentSummary[]> {
+export async function listAttachments(
+  projectId: string,
+): Promise<AttachmentSummary[]> {
   return invoke("attachment_list", { projectId });
 }
 
 export async function createAttachment(
-  request: AttachmentCreateRequest
+  request: AttachmentCreateRequest,
 ): Promise<AttachmentSummary> {
   return invoke("attachment_create", { request });
 }
 
 export async function updateAttachment(
-  request: AttachmentUpdateRequest
+  request: AttachmentUpdateRequest,
 ): Promise<AttachmentSummary> {
   return invoke("attachment_update", { request });
 }
@@ -265,7 +280,33 @@ export async function revealAttachment(attachmentId: string): Promise<void> {
   return invoke("attachment_reveal", { attachmentId });
 }
 
-export async function listProjectTemplates(): Promise<ProjectTemplateSummary[]> {
+export async function previewAttachment(
+  attachmentId: string,
+): Promise<AttachmentPreview> {
+  return invoke("attachment_preview", { attachmentId });
+}
+
+export async function previewImportConflictAttachment(
+  attachmentId: string,
+): Promise<AttachmentPreview> {
+  return invoke("import_conflict_attachment_preview", { attachmentId });
+}
+
+export async function openImportConflictAttachment(
+  attachmentId: string,
+): Promise<void> {
+  return invoke("import_conflict_attachment_open", { attachmentId });
+}
+
+export async function revealImportConflictAttachment(
+  attachmentId: string,
+): Promise<void> {
+  return invoke("import_conflict_attachment_reveal", { attachmentId });
+}
+
+export async function listProjectTemplates(): Promise<
+  ProjectTemplateSummary[]
+> {
   return invoke("template_list");
 }
 
@@ -274,7 +315,7 @@ export async function listAppSettings(): Promise<AppSettingEntry[]> {
 }
 
 export async function upsertAppSetting(
-  request: AppSettingUpsertRequest
+  request: AppSettingUpsertRequest,
 ): Promise<AppSettingEntry> {
   return invoke("settings_upsert", { request });
 }
@@ -284,13 +325,13 @@ export async function getAppLockStatus(): Promise<AppLockStatus> {
 }
 
 export async function configureAppLock(
-  request: AppLockConfigureRequest
+  request: AppLockConfigureRequest,
 ): Promise<AppLockStatus> {
   return invoke("app_lock_configure", { request });
 }
 
 export async function unlockAppLock(
-  request: AppLockUnlockRequest
+  request: AppLockUnlockRequest,
 ): Promise<AppLockStatus> {
   return invoke("app_lock_unlock", { request });
 }
@@ -303,12 +344,14 @@ export async function timerState(): Promise<TimerStateSummary | null> {
   return invoke("time_timer_state");
 }
 
-export async function timeEntries(projectId: string): Promise<TimeEntrySummary[]> {
+export async function timeEntries(
+  projectId: string,
+): Promise<TimeEntrySummary[]> {
   return invoke("time_entry_list", { projectId });
 }
 
 export async function startTimer(
-  request: TimerStartRequest
+  request: TimerStartRequest,
 ): Promise<TimerStateSummary> {
   return invoke("time_start", { request });
 }
@@ -322,37 +365,37 @@ export async function resumeTimer(): Promise<TimerStateSummary> {
 }
 
 export async function stopTimer(
-  request: TimerStopRequest = {}
+  request: TimerStopRequest = {},
 ): Promise<TimeEntrySummary> {
   return invoke("time_stop", { request });
 }
 
 export async function exportProjectPdf(
-  request: ExportProjectPdfRequest
+  request: ExportProjectPdfRequest,
 ): Promise<ExportArtifact> {
   return invoke("export_project_pdf", { request });
 }
 
 export async function exportProjectReportCsv(
-  request: ExportProjectReportCsvRequest
+  request: ExportProjectReportCsvRequest,
 ): Promise<ExportArtifact> {
   return invoke("report_project_csv_export", { request });
 }
 
 export async function exportProjectReportPdf(
-  request: ExportProjectPdfRequest
+  request: ExportProjectPdfRequest,
 ): Promise<ExportArtifact> {
   return invoke("report_project_pdf_export", { request });
 }
 
 export async function exportProjectBundle(
-  request: ExportProjectBundleRequest
+  request: ExportProjectBundleRequest,
 ): Promise<ExportArtifact> {
   return invoke("export_project_bundle", { request });
 }
 
 export async function importProjectBundle(
-  request: ImportProjectBundleRequest
+  request: ImportProjectBundleRequest,
 ): Promise<ImportProjectBundleResult> {
   return invoke("import_project_bundle", { request });
 }

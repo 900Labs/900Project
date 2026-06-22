@@ -8,6 +8,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
 use chrono::{Datelike, Days, Local, Months, NaiveDate, Utc, Weekday};
 use rusqlite::{
     backup::Backup, params, Connection, OpenFlags, OptionalExtension, Row, Transaction,
@@ -20,23 +21,24 @@ use crate::{
     error::AppError,
     models::{
         AppLockConfigureRequest, AppLockStatus, AppOverview, AppSettingEntry,
-        AppSettingUpsertRequest, AttachmentCreateRequest, AttachmentRecord, AttachmentSummary,
-        AttachmentUpdateRequest, BudgetAllocationCreateRequest, BudgetAllocationRecord,
-        BudgetAllocationSummary, BudgetCategoryCreateRequest, BudgetCategoryRecord,
-        BudgetCategorySummary, BurndownPoint, BurnupPoint, CalendarEventSummary,
-        ChangeLogEntryRecord, ConflictFieldDiff, ConflictSummary, ExportArtifact, ExportManifest,
-        ExportProjectBundleRequest, ExportProjectPdfRequest, ExportProjectReportCsvRequest,
-        ImportConflictResolution, ImportConflictResolutionStrategy, ImportProjectBundleRequest,
-        ImportProjectBundleResult, LabelCreateRequest, LabelRecord, LabelSummary,
-        ManifestFileEntry, MilestoneCreateRequest, MilestoneRecord, MilestoneSummary,
-        ProjectBudgetSnapshot, ProjectBundlePayload, ProjectCreateRequest, ProjectDashboard,
-        ProjectRecord, ProjectReportSnapshot, ProjectSummary, ProjectTemplateSummary,
-        ProjectUpdateRequest, RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary,
-        TaskCreateRequest, TaskDependencyCreateRequest, TaskDependencyRecord,
-        TaskDependencySummary, TaskLabelRecord, TaskRecord, TaskSearchRequest, TaskSummary,
-        TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberRecord,
-        TeamMemberSummary, TimeEntryRecord, TimeEntrySummary, TimerStartRequest, TimerStateSummary,
-        TimerStopRequest, UtilizationSummary, VelocityBucket, WorkspaceBackupRequest,
+        AppSettingUpsertRequest, AttachmentConflictPreview, AttachmentCreateRequest,
+        AttachmentPreview, AttachmentRecord, AttachmentSummary, AttachmentUpdateRequest,
+        BudgetAllocationCreateRequest, BudgetAllocationRecord, BudgetAllocationSummary,
+        BudgetCategoryCreateRequest, BudgetCategoryRecord, BudgetCategorySummary, BurndownPoint,
+        BurnupPoint, CalendarEventSummary, ChangeLogEntryRecord, ConflictFieldDiff,
+        ConflictSummary, ExportArtifact, ExportManifest, ExportProjectBundleRequest,
+        ExportProjectPdfRequest, ExportProjectReportCsvRequest, ImportConflictResolution,
+        ImportConflictResolutionStrategy, ImportProjectBundleRequest, ImportProjectBundleResult,
+        LabelCreateRequest, LabelRecord, LabelSummary, ManifestFileEntry, MilestoneCreateRequest,
+        MilestoneRecord, MilestoneSummary, ProjectBudgetSnapshot, ProjectBundlePayload,
+        ProjectCreateRequest, ProjectDashboard, ProjectRecord, ProjectReportSnapshot,
+        ProjectSummary, ProjectTemplateSummary, ProjectUpdateRequest,
+        RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary, TaskCreateRequest,
+        TaskDependencyCreateRequest, TaskDependencyRecord, TaskDependencySummary, TaskLabelRecord,
+        TaskRecord, TaskSearchRequest, TaskSummary, TaskTreeNode, TaskUpdateRequest,
+        TeamMemberCreateRequest, TeamMemberRecord, TeamMemberSummary, TimeEntryRecord,
+        TimeEntrySummary, TimerStartRequest, TimerStateSummary, TimerStopRequest,
+        UtilizationSummary, VelocityBucket, WorkspaceBackupRequest,
     },
 };
 
@@ -1461,6 +1463,55 @@ impl WorkspaceDatabase {
         transaction.commit()?;
         self.prune_orphan_attachment_blobs()?;
         Ok(())
+    }
+
+    pub fn preview_attachment(&self, attachment_id: &str) -> Result<AttachmentPreview, AppError> {
+        let attachment = self.fetch_attachment(attachment_id)?;
+        let path = PathBuf::from(&attachment.storage_path);
+        if !path.exists() {
+            return Err(AppError::State(format!(
+                "attachment blob missing from local store: {}",
+                path.display()
+            )));
+        }
+
+        let media_type = attachment.media_type.as_deref();
+        match classify_attachment_preview(&attachment.file_name, media_type) {
+            AttachmentPreviewKind::Image | AttachmentPreviewKind::Pdf
+                if attachment.byte_size > MAX_BINARY_ATTACHMENT_PREVIEW_BYTES as i64 =>
+            {
+                Ok(unavailable_attachment_preview(
+                    &attachment.file_name,
+                    media_type,
+                    attachment.byte_size,
+                    "too_large",
+                ))
+            }
+            AttachmentPreviewKind::Unsupported(reason) => Ok(unavailable_attachment_preview(
+                &attachment.file_name,
+                media_type,
+                attachment.byte_size,
+                reason,
+            )),
+            AttachmentPreviewKind::Text => {
+                let bytes = read_file_prefix(&path, MAX_TEXT_ATTACHMENT_PREVIEW_BYTES + 1)?;
+                Ok(build_attachment_preview(
+                    &attachment.file_name,
+                    media_type,
+                    attachment.byte_size,
+                    &bytes,
+                ))
+            }
+            AttachmentPreviewKind::Image | AttachmentPreviewKind::Pdf => {
+                let bytes = fs::read(path)?;
+                Ok(build_attachment_preview(
+                    &attachment.file_name,
+                    media_type,
+                    attachment.byte_size,
+                    &bytes,
+                ))
+            }
+        }
     }
 
     pub fn open_attachment(&self, attachment_id: &str) -> Result<(), AppError> {
@@ -3505,6 +3556,7 @@ struct ConflictRecordPreview {
     display_name: Option<String>,
     project_id: Option<String>,
     related_task_id: Option<String>,
+    incoming_attachment: Option<AttachmentConflictPreview>,
     fields: Vec<ConflictRecordField>,
 }
 
@@ -3623,6 +3675,7 @@ fn build_conflict_summary(
         related_task_id: local_preview
             .and_then(|preview| preview.related_task_id.clone())
             .or_else(|| incoming_preview.related_task_id.clone()),
+        incoming_attachment: incoming_preview.incoming_attachment.clone(),
         field_diffs: build_conflict_field_diffs(
             local_preview,
             incoming_preview,
@@ -3640,6 +3693,7 @@ fn preview_project_record(
         display_name: Some(project.name.clone()),
         project_id: Some(project.id.clone()),
         related_task_id: None,
+        incoming_attachment: None,
         fields: vec![
             conflict_field("name", "Name", Some(project.name.clone())),
             conflict_field("description", "Description", project.description.clone()),
@@ -3667,6 +3721,7 @@ fn preview_team_member_record(
         display_name: Some(member.name.clone()),
         project_id: None,
         related_task_id: None,
+        incoming_attachment: None,
         fields: vec![
             conflict_field("name", "Name", Some(member.name.clone())),
             conflict_field("email", "Email", member.email.clone()),
@@ -3684,6 +3739,7 @@ fn preview_budget_category_record(
         display_name: Some(category.name.clone()),
         project_id: Some(category.project_id.clone()),
         related_task_id: None,
+        incoming_attachment: None,
         fields: vec![
             conflict_field("name", "Name", Some(category.name.clone())),
             conflict_field(
@@ -3709,6 +3765,7 @@ fn preview_budget_allocation_record(
         display_name: Some(allocation.donor_name.clone()),
         project_id: Some(allocation.project_id.clone()),
         related_task_id: None,
+        incoming_attachment: None,
         fields: vec![
             conflict_field("donor_name", "Donor", Some(allocation.donor_name.clone())),
             conflict_field(
@@ -3734,6 +3791,7 @@ fn preview_label_record(
         display_name: Some(label.name.clone()),
         project_id: label.project_id.clone(),
         related_task_id: None,
+        incoming_attachment: None,
         fields: vec![
             conflict_field("name", "Name", Some(label.name.clone())),
             conflict_field("color", "Color", Some(label.color.clone())),
@@ -3750,6 +3808,7 @@ fn preview_task_record(
         display_name: Some(task.title.clone()),
         project_id: Some(task.project_id.clone()),
         related_task_id: Some(task.id.clone()),
+        incoming_attachment: None,
         fields: vec![
             conflict_field("parent_id", "Parent task", task.parent_id.clone()),
             conflict_field("title", "Title", Some(task.title.clone())),
@@ -3781,6 +3840,7 @@ fn preview_milestone_record(
         display_name: Some(milestone.title.clone()),
         project_id: Some(milestone.project_id.clone()),
         related_task_id: None,
+        incoming_attachment: None,
         fields: vec![
             conflict_field("title", "Title", Some(milestone.title.clone())),
             conflict_field("due_date", "Due date", milestone.due_date.clone()),
@@ -3803,6 +3863,7 @@ fn preview_task_dependency_record(
         )),
         project_id,
         related_task_id: Some(dependency.successor_id.clone()),
+        incoming_attachment: None,
         fields: vec![
             conflict_field(
                 "predecessor_id",
@@ -3836,6 +3897,7 @@ fn preview_time_entry_record(
         display_name: entry.description.clone(),
         project_id: lookup_task_project_id(connection, &entry.task_id)?,
         related_task_id: Some(entry.task_id.clone()),
+        incoming_attachment: None,
         fields: vec![
             conflict_field("task_id", "Task ID", Some(entry.task_id.clone())),
             conflict_field("member_id", "Member ID", entry.member_id.clone()),
@@ -3867,6 +3929,15 @@ fn preview_attachment_record(
         display_name: Some(attachment.file_name.clone()),
         project_id: Some(attachment.project_id.clone()),
         related_task_id: attachment.task_id.clone(),
+        incoming_attachment: attachment
+            .deleted_at
+            .is_none()
+            .then(|| AttachmentConflictPreview {
+                file_name: attachment.file_name.clone(),
+                media_type: attachment.media_type.clone(),
+                byte_size: attachment.byte_size,
+                sha256: attachment.sha256.clone(),
+            }),
         fields: vec![
             conflict_field("file_name", "File name", Some(attachment.file_name.clone())),
             conflict_field("media_type", "Media type", attachment.media_type.clone()),
@@ -4683,7 +4754,346 @@ fn write_attachment_blob(
     Ok(())
 }
 
-fn open_path_with_default_app(path: &Path) -> Result<(), AppError> {
+const MAX_TEXT_ATTACHMENT_PREVIEW_BYTES: usize = 128 * 1024;
+const MAX_BINARY_ATTACHMENT_PREVIEW_BYTES: usize = 5 * 1024 * 1024;
+
+enum AttachmentPreviewKind {
+    Image,
+    Pdf,
+    Text,
+    Unsupported(&'static str),
+}
+
+fn classify_attachment_preview(file_name: &str, media_type: Option<&str>) -> AttachmentPreviewKind {
+    let lower_media_type = media_type.map(|value| value.to_ascii_lowercase());
+    let lower_file_name = file_name.to_ascii_lowercase();
+
+    if lower_media_type
+        .as_deref()
+        .is_some_and(|value| value.starts_with("image/"))
+    {
+        return AttachmentPreviewKind::Image;
+    }
+    if lower_media_type.as_deref() == Some("application/pdf") || lower_file_name.ends_with(".pdf") {
+        return AttachmentPreviewKind::Pdf;
+    }
+    if lower_media_type
+        .as_deref()
+        .is_some_and(|value| value.starts_with("text/"))
+        || [
+            ".txt", ".md", ".csv", ".json", ".yaml", ".yml", ".xml", ".log", ".svg",
+        ]
+        .iter()
+        .any(|suffix| lower_file_name.ends_with(suffix))
+    {
+        return AttachmentPreviewKind::Text;
+    }
+
+    AttachmentPreviewKind::Unsupported("unsupported_type")
+}
+
+fn unavailable_attachment_preview(
+    display_name: &str,
+    media_type: Option<&str>,
+    byte_size: i64,
+    reason: &str,
+) -> AttachmentPreview {
+    AttachmentPreview {
+        display_name: display_name.into(),
+        media_type: media_type.map(str::to_owned),
+        byte_size,
+        kind: "unsupported".into(),
+        reason: Some(reason.into()),
+        data_url: None,
+        text_content: None,
+        truncated: false,
+    }
+}
+
+fn read_preview_prefix<R: Read>(reader: &mut R, byte_limit: usize) -> Result<Vec<u8>, AppError> {
+    let mut bytes = Vec::new();
+    reader.take(byte_limit as u64).read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+fn read_file_prefix(path: &Path, byte_limit: usize) -> Result<Vec<u8>, AppError> {
+    let mut file = fs::File::open(path)?;
+    read_preview_prefix(&mut file, byte_limit)
+}
+
+fn ensure_valid_sha256_hex(sha256: &str) -> Result<(), AppError> {
+    if sha256.len() != 64 || !sha256.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(AppError::InvalidInput(format!(
+            "invalid attachment checksum: {sha256}"
+        )));
+    }
+
+    Ok(())
+}
+
+fn build_attachment_preview(
+    display_name: &str,
+    media_type: Option<&str>,
+    byte_size: i64,
+    bytes: &[u8],
+) -> AttachmentPreview {
+    match classify_attachment_preview(display_name, media_type) {
+        AttachmentPreviewKind::Image => {
+            if bytes.len() > MAX_BINARY_ATTACHMENT_PREVIEW_BYTES {
+                return AttachmentPreview {
+                    display_name: display_name.into(),
+                    media_type: media_type.map(str::to_owned),
+                    byte_size,
+                    kind: "unsupported".into(),
+                    reason: Some("too_large".into()),
+                    data_url: None,
+                    text_content: None,
+                    truncated: false,
+                };
+            }
+
+            AttachmentPreview {
+                display_name: display_name.into(),
+                media_type: media_type.map(str::to_owned),
+                byte_size,
+                kind: "image".into(),
+                reason: None,
+                data_url: Some(format!(
+                    "data:{};base64,{}",
+                    media_type.unwrap_or("application/octet-stream"),
+                    BASE64_STANDARD.encode(bytes)
+                )),
+                text_content: None,
+                truncated: false,
+            }
+        }
+        AttachmentPreviewKind::Pdf => {
+            if bytes.len() > MAX_BINARY_ATTACHMENT_PREVIEW_BYTES {
+                return AttachmentPreview {
+                    display_name: display_name.into(),
+                    media_type: media_type.map(str::to_owned),
+                    byte_size,
+                    kind: "unsupported".into(),
+                    reason: Some("too_large".into()),
+                    data_url: None,
+                    text_content: None,
+                    truncated: false,
+                };
+            }
+
+            AttachmentPreview {
+                display_name: display_name.into(),
+                media_type: media_type.map(str::to_owned),
+                byte_size,
+                kind: "pdf".into(),
+                reason: None,
+                data_url: Some(format!(
+                    "data:{};base64,{}",
+                    media_type.unwrap_or("application/pdf"),
+                    BASE64_STANDARD.encode(bytes)
+                )),
+                text_content: None,
+                truncated: false,
+            }
+        }
+        AttachmentPreviewKind::Text => {
+            let truncated = bytes.len() > MAX_TEXT_ATTACHMENT_PREVIEW_BYTES;
+            let preview_bytes = if truncated {
+                &bytes[..MAX_TEXT_ATTACHMENT_PREVIEW_BYTES]
+            } else {
+                bytes
+            };
+            let is_valid_utf8 = std::str::from_utf8(preview_bytes).is_ok();
+            let text_content = String::from_utf8_lossy(preview_bytes).into_owned();
+            let reason = if is_valid_utf8 {
+                None
+            } else {
+                Some("binary_text".into())
+            };
+
+            AttachmentPreview {
+                display_name: display_name.into(),
+                media_type: media_type.map(str::to_owned),
+                byte_size,
+                kind: "text".into(),
+                reason,
+                data_url: None,
+                text_content: Some(text_content),
+                truncated,
+            }
+        }
+        AttachmentPreviewKind::Unsupported(reason) => AttachmentPreview {
+            display_name: display_name.into(),
+            media_type: media_type.map(str::to_owned),
+            byte_size,
+            kind: "unsupported".into(),
+            reason: Some(reason.into()),
+            data_url: None,
+            text_content: None,
+            truncated: false,
+        },
+    }
+}
+
+pub(crate) fn read_bundle_attachment_bytes(
+    input_path: &Path,
+    sha256: &str,
+) -> Result<Vec<u8>, AppError> {
+    ensure_valid_sha256_hex(sha256)?;
+    let file = fs::File::open(input_path)?;
+    let mut archive = ZipArchive::new(file)?;
+    let manifest_bytes = read_zip_entry(&mut archive, "manifest.json")?;
+    let manifest: ExportManifest = serde_json::from_slice(&manifest_bytes)
+        .map_err(|error| AppError::InvalidInput(error.to_string()))?;
+    validate_bundle_manifest(&manifest)?;
+
+    let archive_path = attachment_archive_path(sha256);
+    let manifest_entry = manifest
+        .files
+        .iter()
+        .find(|entry| entry.path == archive_path)
+        .ok_or_else(|| {
+            AppError::InvalidInput(format!(
+                "bundle manifest is missing attachment payload for {sha256}"
+            ))
+        })?;
+    ensure_valid_sha256_hex(&manifest_entry.sha256)?;
+    let bytes = read_zip_entry(&mut archive, &archive_path)?;
+    let actual_sha256 = sha256_hex(&bytes);
+    if manifest_entry.sha256 != actual_sha256 || actual_sha256 != sha256 {
+        return Err(AppError::InvalidInput(format!(
+            "attachment checksum mismatch for {sha256}"
+        )));
+    }
+
+    Ok(bytes)
+}
+
+fn read_bundle_attachment_prefix(
+    input_path: &Path,
+    sha256: &str,
+    byte_limit: usize,
+) -> Result<Vec<u8>, AppError> {
+    ensure_valid_sha256_hex(sha256)?;
+    let file = fs::File::open(input_path)?;
+    let mut archive = ZipArchive::new(file)?;
+    let manifest_bytes = read_zip_entry(&mut archive, "manifest.json")?;
+    let manifest: ExportManifest = serde_json::from_slice(&manifest_bytes)
+        .map_err(|error| AppError::InvalidInput(error.to_string()))?;
+    validate_bundle_manifest(&manifest)?;
+
+    let archive_path = attachment_archive_path(sha256);
+    let manifest_entry = manifest
+        .files
+        .iter()
+        .find(|entry| entry.path == archive_path)
+        .ok_or_else(|| {
+            AppError::InvalidInput(format!(
+                "bundle manifest is missing attachment payload for {sha256}"
+            ))
+        })?;
+    ensure_valid_sha256_hex(&manifest_entry.sha256)?;
+    if manifest_entry.sha256 != sha256 {
+        return Err(AppError::InvalidInput(format!(
+            "attachment checksum mismatch for {sha256}"
+        )));
+    }
+    let mut entry = archive.by_name(&archive_path)?;
+    read_preview_prefix(&mut entry, byte_limit)
+}
+
+fn sanitize_attachment_file_name(file_name: &str) -> String {
+    let sanitized = file_name
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_') {
+                character
+            } else {
+                '_'
+            }
+        })
+        .collect::<String>();
+
+    if sanitized.is_empty() {
+        "attachment-preview".into()
+    } else {
+        sanitized
+    }
+}
+
+pub(crate) fn materialize_bundle_attachment(
+    input_path: &Path,
+    attachment: &AttachmentConflictPreview,
+) -> Result<PathBuf, AppError> {
+    ensure_valid_sha256_hex(&attachment.sha256)?;
+    let bytes = read_bundle_attachment_bytes(input_path, &attachment.sha256)?;
+    let preview_root = std::env::temp_dir().join("900project-import-preview");
+    fs::create_dir_all(&preview_root)?;
+    let file_name = sanitize_attachment_file_name(&attachment.file_name);
+    let preview_path = preview_root.join(format!("{}-{}", attachment.sha256, file_name));
+
+    if preview_path.exists() {
+        let existing = fs::read(&preview_path)?;
+        if sha256_hex(&existing) == attachment.sha256 {
+            return Ok(preview_path);
+        }
+    }
+
+    fs::write(&preview_path, bytes)?;
+    Ok(preview_path)
+}
+
+pub(crate) fn build_bundle_attachment_preview(
+    input_path: &Path,
+    attachment: &AttachmentConflictPreview,
+) -> Result<AttachmentPreview, AppError> {
+    ensure_valid_sha256_hex(&attachment.sha256)?;
+    let media_type = attachment.media_type.as_deref();
+    match classify_attachment_preview(&attachment.file_name, media_type) {
+        AttachmentPreviewKind::Image | AttachmentPreviewKind::Pdf
+            if attachment.byte_size > MAX_BINARY_ATTACHMENT_PREVIEW_BYTES as i64 =>
+        {
+            Ok(unavailable_attachment_preview(
+                &attachment.file_name,
+                media_type,
+                attachment.byte_size,
+                "too_large",
+            ))
+        }
+        AttachmentPreviewKind::Unsupported(reason) => Ok(unavailable_attachment_preview(
+            &attachment.file_name,
+            media_type,
+            attachment.byte_size,
+            reason,
+        )),
+        AttachmentPreviewKind::Text
+            if attachment.byte_size > MAX_TEXT_ATTACHMENT_PREVIEW_BYTES as i64 =>
+        {
+            let bytes = read_bundle_attachment_prefix(
+                input_path,
+                &attachment.sha256,
+                MAX_TEXT_ATTACHMENT_PREVIEW_BYTES + 1,
+            )?;
+            Ok(build_attachment_preview(
+                &attachment.file_name,
+                media_type,
+                attachment.byte_size,
+                &bytes,
+            ))
+        }
+        AttachmentPreviewKind::Text | AttachmentPreviewKind::Image | AttachmentPreviewKind::Pdf => {
+            let bytes = read_bundle_attachment_bytes(input_path, &attachment.sha256)?;
+            Ok(build_attachment_preview(
+                &attachment.file_name,
+                media_type,
+                attachment.byte_size,
+                &bytes,
+            ))
+        }
+    }
+}
+
+pub(crate) fn open_path_with_default_app(path: &Path) -> Result<(), AppError> {
     let mut command = if cfg!(target_os = "macos") {
         let mut command = Command::new("open");
         command.arg(path);
@@ -4701,7 +5111,7 @@ fn open_path_with_default_app(path: &Path) -> Result<(), AppError> {
     run_external_command(&mut command, "open attachment")
 }
 
-fn reveal_path_in_file_manager(path: &Path) -> Result<(), AppError> {
+pub(crate) fn reveal_path_in_file_manager(path: &Path) -> Result<(), AppError> {
     let mut command = if cfg!(target_os = "macos") {
         let mut command = Command::new("open");
         command.arg("-R").arg(path);
@@ -7805,19 +8215,19 @@ mod tests {
     use std::fs;
 
     use chrono::{Days, Local};
-    use rusqlite::params;
+    use rusqlite::{params, Connection};
     use tempfile::TempDir;
 
     use super::{format_iso_date, WorkspaceDatabase};
     use crate::models::{
         AppLockConfigureRequest, AppSettingUpsertRequest, AttachmentCreateRequest,
-        AttachmentUpdateRequest, BudgetAllocationCreateRequest, BudgetCategoryCreateRequest,
-        ExportProjectBundleRequest, ExportProjectPdfRequest, ExportProjectReportCsvRequest,
-        ImportConflictResolution, ImportConflictResolutionStrategy, ImportProjectBundleRequest,
-        LabelCreateRequest, MilestoneCreateRequest, ProjectCreateRequest, ProjectUpdateRequest,
-        RecurringTaskRuleCreateRequest, TaskCreateRequest, TaskDependencyCreateRequest,
-        TaskSearchRequest, TaskUpdateRequest, TeamMemberCreateRequest, TimerStartRequest,
-        TimerStopRequest, WorkspaceBackupRequest,
+        AttachmentRecord, AttachmentUpdateRequest, BudgetAllocationCreateRequest,
+        BudgetCategoryCreateRequest, ExportProjectBundleRequest, ExportProjectPdfRequest,
+        ExportProjectReportCsvRequest, ImportConflictResolution, ImportConflictResolutionStrategy,
+        ImportProjectBundleRequest, LabelCreateRequest, MilestoneCreateRequest,
+        ProjectCreateRequest, ProjectUpdateRequest, RecurringTaskRuleCreateRequest,
+        TaskCreateRequest, TaskDependencyCreateRequest, TaskSearchRequest, TaskUpdateRequest,
+        TeamMemberCreateRequest, TimerStartRequest, TimerStopRequest, WorkspaceBackupRequest,
     };
 
     #[test]
@@ -8295,6 +8705,56 @@ mod tests {
     }
 
     #[test]
+    fn previews_local_text_attachment_from_workspace_storage() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("workspace.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Attachments".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+
+        let source_file = temp_dir.path().join("briefing.md");
+        fs::write(
+            &source_file,
+            "# Briefing\n- offline first\n- review conflicts\n",
+        )
+        .expect("write attachment source");
+        let attachment = db
+            .create_attachment(
+                AttachmentCreateRequest {
+                    project_id: project.id,
+                    task_id: None,
+                    source_path: source_file.display().to_string(),
+                    file_name: Some("briefing.md".into()),
+                },
+                "device-test",
+            )
+            .expect("create attachment");
+
+        let preview = db
+            .preview_attachment(&attachment.id)
+            .expect("preview text attachment");
+        assert_eq!(preview.kind, "text");
+        assert_eq!(preview.reason, None);
+        assert_eq!(preview.byte_size, attachment.byte_size);
+        assert!(preview.data_url.is_none());
+        assert_eq!(preview.display_name, "briefing.md");
+        assert!(preview
+            .text_content
+            .as_deref()
+            .is_some_and(|value| value.contains("offline first")));
+    }
+
+    #[test]
     fn reassigns_deleted_task_attachment_to_project_level_and_logs_update() {
         let temp_dir = TempDir::new().expect("temp dir");
         let workspace_path = temp_dir.path().join("workspace.sqlite");
@@ -8527,6 +8987,88 @@ mod tests {
             .expect("fetch deleted-task attachment");
         assert_eq!(fetched.task_id.as_deref(), Some(task.id.as_str()));
         assert_eq!(fetched.task_title, None);
+    }
+
+    #[test]
+    fn attachment_conflict_preview_carries_incoming_blob_metadata() {
+        let connection = Connection::open_in_memory().expect("open connection");
+        let sha256 = "a".repeat(64);
+        let preview = super::preview_attachment_record(
+            &connection,
+            &AttachmentRecord {
+                id: "attachment-1".into(),
+                project_id: "project-1".into(),
+                task_id: Some("task-1".into()),
+                file_name: "handoff.pdf".into(),
+                media_type: Some("application/pdf".into()),
+                byte_size: 2048,
+                sha256: sha256.clone(),
+                device_id: "device-a".into(),
+                version: 4,
+                deleted_at: None,
+                created_by: Some("device-a".into()),
+                updated_by: Some("device-b".into()),
+                created_at: 1,
+                updated_at: 2,
+            },
+        )
+        .expect("build attachment preview");
+
+        let incoming = preview
+            .incoming_attachment
+            .expect("attachment preview metadata");
+        assert_eq!(preview.display_name.as_deref(), Some("handoff.pdf"));
+        assert_eq!(preview.project_id.as_deref(), Some("project-1"));
+        assert_eq!(preview.related_task_id.as_deref(), Some("task-1"));
+        assert_eq!(incoming.file_name, "handoff.pdf");
+        assert_eq!(incoming.media_type.as_deref(), Some("application/pdf"));
+        assert_eq!(incoming.byte_size, 2048);
+        assert_eq!(incoming.sha256, sha256);
+    }
+
+    #[test]
+    fn deleted_attachment_conflict_preview_omits_incoming_blob_metadata() {
+        let connection = Connection::open_in_memory().expect("open connection");
+        let preview = super::preview_attachment_record(
+            &connection,
+            &AttachmentRecord {
+                id: "attachment-1".into(),
+                project_id: "project-1".into(),
+                task_id: Some("task-1".into()),
+                file_name: "handoff.pdf".into(),
+                media_type: Some("application/pdf".into()),
+                byte_size: 2048,
+                sha256: "a".repeat(64),
+                device_id: "device-a".into(),
+                version: 4,
+                deleted_at: Some(42),
+                created_by: Some("device-a".into()),
+                updated_by: Some("device-b".into()),
+                created_at: 1,
+                updated_at: 2,
+            },
+        )
+        .expect("build attachment preview");
+
+        assert!(preview.incoming_attachment.is_none());
+    }
+
+    #[test]
+    fn rejects_invalid_incoming_attachment_checksum_before_materializing_preview() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let bundle_path = temp_dir.path().join("malicious.900proj");
+        let error = super::materialize_bundle_attachment(
+            &bundle_path,
+            &crate::models::AttachmentConflictPreview {
+                file_name: "payload.txt".into(),
+                media_type: Some("text/plain".into()),
+                byte_size: 4,
+                sha256: "../escape".into(),
+            },
+        )
+        .expect_err("invalid checksum should be rejected before bundle reads");
+
+        assert!(error.to_string().contains("invalid attachment checksum"));
     }
 
     #[test]

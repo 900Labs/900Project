@@ -144,8 +144,18 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 - The same attachment record can now be repaired in place by clearing its `task_id` or pointing it at another live task in the same project.
 - The repair path is a normal attachment metadata update, so it keeps bundle portability and merge history aligned with the existing `attachments` change-log model.
 
+## Sprint 23 Extension: Incoming Attachment Preview Boundary
+
+- Attachment conflict summaries now carry reviewed incoming attachment metadata alongside the existing field-level conflict details.
+- The shell does not read incoming bundle attachment files directly. Instead, Rust now owns three reviewed conflict-inspection commands:
+  - preview incoming attachment bytes inline
+  - open the incoming attachment in the platform default application
+  - reveal the incoming attachment in the platform file manager
+- Incoming open and reveal actions first extract the attachment to a deterministic temp preview directory after re-reading the archived bytes and re-checking the stored SHA-256. This keeps the inspection path consistent with the bundle-integrity contract instead of creating a generic bundle file API.
+- Successful imports or workspace switches clear the cached incoming attachment preview context so a later retry cannot accidentally inspect stale bundle state.
+
 ## Follow-on Work
 
 - Future sync and bundle work should keep the same local-only table boundary and avoid collapsing temporary local state into portable history.
 - Sprint 18 intentionally resolves the current bundle against the local workspace. It does not yet create a full cross-device merge lineage that would automatically propagate the same decision into future divergent bundles from another device.
-- Richer preview-aware review remains open for attachments, especially when the local row is already deleted and the user needs to inspect incoming-side attachment state during conflict review.
+- Attachment-aware merge decisions beyond keep-local and use-incoming remain open. Sprint 23 adds inspection, not a new attachment-specific resolution strategy.
