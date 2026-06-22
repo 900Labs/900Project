@@ -449,6 +449,30 @@ pub struct AppLockStatus {
     pub locked: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UpdaterDisabledReason {
+    MissingPublicKey,
+    MissingEndpoints,
+    WindowsOfflineVariant,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UpdaterStatusSummary {
+    pub current_version: String,
+    pub platform: String,
+    pub enabled: bool,
+    pub disabled_reason: Option<UpdaterDisabledReason>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AvailableUpdateSummary {
+    pub version: String,
+    pub current_version: String,
+    pub notes: Option<String>,
+    pub published_at: Option<String>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct AppLockConfigureRequest {
     pub enabled: bool,

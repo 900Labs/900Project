@@ -1,8 +1,10 @@
 <script lang="ts">
   import { onMount } from "svelte";
 
+  import UpdaterPanel from "./lib/UpdaterPanel.svelte";
   import {
     archiveProject,
+    checkForUpdate,
     configureAppLock,
     backupWorkspace,
     createAttachment,
@@ -53,6 +55,7 @@
     projectReportSnapshot,
     revealAttachment,
     revealImportConflictAttachment,
+    restartForUpdate,
     resumeTimer,
     searchTasks,
     startTimer,
@@ -61,6 +64,8 @@
     timeEntries,
     timerState,
     unlockAppLock,
+    installUpdate,
+    updaterStatus,
     updateAttachment,
     updateProject,
     updateTask,
@@ -145,9 +150,11 @@
     upcomingCalendarEvents,
   } from "./lib/reporting";
   import { describeRecurringRule } from "./lib/recurrence";
+  import { updaterCanCheck, type UpdaterPhase } from "./lib/updater";
   import type {
     AppLockStatus,
     AppOverview,
+    AvailableUpdateSummary,
     AttachmentPreview,
     AttachmentSummary,
     CalendarEventSummary,
@@ -170,6 +177,7 @@
     TeamMemberSummary,
     TimerStateSummary,
     TimeEntrySummary,
+    UpdaterStatusSummary,
     WorkspaceStatus,
   } from "./lib/types";
 
@@ -199,6 +207,10 @@
   let recentTimeEntries: TimeEntrySummary[] = [];
   let error = "";
   let loading = false;
+  let updaterStatusSummary: UpdaterStatusSummary | null = null;
+  let availableUpdate: AvailableUpdateSummary | null = null;
+  let updaterPhase: UpdaterPhase = "idle";
+  let updaterChecked = false;
 
   let createPath = "";
   let createEncrypted = false;
@@ -603,8 +615,20 @@
     status = await workspaceStatus();
   }
 
+  async function refreshUpdaterStatus() {
+    updaterStatusSummary = await updaterStatus();
+    if (!updaterCanCheck(updaterStatusSummary)) {
+      availableUpdate = null;
+      updaterChecked = false;
+      if (updaterPhase !== "installed") {
+        updaterPhase = "idle";
+      }
+    }
+  }
+
   async function refreshWorkspaceData() {
     await refreshStatus();
+    await refreshUpdaterStatus();
     appLockStatus = await getAppLockStatus();
     appLockEnabled = appLockStatus.enabled;
 
@@ -1428,6 +1452,48 @@
     await run(async () => {
       appLockStatus = await lockAppLock();
       await refreshWorkspaceData();
+    });
+  }
+
+  async function handleCheckForUpdates() {
+    const previousAvailableUpdate = availableUpdate;
+    updaterPhase = "checking";
+    updaterChecked = false;
+
+    await run(async () => {
+      availableUpdate = await checkForUpdate();
+      updaterChecked = true;
+      updaterPhase = availableUpdate ? "install_ready" : "idle";
+      await refreshUpdaterStatus();
+    });
+
+    if (error) {
+      availableUpdate = previousAvailableUpdate;
+      updaterChecked = previousAvailableUpdate !== null;
+      updaterPhase = previousAvailableUpdate ? "install_ready" : "idle";
+    }
+  }
+
+  async function handleInstallUpdate() {
+    const updateToInstall = availableUpdate;
+    if (!updateToInstall) {
+      return;
+    }
+
+    updaterPhase = "installing";
+    await run(async () => {
+      await installUpdate(updateToInstall.version);
+      updaterPhase = "installed";
+    });
+
+    if (error) {
+      updaterPhase = "install_ready";
+    }
+  }
+
+  async function handleRestartForUpdate() {
+    await run(async () => {
+      await restartForUpdate();
     });
   }
 
@@ -2264,6 +2330,18 @@
             </button>
           </div>
         </article>
+
+        <UpdaterPanel
+          {availableUpdate}
+          {currentLocale}
+          {loading}
+          {updaterChecked}
+          {updaterPhase}
+          {updaterStatusSummary}
+          on:check={handleCheckForUpdates}
+          on:install={handleInstallUpdate}
+          on:restart={handleRestartForUpdate}
+        />
       </section>
     {:else}
       <section class="workspace-panel">
@@ -3790,6 +3868,18 @@
       </section>
 
       <section class="workspace-panel">
+        <UpdaterPanel
+          {availableUpdate}
+          {currentLocale}
+          {loading}
+          {updaterChecked}
+          {updaterPhase}
+          {updaterStatusSummary}
+          on:check={handleCheckForUpdates}
+          on:install={handleInstallUpdate}
+          on:restart={handleRestartForUpdate}
+        />
+
         <article class="panel">
           <p class="eyebrow">{t("settings.title")}</p>
           <div class="two-up">

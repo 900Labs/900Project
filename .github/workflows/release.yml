@@ -79,6 +79,7 @@ jobs:
           SIGN_UPDATER: ${{ inputs.sign_updater }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          NINE_HUNDRED_PROJECT_UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
         run: node scripts/release/build-variant.js
 
       - name: Stage release artifacts

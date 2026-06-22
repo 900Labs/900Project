@@ -45,6 +45,12 @@ impl From<anyhow::Error> for AppError {
     }
 }
 
+impl From<tauri_plugin_updater::Error> for AppError {
+    fn from(value: tauri_plugin_updater::Error) -> Self {
+        Self::State(value.to_string())
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct ErrorPayload {
     pub message: String,

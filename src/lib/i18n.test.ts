@@ -39,6 +39,9 @@ describe("i18n", () => {
     expect(translateImportConflictReason("fr", "delete_vs_edit")).toContain("Suppression");
     expect(translate("en", "attachments.showInFolder")).toContain("folder");
     expect(translate("en", "attachments.deletedTask")).toContain("deleted");
+    expect(translate("en", "updater.title")).toContain("Updates");
+    expect(translate("fr", "updater.check")).toContain("mises");
+    expect(translate("ar", "updater.disabledWindowsOfflineVariant")).toContain("Windows");
     expect(translate("fr", "attachments.reassignTask")).toContain("Reaffecter");
     expect(translate("en", "transfer.applyResolutions")).toContain("Retry");
     expect(translate("en", "transfer.viewDetails")).toContain("details");

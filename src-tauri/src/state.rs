@@ -1,9 +1,14 @@
 use std::{collections::HashMap, path::PathBuf, sync::Mutex};
 
+use tauri_plugin_updater::Update;
+
 use crate::{
     db::WorkspaceDatabase,
     error::AppError,
-    models::{AppLockStatus, AppLockUnlockRequest, AttachmentConflictPreview},
+    models::{
+        AppLockStatus, AppLockUnlockRequest, AttachmentConflictPreview, UpdaterStatusSummary,
+    },
+    updater::UpdaterRuntimeConfig,
 };
 
 pub struct WorkspaceContext {
@@ -23,15 +28,18 @@ struct ImportPreviewContext {
 
 pub struct AppState {
     pub device_id: String,
+    updater_config: UpdaterRuntimeConfig,
     workspace: Mutex<Option<WorkspaceContext>>,
     lock_state: Mutex<LockState>,
     import_preview: Mutex<Option<ImportPreviewContext>>,
+    pending_update: Mutex<Option<Update>>,
 }
 
 impl AppState {
-    pub fn new(device_id: String) -> Self {
+    pub fn new(device_id: String, updater_config: UpdaterRuntimeConfig) -> Self {
         Self {
             device_id,
+            updater_config,
             workspace: Mutex::new(None),
             lock_state: Mutex::new(LockState {
                 enabled: false,
@@ -39,6 +47,7 @@ impl AppState {
                 locked: false,
             }),
             import_preview: Mutex::new(None),
+            pending_update: Mutex::new(None),
         }
     }
 
@@ -116,6 +125,41 @@ impl AppState {
             enabled: lock_state.enabled,
             locked: lock_state.locked,
         })
+    }
+
+    pub fn updater_status(&self) -> UpdaterStatusSummary {
+        self.updater_config.status()
+    }
+
+    pub fn updater_config(&self) -> &UpdaterRuntimeConfig {
+        &self.updater_config
+    }
+
+    pub fn replace_pending_update(&self, update: Option<Update>) -> Result<(), AppError> {
+        let mut pending_update = self
+            .pending_update
+            .lock()
+            .map_err(|_| AppError::State("pending update mutex poisoned".into()))?;
+        *pending_update = update;
+        Ok(())
+    }
+
+    pub fn take_pending_update(&self, expected_version: &str) -> Result<Update, AppError> {
+        let mut pending_update = self
+            .pending_update
+            .lock()
+            .map_err(|_| AppError::State("pending update mutex poisoned".into()))?;
+        let update = pending_update
+            .take()
+            .ok_or_else(|| AppError::InvalidInput("no pending update is available".into()))?;
+
+        if update.version != expected_version {
+            return Err(AppError::InvalidInput(
+                "pending update version no longer matches the selected release".into(),
+            ));
+        }
+
+        Ok(update)
     }
 
     pub fn configure_app_lock(

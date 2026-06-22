@@ -33,7 +33,10 @@ Current behavior:
 2. Stages deterministic release artifacts plus a per-variant `release-manifest.json` before upload.
 3. Renames the offline Windows installer artifacts with an `-offline-webview2` suffix so they can coexist with the normal Windows installer in one release.
 4. When `sign_updater=true`, enables Tauri `createUpdaterArtifacts` for Linux, macOS, and Windows online builds only.
-5. When `publish_release=true`, downloads the staged artifacts, writes an aggregate `release-index.json`, optionally writes a static updater `latest.json`, and creates or updates a draft GitHub release with the assembled assets.
+5. When `sign_updater=true`, the release helper also injects the updater runtime config into updater-capable builds:
+   - `NINE_HUNDRED_PROJECT_UPDATER_PUBLIC_KEY` from the repo variable `TAURI_UPDATER_PUBLIC_KEY`
+   - `NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS` from the environment if set, otherwise a derived `https://github.com/<owner>/<repo>/releases/latest/download/latest.json` URL from `GITHUB_REPOSITORY`
+6. When `publish_release=true`, downloads the staged artifacts, writes an aggregate `release-index.json`, optionally writes a static updater `latest.json`, and creates or updates a draft GitHub release with the assembled assets.
 
 ## Workflow Inputs
 
@@ -64,6 +67,18 @@ Current behavior:
 
 These are only required when `sign_updater=true`. The workflow deliberately keeps draft-release creation separate from updater signing so forks and contributor repos can still exercise the standard bundle path without production signing material.
 
+## Repo Variables and Build-Time Updater Inputs
+
+- Repo variable: `TAURI_UPDATER_PUBLIC_KEY`
+  - required when `sign_updater=true`
+  - injected into the build as `NINE_HUNDRED_PROJECT_UPDATER_PUBLIC_KEY`
+- Optional environment override: `NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS`
+  - if omitted, the release helper derives the GitHub Releases `latest.json` URL from `GITHUB_REPOSITORY`
+- Release helper behavior:
+  - updater config is stripped from non-updater builds such as `windows-offline`
+  - updater config is also stripped from standard unsigned/manual builds unless `sign_updater=true`
+  - the shell therefore shows an explicit disabled state for builds that intentionally do not embed updater metadata
+
 ## Current Operator Checklist
 
 1. Start from `main` after the target sprint has been squash-merged.
@@ -76,10 +91,11 @@ These are only required when `sign_updater=true`. The workflow deliberately keep
    - verify the offline Windows artifact names end with `-offline-webview2`
    - verify `release-index.json` matches the expected variant/file inventory
    - verify `latest.json` exists only when updater signing was enabled
+   - if a signed updater-capable build was produced, open the app and confirm the updater panel reports an enabled state instead of a missing-config reason
 8. Publish the GitHub draft release manually only after any external signing/notarization requirements are satisfied.
 
 ## Known Release Gaps
 
-- The app runtime does not yet integrate Tauri's updater plugin, public key, or endpoint configuration, so `latest.json` publication is maintainer plumbing only for now.
+- The updater client is now wired into the app runtime, but it only becomes active in builds that embed the public key and updater endpoints. Unsigned/dev builds and the offline Windows installer intentionally remain updater-disabled.
 - macOS signing and notarization credentials are not yet represented in workflow secrets.
 - The pinned macOS release runner is `macos-15`, which currently produces an arm64 updater target. Universal or Intel-specific macOS release automation would be a separate follow-on slice.

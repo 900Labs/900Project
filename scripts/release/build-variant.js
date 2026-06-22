@@ -4,7 +4,11 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import process from "node:process";
 
-import { getReleaseVariantPlan, parseBoolean } from "./release-artifacts.js";
+import {
+  getReleaseVariantPlan,
+  parseBoolean,
+  resolveUpdaterBuildEnv
+} from "./release-artifacts.js";
 
 const variant = process.env.RELEASE_VARIANT || process.argv[2];
 if (!variant) {
@@ -14,11 +18,7 @@ if (!variant) {
 
 const signUpdater = parseBoolean(process.env.SIGN_UPDATER, false);
 const plan = getReleaseVariantPlan(variant, { signUpdater });
-
-if (plan.includeUpdaterArtifacts && !process.env.TAURI_SIGNING_PRIVATE_KEY) {
-  console.error("TAURI_SIGNING_PRIVATE_KEY is required when SIGN_UPDATER=true");
-  process.exit(1);
-}
+const childEnv = resolveUpdaterBuildEnv(plan, process.env);
 
 const tauriBinary =
   process.platform === "win32"
@@ -32,7 +32,7 @@ for (const configFile of plan.configFiles) {
 
 const result = spawnSync(tauriBinary, args, {
   stdio: "inherit",
-  env: process.env
+  env: childEnv
 });
 
 process.exit(result.status ?? 1);

@@ -9,6 +9,7 @@ import {
   createUpdaterReleaseManifest,
   getReleaseVariantPlan,
   parseBoolean,
+  resolveUpdaterBuildEnv,
   stageFileNameForPlan
 } from "./release-artifacts.js";
 
@@ -38,6 +39,45 @@ test("windows offline plan does not opt into updater artifacts", () => {
   const plan = getReleaseVariantPlan("windows-offline", { signUpdater: true });
   assert.equal(plan.includeUpdaterArtifacts, false);
   assert.deepEqual(plan.configFiles, ["src-tauri/tauri.windows.offline.conf.json"]);
+});
+
+test("resolveUpdaterBuildEnv strips updater config from non-updater builds", () => {
+  const plan = getReleaseVariantPlan("windows-offline", { signUpdater: true });
+  const resolved = resolveUpdaterBuildEnv(plan, {
+    TAURI_SIGNING_PRIVATE_KEY: "private-key",
+    NINE_HUNDRED_PROJECT_UPDATER_PUBLIC_KEY: "public-key",
+    NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS: "https://updates.example.com/latest.json"
+  });
+
+  assert.equal(resolved.NINE_HUNDRED_PROJECT_UPDATER_PUBLIC_KEY, undefined);
+  assert.equal(resolved.NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS, undefined);
+});
+
+test("resolveUpdaterBuildEnv requires updater public key when signing is enabled", () => {
+  const plan = getReleaseVariantPlan("linux", { signUpdater: true });
+
+  assert.throws(
+    () =>
+      resolveUpdaterBuildEnv(plan, {
+        TAURI_SIGNING_PRIVATE_KEY: "private-key",
+        GITHUB_REPOSITORY: "900Labs/900Project"
+      }),
+    /NINE_HUNDRED_PROJECT_UPDATER_PUBLIC_KEY/
+  );
+});
+
+test("resolveUpdaterBuildEnv derives latest.json endpoint from github repository", () => {
+  const plan = getReleaseVariantPlan("linux", { signUpdater: true });
+  const resolved = resolveUpdaterBuildEnv(plan, {
+    TAURI_SIGNING_PRIVATE_KEY: "private-key",
+    NINE_HUNDRED_PROJECT_UPDATER_PUBLIC_KEY: "public-key",
+    GITHUB_REPOSITORY: "900Labs/900Project"
+  });
+
+  assert.equal(
+    resolved.NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS,
+    "https://github.com/900Labs/900Project/releases/latest/download/latest.json"
+  );
 });
 
 test("offline Windows staging renames installers before upload", () => {

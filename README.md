@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository is in active delivery and has completed the Sprint 22 release automation slice. The current product slice includes:
+The repository is in active delivery and has completed the Sprint 24 updater client integration slice. The current product slice includes:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -55,6 +55,7 @@ The repository is in active delivery and has completed the Sprint 22 release aut
 38. A release workflow that builds Linux, macOS, Windows online, and Windows offline-WebView2 variants separately, stages deterministic release manifests, and can create or update a draft GitHub release.
 39. Optional signed updater artifact generation plus static `latest.json` publication for Linux, macOS, and the preferred Windows NSIS updater path when signing secrets are configured.
 40. Inline local attachment preview plus incoming-side bundle attachment inspection inside the import conflict drawer, with backend-generated preview payloads and reviewed temporary materialization for incoming open and reveal actions.
+41. An in-app updater status, check, install, and restart surface for signed desktop builds, with explicit disabled-state messaging for unsigned/dev builds and the offline Windows installer variant.
 
 ## Core Decisions Already Locked
 
@@ -125,13 +126,14 @@ The repository is in active delivery and has completed the Sprint 22 release aut
 - [Sprint 21 implementation notes](docs/sprints/sprint-21-attachment-reassignment.md)
 - [Sprint 22 implementation notes](docs/sprints/sprint-22-release-automation.md)
 - [Sprint 23 implementation notes](docs/sprints/sprint-23-attachment-preview-inspection.md)
+- [Sprint 24 implementation notes](docs/sprints/sprint-24-updater-client-integration.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
 
 ## Near-Term Milestones
 
-- Post-v1.1 polish: updater client integration, macOS notarization credentials, and any follow-on attachment merge ergonomics beyond the new inline preview and incoming-side inspection surface.
+- Post-v1.1 polish: macOS notarization credentials and any follow-on attachment merge ergonomics beyond the new inline preview, incoming-side inspection, and updater client surface.
 
 ## Delivery Workflow
 
