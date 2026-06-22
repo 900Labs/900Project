@@ -5,6 +5,7 @@ import {
   localizeTemplateName,
   normalizeLocale,
   translate,
+  translateImportConflictFieldLabel,
   translateImportConflictOperation,
   translateImportConflictReason,
   translateTaskStatus
@@ -41,5 +42,12 @@ describe("i18n", () => {
     expect(translate("en", "transfer.viewDetails")).toContain("details");
     expect(translate("ar", "transfer.deletedState")).toContain("محذوف");
     expect(translateImportConflictOperation("en", "delete")).toBe("delete");
+    expect(translateImportConflictFieldLabel("fr", "file_name", "File name")).toContain("fichier");
+    expect(translateImportConflictFieldLabel("es", "project_id", "Project scope")).toContain(
+      "Alcance"
+    );
+    expect(translateImportConflictFieldLabel("en", "future_field", "Future field")).toBe(
+      "Future field"
+    );
   });
 });

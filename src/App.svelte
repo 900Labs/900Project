@@ -97,6 +97,7 @@
     translate,
     translateCalendarEventLabel,
     translateImportConflictEntityType,
+    translateImportConflictFieldLabel,
     translateImportConflictGuidance,
     translateImportConflictOperation,
     translateImportConflictReason,
@@ -1456,6 +1457,34 @@
     });
   }
 
+  function canOpenImportConflictAttachment(conflict: ConflictSummary) {
+    return conflict.entity_type === "attachments" && conflict.local_operation !== "delete";
+  }
+
+  async function handleOpenImportConflictAttachment(conflict: ConflictSummary) {
+    if (!canOpenImportConflictAttachment(conflict)) {
+      return;
+    }
+
+    await handleOpenAttachment(conflict.entity_id);
+  }
+
+  async function handleRevealImportConflictAttachment(conflict: ConflictSummary) {
+    if (!canOpenImportConflictAttachment(conflict)) {
+      return;
+    }
+
+    await handleRevealAttachment(conflict.entity_id);
+  }
+
+  function hasImportConflictDetails(conflict: ConflictSummary) {
+    return (
+      conflict.field_diffs.length > 0 ||
+      canFocusImportConflict(conflict) ||
+      canOpenImportConflictAttachment(conflict)
+    );
+  }
+
   function clearImportReport() {
     lastImportResult = null;
     importResolutionSelections = {};
@@ -1639,6 +1668,10 @@
     }
 
     return value && value.trim().length > 0 ? value : t("common.none");
+  }
+
+  function formatImportConflictFieldLabel(diff: ConflictSummary["field_diffs"][number]) {
+    return translateImportConflictFieldLabel(currentLocale, diff.field, diff.label);
   }
 
   function formatBytes(value: number) {
@@ -3296,7 +3329,7 @@
                             </button>
                           </div>
                         </div>
-                        {#if conflict.field_diffs.length > 0 || canFocusImportConflict(conflict)}
+                        {#if hasImportConflictDetails(conflict)}
                           <details class="conflict-details">
                             <summary>{t("transfer.viewDetails")}</summary>
                             {#if conflict.field_diffs.length === 0}
@@ -3305,7 +3338,9 @@
                               <div class="conflict-diff-list">
                                 {#each conflict.field_diffs as diff}
                                   <div class="conflict-diff-row">
-                                    <strong class="conflict-diff-field">{diff.label}</strong>
+                                    <strong class="conflict-diff-field">
+                                      {formatImportConflictFieldLabel(diff)}
+                                    </strong>
                                     <div class="conflict-diff-side">
                                       <span>{t("transfer.localValue")}</span>
                                       <p>
@@ -3328,16 +3363,36 @@
                                 {/each}
                               </div>
                             {/if}
-                            {#if canFocusImportConflict(conflict)}
+                            {#if canFocusImportConflict(conflict) || canOpenImportConflictAttachment(conflict)}
                               <div class="conflict-details-actions">
-                                <button
-                                  class="secondary-button"
-                                  type="button"
-                                  disabled={loading}
-                                  on:click={() => void handleFocusImportConflict(conflict)}
-                                >
-                                  {t("transfer.focusRecord")}
-                                </button>
+                                {#if canFocusImportConflict(conflict)}
+                                  <button
+                                    class="secondary-button"
+                                    type="button"
+                                    disabled={loading}
+                                    on:click={() => void handleFocusImportConflict(conflict)}
+                                  >
+                                    {t("transfer.focusRecord")}
+                                  </button>
+                                {/if}
+                                {#if canOpenImportConflictAttachment(conflict)}
+                                  <button
+                                    class="secondary-button"
+                                    type="button"
+                                    disabled={loading}
+                                    on:click={() => void handleOpenImportConflictAttachment(conflict)}
+                                  >
+                                    {t("attachments.open")}
+                                  </button>
+                                  <button
+                                    class="secondary-button"
+                                    type="button"
+                                    disabled={loading}
+                                    on:click={() => void handleRevealImportConflictAttachment(conflict)}
+                                  >
+                                    {t("attachments.showInFolder")}
+                                  </button>
+                                {/if}
                               </div>
                             {/if}
                           </details>

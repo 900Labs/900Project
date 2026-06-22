@@ -143,10 +143,14 @@ Sprint 11 extends the stable offline-first core in four directions:
   - deleted-state rendering
   - focus-record actions
 - Generic field-level diff rendering now also applies to attachment conflicts because the backend emits attachment display names and field diffs through the shared `ConflictSummary` payload.
-- Field labels inside those diffs remain backend-authored English strings for now. The localized shell still owns deleted-state wording and panel chrome, while long-tail per-field label localization remains follow-on work.
+
+## Sprint 20 Extension: Attachment Conflict Review Actions
+
+- The shell now localizes known conflict diff field labels from the backend `field` key instead of rendering the backend fallback label verbatim.
+- Rust still sends a first-pass English fallback label in `field_diffs[].label` for forward compatibility, but the shipped shell now prefers its own locale catalog whenever the field key is known.
+- Attachment conflicts with a live local row now expose `Open` and `Show in folder` actions directly from the conflict details drawer by reusing the backend-owned attachment commands added earlier.
 
 ## Known Gaps
 
 - Attachment preview still delegates to the OS default application; there is no inline preview pane inside the shell yet.
-- Some long-tail management copy still falls back to English, including backend-authored field labels inside conflict diffs, and should keep moving into the shared catalog.
-- Richer attachment-specific conflict UX is still pending: preview-aware resolution and reassignment flows for deleted-task attachments.
+- Richer attachment-specific conflict UX is still pending: inline preview, incoming-side preview for deleted local attachments, and reassignment flows for deleted-task attachments.

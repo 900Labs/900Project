@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository is in active delivery and has completed the Sprint 19 conflict-detail UX slice. The current product slice includes:
+The repository is in active delivery and has completed the Sprint 20 attachment-conflict review polish slice. The current product slice includes:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -50,6 +50,7 @@ The repository is in active delivery and has completed the Sprint 19 conflict-de
 33. Backend integrity guards for task hierarchy cycles, dependency cycles, active-timer deletion, attachment/task references, backup destinations, and bundle manifest/schema compatibility.
 34. Local verification that runs frontend tools through local `node_modules/.bin` binaries by default while preserving package-manager runner overrides for pinned `pnpm` and npm paths.
 35. In-app bundle-import conflict resolution actions with explicit keep-local or use-incoming retry flows, reviewed conflict fingerprint validation, directional delete-vs-edit details, backend-generated field-level side-by-side conflict summaries, local record focus actions, transactional resolution application, and local merge-resolution logging.
+36. Frontend-localized conflict field labels keyed by backend `field` identifiers, plus attachment-specific open and show-in-folder actions for live local attachment conflicts directly from the import review drawer.
 
 ## Core Decisions Already Locked
 
@@ -116,13 +117,14 @@ The repository is in active delivery and has completed the Sprint 19 conflict-de
 - [Sprint 17 implementation notes](docs/sprints/sprint-17-integrity-validation-hardening.md)
 - [Sprint 18 implementation notes](docs/sprints/sprint-18-inapp-import-conflict-resolution.md)
 - [Sprint 19 implementation notes](docs/sprints/sprint-19-conflict-detail-ux.md)
+- [Sprint 20 implementation notes](docs/sprints/sprint-20-attachment-conflict-actions.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
 
 ## Near-Term Milestones
 
-- Post-v1.1 polish: release-signing automation, preview-aware attachment conflict handling, and remaining long-tail catalog coverage for backend-authored field labels.
+- Post-v1.1 polish: release-signing automation plus deeper attachment conflict review for inline preview and deleted-task reassignment flows.
 
 ## Delivery Workflow
 
