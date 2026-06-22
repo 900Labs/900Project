@@ -161,3 +161,10 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Deleted-task attachment links are already representable with the existing payload shape: `task_id !== null` plus `task_title === null`. Reassignment UI does not need a schema expansion if the backend already hides deleted task titles consistently.
 - Attachment update writes should reuse the existing `attachments` versioning and `change_log` contract instead of inventing a special-case repair path. Reassignment is still an ordinary metadata update.
 - `fetch_attachment` and `list_attachments` must apply the same deleted-task join rule. If one path hides deleted task titles and the other still resolves them, the shell will show inconsistent attachment scope state during repair flows.
+
+## Sprint 22 Release Automation
+
+- Tauri v2 updater artifacts differ between `createUpdaterArtifacts: true` and the older `v1Compatible` mode. For this repo, `true` is the correct setting: Linux reuses the AppImage directly, Windows reuses the installer directly, and macOS emits an `.app.tar.gz` updater bundle.
+- The Windows offline WebView2 installer is a separate release variant, not just a renamed copy of the normal installer. Build it with `bundle.windows.webviewInstallMode.type = "offlineInstaller"` and keep updater publication on the online Windows variant.
+- Release assembly is easier to keep trustworthy when each build variant stages a checked-in manifest with hashes before any publish step runs. Validating copied bundle output once prevents silent filename collisions and makes later draft-release assembly deterministic.
+- Raw macOS `.app` bundle contents belong in workflow artifacts for inspection, not in flattened GitHub release uploads. Publish only installer/update assets and let the staged manifests drive that selection.

@@ -62,7 +62,7 @@ run_pnpm_script() {
 run_local_bin_task() {
   case "$1" in
     check) ./node_modules/.bin/svelte-check --tsconfig ./tsconfig.json ;;
-    lint) ./node_modules/.bin/eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js ;;
+    lint) ./node_modules/.bin/eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js scripts/release/*.js ;;
     test) ./node_modules/.bin/vitest run ;;
     build) ./node_modules/.bin/vite build ;;
     *)
@@ -86,7 +86,7 @@ frontend_runner() {
     npm-exec)
       case "$1" in
         check) npm exec -- svelte-check --tsconfig ./tsconfig.json ;;
-        lint) npm exec -- eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js ;;
+        lint) npm exec -- eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js scripts/release/*.js ;;
         test) npm exec -- vitest run ;;
         build) npm exec -- vite build ;;
         *)
@@ -107,6 +107,7 @@ frontend_runner check
 frontend_runner lint
 frontend_runner test
 frontend_runner build
+node --test scripts/release/release-artifacts.test.js
 
 echo "==> Rust checks"
 cargo fmt --check --manifest-path src-tauri/Cargo.toml

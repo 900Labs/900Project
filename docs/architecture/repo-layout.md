@@ -24,6 +24,7 @@ This repo uses a single-application layout rather than a monorepo.
   - Frontend tests, Rust integration/unit test helpers, and E2E scaffolding.
 - `scripts/`
   - Local developer automation and verification entrypoints.
+  - `scripts/release/` holds the release-assembly helpers used by the manual GitHub Actions release workflow.
 
 ## Intended Ownership Split
 

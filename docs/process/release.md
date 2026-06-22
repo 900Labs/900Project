@@ -21,11 +21,26 @@ This repo now has two automation layers:
   - `release_tag`
 - Optional input:
   - `publish_release`
+  - `sign_updater`
 
 Current behavior:
 
-1. Builds desktop bundles on Linux, Windows, and macOS.
-2. Uploads bundle artifacts from `src-tauri/target/release/bundle/**`.
+1. Builds four explicit variants:
+   - `linux`
+   - `macos`
+   - `windows-online`
+   - `windows-offline`
+2. Uses `scripts/release/build-variant.js` so each matrix entry calls the same checked-in variant contract instead of hard-coding Tauri flags inline in YAML.
+3. Stages copied bundle output plus `release-manifest.json` with hashes and bundle metadata under `artifacts/release/<variant>/`.
+4. Uploads the staged variant directories as workflow artifacts.
+5. Reassembles publishable assets on Ubuntu with `scripts/release/collect-publish-assets.js`, producing:
+   - `assets/*`
+   - `release-index.json`
+6. When `sign_updater` is enabled and the signing secrets are present, builds a Tauri-compatible static updater feed at `latest.json`.
+7. When `publish_release` is enabled, creates or updates a draft GitHub release and uploads:
+   - assembled installer/update assets
+   - `release-index.json`
+   - `latest.json` when present
 
 ## Current Operator Checklist
 
@@ -33,11 +48,13 @@ Current behavior:
 2. Run `./scripts/verify-local.sh`.
 3. Confirm the sprint notes and `LEARNINGS.md` are up to date.
 4. Trigger the `Release` workflow with the intended tag.
-5. Download and inspect the uploaded artifacts for each platform.
-6. Create the public GitHub release only after signing/notarization requirements are met.
+5. Use `sign_updater = true` only when `TAURI_SIGNING_PRIVATE_KEY` and any related signing secrets are configured for the repository.
+6. Download and inspect the staged per-variant artifacts and the assembled publish bundle.
+7. Review `release-index.json` and, when generated, `latest.json` before making a release public.
+8. Leave the GitHub release in draft until signing/notarization expectations are satisfied.
 
 ## Known Release Gaps
 
-- The dual Windows installer contract is only partially automated. The normal NSIS build is covered; the offline WebView2-bundled installer still needs a dedicated release path.
-- Signed updater publishing is not fully wired yet. The repo now has release scaffolding, but production signing keys and final updater client integration are still pending.
-- macOS signing and notarization credentials are not yet represented in workflow secrets.
+- The workflow now stages and publishes updater metadata, but the desktop client does not yet consume it because the updater plugin has not been integrated into the shipped shell.
+- Production signing keys, Windows/macOS signing policy, and macOS notarization credentials still need real operator provisioning outside the repository.
+- The current macOS build follows the runner architecture it is executed on; universal-binary or dual-arch release strategy remains a separate packaging decision.

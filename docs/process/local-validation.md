@@ -33,9 +33,10 @@ VERIFY_FRONTEND_RUNNER=npm-exec ./scripts/verify-local.sh
 The default script path runs:
 
 - `./node_modules/.bin/svelte-check --tsconfig ./tsconfig.json`
-- `./node_modules/.bin/eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js`
+- `./node_modules/.bin/eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js scripts/release/*.js`
 - `./node_modules/.bin/vitest run`
 - `./node_modules/.bin/vite build`
+- `node --test scripts/release/release-artifacts.test.js`
 - `cargo fmt --check --manifest-path src-tauri/Cargo.toml`
 - `cargo check --manifest-path src-tauri/Cargo.toml`
 - `cargo test --lib --bins --tests --manifest-path src-tauri/Cargo.toml`
@@ -50,7 +51,7 @@ With `VERIFY_FRONTEND_RUNNER=pnpm`, the frontend half uses:
 With `VERIFY_FRONTEND_RUNNER=npm-exec`, the frontend half uses:
 
 - `npm exec -- svelte-check --tsconfig ./tsconfig.json`
-- `npm exec -- eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js`
+- `npm exec -- eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js scripts/release/*.js`
 - `npm exec -- vitest run`
 - `npm exec -- vite build`
 

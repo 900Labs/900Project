@@ -6,10 +6,17 @@ on:
       release_tag:
         description: "Release tag, for example v0.1.0"
         required: true
+        type: string
       publish_release:
-        description: "Create or update a GitHub release"
+        description: "Create or update a draft GitHub release"
         required: false
-        default: "false"
+        default: false
+        type: boolean
+      sign_updater:
+        description: "Generate updater signatures and latest.json when signing secrets are present"
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: release-${{ github.event.inputs.release_tag }}
@@ -17,15 +24,20 @@ concurrency:
 
 jobs:
   desktop-build:
-    name: Build (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    name: Build (${{ matrix.variant }})
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        os:
-          - ubuntu-latest
-          - windows-latest
-          - macos-latest
+        include:
+          - runner: ubuntu-24.04
+            variant: linux
+          - runner: macos-15
+            variant: macos
+          - runner: windows-2022
+            variant: windows-online
+          - runner: windows-2022
+            variant: windows-offline
     steps:
       - uses: actions/checkout@v7
 
@@ -41,7 +53,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
 
       - name: Install Linux system dependencies
-        if: matrix.os == 'ubuntu-latest'
+        if: matrix.runner == 'ubuntu-24.04'
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -57,11 +69,87 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build desktop bundles
-        run: pnpm run tauri:build
+        run: node scripts/release/build-variant.js --variant "${{ matrix.variant }}" --sign-updater "${{ inputs.sign_updater }}"
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
-      - name: Upload release bundles
+      - name: Stage release artifact bundle
+        run: node scripts/release/stage-release-artifacts.js --variant "${{ matrix.variant }}" --release-tag "${{ inputs.release_tag }}" --output "artifacts/release/${{ matrix.variant }}"
+
+      - name: Upload staged release bundle
         uses: actions/upload-artifact@v4
         with:
-          name: 900project-${{ matrix.os }}-${{ github.event.inputs.release_tag }}
-          path: src-tauri/target/release/bundle/**
+          name: 900project-${{ matrix.variant }}-${{ inputs.release_tag }}
+          path: artifacts/release/${{ matrix.variant }}
           if-no-files-found: error
+
+  assemble-release:
+    name: Assemble release assets
+    runs-on: ubuntu-24.04
+    needs: desktop-build
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Download staged release bundles
+        uses: actions/download-artifact@v4
+        with:
+          pattern: 900project-*-${{ inputs.release_tag }}
+          path: artifacts/downloads
+
+      - name: Collect publishable assets
+        run: |
+          node scripts/release/collect-publish-assets.js \
+            --input artifacts/downloads \
+            --output artifacts/release-publish \
+            --release-tag "${{ inputs.release_tag }}" \
+            --asset-base-url "https://github.com/${{ github.repository }}/releases/download/${{ inputs.release_tag }}"
+
+      - name: Build latest.json
+        if: ${{ inputs.sign_updater }}
+        run: |
+          node scripts/release/build-static-updater-json.js \
+            --input artifacts/release-publish/release-index.json \
+            --output artifacts/release-publish/latest.json \
+            --notes "Release ${{ inputs.release_tag }}"
+
+      - name: Upload assembled release bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: 900project-release-publish-${{ inputs.release_tag }}
+          path: artifacts/release-publish
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish draft release
+    if: ${{ inputs.publish_release }}
+    runs-on: ubuntu-24.04
+    needs: assemble-release
+    permissions:
+      contents: write
+    steps:
+      - name: Download assembled release bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: 900project-release-publish-${{ inputs.release_tag }}
+          path: artifacts/release-publish
+
+      - name: Create or update draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --draft --title "$RELEASE_TAG" --notes "Draft release assets for $RELEASE_TAG"
+          fi
+
+          assets=(artifacts/release-publish/assets/* artifacts/release-publish/release-index.json)
+          if [ -f artifacts/release-publish/latest.json ]; then
+            assets+=(artifacts/release-publish/latest.json)
+          fi
+
+          gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber

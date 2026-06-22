@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository is in active delivery and has completed the Sprint 21 deleted-task attachment reassignment slice. The current product slice includes:
+The repository is in active delivery and has completed the Sprint 22 release-automation slice. The current product slice includes:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -52,6 +52,8 @@ The repository is in active delivery and has completed the Sprint 21 deleted-tas
 35. In-app bundle-import conflict resolution actions with explicit keep-local or use-incoming retry flows, reviewed conflict fingerprint validation, directional delete-vs-edit details, backend-generated field-level side-by-side conflict summaries, local record focus actions, transactional resolution application, and local merge-resolution logging.
 36. Frontend-localized conflict field labels keyed by backend `field` identifiers, plus attachment-specific open and show-in-folder actions for live local attachment conflicts directly from the import review drawer.
 37. Deleted-task attachment reassignment controls that keep stale attachment links visible, allow reassignment to a live task or project level, and record the resulting update through the same attachment `change_log` contract.
+38. Release-helper scripts that build explicit Linux, macOS, Windows online, and Windows offline variants while staging deterministic per-variant `release-manifest.json` metadata for contributor review and downstream publishing.
+39. Draft-release assembly that collects publishable bundles, renames the offline Windows installer with an explicit `-offline-webview2` suffix, generates `release-index.json`, and optionally builds a Tauri-compatible `latest.json` updater feed when signing keys are supplied.
 
 ## Core Decisions Already Locked
 
@@ -120,13 +122,14 @@ The repository is in active delivery and has completed the Sprint 21 deleted-tas
 - [Sprint 19 implementation notes](docs/sprints/sprint-19-conflict-detail-ux.md)
 - [Sprint 20 implementation notes](docs/sprints/sprint-20-attachment-conflict-actions.md)
 - [Sprint 21 implementation notes](docs/sprints/sprint-21-attachment-reassignment.md)
+- [Sprint 22 implementation notes](docs/sprints/sprint-22-release-automation.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
 
 ## Near-Term Milestones
 
-- Post-v1.1 polish: release-signing automation plus deeper attachment conflict review for inline preview and incoming-side inspection flows.
+- Post-v1.1 polish: production signing/notarization rollout plus client-side updater integration, along with deeper attachment conflict review for inline preview and incoming-side inspection flows.
 
 ## Delivery Workflow
 
