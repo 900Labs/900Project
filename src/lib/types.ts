@@ -449,6 +449,13 @@ export interface ImportProjectBundleRequest {
   resolutions?: ImportConflictResolution[];
 }
 
+export interface ConflictFieldDiff {
+  field: string;
+  label: string;
+  local_value: string | null;
+  incoming_value: string | null;
+}
+
 export interface ConflictSummary {
   entity_type: string;
   entity_id: string;
@@ -459,6 +466,10 @@ export interface ConflictSummary {
   incoming_change_id: string | null;
   local_operation: string | null;
   incoming_operation: string | null;
+  display_name: string | null;
+  project_id: string | null;
+  related_task_id: string | null;
+  field_diffs: ConflictFieldDiff[];
 }
 
 export type ImportConflictResolutionStrategy = "keep_local" | "use_incoming";

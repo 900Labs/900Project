@@ -122,8 +122,20 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 - Reimporting the exact same conflicting bundle after resolution will now skip those already-resolved records instead of surfacing the same conflict again.
 - Attachment blob restoration now targets the final live attachment rows after merge decisions and resolutions, rather than blindly writing every incoming attachment payload. That avoids creating new orphan blobs for skipped records.
 
+## Sprint 19 Extension: Conflict Detail UX
+
+- Conflict summaries are now backend-authored review payloads instead of frontend-inferred placeholders.
+- Each returned conflict can now include:
+  - `display_name`
+  - `project_id`
+  - `related_task_id`
+  - `field_diffs[]` with a stable field key, a first-pass display label, and local/incoming values
+- The shell renders those diffs side by side and can jump back into the local project or task context when the referenced record still exists locally.
+- Deleted-side values stay `null` in the backend payload. The shell derives the locale-specific deleted-state label from the conflict operation metadata instead of pretending a deleted row still has field content.
+- Field labels inside `field_diffs` are currently backend-authored English strings. That keeps the conflict payload deterministic now while leaving full per-field catalog localization as follow-on work.
+
 ## Follow-on Work
 
 - Future sync and bundle work should keep the same local-only table boundary and avoid collapsing temporary local state into portable history.
 - Sprint 18 intentionally resolves the current bundle against the local workspace. It does not yet create a full cross-device merge lineage that would automatically propagate the same decision into future divergent bundles from another device.
-- Richer conflict-detail UX is still open: field-level diffs, side-by-side values, and entity-type-specific jump-to-record actions can still improve reviewer confidence.
+- Entity-type-specific deep links and richer preview-aware review remain open, especially for attachment-centric conflict inspection beyond the current project/task focus actions.

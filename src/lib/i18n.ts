@@ -93,6 +93,12 @@ type MessageKey =
   | "transfer.resolutionPending"
   | "transfer.localVersion"
   | "transfer.incomingVersion"
+  | "transfer.viewDetails"
+  | "transfer.detailsEmpty"
+  | "transfer.localValue"
+  | "transfer.incomingValue"
+  | "transfer.focusRecord"
+  | "transfer.deletedState"
   | "dialog.workspaceCreate"
   | "dialog.workspaceOpen"
   | "dialog.attachmentOpen"
@@ -116,7 +122,7 @@ const RTL_LOCALES = new Set<SupportedLocale>(["ar"]);
 const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
   en: {
     "sidebar.lede":
-      "Sprint 18 turns bundle-import conflicts into an actionable in-app workflow with explicit keep-local and use-incoming retry paths.",
+      "Sprint 19 adds field-level import conflict details and local record jump actions on top of the reviewed retry workflow.",
     "workspace.create": "Create workspace",
     "workspace.open": "Open workspace",
     "workspace.sqlitePath": "SQLite path",
@@ -134,7 +140,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "error.title": "Last error",
     "status.open": "Workspace open",
     "status.closed": "No workspace open",
-    "hero.title": "In-app conflict resolution for bundle imports",
+    "hero.title": "Field-level conflict detail for bundle imports",
     "overview.deviceId": "Device ID",
     "overview.workspace": "Workspace",
     "overview.projects": "Projects",
@@ -153,7 +159,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "settings.title": "Settings",
     "settings.language": "Language",
     "settings.languageHelp":
-      "Sprint 18 extends the locale pack across conflict-resolution actions, transfer guidance, and import retry flows.",
+      "Sprint 19 extends the locale pack across conflict-detail labels, side-by-side values, and record focus actions.",
     "settings.workspaceLock": "Workspace lock",
     "settings.workspaceLockHelp":
       "The PIN hash is stored only in the local workspace settings table and the shell blocks all workspace commands while locked.",
@@ -210,6 +216,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "Select one action for each conflict before retrying the import.",
     "transfer.localVersion": "local",
     "transfer.incomingVersion": "incoming",
+    "transfer.viewDetails": "View conflict details",
+    "transfer.detailsEmpty": "No field-level differences were captured for this conflict.",
+    "transfer.localValue": "Local value",
+    "transfer.incomingValue": "Incoming value",
+    "transfer.focusRecord": "Open local record",
+    "transfer.deletedState": "Deleted",
     "dialog.workspaceCreate": "Choose a new workspace file",
     "dialog.workspaceOpen": "Choose an existing workspace file",
     "dialog.attachmentOpen": "Choose a source file to attach",
@@ -224,7 +236,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
   },
   fr: {
     "sidebar.lede":
-      "Le sprint 18 transforme les conflits d'import en choix clairs dans l'application pour garder le local ou accepter l'entrant.",
+      "Le sprint 19 ajoute les details de conflit champ par champ et des actions pour ouvrir l'enregistrement local apres revision.",
     "workspace.create": "Creer un espace de travail",
     "workspace.open": "Ouvrir un espace de travail",
     "workspace.sqlitePath": "Chemin SQLite",
@@ -242,7 +254,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "error.title": "Derniere erreur",
     "status.open": "Espace de travail ouvert",
     "status.closed": "Aucun espace de travail ouvert",
-    "hero.title": "Resolution des conflits d'import dans l'application",
+    "hero.title": "Details de conflit champ par champ pour les imports de bundle",
     "overview.deviceId": "ID appareil",
     "overview.workspace": "Espace de travail",
     "overview.projects": "Projets",
@@ -261,7 +273,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "settings.title": "Parametres",
     "settings.language": "Langue",
     "settings.languageHelp":
-      "Le sprint 18 etend la localisation aux actions de resolution, aux indications de transfert et aux relances d'import.",
+      "Le sprint 19 etend la localisation aux details de conflit, aux valeurs cote a cote et aux actions d'ouverture d'enregistrement.",
     "settings.workspaceLock": "Verrouillage",
     "settings.workspaceLockHelp":
       "Le hachage du PIN reste uniquement dans la table locale `app_settings` et l'application bloque toutes les commandes du workspace tant qu'il est verrouille.",
@@ -318,6 +330,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "Choisissez une action pour chaque conflit avant de relancer l'import.",
     "transfer.localVersion": "locale",
     "transfer.incomingVersion": "entrante",
+    "transfer.viewDetails": "Voir les details du conflit",
+    "transfer.detailsEmpty": "Aucune difference de champ n'a ete capturee pour ce conflit.",
+    "transfer.localValue": "Valeur locale",
+    "transfer.incomingValue": "Valeur entrante",
+    "transfer.focusRecord": "Ouvrir l'enregistrement local",
+    "transfer.deletedState": "Supprime",
     "dialog.workspaceCreate": "Choisir un nouveau fichier workspace",
     "dialog.workspaceOpen": "Choisir un fichier workspace existant",
     "dialog.attachmentOpen": "Choisir un fichier source a joindre",
@@ -332,7 +350,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
   },
   es: {
     "sidebar.lede":
-      "El sprint 18 convierte los conflictos de importacion en acciones claras dentro de la app para conservar lo local o aceptar lo entrante.",
+      "El sprint 19 agrega detalles de conflicto por campo y acciones para abrir el registro local sobre el flujo de reintento ya revisado.",
     "workspace.create": "Crear espacio de trabajo",
     "workspace.open": "Abrir espacio de trabajo",
     "workspace.sqlitePath": "Ruta SQLite",
@@ -350,7 +368,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "error.title": "Ultimo error",
     "status.open": "Espacio de trabajo abierto",
     "status.closed": "No hay espacio de trabajo abierto",
-    "hero.title": "Resolucion de conflictos de importacion en la app",
+    "hero.title": "Detalle de conflicto por campo para importaciones de bundles",
     "overview.deviceId": "ID del dispositivo",
     "overview.workspace": "Espacio de trabajo",
     "overview.projects": "Proyectos",
@@ -369,7 +387,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "settings.title": "Configuracion",
     "settings.language": "Idioma",
     "settings.languageHelp":
-      "El sprint 18 amplia el catalogo a acciones de resolucion, ayuda de transferencia y reintentos de importacion.",
+      "El sprint 19 amplia el catalogo a etiquetas de conflicto, valores lado a lado y acciones para abrir registros.",
     "settings.workspaceLock": "Bloqueo del espacio",
     "settings.workspaceLockHelp":
       "El hash del PIN solo se guarda en la tabla local de configuracion y la interfaz bloquea todos los comandos del espacio mientras esta bloqueado.",
@@ -426,6 +444,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "Elige una accion para cada conflicto antes de reintentar la importacion.",
     "transfer.localVersion": "local",
     "transfer.incomingVersion": "entrante",
+    "transfer.viewDetails": "Ver detalles del conflicto",
+    "transfer.detailsEmpty": "No se registraron diferencias de campos para este conflicto.",
+    "transfer.localValue": "Valor local",
+    "transfer.incomingValue": "Valor entrante",
+    "transfer.focusRecord": "Abrir registro local",
+    "transfer.deletedState": "Eliminado",
     "dialog.workspaceCreate": "Elegir un nuevo archivo de espacio",
     "dialog.workspaceOpen": "Elegir un archivo de espacio existente",
     "dialog.attachmentOpen": "Elegir un archivo fuente para adjuntar",
@@ -440,7 +464,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
   },
   ar: {
     "sidebar.lede":
-      "يحول السبرنت 18 تعارضات الاستيراد الى اجراءات واضحة داخل التطبيق للاحتفاظ بالمحلي او قبول الوارد.",
+      "يضيف السبرنت 19 تفاصيل تعارض على مستوى الحقول وازرارا لفتح السجل المحلي فوق مسار اعادة المحاولة المراجع.",
     "workspace.create": "إنشاء مساحة عمل",
     "workspace.open": "فتح مساحة عمل",
     "workspace.sqlitePath": "مسار SQLite",
@@ -458,7 +482,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "error.title": "اخر خطا",
     "status.open": "مساحة العمل مفتوحة",
     "status.closed": "لا توجد مساحة عمل مفتوحة",
-    "hero.title": "حل تعارضات الاستيراد داخل التطبيق",
+    "hero.title": "تفاصيل تعارض على مستوى الحقول لاستيراد الحزم",
     "overview.deviceId": "معرف الجهاز",
     "overview.workspace": "مساحة العمل",
     "overview.projects": "المشروعات",
@@ -477,7 +501,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "settings.title": "الإعدادات",
     "settings.language": "اللغة",
     "settings.languageHelp":
-      "يوسع السبرنت 18 الترجمة عبر اجراءات الحل وارشادات النقل ومسارات اعادة الاستيراد.",
+      "يوسع السبرنت 19 الترجمة لتشمل تسميات تفاصيل التعارض والقيم المتقابلة وازرار فتح السجل.",
     "settings.workspaceLock": "قفل مساحة العمل",
     "settings.workspaceLockHelp":
       "يتم حفظ تجزئة رمز PIN في جدول الإعدادات المحلي فقط وتمنع الواجهة كل أوامر مساحة العمل أثناء القفل.",
@@ -534,6 +558,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "اختر اجراء لكل تعارض قبل اعادة الاستيراد.",
     "transfer.localVersion": "المحلي",
     "transfer.incomingVersion": "الوارد",
+    "transfer.viewDetails": "عرض تفاصيل التعارض",
+    "transfer.detailsEmpty": "لم يتم تسجيل فروق على مستوى الحقول لهذا التعارض.",
+    "transfer.localValue": "القيمة المحلية",
+    "transfer.incomingValue": "القيمة الواردة",
+    "transfer.focusRecord": "فتح السجل المحلي",
+    "transfer.deletedState": "محذوف",
     "dialog.workspaceCreate": "اختر ملف مساحة عمل جديدا",
     "dialog.workspaceOpen": "اختر ملف مساحة عمل موجودا",
     "dialog.attachmentOpen": "اختر ملفا لاضافته كمرفق",
@@ -548,7 +578,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
   },
   sw: {
     "sidebar.lede":
-      "Sprint 18 inageuza migongano ya uingizaji kuwa hatua wazi ndani ya programu za kubaki na ya hapa au kutumia inayoingia.",
+      "Sprint 19 inaongeza maelezo ya mgongano kwa kila sehemu na vitendo vya kufungua rekodi ya hapa juu ya njia ya kurudia iliyokwisha kaguziwa.",
     "workspace.create": "Unda workspace",
     "workspace.open": "Fungua workspace",
     "workspace.sqlitePath": "Njia ya SQLite",
@@ -566,7 +596,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "error.title": "Hitilafu ya mwisho",
     "status.open": "Workspace imefunguliwa",
     "status.closed": "Hakuna workspace iliyofunguliwa",
-    "hero.title": "Utatuzi wa migongano ya uingizaji ndani ya programu",
+    "hero.title": "Maelezo ya mgongano kwa kila sehemu kwa uingizaji wa bundle",
     "overview.deviceId": "Kitambulisho cha kifaa",
     "overview.workspace": "Workspace",
     "overview.projects": "Miradi",
@@ -585,7 +615,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "settings.title": "Mipangilio",
     "settings.language": "Lugha",
     "settings.languageHelp":
-      "Sprint 18 inaongeza tafsiri kwa hatua za utatuzi, maelekezo ya uhamisho, na njia za kujaribu uingizaji tena.",
+      "Sprint 19 inaongeza tafsiri kwa lebo za maelezo ya mgongano, thamani za pande mbili, na vitendo vya kufungua rekodi.",
     "settings.workspaceLock": "Kufuli ya workspace",
     "settings.workspaceLockHelp":
       "Hash ya PIN huhifadhiwa tu kwenye jedwali la mipangilio ya ndani na shell huzuia amri zote za workspace wakati imefungwa.",
@@ -642,6 +672,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "Chagua hatua moja kwa kila mgongano kabla ya kurudia uingizaji.",
     "transfer.localVersion": "ya hapa",
     "transfer.incomingVersion": "inayoingia",
+    "transfer.viewDetails": "Angalia maelezo ya mgongano",
+    "transfer.detailsEmpty": "Hakuna tofauti za sehemu zilizorekodiwa kwa mgongano huu.",
+    "transfer.localValue": "Thamani ya hapa",
+    "transfer.incomingValue": "Thamani inayoingia",
+    "transfer.focusRecord": "Fungua rekodi ya hapa",
+    "transfer.deletedState": "Imefutwa",
     "dialog.workspaceCreate": "Chagua faili mpya ya workspace",
     "dialog.workspaceOpen": "Chagua faili iliyopo ya workspace",
     "dialog.attachmentOpen": "Chagua faili chanzo cha kuambatisha",
@@ -656,7 +692,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
   },
   hi: {
     "sidebar.lede":
-      "स्प्रिंट 18 इम्पोर्ट संघर्षों को ऐप के अंदर ऐसे स्पष्ट actions में बदलता है जहां local या incoming version चुना जा सकता है।",
+      "स्प्रिंट 19 reviewed retry flow के ऊपर field स्तर के conflict details और local record खोलने के actions जोड़ता है।",
     "workspace.create": "वर्कस्पेस बनाएं",
     "workspace.open": "वर्कस्पेस खोलें",
     "workspace.sqlitePath": "SQLite पथ",
@@ -674,7 +710,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "error.title": "पिछली त्रुटि",
     "status.open": "वर्कस्पेस खुला है",
     "status.closed": "कोई वर्कस्पेस खुला नहीं है",
-    "hero.title": "ऐप के अंदर इम्पोर्ट conflict resolution",
+    "hero.title": "Bundle import के लिए field स्तर का conflict detail",
     "overview.deviceId": "डिवाइस आईडी",
     "overview.workspace": "वर्कस्पेस",
     "overview.projects": "प्रोजेक्ट",
@@ -693,7 +729,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "settings.title": "सेटिंग्स",
     "settings.language": "भाषा",
     "settings.languageHelp":
-      "स्प्रिंट 18 resolution actions, transfer guidance, और import retry flows तक भाषा कवरेज बढ़ाता है।",
+      "स्प्रिंट 19 भाषा कवरेज को conflict detail labels, side-by-side values, और record focus actions तक बढ़ाता है।",
     "settings.workspaceLock": "वर्कस्पेस लॉक",
     "settings.workspaceLockHelp":
       "PIN हैश केवल लोकल सेटिंग्स टेबल में रखा जाता है और लॉक रहने पर शेल सभी वर्कस्पेस कमांड रोक देता है।",
@@ -750,6 +786,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "Import दोबारा चलाने से पहले हर conflict के लिए एक action चुनिए।",
     "transfer.localVersion": "स्थानीय",
     "transfer.incomingVersion": "आगमन",
+    "transfer.viewDetails": "संघर्ष विवरण देखें",
+    "transfer.detailsEmpty": "इस संघर्ष के लिए फ़ील्ड स्तर के अंतर रिकॉर्ड नहीं हुए।",
+    "transfer.localValue": "स्थानीय मान",
+    "transfer.incomingValue": "आगमन मान",
+    "transfer.focusRecord": "स्थानीय रिकॉर्ड खोलें",
+    "transfer.deletedState": "हटाया गया",
     "dialog.workspaceCreate": "नई workspace फाइल चुनें",
     "dialog.workspaceOpen": "मौजूदा workspace फाइल चुनें",
     "dialog.attachmentOpen": "अटैच करने के लिए स्रोत फाइल चुनें",

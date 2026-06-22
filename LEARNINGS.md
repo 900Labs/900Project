@@ -141,3 +141,10 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Attachment blob restoration should follow the final live attachment rows after merge decisions and resolutions, not the raw incoming payload list. Otherwise skipped incoming attachments can still leave fresh orphan blobs on disk.
 - Conflict resolutions must echo the reviewed conflict fingerprint, not just entity ID and strategy. Validate local/incoming versions plus change-log IDs on retry so a path edit, bundle replacement, or intervening local edit cannot apply an old decision to a different conflict.
 - Delete-vs-edit conflict reports need directional operation metadata. A generic reason label is not enough for a user to know whether keep-local or use-incoming will preserve an edit or apply a delete.
+
+## Sprint 19 Conflict Detail UX
+
+- Conflict-detail payloads should be generated in Rust, not reconstructed in the shell. Sending `display_name`, `project_id`, `related_task_id`, and `field_diffs` keeps reviewer-visible merge context deterministic across platforms and future clients.
+- Deleted-side field values should stay `null` in the conflict payload and be rendered as a localized deleted-state label in the frontend. That keeps the transport contract honest and avoids inventing fake field content for deleted rows.
+- First-pass field labels inside conflict diffs can stay backend-authored English strings if the boundary is documented clearly. The shell chrome can still be localized now while full per-field catalog coverage is deferred deliberately instead of drifting by accident.
+- In this Codex desktop environment, direct `./node_modules/.bin/vitest ...` and `./node_modules/.bin/svelte-check --tsconfig ./tsconfig.json` again sat silent until manual interruption during Sprint 19. Keep CI or a normal terminal as the authoritative frontend verification path when that no-output pattern repeats.

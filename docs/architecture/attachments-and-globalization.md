@@ -134,8 +134,19 @@ Sprint 11 extends the stable offline-first core in four directions:
 - After merge decisions and conflict resolutions are applied, the backend restores blob content only for the final live attachment rows that remain in the transaction.
 - This keeps keep-local attachment resolutions from creating fresh orphan blobs for skipped incoming files.
 
+## Sprint 19 Extension: Conflict Detail Localization
+
+- The locale catalog now covers the conflict-detail shell controls introduced on top of the import workflow:
+  - view details
+  - local value
+  - incoming value
+  - deleted-state rendering
+  - focus-record actions
+- Generic field-level diff rendering now also applies to attachment conflicts because the backend emits attachment display names and field diffs through the shared `ConflictSummary` payload.
+- Field labels inside those diffs remain backend-authored English strings for now. The localized shell still owns deleted-state wording and panel chrome, while long-tail per-field label localization remains follow-on work.
+
 ## Known Gaps
 
 - Attachment preview still delegates to the OS default application; there is no inline preview pane inside the shell yet.
-- Some long-tail management copy still falls back to English and should keep moving into the shared catalog.
-- Richer attachment-specific conflict UX is still pending: field-level diffs, preview-aware resolution, and reassignment flows for deleted-task attachments.
+- Some long-tail management copy still falls back to English, including backend-authored field labels inside conflict diffs, and should keep moving into the shared catalog.
+- Richer attachment-specific conflict UX is still pending: preview-aware resolution and reassignment flows for deleted-task attachments.

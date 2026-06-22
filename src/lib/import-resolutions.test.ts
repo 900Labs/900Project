@@ -20,7 +20,11 @@ const conflicts: ConflictSummary[] = [
     local_change_id: "local-task-1-v2",
     incoming_change_id: "incoming-task-1-v3",
     local_operation: "update",
-    incoming_operation: "update"
+    incoming_operation: "update",
+    display_name: "Prepare release notes",
+    project_id: "project-1",
+    related_task_id: "task-1",
+    field_diffs: []
   },
   {
     entity_type: "attachments",
@@ -31,7 +35,11 @@ const conflicts: ConflictSummary[] = [
     local_change_id: "local-attachment-1-v4",
     incoming_change_id: "incoming-attachment-1-v5",
     local_operation: "update",
-    incoming_operation: "update"
+    incoming_operation: "update",
+    display_name: "release-plan.pdf",
+    project_id: "project-1",
+    related_task_id: null,
+    field_diffs: []
   },
   {
     entity_type: "tasks",
@@ -42,7 +50,11 @@ const conflicts: ConflictSummary[] = [
     local_change_id: "local-task-2-v1",
     incoming_change_id: "incoming-task-2-v2",
     local_operation: "update",
-    incoming_operation: "delete"
+    incoming_operation: "delete",
+    display_name: "Launch checklist",
+    project_id: "project-1",
+    related_task_id: "task-2",
+    field_diffs: []
   }
 ];
 
