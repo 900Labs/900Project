@@ -148,3 +148,10 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Deleted-side field values should stay `null` in the conflict payload and be rendered as a localized deleted-state label in the frontend. That keeps the transport contract honest and avoids inventing fake field content for deleted rows.
 - First-pass field labels inside conflict diffs can stay backend-authored English strings if the boundary is documented clearly. The shell chrome can still be localized now while full per-field catalog coverage is deferred deliberately instead of drifting by accident.
 - In this Codex desktop environment, direct `./node_modules/.bin/vitest ...` and `./node_modules/.bin/svelte-check --tsconfig ./tsconfig.json` again sat silent until manual interruption during Sprint 19. Keep CI or a normal terminal as the authoritative frontend verification path when that no-output pattern repeats.
+
+## Sprint 20 Attachment Conflict Actions
+
+- For conflict-detail localization, the backend should keep sending a stable machine field key plus a human fallback label. The shell can then localize known keys without taking ownership of conflict diff generation away from Rust.
+- Attachment-conflict actions should stay attachment-ID-based and reuse the existing backend `open` and `reveal` commands. Do not widen the shell boundary with generic file-path actions just to improve the conflict drawer.
+- Local attachment actions only make sense when the local row still exists. Gate open/reveal affordances off the directional conflict metadata instead of letting a delete-vs-edit conflict offer buttons that must fail.
+- In this Codex desktop environment, Sprint 20 again saw silent local Node hangs, including `./node_modules/.bin/vitest run src/lib/i18n.test.ts` and `npm exec -- eslint src/App.svelte src/lib/i18n.ts src/lib/i18n.test.ts`. Treat CI or a normal terminal as the authoritative frontend signal when both local-bin and npm-exec paths stall without diagnostics.

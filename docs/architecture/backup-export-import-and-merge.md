@@ -132,10 +132,14 @@ This is the first concrete step from "sync-ready" architecture toward real multi
   - `field_diffs[]` with a stable field key, a first-pass display label, and local/incoming values
 - The shell renders those diffs side by side and can jump back into the local project or task context when the referenced record still exists locally.
 - Deleted-side values stay `null` in the backend payload. The shell derives the locale-specific deleted-state label from the conflict operation metadata instead of pretending a deleted row still has field content.
-- Field labels inside `field_diffs` are currently backend-authored English strings. That keeps the conflict payload deterministic now while leaving full per-field catalog localization as follow-on work.
+
+## Sprint 20 Extension: Conflict Review Actions
+
+- The shell now localizes known `field_diffs[].field` keys through its own locale catalog and falls back to the backend-supplied display label only for unknown future keys.
+- Live local attachment conflicts can now launch the stored blob or reveal it in the containing folder directly from the conflict details drawer, without widening the existing backend capability boundary.
 
 ## Follow-on Work
 
 - Future sync and bundle work should keep the same local-only table boundary and avoid collapsing temporary local state into portable history.
 - Sprint 18 intentionally resolves the current bundle against the local workspace. It does not yet create a full cross-device merge lineage that would automatically propagate the same decision into future divergent bundles from another device.
-- Entity-type-specific deep links and richer preview-aware review remain open, especially for attachment-centric conflict inspection beyond the current project/task focus actions.
+- Richer preview-aware review remains open for attachments, especially when the local row is already deleted and the user needs to inspect or reassign the incoming-side attachment state.
