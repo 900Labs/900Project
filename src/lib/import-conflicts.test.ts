@@ -13,7 +13,11 @@ const conflicts: ConflictSummary[] = [
     local_change_id: "local-task-222-v4",
     incoming_change_id: "incoming-task-222-v5",
     local_operation: "update",
-    incoming_operation: "delete"
+    incoming_operation: "delete",
+    display_name: "Draft rollout plan",
+    project_id: "project-333333333333",
+    related_task_id: "task-222222222222",
+    field_diffs: []
   },
   {
     entity_type: "attachments",
@@ -24,7 +28,11 @@ const conflicts: ConflictSummary[] = [
     local_change_id: "local-attachment-111-v2",
     incoming_change_id: "incoming-attachment-111-v3",
     local_operation: "update",
-    incoming_operation: "update"
+    incoming_operation: "update",
+    display_name: "field-notes.pdf",
+    project_id: "project-333333333333",
+    related_task_id: null,
+    field_diffs: []
   },
   {
     entity_type: "projects",
@@ -35,7 +43,11 @@ const conflicts: ConflictSummary[] = [
     local_change_id: "local-project-333-v7",
     incoming_change_id: "incoming-project-333-v8",
     local_operation: "update",
-    incoming_operation: "update"
+    incoming_operation: "update",
+    display_name: "Northern region rollout",
+    project_id: "project-333333333333",
+    related_task_id: null,
+    field_diffs: []
   }
 ];
 

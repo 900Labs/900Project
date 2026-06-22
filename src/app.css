@@ -334,6 +334,11 @@ small,
   gap: 0.55rem;
 }
 
+.conflict-item {
+  display: grid;
+  gap: 0.55rem;
+}
+
 .task-row,
 .kanban-card {
   border-radius: 1rem;
@@ -384,6 +389,63 @@ small,
   justify-content: flex-end;
 }
 
+.conflict-details {
+  padding: 0 1rem 1rem;
+  border-radius: 1rem;
+  background: rgba(14, 33, 42, 0.76);
+  border: 1px solid rgba(125, 161, 170, 0.12);
+}
+
+.conflict-details summary {
+  cursor: pointer;
+  color: #b9edf2;
+  font-weight: 600;
+}
+
+.conflict-details[open] summary {
+  margin-bottom: 0.85rem;
+}
+
+.conflict-diff-list {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.conflict-diff-row {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid rgba(125, 161, 170, 0.1);
+}
+
+.conflict-diff-field {
+  color: #d9f0f2;
+}
+
+.conflict-diff-side {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.conflict-diff-side span {
+  color: #90abb2;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.conflict-diff-side p {
+  margin: 0;
+  word-break: break-word;
+}
+
+.conflict-details-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.9rem;
+}
+
 .detail-grid div {
   display: grid;
   gap: 0.2rem;
@@ -427,6 +489,12 @@ small,
   display: flex;
   align-items: center;
   gap: 0.75rem;
+}
+
+@media (max-width: 720px) {
+  .conflict-diff-row {
+    grid-template-columns: 1fr;
+  }
 }
 
 .checkbox input {

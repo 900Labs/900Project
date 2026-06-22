@@ -1431,6 +1431,31 @@
     );
   }
 
+  function canFocusImportConflict(conflict: ConflictSummary) {
+    return Boolean(
+      conflict.project_id && projects.some((project) => project.id === conflict.project_id)
+    );
+  }
+
+  async function handleFocusImportConflict(conflict: ConflictSummary) {
+    if (!conflict.project_id || !canFocusImportConflict(conflict)) {
+      return;
+    }
+
+    await run(async () => {
+      await refreshProjectData(conflict.project_id!);
+      if (conflict.related_task_id) {
+        selectedTaskId = conflict.related_task_id;
+        taskViewMode = "list";
+        searchQuery = "";
+        activeSearchQuery = "";
+        searchResults = [];
+        statusFilter = "all";
+        assigneeFilter = "all";
+      }
+    });
+  }
+
   function clearImportReport() {
     lastImportResult = null;
     importResolutionSelections = {};
@@ -1606,6 +1631,14 @@
       conflict.incoming_operation
     );
     return `${t("transfer.localVersion")} ${localOperation} ${conflict.local_version ?? t("common.none")} / ${t("transfer.incomingVersion")} ${incomingOperation} ${conflict.incoming_version}`;
+  }
+
+  function formatImportConflictFieldValue(value: string | null, operation: string | null) {
+    if (operation === "delete") {
+      return t("transfer.deletedState");
+    }
+
+    return value && value.trim().length > 0 ? value : t("common.none");
   }
 
   function formatBytes(value: number) {
@@ -3234,28 +3267,81 @@
                   </div>
                   <div class="task-list compact">
                     {#each group.conflicts as conflict}
-                      <div class="task-row">
-                        <div class="task-primary">
-                          <strong>{translateImportConflictEntityType(currentLocale, conflict.entity_type)}</strong>
-                          <p>{conflict.entity_id}</p>
-                          <p>{formatImportConflictVersions(conflict)}</p>
+                      <div class="conflict-item">
+                        <div class="task-row">
+                          <div class="task-primary">
+                            <strong>
+                              {conflict.display_name ??
+                                translateImportConflictEntityType(currentLocale, conflict.entity_type)}
+                            </strong>
+                            <p class="task-meta">
+                              {translateImportConflictEntityType(currentLocale, conflict.entity_type)} · {conflict.entity_id}
+                            </p>
+                            <p>{formatImportConflictVersions(conflict)}</p>
+                          </div>
+                          <div class="segmented conflict-actions">
+                            <button
+                              class:selected={importResolutionSelections[conflictResolutionKey(conflict)] === "keep_local"}
+                              type="button"
+                              on:click={() => handleSelectImportResolution(conflict, "keep_local")}
+                            >
+                              {t("transfer.keepLocal")}
+                            </button>
+                            <button
+                              class:selected={importResolutionSelections[conflictResolutionKey(conflict)] === "use_incoming"}
+                              type="button"
+                              on:click={() => handleSelectImportResolution(conflict, "use_incoming")}
+                            >
+                              {t("transfer.useIncoming")}
+                            </button>
+                          </div>
                         </div>
-                        <div class="segmented conflict-actions">
-                          <button
-                            class:selected={importResolutionSelections[conflictResolutionKey(conflict)] === "keep_local"}
-                            type="button"
-                            on:click={() => handleSelectImportResolution(conflict, "keep_local")}
-                          >
-                            {t("transfer.keepLocal")}
-                          </button>
-                          <button
-                            class:selected={importResolutionSelections[conflictResolutionKey(conflict)] === "use_incoming"}
-                            type="button"
-                            on:click={() => handleSelectImportResolution(conflict, "use_incoming")}
-                          >
-                            {t("transfer.useIncoming")}
-                          </button>
-                        </div>
+                        {#if conflict.field_diffs.length > 0 || canFocusImportConflict(conflict)}
+                          <details class="conflict-details">
+                            <summary>{t("transfer.viewDetails")}</summary>
+                            {#if conflict.field_diffs.length === 0}
+                              <p class="panel-note">{t("transfer.detailsEmpty")}</p>
+                            {:else}
+                              <div class="conflict-diff-list">
+                                {#each conflict.field_diffs as diff}
+                                  <div class="conflict-diff-row">
+                                    <strong class="conflict-diff-field">{diff.label}</strong>
+                                    <div class="conflict-diff-side">
+                                      <span>{t("transfer.localValue")}</span>
+                                      <p>
+                                        {formatImportConflictFieldValue(
+                                          diff.local_value,
+                                          conflict.local_operation
+                                        )}
+                                      </p>
+                                    </div>
+                                    <div class="conflict-diff-side">
+                                      <span>{t("transfer.incomingValue")}</span>
+                                      <p>
+                                        {formatImportConflictFieldValue(
+                                          diff.incoming_value,
+                                          conflict.incoming_operation
+                                        )}
+                                      </p>
+                                    </div>
+                                  </div>
+                                {/each}
+                              </div>
+                            {/if}
+                            {#if canFocusImportConflict(conflict)}
+                              <div class="conflict-details-actions">
+                                <button
+                                  class="secondary-button"
+                                  type="button"
+                                  disabled={loading}
+                                  on:click={() => void handleFocusImportConflict(conflict)}
+                                >
+                                  {t("transfer.focusRecord")}
+                                </button>
+                              </div>
+                            {/if}
+                          </details>
+                        {/if}
                       </div>
                     {/each}
                   </div>

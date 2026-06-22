@@ -762,6 +762,14 @@ pub struct ProjectBundlePayload {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct ConflictFieldDiff {
+    pub field: String,
+    pub label: String,
+    pub local_value: Option<String>,
+    pub incoming_value: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct ConflictSummary {
     pub entity_type: String,
     pub entity_id: String,
@@ -772,6 +780,10 @@ pub struct ConflictSummary {
     pub incoming_change_id: Option<String>,
     pub local_operation: Option<String>,
     pub incoming_operation: Option<String>,
+    pub display_name: Option<String>,
+    pub project_id: Option<String>,
+    pub related_task_id: Option<String>,
+    pub field_diffs: Vec<ConflictFieldDiff>,
 }
 
 #[derive(Debug, Clone, Serialize)]

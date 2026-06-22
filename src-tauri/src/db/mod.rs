@@ -23,19 +23,20 @@ use crate::{
         AppSettingUpsertRequest, AttachmentCreateRequest, AttachmentRecord, AttachmentSummary,
         BudgetAllocationCreateRequest, BudgetAllocationRecord, BudgetAllocationSummary,
         BudgetCategoryCreateRequest, BudgetCategoryRecord, BudgetCategorySummary, BurndownPoint,
-        BurnupPoint, CalendarEventSummary, ChangeLogEntryRecord, ConflictSummary, ExportArtifact,
-        ExportManifest, ExportProjectBundleRequest, ExportProjectPdfRequest,
-        ExportProjectReportCsvRequest, ImportConflictResolution, ImportConflictResolutionStrategy,
-        ImportProjectBundleRequest, ImportProjectBundleResult, LabelCreateRequest, LabelRecord,
-        LabelSummary, ManifestFileEntry, MilestoneCreateRequest, MilestoneRecord, MilestoneSummary,
-        ProjectBudgetSnapshot, ProjectBundlePayload, ProjectCreateRequest, ProjectDashboard,
-        ProjectRecord, ProjectReportSnapshot, ProjectSummary, ProjectTemplateSummary,
-        ProjectUpdateRequest, RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary,
-        TaskCreateRequest, TaskDependencyCreateRequest, TaskDependencyRecord,
-        TaskDependencySummary, TaskLabelRecord, TaskRecord, TaskSearchRequest, TaskSummary,
-        TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberRecord,
-        TeamMemberSummary, TimeEntryRecord, TimeEntrySummary, TimerStartRequest, TimerStateSummary,
-        TimerStopRequest, UtilizationSummary, VelocityBucket, WorkspaceBackupRequest,
+        BurnupPoint, CalendarEventSummary, ChangeLogEntryRecord, ConflictFieldDiff,
+        ConflictSummary, ExportArtifact, ExportManifest, ExportProjectBundleRequest,
+        ExportProjectPdfRequest, ExportProjectReportCsvRequest, ImportConflictResolution,
+        ImportConflictResolutionStrategy, ImportProjectBundleRequest, ImportProjectBundleResult,
+        LabelCreateRequest, LabelRecord, LabelSummary, ManifestFileEntry, MilestoneCreateRequest,
+        MilestoneRecord, MilestoneSummary, ProjectBudgetSnapshot, ProjectBundlePayload,
+        ProjectCreateRequest, ProjectDashboard, ProjectRecord, ProjectReportSnapshot,
+        ProjectSummary, ProjectTemplateSummary, ProjectUpdateRequest,
+        RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary, TaskCreateRequest,
+        TaskDependencyCreateRequest, TaskDependencyRecord, TaskDependencySummary, TaskLabelRecord,
+        TaskRecord, TaskSearchRequest, TaskSummary, TaskTreeNode, TaskUpdateRequest,
+        TeamMemberCreateRequest, TeamMemberRecord, TeamMemberSummary, TimeEntryRecord,
+        TimeEntrySummary, TimerStartRequest, TimerStateSummary, TimerStopRequest,
+        UtilizationSummary, VelocityBucket, WorkspaceBackupRequest,
     },
 };
 
@@ -3408,7 +3409,409 @@ fn validate_import_resolution(
     Ok(())
 }
 
-fn merge_entity<T, ApplyRecord, FetchLocalRecord, PrepareResolvedRecord>(
+#[derive(Debug, Clone)]
+struct ConflictRecordField {
+    field: &'static str,
+    label: &'static str,
+    value: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+struct ConflictRecordPreview {
+    display_name: Option<String>,
+    project_id: Option<String>,
+    related_task_id: Option<String>,
+    fields: Vec<ConflictRecordField>,
+}
+
+fn conflict_field(
+    field: &'static str,
+    label: &'static str,
+    value: Option<String>,
+) -> ConflictRecordField {
+    ConflictRecordField {
+        field,
+        label,
+        value,
+    }
+}
+
+fn build_conflict_field_diffs(
+    local_preview: Option<&ConflictRecordPreview>,
+    incoming_preview: &ConflictRecordPreview,
+    local_operation: Option<&str>,
+    incoming_operation: Option<&str>,
+) -> Vec<ConflictFieldDiff> {
+    let mut ordered_fields = Vec::new();
+
+    if let Some(local_preview) = local_preview {
+        for field in &local_preview.fields {
+            ordered_fields.push((field.field, field.label));
+        }
+    }
+
+    for field in &incoming_preview.fields {
+        if !ordered_fields
+            .iter()
+            .any(|(existing_field, _)| *existing_field == field.field)
+        {
+            ordered_fields.push((field.field, field.label));
+        }
+    }
+
+    ordered_fields
+        .into_iter()
+        .filter_map(|(field_name, label)| {
+            let local_value = if matches!(local_operation, Some("delete")) {
+                None
+            } else {
+                local_preview
+                    .and_then(|preview| {
+                        preview
+                            .fields
+                            .iter()
+                            .find(|field| field.field == field_name)
+                    })
+                    .and_then(|field| field.value.clone())
+            };
+            let incoming_value = if matches!(incoming_operation, Some("delete")) {
+                None
+            } else {
+                incoming_preview
+                    .fields
+                    .iter()
+                    .find(|field| field.field == field_name)
+                    .and_then(|field| field.value.clone())
+            };
+
+            if local_value == incoming_value {
+                None
+            } else {
+                Some(ConflictFieldDiff {
+                    field: field_name.to_string(),
+                    label: label.to_string(),
+                    local_value,
+                    incoming_value,
+                })
+            }
+        })
+        .collect()
+}
+
+fn build_conflict_summary(
+    entity_type: &str,
+    entity_id: &str,
+    reason: String,
+    local_version: Option<i64>,
+    incoming_version: i64,
+    local_change_id: Option<&str>,
+    incoming_change_id: Option<&str>,
+    local_operation: Option<&str>,
+    incoming_operation: Option<&str>,
+    local_preview: Option<&ConflictRecordPreview>,
+    incoming_preview: &ConflictRecordPreview,
+) -> ConflictSummary {
+    let display_name = if matches!(local_operation, Some("delete")) {
+        incoming_preview
+            .display_name
+            .clone()
+            .or_else(|| local_preview.and_then(|preview| preview.display_name.clone()))
+    } else {
+        local_preview
+            .and_then(|preview| preview.display_name.clone())
+            .or_else(|| incoming_preview.display_name.clone())
+    };
+
+    ConflictSummary {
+        entity_type: entity_type.into(),
+        entity_id: entity_id.into(),
+        reason,
+        local_version,
+        incoming_version,
+        local_change_id: local_change_id.map(str::to_owned),
+        incoming_change_id: incoming_change_id.map(str::to_owned),
+        local_operation: local_operation.map(str::to_owned),
+        incoming_operation: incoming_operation.map(str::to_owned),
+        display_name,
+        project_id: local_preview
+            .and_then(|preview| preview.project_id.clone())
+            .or_else(|| incoming_preview.project_id.clone()),
+        related_task_id: local_preview
+            .and_then(|preview| preview.related_task_id.clone())
+            .or_else(|| incoming_preview.related_task_id.clone()),
+        field_diffs: build_conflict_field_diffs(
+            local_preview,
+            incoming_preview,
+            local_operation,
+            incoming_operation,
+        ),
+    }
+}
+
+fn preview_project_record(
+    _connection: &Connection,
+    project: &ProjectRecord,
+) -> Result<ConflictRecordPreview, AppError> {
+    Ok(ConflictRecordPreview {
+        display_name: Some(project.name.clone()),
+        project_id: Some(project.id.clone()),
+        related_task_id: None,
+        fields: vec![
+            conflict_field("name", "Name", Some(project.name.clone())),
+            conflict_field("description", "Description", project.description.clone()),
+            conflict_field("status", "Status", Some(project.status.clone())),
+            conflict_field("template_id", "Template", project.template_id.clone()),
+            conflict_field(
+                "budget_amount",
+                "Budget amount",
+                project.budget_amount.map(|value| value.to_string()),
+            ),
+            conflict_field(
+                "budget_currency",
+                "Budget currency",
+                project.budget_currency.clone(),
+            ),
+        ],
+    })
+}
+
+fn preview_team_member_record(
+    _connection: &Connection,
+    member: &TeamMemberRecord,
+) -> Result<ConflictRecordPreview, AppError> {
+    Ok(ConflictRecordPreview {
+        display_name: Some(member.name.clone()),
+        project_id: None,
+        related_task_id: None,
+        fields: vec![
+            conflict_field("name", "Name", Some(member.name.clone())),
+            conflict_field("email", "Email", member.email.clone()),
+            conflict_field("role", "Role", Some(member.role.clone())),
+            conflict_field("avatar_color", "Avatar color", member.avatar_color.clone()),
+        ],
+    })
+}
+
+fn preview_budget_category_record(
+    _connection: &Connection,
+    category: &BudgetCategoryRecord,
+) -> Result<ConflictRecordPreview, AppError> {
+    Ok(ConflictRecordPreview {
+        display_name: Some(category.name.clone()),
+        project_id: Some(category.project_id.clone()),
+        related_task_id: None,
+        fields: vec![
+            conflict_field("name", "Name", Some(category.name.clone())),
+            conflict_field(
+                "amount_minor",
+                "Amount (minor units)",
+                Some(category.amount_minor.to_string()),
+            ),
+            conflict_field("notes", "Notes", category.notes.clone()),
+            conflict_field(
+                "sort_order",
+                "Sort order",
+                Some(category.sort_order.to_string()),
+            ),
+        ],
+    })
+}
+
+fn preview_budget_allocation_record(
+    _connection: &Connection,
+    allocation: &BudgetAllocationRecord,
+) -> Result<ConflictRecordPreview, AppError> {
+    Ok(ConflictRecordPreview {
+        display_name: Some(allocation.donor_name.clone()),
+        project_id: Some(allocation.project_id.clone()),
+        related_task_id: None,
+        fields: vec![
+            conflict_field("donor_name", "Donor", Some(allocation.donor_name.clone())),
+            conflict_field(
+                "category_id",
+                "Category ID",
+                Some(allocation.category_id.clone()),
+            ),
+            conflict_field(
+                "amount_minor",
+                "Amount (minor units)",
+                Some(allocation.amount_minor.to_string()),
+            ),
+            conflict_field("notes", "Notes", allocation.notes.clone()),
+        ],
+    })
+}
+
+fn preview_label_record(
+    _connection: &Connection,
+    label: &LabelRecord,
+) -> Result<ConflictRecordPreview, AppError> {
+    Ok(ConflictRecordPreview {
+        display_name: Some(label.name.clone()),
+        project_id: label.project_id.clone(),
+        related_task_id: None,
+        fields: vec![
+            conflict_field("name", "Name", Some(label.name.clone())),
+            conflict_field("color", "Color", Some(label.color.clone())),
+            conflict_field("project_id", "Project scope", label.project_id.clone()),
+        ],
+    })
+}
+
+fn preview_task_record(
+    _connection: &Connection,
+    task: &TaskRecord,
+) -> Result<ConflictRecordPreview, AppError> {
+    Ok(ConflictRecordPreview {
+        display_name: Some(task.title.clone()),
+        project_id: Some(task.project_id.clone()),
+        related_task_id: Some(task.id.clone()),
+        fields: vec![
+            conflict_field("parent_id", "Parent task", task.parent_id.clone()),
+            conflict_field("title", "Title", Some(task.title.clone())),
+            conflict_field("description", "Description", task.description.clone()),
+            conflict_field("status", "Status", Some(task.status.clone())),
+            conflict_field("priority", "Priority", Some(task.priority.clone())),
+            conflict_field("assignee_id", "Assignee", task.assignee_id.clone()),
+            conflict_field("start_date", "Start date", task.start_date.clone()),
+            conflict_field("due_date", "Due date", task.due_date.clone()),
+            conflict_field(
+                "estimated_minutes",
+                "Estimate (minutes)",
+                task.estimated_minutes.map(|value| value.to_string()),
+            ),
+            conflict_field(
+                "recurrence_rule_id",
+                "Recurrence rule",
+                task.recurrence_rule_id.clone(),
+            ),
+        ],
+    })
+}
+
+fn preview_milestone_record(
+    _connection: &Connection,
+    milestone: &MilestoneRecord,
+) -> Result<ConflictRecordPreview, AppError> {
+    Ok(ConflictRecordPreview {
+        display_name: Some(milestone.title.clone()),
+        project_id: Some(milestone.project_id.clone()),
+        related_task_id: None,
+        fields: vec![
+            conflict_field("title", "Title", Some(milestone.title.clone())),
+            conflict_field("due_date", "Due date", milestone.due_date.clone()),
+            conflict_field("status", "Status", Some(milestone.status.clone())),
+        ],
+    })
+}
+
+fn preview_task_dependency_record(
+    connection: &Connection,
+    dependency: &TaskDependencyRecord,
+) -> Result<ConflictRecordPreview, AppError> {
+    let project_id = lookup_task_project_id(connection, &dependency.successor_id)?.or(
+        lookup_task_project_id(connection, &dependency.predecessor_id)?,
+    );
+    Ok(ConflictRecordPreview {
+        display_name: Some(format!(
+            "{} -> {}",
+            dependency.predecessor_id, dependency.successor_id
+        )),
+        project_id,
+        related_task_id: Some(dependency.successor_id.clone()),
+        fields: vec![
+            conflict_field(
+                "predecessor_id",
+                "Predecessor task",
+                Some(dependency.predecessor_id.clone()),
+            ),
+            conflict_field(
+                "successor_id",
+                "Successor task",
+                Some(dependency.successor_id.clone()),
+            ),
+            conflict_field(
+                "dependency_type",
+                "Dependency type",
+                Some(dependency.dependency_type.clone()),
+            ),
+            conflict_field(
+                "lag_minutes",
+                "Lag minutes",
+                Some(dependency.lag_minutes.to_string()),
+            ),
+        ],
+    })
+}
+
+fn preview_time_entry_record(
+    connection: &Connection,
+    entry: &TimeEntryRecord,
+) -> Result<ConflictRecordPreview, AppError> {
+    Ok(ConflictRecordPreview {
+        display_name: entry.description.clone(),
+        project_id: lookup_task_project_id(connection, &entry.task_id)?,
+        related_task_id: Some(entry.task_id.clone()),
+        fields: vec![
+            conflict_field("task_id", "Task ID", Some(entry.task_id.clone())),
+            conflict_field("member_id", "Member ID", entry.member_id.clone()),
+            conflict_field(
+                "started_at",
+                "Started at (ms)",
+                Some(entry.started_at.to_string()),
+            ),
+            conflict_field(
+                "ended_at",
+                "Ended at (ms)",
+                entry.ended_at.map(|value| value.to_string()),
+            ),
+            conflict_field(
+                "duration_ms",
+                "Duration (ms)",
+                entry.duration_ms.map(|value| value.to_string()),
+            ),
+            conflict_field("description", "Description", entry.description.clone()),
+        ],
+    })
+}
+
+fn preview_attachment_record(
+    _connection: &Connection,
+    attachment: &AttachmentRecord,
+) -> Result<ConflictRecordPreview, AppError> {
+    Ok(ConflictRecordPreview {
+        display_name: Some(attachment.file_name.clone()),
+        project_id: Some(attachment.project_id.clone()),
+        related_task_id: attachment.task_id.clone(),
+        fields: vec![
+            conflict_field("file_name", "File name", Some(attachment.file_name.clone())),
+            conflict_field("media_type", "Media type", attachment.media_type.clone()),
+            conflict_field(
+                "byte_size",
+                "Byte size",
+                Some(attachment.byte_size.to_string()),
+            ),
+            conflict_field("task_id", "Task ID", attachment.task_id.clone()),
+            conflict_field("sha256", "SHA-256", Some(attachment.sha256.clone())),
+        ],
+    })
+}
+
+fn lookup_task_project_id(
+    connection: &Connection,
+    task_id: &str,
+) -> Result<Option<String>, AppError> {
+    connection
+        .query_row(
+            "SELECT project_id FROM tasks WHERE id = ?1",
+            [task_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(AppError::from)
+}
+
+fn merge_entity<T, ApplyRecord, FetchLocalRecord, PrepareResolvedRecord, BuildConflictPreview>(
     connection: &Connection,
     entity_type: &str,
     entity_id: &str,
@@ -3420,6 +3823,7 @@ fn merge_entity<T, ApplyRecord, FetchLocalRecord, PrepareResolvedRecord>(
     fetch_local_record: FetchLocalRecord,
     prepare_resolved_record: PrepareResolvedRecord,
     apply_record: ApplyRecord,
+    build_conflict_preview: BuildConflictPreview,
     resolution: Option<&ImportConflictResolution>,
     used_resolutions: &mut HashSet<String>,
     device_id: &str,
@@ -3434,6 +3838,7 @@ where
     ApplyRecord: Fn(&Connection, &T) -> Result<(), AppError>,
     FetchLocalRecord: Fn(&Connection) -> Result<T, AppError>,
     PrepareResolvedRecord: Fn(T, i64, &str, i64) -> T,
+    BuildConflictPreview: Fn(&Connection, &T) -> Result<ConflictRecordPreview, AppError>,
 {
     let incoming_history = incoming_history.cloned().unwrap_or_default();
     let local_history = fetch_change_log_history(connection, entity_type, entity_id)?;
@@ -3457,6 +3862,16 @@ where
             let incoming_change_id = incoming_latest.map(|entry| entry.id.as_str());
             let local_operation = local_latest.map(|entry| entry.operation.clone());
             let incoming_operation = incoming_latest.map(|entry| entry.operation.clone());
+            let local_record = if local_exists {
+                Some(fetch_local_record(connection)?)
+            } else {
+                None
+            };
+            let local_preview = local_record
+                .as_ref()
+                .map(|record| build_conflict_preview(connection, record))
+                .transpose()?;
+            let incoming_preview = build_conflict_preview(connection, incoming_record)?;
             if let Some(resolution) = resolution {
                 validate_import_resolution(
                     resolution,
@@ -3473,7 +3888,14 @@ where
                 let resolution_version =
                     next_resolution_version(&local_history, incoming_version, local_version);
                 let base_record = match resolution.strategy {
-                    ImportConflictResolutionStrategy::KeepLocal => fetch_local_record(connection)?,
+                    ImportConflictResolutionStrategy::KeepLocal => {
+                        local_record.clone().ok_or_else(|| {
+                            AppError::InvalidInput(format!(
+                                "local record no longer exists for {}:{}",
+                                entity_type, entity_id
+                            ))
+                        })?
+                    }
                     ImportConflictResolutionStrategy::UseIncoming => incoming_record.clone(),
                 };
                 let resolved_record =
@@ -3500,17 +3922,19 @@ where
                 used_resolutions.insert(history_key(entity_type, entity_id));
                 *resolved_entity_count += 1;
             } else {
-                conflicts.push(ConflictSummary {
-                    entity_type: entity_type.into(),
-                    entity_id: entity_id.into(),
+                conflicts.push(build_conflict_summary(
+                    entity_type,
+                    entity_id,
                     reason,
-                    local_version: conflict_local_version,
+                    conflict_local_version,
                     incoming_version,
-                    local_change_id: local_change_id.map(str::to_owned),
-                    incoming_change_id: incoming_change_id.map(str::to_owned),
-                    local_operation,
-                    incoming_operation,
-                });
+                    local_change_id,
+                    incoming_change_id,
+                    local_operation.as_deref(),
+                    incoming_operation.as_deref(),
+                    local_preview.as_ref(),
+                    &incoming_preview,
+                ));
             }
         }
     }
@@ -3550,6 +3974,7 @@ fn merge_project_record(
             ..record
         },
         upsert_project_record,
+        preview_project_record,
         resolution,
         used_resolutions,
         device_id,
@@ -3592,6 +4017,7 @@ fn merge_team_member_record(
             ..record
         },
         upsert_team_member_record,
+        preview_team_member_record,
         resolution,
         used_resolutions,
         device_id,
@@ -3635,6 +4061,7 @@ fn merge_budget_category_record(
             ..record
         },
         upsert_budget_category_record,
+        preview_budget_category_record,
         resolution,
         used_resolutions,
         device_id,
@@ -3678,6 +4105,7 @@ fn merge_budget_allocation_record(
             ..record
         },
         upsert_budget_allocation_record,
+        preview_budget_allocation_record,
         resolution,
         used_resolutions,
         device_id,
@@ -3721,6 +4149,7 @@ fn merge_label_record(
             ..record
         },
         upsert_label_record,
+        preview_label_record,
         resolution,
         used_resolutions,
         device_id,
@@ -3764,6 +4193,7 @@ fn merge_task_record(
             ..record
         },
         upsert_task_record,
+        preview_task_record,
         resolution,
         used_resolutions,
         device_id,
@@ -3806,6 +4236,7 @@ fn merge_milestone_record(
             ..record
         },
         upsert_milestone_record,
+        preview_milestone_record,
         resolution,
         used_resolutions,
         device_id,
@@ -3848,6 +4279,7 @@ fn merge_task_dependency_record(
             ..record
         },
         upsert_task_dependency_record,
+        preview_task_dependency_record,
         resolution,
         used_resolutions,
         device_id,
@@ -3890,6 +4322,7 @@ fn merge_time_entry_record(
             ..record
         },
         upsert_time_entry_record,
+        preview_time_entry_record,
         resolution,
         used_resolutions,
         device_id,
@@ -3933,6 +4366,7 @@ fn merge_attachment_record(
             ..record
         },
         upsert_attachment_record,
+        preview_attachment_record,
         resolution,
         used_resolutions,
         device_id,
@@ -8712,6 +9146,38 @@ mod tests {
             .conflicts
             .iter()
             .any(|conflict| conflict.reason == "edit_vs_edit"));
+        let edit_conflict_summary = edit_conflict
+            .conflicts
+            .iter()
+            .find(|conflict| conflict.reason == "edit_vs_edit")
+            .expect("edit conflict summary");
+        assert_eq!(
+            edit_conflict_summary.display_name.as_deref(),
+            Some("Target changed")
+        );
+        assert_eq!(
+            edit_conflict_summary.project_id.as_deref(),
+            Some(project.id.as_str())
+        );
+        assert_eq!(
+            edit_conflict_summary.related_task_id.as_deref(),
+            Some(task.id.as_str())
+        );
+        let title_diff = edit_conflict_summary
+            .field_diffs
+            .iter()
+            .find(|diff| diff.field == "title")
+            .expect("title diff");
+        assert_eq!(title_diff.label, "Title");
+        assert_eq!(title_diff.local_value.as_deref(), Some("Target changed"));
+        assert_eq!(title_diff.incoming_value.as_deref(), Some("Source changed"));
+        let status_diff = edit_conflict_summary
+            .field_diffs
+            .iter()
+            .find(|diff| diff.field == "status")
+            .expect("status diff");
+        assert_eq!(status_diff.local_value.as_deref(), Some("review"));
+        assert_eq!(status_diff.incoming_value.as_deref(), Some("in_progress"));
 
         let clean_target_workspace = temp_dir.path().join("delete-target.sqlite");
         let clean_target =
@@ -8776,6 +9242,28 @@ mod tests {
             delete_conflict_summary.incoming_operation.as_deref(),
             Some("delete")
         );
+        assert_eq!(
+            delete_conflict_summary.display_name.as_deref(),
+            Some("Target live edit")
+        );
+        assert_eq!(
+            delete_conflict_summary.project_id.as_deref(),
+            Some(project.id.as_str())
+        );
+        assert_eq!(
+            delete_conflict_summary.related_task_id.as_deref(),
+            Some(task.id.as_str())
+        );
+        let deleted_title_diff = delete_conflict_summary
+            .field_diffs
+            .iter()
+            .find(|diff| diff.field == "title")
+            .expect("deleted title diff");
+        assert_eq!(
+            deleted_title_diff.local_value.as_deref(),
+            Some("Target live edit")
+        );
+        assert_eq!(deleted_title_diff.incoming_value, None);
     }
 
     #[test]
