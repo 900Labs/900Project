@@ -48,6 +48,22 @@ type MessageKey =
   | "settings.languageHelp"
   | "settings.workspaceLock"
   | "settings.workspaceLockHelp"
+  | "updater.title"
+  | "updater.note"
+  | "updater.currentVersion"
+  | "updater.platform"
+  | "updater.check"
+  | "updater.install"
+  | "updater.restart"
+  | "updater.availableVersion"
+  | "updater.notes"
+  | "updater.publishedAt"
+  | "updater.noUpdate"
+  | "updater.ready"
+  | "updater.installed"
+  | "updater.disabledMissingPublicKey"
+  | "updater.disabledMissingEndpoints"
+  | "updater.disabledWindowsOfflineVariant"
   | "attachments.title"
   | "attachments.sourcePath"
   | "attachments.fileName"
@@ -172,6 +188,29 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "settings.workspaceLock": "Workspace lock",
     "settings.workspaceLockHelp":
       "The PIN hash is stored only in the local workspace settings table and the shell blocks all workspace commands while locked.",
+    "updater.title": "Updates",
+    "updater.note":
+      "Sprint 24 wires the signed desktop release feed into the shell. Offline Windows builds stay intentionally updater-disabled.",
+    "updater.currentVersion": "Current version",
+    "updater.platform": "Platform",
+    "updater.check": "Check for updates",
+    "updater.install": "Install update",
+    "updater.restart": "Restart app",
+    "updater.availableVersion": "Available version",
+    "updater.notes": "Release notes",
+    "updater.publishedAt": "Published",
+    "updater.noUpdate":
+      "No newer release is available for this build right now.",
+    "updater.ready":
+      "An update is available. Install it now or continue working and apply it later.",
+    "updater.installed":
+      "The update has been installed. Restart the app to finish applying it.",
+    "updater.disabledMissingPublicKey":
+      "This build cannot verify updater signatures because no public key was embedded.",
+    "updater.disabledMissingEndpoints":
+      "This build does not have any updater endpoints configured.",
+    "updater.disabledWindowsOfflineVariant":
+      "The offline Windows installer intentionally disables in-app updates.",
     "attachments.title": "Attachments",
     "attachments.sourcePath": "Source file path",
     "attachments.fileName": "Display name",
@@ -303,6 +342,29 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "settings.workspaceLock": "Verrouillage",
     "settings.workspaceLockHelp":
       "Le hachage du PIN reste uniquement dans la table locale `app_settings` et l'application bloque toutes les commandes du workspace tant qu'il est verrouille.",
+    "updater.title": "Mises a jour",
+    "updater.note":
+      "Le sprint 24 relie le flux de publication signe a l'application. La version Windows hors ligne garde volontairement le client de mise a jour desactive.",
+    "updater.currentVersion": "Version actuelle",
+    "updater.platform": "Plateforme",
+    "updater.check": "Verifier les mises a jour",
+    "updater.install": "Installer la mise a jour",
+    "updater.restart": "Redemarrer l'application",
+    "updater.availableVersion": "Version disponible",
+    "updater.notes": "Notes de version",
+    "updater.publishedAt": "Publiee le",
+    "updater.noUpdate":
+      "Aucune version plus recente n'est disponible pour cette build.",
+    "updater.ready":
+      "Une mise a jour est disponible. Installez-la maintenant ou plus tard.",
+    "updater.installed":
+      "La mise a jour est installee. Redemarrez l'application pour terminer.",
+    "updater.disabledMissingPublicKey":
+      "Cette build ne peut pas verifier les signatures de mise a jour car aucune cle publique n'est integree.",
+    "updater.disabledMissingEndpoints":
+      "Cette build n'a aucun point de terminaison de mise a jour configure.",
+    "updater.disabledWindowsOfflineVariant":
+      "L'installateur Windows hors ligne desactive volontairement les mises a jour integrees.",
     "attachments.title": "Pieces jointes",
     "attachments.sourcePath": "Chemin du fichier source",
     "attachments.fileName": "Nom affiche",
@@ -433,6 +495,29 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "settings.workspaceLock": "Bloqueo del espacio",
     "settings.workspaceLockHelp":
       "El hash del PIN solo se guarda en la tabla local de configuracion y la interfaz bloquea todos los comandos del espacio mientras esta bloqueado.",
+    "updater.title": "Actualizaciones",
+    "updater.note":
+      "El sprint 24 conecta el feed firmado de lanzamientos de escritorio con la aplicacion. La variante Windows offline mantiene el actualizador deshabilitado a proposito.",
+    "updater.currentVersion": "Version actual",
+    "updater.platform": "Plataforma",
+    "updater.check": "Buscar actualizaciones",
+    "updater.install": "Instalar actualizacion",
+    "updater.restart": "Reiniciar aplicacion",
+    "updater.availableVersion": "Version disponible",
+    "updater.notes": "Notas de version",
+    "updater.publishedAt": "Publicada",
+    "updater.noUpdate":
+      "No hay una version mas reciente disponible para esta build.",
+    "updater.ready":
+      "Hay una actualizacion disponible. Puedes instalarla ahora o mas tarde.",
+    "updater.installed":
+      "La actualizacion se instalo. Reinicia la aplicacion para terminar.",
+    "updater.disabledMissingPublicKey":
+      "Esta build no puede verificar firmas de actualizacion porque no incluye clave publica.",
+    "updater.disabledMissingEndpoints":
+      "Esta build no tiene endpoints de actualizacion configurados.",
+    "updater.disabledWindowsOfflineVariant":
+      "El instalador Windows offline desactiva adrede las actualizaciones integradas.",
     "attachments.title": "Adjuntos",
     "attachments.sourcePath": "Ruta del archivo origen",
     "attachments.fileName": "Nombre visible",
@@ -564,6 +649,29 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "settings.workspaceLock": "قفل مساحة العمل",
     "settings.workspaceLockHelp":
       "يتم حفظ تجزئة رمز PIN في جدول الإعدادات المحلي فقط وتمنع الواجهة كل أوامر مساحة العمل أثناء القفل.",
+    "updater.title": "التحديثات",
+    "updater.note":
+      "يوصل السبرنت 24 موجز الإصدارات الموقعة بواجهة التطبيق. ويظل إصدار Windows غير المتصل معطلا للتحديثات داخل التطبيق عن قصد.",
+    "updater.currentVersion": "الإصدار الحالي",
+    "updater.platform": "المنصة",
+    "updater.check": "التحقق من التحديثات",
+    "updater.install": "تثبيت التحديث",
+    "updater.restart": "إعادة تشغيل التطبيق",
+    "updater.availableVersion": "الإصدار المتاح",
+    "updater.notes": "ملاحظات الإصدار",
+    "updater.publishedAt": "تاريخ النشر",
+    "updater.noUpdate":
+      "لا يوجد إصدار أحدث متاح لهذا البناء حاليا.",
+    "updater.ready":
+      "يوجد تحديث متاح. يمكنك تثبيته الآن أو متابعة العمل وتطبيقه لاحقا.",
+    "updater.installed":
+      "تم تثبيت التحديث. أعد تشغيل التطبيق لإكمال التطبيق.",
+    "updater.disabledMissingPublicKey":
+      "لا يستطيع هذا البناء التحقق من توقيعات التحديث لأنه لا يحتوي على مفتاح عام مضمن.",
+    "updater.disabledMissingEndpoints":
+      "لا توجد نقاط نهاية مهيأة للتحديث في هذا البناء.",
+    "updater.disabledWindowsOfflineVariant":
+      "يعطل مثبت Windows غير المتصل التحديثات داخل التطبيق عن قصد.",
     "attachments.title": "المرفقات",
     "attachments.sourcePath": "مسار الملف المصدر",
     "attachments.fileName": "اسم العرض",
@@ -690,6 +798,29 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "settings.workspaceLock": "Kufuli ya workspace",
     "settings.workspaceLockHelp":
       "Hash ya PIN huhifadhiwa tu kwenye jedwali la mipangilio ya ndani na shell huzuia amri zote za workspace wakati imefungwa.",
+    "updater.title": "Masasisho",
+    "updater.note":
+      "Sprint 24 inaunganisha feed iliyosainiwa ya matoleo ya desktop kwenye shell. Toleo la Windows offline linaacha updater ya ndani ikiwa imezimwa kwa makusudi.",
+    "updater.currentVersion": "Toleo la sasa",
+    "updater.platform": "Jukwaa",
+    "updater.check": "Angalia masasisho",
+    "updater.install": "Sakinisha sasisho",
+    "updater.restart": "Anzisha upya programu",
+    "updater.availableVersion": "Toleo linalopatikana",
+    "updater.notes": "Maelezo ya toleo",
+    "updater.publishedAt": "Limechapishwa",
+    "updater.noUpdate":
+      "Hakuna toleo jipya zaidi linalopatikana kwa build hii sasa hivi.",
+    "updater.ready":
+      "Sasisho linapatikana. Lisakinishe sasa au endelea kufanya kazi uweke baadaye.",
+    "updater.installed":
+      "Sasisho limesakinishwa. Anzisha upya programu kukamilisha utekelezaji.",
+    "updater.disabledMissingPublicKey":
+      "Build hii haiwezi kuthibitisha sahihi za sasisho kwa sababu hakuna ufunguo wa umma uliowekwa ndani.",
+    "updater.disabledMissingEndpoints":
+      "Build hii haina endpoints zozote za updater zilizosanidiwa.",
+    "updater.disabledWindowsOfflineVariant":
+      "Kisakinishi cha Windows offline huzima masasisho ya ndani kwa makusudi.",
     "attachments.title": "Viambatisho",
     "attachments.sourcePath": "Njia ya faili chanzo",
     "attachments.fileName": "Jina la kuonyesha",
@@ -820,6 +951,29 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "settings.workspaceLock": "वर्कस्पेस लॉक",
     "settings.workspaceLockHelp":
       "PIN हैश केवल लोकल सेटिंग्स टेबल में रखा जाता है और लॉक रहने पर शेल सभी वर्कस्पेस कमांड रोक देता है।",
+    "updater.title": "अपडेट्स",
+    "updater.note":
+      "स्प्रिंट 24 signed desktop release feed को shell से जोड़ता है। Windows offline variant जानबूझकर in-app updater को बंद रखता है।",
+    "updater.currentVersion": "वर्तमान संस्करण",
+    "updater.platform": "प्लेटफॉर्म",
+    "updater.check": "अपडेट जांचें",
+    "updater.install": "अपडेट इंस्टॉल करें",
+    "updater.restart": "ऐप पुनःचालू करें",
+    "updater.availableVersion": "उपलब्ध संस्करण",
+    "updater.notes": "रिलीज नोट्स",
+    "updater.publishedAt": "प्रकाशित",
+    "updater.noUpdate":
+      "इस build के लिए अभी कोई नया संस्करण उपलब्ध नहीं है।",
+    "updater.ready":
+      "एक अपडेट उपलब्ध है। इसे अभी इंस्टॉल करें या बाद में लागू करें।",
+    "updater.installed":
+      "अपडेट इंस्टॉल हो गया है। इसे पूरा करने के लिए ऐप पुनःचालू करें।",
+    "updater.disabledMissingPublicKey":
+      "यह build updater signatures सत्यापित नहीं कर सकता क्योंकि इसमें public key शामिल नहीं है।",
+    "updater.disabledMissingEndpoints":
+      "इस build में कोई updater endpoints कॉन्फ़िगर नहीं हैं।",
+    "updater.disabledWindowsOfflineVariant":
+      "Windows offline installer जानबूझकर in-app updates बंद रखता है।",
     "attachments.title": "अटैचमेंट्स",
     "attachments.sourcePath": "स्रोत फाइल पथ",
     "attachments.fileName": "दिखने वाला नाम",

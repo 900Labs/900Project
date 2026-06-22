@@ -4,6 +4,7 @@ mod device;
 mod error;
 mod models;
 mod state;
+mod updater;
 
 use device::ensure_device_id;
 use state::AppState;
@@ -13,13 +14,26 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .manage(AppState::new(device_id))
+        .setup(|app| {
+            #[cfg(desktop)]
+            app.handle()
+                .plugin(tauri_plugin_updater::Builder::new().build())?;
+            Ok(())
+        })
+        .manage(AppState::new(
+            device_id,
+            updater::UpdaterRuntimeConfig::from_build_env(),
+        ))
         .invoke_handler(tauri::generate_handler![
             commands::workspace_status,
             commands::workspace_create,
             commands::workspace_open,
             commands::workspace_overview,
             commands::workspace_backup,
+            commands::updater_status,
+            commands::updater_check,
+            commands::updater_install,
+            commands::updater_restart,
             commands::app_lock_status,
             commands::app_lock_configure,
             commands::app_lock_unlock,

@@ -404,6 +404,25 @@ export interface AppLockStatus {
   locked: boolean;
 }
 
+export type UpdaterDisabledReason =
+  | "missing_public_key"
+  | "missing_endpoints"
+  | "windows_offline_variant";
+
+export interface UpdaterStatusSummary {
+  current_version: string;
+  platform: string;
+  enabled: boolean;
+  disabled_reason: UpdaterDisabledReason | null;
+}
+
+export interface AvailableUpdateSummary {
+  version: string;
+  current_version: string;
+  notes: string | null;
+  published_at: string | null;
+}
+
 export interface AppLockConfigureRequest {
   enabled: boolean;
   pin_hash?: string | null;

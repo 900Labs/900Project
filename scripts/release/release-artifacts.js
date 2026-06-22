@@ -75,6 +75,45 @@ export function getReleaseVariantPlan(variant, { signUpdater = false } = {}) {
   };
 }
 
+export function resolveUpdaterBuildEnv(plan, env) {
+  const nextEnv = { ...env };
+
+  delete nextEnv.NINE_HUNDRED_PROJECT_UPDATER_PUBLIC_KEY;
+  delete nextEnv.NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS;
+
+  if (!plan.includeUpdaterArtifacts) {
+    return nextEnv;
+  }
+
+  if (!env.TAURI_SIGNING_PRIVATE_KEY) {
+    throw new Error("TAURI_SIGNING_PRIVATE_KEY is required when SIGN_UPDATER=true");
+  }
+
+  if (!env.NINE_HUNDRED_PROJECT_UPDATER_PUBLIC_KEY) {
+    throw new Error(
+      "NINE_HUNDRED_PROJECT_UPDATER_PUBLIC_KEY is required when SIGN_UPDATER=true"
+    );
+  }
+
+  nextEnv.NINE_HUNDRED_PROJECT_UPDATER_PUBLIC_KEY =
+    env.NINE_HUNDRED_PROJECT_UPDATER_PUBLIC_KEY;
+
+  if (env.NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS) {
+    nextEnv.NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS =
+      env.NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS;
+    return nextEnv;
+  }
+
+  if (!env.GITHUB_REPOSITORY) {
+    throw new Error(
+      "GITHUB_REPOSITORY or NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS is required when SIGN_UPDATER=true"
+    );
+  }
+
+  nextEnv.NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS = `https://github.com/${env.GITHUB_REPOSITORY}/releases/latest/download/latest.json`;
+  return nextEnv;
+}
+
 export function ensureEmptyDirectory(directoryPath) {
   fs.rmSync(directoryPath, { recursive: true, force: true });
   fs.mkdirSync(directoryPath, { recursive: true });

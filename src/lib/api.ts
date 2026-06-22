@@ -6,6 +6,7 @@ import type {
   AppOverview,
   AppSettingEntry,
   AppSettingUpsertRequest,
+  AvailableUpdateSummary,
   AttachmentCreateRequest,
   AttachmentPreview,
   AttachmentSummary,
@@ -46,6 +47,7 @@ import type {
   TimerStateSummary,
   TimerStopRequest,
   TimeEntrySummary,
+  UpdaterStatusSummary,
   WorkspaceBackupRequest,
   WorkspaceCreateRequest,
   WorkspaceOpenRequest,
@@ -338,6 +340,22 @@ export async function unlockAppLock(
 
 export async function lockAppLock(): Promise<AppLockStatus> {
   return invoke("app_lock_lock");
+}
+
+export async function updaterStatus(): Promise<UpdaterStatusSummary> {
+  return invoke("updater_status");
+}
+
+export async function checkForUpdate(): Promise<AvailableUpdateSummary | null> {
+  return invoke("updater_check");
+}
+
+export async function installUpdate(expectedVersion: string): Promise<void> {
+  return invoke("updater_install", { expectedVersion });
+}
+
+export async function restartForUpdate(): Promise<void> {
+  return invoke("updater_restart");
 }
 
 export async function timerState(): Promise<TimerStateSummary | null> {

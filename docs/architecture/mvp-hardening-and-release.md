@@ -30,11 +30,14 @@ Sprint 7 adds the first hardening layer on top of the offline planning core.
   - Linux, macOS, Windows online, and Windows offline installers build as separate variants.
   - The offline Windows installer uses Tauri's `offlineInstaller` WebView2 mode and is renamed with an `-offline-webview2` suffix before publication.
   - Optional signed updater artifacts are generated only for Linux, macOS, and Windows online builds, and the publish job can emit a static `latest.json` updater manifest plus a draft GitHub release.
-- macOS notarization credentials and the in-app updater client remain follow-on work.
+- Sprint 24 then adds the in-app updater client through a Rust-owned command surface:
+  - signed updater-capable builds can expose status, check, install, and restart actions in the shell
+  - unsigned/dev builds and the offline Windows installer surface explicit disabled-state reasons instead of failing at click time
+- macOS notarization credentials remain follow-on work.
 
 ## Follow-on Notes
 
-- Updater client integration still needs the Tauri updater plugin, public-key configuration, and endpoint wiring in the app runtime before end users can consume the published `latest.json`.
+- The updater client now depends on build-time public-key and endpoint configuration. Local dev builds or release variants that intentionally omit that config must keep surfacing a reviewed disabled state rather than pretending the updater is available.
 - macOS signing and notarization credentials are still not represented in workflow secrets, so the current release automation stops at unsigned build artifacts and draft-release publication.
 - Sprint 15 refreshed the shared GitHub Actions dependencies onto current Node 24-based majors. Keep those action versions current whenever GitHub announces a runner-runtime deprecation cycle.
 - Sprint 16 added a maintainer-side merge guard because this repository's hosting plan does not enforce protected-branch checks on `main`. Workflow discipline has to be encoded in tooling, not just assumed from GitHub settings.

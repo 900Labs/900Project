@@ -11,19 +11,22 @@ use crate::{
     models::{
         AppLockConfigureRequest, AppLockStatus, AppLockUnlockRequest, AppOverview, AppSettingEntry,
         AppSettingUpsertRequest, AttachmentCreateRequest, AttachmentPreview, AttachmentSummary,
-        AttachmentUpdateRequest, BudgetAllocationCreateRequest, BudgetAllocationSummary,
-        BudgetCategoryCreateRequest, BudgetCategorySummary, ExportArtifact,
-        ExportProjectBundleRequest, ExportProjectPdfRequest, ExportProjectReportCsvRequest,
-        ImportProjectBundleRequest, ImportProjectBundleResult, LabelCreateRequest, LabelSummary,
-        MilestoneCreateRequest, MilestoneSummary, ProjectBudgetSnapshot, ProjectCreateRequest,
-        ProjectDashboard, ProjectReportSnapshot, ProjectSummary, ProjectTemplateSummary,
-        ProjectUpdateRequest, RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary,
-        TaskCreateRequest, TaskDependencyCreateRequest, TaskDependencySummary, TaskSearchRequest,
-        TaskSummary, TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberSummary,
+        AttachmentUpdateRequest, AvailableUpdateSummary, BudgetAllocationCreateRequest,
+        BudgetAllocationSummary, BudgetCategoryCreateRequest, BudgetCategorySummary,
+        ExportArtifact, ExportProjectBundleRequest, ExportProjectPdfRequest,
+        ExportProjectReportCsvRequest, ImportProjectBundleRequest, ImportProjectBundleResult,
+        LabelCreateRequest, LabelSummary, MilestoneCreateRequest, MilestoneSummary,
+        ProjectBudgetSnapshot, ProjectCreateRequest, ProjectDashboard, ProjectReportSnapshot,
+        ProjectSummary, ProjectTemplateSummary, ProjectUpdateRequest,
+        RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary, TaskCreateRequest,
+        TaskDependencyCreateRequest, TaskDependencySummary, TaskSearchRequest, TaskSummary,
+        TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberSummary,
         TimeEntrySummary, TimerStartRequest, TimerStateSummary, TimerStopRequest,
-        WorkspaceBackupRequest, WorkspaceCreateRequest, WorkspaceOpenRequest, WorkspaceStatus,
+        UpdaterStatusSummary, WorkspaceBackupRequest, WorkspaceCreateRequest, WorkspaceOpenRequest,
+        WorkspaceStatus,
     },
     state::{AppState, WorkspaceContext},
+    updater::summarize_available_update,
 };
 
 #[tauri::command]
@@ -103,6 +106,60 @@ pub fn workspace_backup(
     state
         .with_workspace(|db| db.workspace_backup(request))
         .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn updater_status(state: State<'_, AppState>) -> Result<UpdaterStatusSummary, ErrorPayload> {
+    Ok(state.updater_status())
+}
+
+#[tauri::command]
+pub async fn updater_check(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Option<AvailableUpdateSummary>, ErrorPayload> {
+    let update = state
+        .updater_config()
+        .build_updater(&app)
+        .map_err(ErrorPayload::from)?
+        .check()
+        .await
+        .map_err(|cause| ErrorPayload {
+            message: cause.to_string(),
+        })?;
+    let summary = update.as_ref().map(summarize_available_update);
+    state
+        .replace_pending_update(update)
+        .map_err(ErrorPayload::from)?;
+    Ok(summary)
+}
+
+#[tauri::command]
+pub async fn updater_install(
+    state: State<'_, AppState>,
+    expected_version: String,
+) -> Result<(), ErrorPayload> {
+    let update = state
+        .take_pending_update(&expected_version)
+        .map_err(ErrorPayload::from)?;
+
+    let install_result = update.download_and_install(|_, _| {}, || {}).await;
+
+    match install_result {
+        Ok(()) => Ok(()),
+        Err(cause) => {
+            let message = cause.to_string();
+            state
+                .replace_pending_update(Some(update))
+                .map_err(ErrorPayload::from)?;
+            Err(ErrorPayload { message })
+        }
+    }
+}
+
+#[tauri::command]
+pub fn updater_restart(app: tauri::AppHandle) {
+    app.restart();
 }
 
 #[tauri::command]
