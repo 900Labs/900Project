@@ -9,21 +9,33 @@ const conflicts: ConflictSummary[] = [
     entity_id: "task-222222222222",
     reason: "delete_vs_edit",
     local_version: 4,
-    incoming_version: 5
+    incoming_version: 5,
+    local_change_id: "local-task-222-v4",
+    incoming_change_id: "incoming-task-222-v5",
+    local_operation: "update",
+    incoming_operation: "delete"
   },
   {
     entity_type: "attachments",
     entity_id: "attachment-111111111111",
     reason: "edit_vs_edit",
     local_version: 2,
-    incoming_version: 3
+    incoming_version: 3,
+    local_change_id: "local-attachment-111-v2",
+    incoming_change_id: "incoming-attachment-111-v3",
+    local_operation: "update",
+    incoming_operation: "update"
   },
   {
     entity_type: "projects",
     entity_id: "project-333333333333",
     reason: "edit_vs_edit",
     local_version: 7,
-    incoming_version: 8
+    incoming_version: 8,
+    local_change_id: "local-project-333-v7",
+    incoming_change_id: "incoming-project-333-v8",
+    local_operation: "update",
+    incoming_operation: "update"
   }
 ];
 

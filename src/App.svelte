@@ -98,10 +98,19 @@
     translateCalendarEventLabel,
     translateImportConflictEntityType,
     translateImportConflictGuidance,
+    translateImportConflictOperation,
     translateImportConflictReason,
     type SupportedLocale
   } from "./lib/i18n";
   import { buildImportConflictGroups } from "./lib/import-conflicts";
+  import {
+    applyResolutionToReason,
+    buildImportConflictResolutions,
+    conflictResolutionKey,
+    countResolvedConflicts,
+    retainMatchingResolutionSelections,
+    type ImportResolutionSelections
+  } from "./lib/import-resolutions";
   import {
     buildBoardColumns,
     buildVisibleTaskTree,
@@ -128,9 +137,12 @@
     AttachmentSummary,
     CalendarEventSummary,
     AppSettingEntry,
+    ConflictSummary,
+    ImportConflictResolution,
     ProjectBudgetSnapshot,
     LabelSummary,
     MilestoneSummary,
+    ImportConflictResolutionStrategy,
     ImportProjectBundleResult,
     ProjectDashboard,
     ProjectReportSnapshot,
@@ -251,7 +263,10 @@
   let bundleOutputPath = "";
   let bundleInputPath = "";
   let lastImportResult: ImportProjectBundleResult | null = null;
+  let importResolutionSelections: ImportResolutionSelections = {};
   let importConflictGroups = buildImportConflictGroups([]);
+  let pendingImportResolutions: ImportConflictResolution[] = [];
+  let resolvedImportConflictCount = 0;
   let currentLocale: SupportedLocale = "en";
   let calendarMonthAnchor = currentCalendarMonthAnchor();
   let appLockEnabled = false;
@@ -381,6 +396,14 @@
       ? projectReportSummary.burnup[projectReportSummary.burnup.length - 1]?.completed_total ?? 0
       : 0;
   $: importConflictGroups = buildImportConflictGroups(lastImportResult?.conflicts ?? []);
+  $: pendingImportResolutions = buildImportConflictResolutions(
+    lastImportResult?.conflicts ?? [],
+    importResolutionSelections
+  );
+  $: resolvedImportConflictCount = countResolvedConflicts(
+    lastImportResult?.conflicts ?? [],
+    importResolutionSelections
+  );
   $: if (!selectedTemplateId && projectTemplates.length > 0) {
     selectedTemplateId = projectTemplates[0].id;
   }
@@ -1347,9 +1370,70 @@
     }
 
     await run(async () => {
-      lastImportResult = await importProjectBundle({ input_path: bundleInputPath.trim() });
+      lastImportResult = await importProjectBundle({
+        input_path: bundleInputPath.trim(),
+        resolutions: []
+      });
+      importResolutionSelections = {};
       await refreshWorkspaceData();
     });
+  }
+
+  async function handleApplyImportResolutions() {
+    if (!bundleInputPath.trim()) {
+      error = "Bundle input path is required.";
+      return;
+    }
+    if (!lastImportResult || lastImportResult.conflicts.length === 0) {
+      error = "Import conflicts are required before applying resolutions.";
+      return;
+    }
+    if (pendingImportResolutions.length !== lastImportResult.conflicts.length) {
+      error = "Select one resolution for each conflict before retrying the import.";
+      return;
+    }
+
+    await run(async () => {
+      lastImportResult = await importProjectBundle({
+        input_path: bundleInputPath.trim(),
+        resolutions: pendingImportResolutions
+      });
+      importResolutionSelections =
+        lastImportResult.conflicts.length === 0
+          ? {}
+          : retainMatchingResolutionSelections(
+              lastImportResult.conflicts,
+              importResolutionSelections
+            );
+      await refreshWorkspaceData();
+    });
+  }
+
+  function handleSelectImportResolution(
+    conflict: ConflictSummary,
+    strategy: ImportConflictResolutionStrategy
+  ) {
+    importResolutionSelections = {
+      ...importResolutionSelections,
+      [conflictResolutionKey(conflict)]: strategy
+    };
+  }
+
+  function handleApplyResolutionGroup(
+    reason: string,
+    strategy: ImportConflictResolutionStrategy
+  ) {
+    importResolutionSelections = applyResolutionToReason(
+      lastImportResult?.conflicts ?? [],
+      importResolutionSelections,
+      reason,
+      strategy
+    );
+  }
+
+  function clearImportReport() {
+    lastImportResult = null;
+    importResolutionSelections = {};
   }
 
   async function handleBrowseBundleInputPath() {
@@ -1516,7 +1600,12 @@
   }
 
   function formatImportConflictVersions(conflict: ImportProjectBundleResult["conflicts"][number]) {
-    return `${t("transfer.localVersion")} ${conflict.local_version ?? t("common.none")} / ${t("transfer.incomingVersion")} ${conflict.incoming_version}`;
+    const localOperation = translateImportConflictOperation(currentLocale, conflict.local_operation);
+    const incomingOperation = translateImportConflictOperation(
+      currentLocale,
+      conflict.incoming_operation
+    );
+    return `${t("transfer.localVersion")} ${localOperation} ${conflict.local_version ?? t("common.none")} / ${t("transfer.incomingVersion")} ${incomingOperation} ${conflict.incoming_version}`;
   }
 
   function formatBytes(value: number) {
@@ -3077,6 +3166,10 @@
               <strong>{formatLocalizedNumber(lastImportResult.imported_change_log_count)}</strong>
             </div>
             <div>
+              <span>{t("transfer.resolvedEntities")}</span>
+              <strong>{formatLocalizedNumber(lastImportResult.resolved_entity_count)}</strong>
+            </div>
+            <div>
               <span>{t("transfer.conflictCount")}</span>
               <strong>{formatLocalizedNumber(lastImportResult.conflicts.length)}</strong>
             </div>
@@ -3086,6 +3179,33 @@
           {:else}
             <p class="panel-note warning-note">{t("transfer.importBlocked")}</p>
             <p class="panel-note">{t("transfer.importGuidance")}</p>
+            <div class="resolution-toolbar">
+              <div>
+                <strong>
+                  {formatLocalizedNumber(resolvedImportConflictCount)} / {formatLocalizedNumber(lastImportResult.conflicts.length)}
+                  {t("transfer.resolutionProgress")}
+                </strong>
+                <p class="panel-note">
+                  {#if resolvedImportConflictCount === lastImportResult.conflicts.length}
+                    {t("transfer.resolutionReady")}
+                  {:else}
+                    {t("transfer.resolutionPending")}
+                  {/if}
+                </p>
+              </div>
+              <div class="row-actions">
+                <button class="secondary-button" type="button" on:click={clearImportReport}>
+                  {t("common.clear")}
+                </button>
+                <button
+                  type="button"
+                  disabled={pendingImportResolutions.length !== lastImportResult.conflicts.length || loading}
+                  on:click={handleApplyImportResolutions}
+                >
+                  {t("transfer.applyResolutions")}
+                </button>
+              </div>
+            </div>
             <div class="conflict-groups">
               {#each importConflictGroups as group}
                 <section class="conflict-group">
@@ -3094,15 +3214,47 @@
                       <strong>{translateImportConflictReason(currentLocale, group.reason)}</strong>
                       <p class="panel-note">{translateImportConflictGuidance(currentLocale, group.reason)}</p>
                     </div>
-                    <span class="task-chip">{formatLocalizedNumber(group.count)}</span>
+                    <div class="conflict-group-actions">
+                      <span class="task-chip">{formatLocalizedNumber(group.count)}</span>
+                      <button
+                        class="secondary-button"
+                        type="button"
+                        on:click={() => handleApplyResolutionGroup(group.reason, "keep_local")}
+                      >
+                        {t("transfer.keepLocal")}
+                      </button>
+                      <button
+                        class="secondary-button"
+                        type="button"
+                        on:click={() => handleApplyResolutionGroup(group.reason, "use_incoming")}
+                      >
+                        {t("transfer.useIncoming")}
+                      </button>
+                    </div>
                   </div>
                   <div class="task-list compact">
                     {#each group.conflicts as conflict}
                       <div class="task-row">
-                        <div>
+                        <div class="task-primary">
                           <strong>{translateImportConflictEntityType(currentLocale, conflict.entity_type)}</strong>
                           <p>{conflict.entity_id}</p>
                           <p>{formatImportConflictVersions(conflict)}</p>
+                        </div>
+                        <div class="segmented conflict-actions">
+                          <button
+                            class:selected={importResolutionSelections[conflictResolutionKey(conflict)] === "keep_local"}
+                            type="button"
+                            on:click={() => handleSelectImportResolution(conflict, "keep_local")}
+                          >
+                            {t("transfer.keepLocal")}
+                          </button>
+                          <button
+                            class:selected={importResolutionSelections[conflictResolutionKey(conflict)] === "use_incoming"}
+                            type="button"
+                            on:click={() => handleSelectImportResolution(conflict, "use_incoming")}
+                          >
+                            {t("transfer.useIncoming")}
+                          </button>
                         </div>
                       </div>
                     {/each}

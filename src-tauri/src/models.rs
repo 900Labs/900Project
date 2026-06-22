@@ -500,6 +500,27 @@ pub struct ExportProjectBundleRequest {
 #[derive(Debug, Clone, Deserialize)]
 pub struct ImportProjectBundleRequest {
     pub input_path: String,
+    #[serde(default)]
+    pub resolutions: Vec<ImportConflictResolution>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ImportConflictResolutionStrategy {
+    KeepLocal,
+    UseIncoming,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ImportConflictResolution {
+    pub entity_type: String,
+    pub entity_id: String,
+    pub reason: String,
+    pub local_version: Option<i64>,
+    pub incoming_version: i64,
+    pub local_change_id: Option<String>,
+    pub incoming_change_id: Option<String>,
+    pub strategy: ImportConflictResolutionStrategy,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -747,6 +768,10 @@ pub struct ConflictSummary {
     pub reason: String,
     pub local_version: Option<i64>,
     pub incoming_version: i64,
+    pub local_change_id: Option<String>,
+    pub incoming_change_id: Option<String>,
+    pub local_operation: Option<String>,
+    pub incoming_operation: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -756,5 +781,6 @@ pub struct ImportProjectBundleResult {
     pub applied_entity_count: usize,
     pub skipped_entity_count: usize,
     pub imported_change_log_count: usize,
+    pub resolved_entity_count: usize,
     pub conflicts: Vec<ConflictSummary>,
 }

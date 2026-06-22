@@ -25,17 +25,17 @@ use crate::{
         BudgetCategoryCreateRequest, BudgetCategoryRecord, BudgetCategorySummary, BurndownPoint,
         BurnupPoint, CalendarEventSummary, ChangeLogEntryRecord, ConflictSummary, ExportArtifact,
         ExportManifest, ExportProjectBundleRequest, ExportProjectPdfRequest,
-        ExportProjectReportCsvRequest, ImportProjectBundleRequest, ImportProjectBundleResult,
-        LabelCreateRequest, LabelRecord, LabelSummary, ManifestFileEntry, MilestoneCreateRequest,
-        MilestoneRecord, MilestoneSummary, ProjectBudgetSnapshot, ProjectBundlePayload,
-        ProjectCreateRequest, ProjectDashboard, ProjectRecord, ProjectReportSnapshot,
-        ProjectSummary, ProjectTemplateSummary, ProjectUpdateRequest,
-        RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary, TaskCreateRequest,
-        TaskDependencyCreateRequest, TaskDependencyRecord, TaskDependencySummary, TaskLabelRecord,
-        TaskRecord, TaskSearchRequest, TaskSummary, TaskTreeNode, TaskUpdateRequest,
-        TeamMemberCreateRequest, TeamMemberRecord, TeamMemberSummary, TimeEntryRecord,
-        TimeEntrySummary, TimerStartRequest, TimerStateSummary, TimerStopRequest,
-        UtilizationSummary, VelocityBucket, WorkspaceBackupRequest,
+        ExportProjectReportCsvRequest, ImportConflictResolution, ImportConflictResolutionStrategy,
+        ImportProjectBundleRequest, ImportProjectBundleResult, LabelCreateRequest, LabelRecord,
+        LabelSummary, ManifestFileEntry, MilestoneCreateRequest, MilestoneRecord, MilestoneSummary,
+        ProjectBudgetSnapshot, ProjectBundlePayload, ProjectCreateRequest, ProjectDashboard,
+        ProjectRecord, ProjectReportSnapshot, ProjectSummary, ProjectTemplateSummary,
+        ProjectUpdateRequest, RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary,
+        TaskCreateRequest, TaskDependencyCreateRequest, TaskDependencyRecord,
+        TaskDependencySummary, TaskLabelRecord, TaskRecord, TaskSearchRequest, TaskSummary,
+        TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberRecord,
+        TeamMemberSummary, TimeEntryRecord, TimeEntrySummary, TimerStartRequest, TimerStateSummary,
+        TimerStopRequest, UtilizationSummary, VelocityBucket, WorkspaceBackupRequest,
     },
 };
 
@@ -332,6 +332,7 @@ impl WorkspaceDatabase {
             .lock()
             .map_err(|_| AppError::State("database mutex poisoned".into()))?;
         let transaction = connection.transaction()?;
+        ensure_no_active_timer_for_project(&transaction, project_id)?;
         let version = current_version(&transaction, "projects", project_id)? + 1;
         let now = now_ms();
         ensure_update_applied(
@@ -597,6 +598,7 @@ impl WorkspaceDatabase {
                         "parent task must belong to the same project".into(),
                     ));
                 }
+                ensure_task_parent_update_is_acyclic(&transaction, &request.id, parent_id)?;
             }
             if let Some(assignee_id) = request.assignee_id.as_deref() {
                 ensure_team_member_exists(&transaction, assignee_id)?;
@@ -674,6 +676,7 @@ impl WorkspaceDatabase {
             .lock()
             .map_err(|_| AppError::State("database mutex poisoned".into()))?;
         let transaction = connection.transaction()?;
+        ensure_no_active_timer_for_task(&transaction, task_id)?;
         let version = current_version(&transaction, "tasks", task_id)? + 1;
         let now = now_ms();
         ensure_update_applied(
@@ -775,6 +778,12 @@ impl WorkspaceDatabase {
                 "task dependencies must stay within the same project".into(),
             ));
         }
+        ensure_dependency_create_is_acyclic(
+            &transaction,
+            &predecessor.project_id,
+            &request.predecessor_id,
+            &request.successor_id,
+        )?;
 
         let existing: Option<String> = transaction
             .query_row(
@@ -1211,7 +1220,7 @@ impl WorkspaceDatabase {
             "SELECT a.id, a.project_id, a.task_id, t.title, a.file_name, a.media_type, a.byte_size,
                     a.sha256, a.created_at, a.updated_at
              FROM attachments a
-             LEFT JOIN tasks t ON t.id = a.task_id
+             LEFT JOIN tasks t ON t.id = a.task_id AND t.deleted_at IS NULL
              WHERE a.project_id = ?1
                AND a.deleted_at IS NULL
              ORDER BY a.created_at DESC",
@@ -1269,10 +1278,18 @@ impl WorkspaceDatabase {
                     .filter(|value| !value.is_empty())
             })
             .ok_or_else(|| AppError::InvalidInput("attachment file name is required".into()))?;
+
+        {
+            let connection = self.open_read_connection()?;
+            ensure_project_exists(&connection, &request.project_id)?;
+            if let Some(task_id) = request.task_id.as_deref() {
+                ensure_live_task_belongs_to_project(&connection, task_id, &request.project_id)?;
+            }
+        }
+
         let bytes = fs::read(&source_path)?;
         let sha256 = sha256_hex(&bytes);
         let media_type = infer_media_type(&source_path);
-        write_attachment_blob(&self.path, &sha256, &bytes)?;
 
         let id = Uuid::new_v4().to_string();
         let now = now_ms();
@@ -1284,20 +1301,7 @@ impl WorkspaceDatabase {
             let transaction = connection.transaction()?;
             ensure_project_exists(&transaction, &request.project_id)?;
             if let Some(task_id) = request.task_id.as_deref() {
-                let task_project_id: String = transaction
-                    .query_row(
-                        "SELECT project_id FROM tasks WHERE id = ?1",
-                        [task_id],
-                        |row| row.get(0),
-                    )
-                    .map_err(|_| {
-                        AppError::InvalidInput(format!("attachment task does not exist: {task_id}"))
-                    })?;
-                if task_project_id != request.project_id {
-                    return Err(AppError::InvalidInput(
-                        "attachment task must belong to the selected project".into(),
-                    ));
-                }
+                ensure_live_task_belongs_to_project(&transaction, task_id, &request.project_id)?;
             }
             transaction.execute(
                 "INSERT INTO attachments (
@@ -1332,6 +1336,7 @@ impl WorkspaceDatabase {
                 device_id,
                 1,
             )?;
+            write_attachment_blob(&self.path, &sha256, &bytes)?;
             transaction.commit()?;
         }
 
@@ -2425,6 +2430,11 @@ impl WorkspaceDatabase {
         request: WorkspaceBackupRequest,
     ) -> Result<ExportArtifact, AppError> {
         let output_path = PathBuf::from(&request.output_path);
+        if paths_refer_to_same_location(&output_path, &self.path)? {
+            return Err(AppError::InvalidInput(
+                "backup output path must be different from the open workspace".into(),
+            ));
+        }
         if let Some(parent) = output_path.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -2518,15 +2528,17 @@ impl WorkspaceDatabase {
     pub fn import_project_bundle(
         &self,
         request: ImportProjectBundleRequest,
+        device_id: &str,
     ) -> Result<ImportProjectBundleResult, AppError> {
         let (manifest, payload, attachment_files) = read_bundle_archive(&request.input_path)?;
+        validate_bundle_manifest(&manifest)?;
         if manifest.project_id != payload.project.id {
             return Err(AppError::InvalidInput(
                 "bundle manifest project id does not match payload".into(),
             ));
         }
 
-        self.merge_project_bundle(payload, attachment_files)
+        self.merge_project_bundle(payload, attachment_files, request.resolutions, device_id)
     }
 
     fn build_project_bundle_payload(
@@ -2615,6 +2627,8 @@ impl WorkspaceDatabase {
         &self,
         payload: ProjectBundlePayload,
         attachment_files: BTreeMap<String, Vec<u8>>,
+        resolutions: Vec<ImportConflictResolution>,
+        device_id: &str,
     ) -> Result<ImportProjectBundleResult, AppError> {
         let mut connection = self
             .writer
@@ -2622,78 +2636,111 @@ impl WorkspaceDatabase {
             .map_err(|_| AppError::State("database mutex poisoned".into()))?;
         let transaction = connection.transaction()?;
         let incoming_history = group_change_log_records(&payload.change_log);
+        let resolution_map = build_import_resolution_map(&resolutions)?;
+        let mut used_resolutions = HashSet::new();
         let mut conflicts = Vec::new();
         let mut applied_entity_count = 0_usize;
         let mut skipped_entity_count = 0_usize;
         let mut imported_change_log_count = 0_usize;
+        let mut resolved_entity_count = 0_usize;
+        let project_key = history_key("projects", &payload.project.id);
 
         merge_project_record(
             &transaction,
             &payload.project,
-            incoming_history.get(&history_key("projects", &payload.project.id)),
+            incoming_history.get(&project_key),
+            resolution_map.get(&project_key),
+            &mut used_resolutions,
+            device_id,
             &mut conflicts,
             &mut applied_entity_count,
             &mut skipped_entity_count,
             &mut imported_change_log_count,
+            &mut resolved_entity_count,
         )?;
 
         for member in &payload.team_members {
+            let resolution_key = history_key("team_members", &member.id);
             merge_team_member_record(
                 &transaction,
                 member,
-                incoming_history.get(&history_key("team_members", &member.id)),
+                incoming_history.get(&resolution_key),
+                resolution_map.get(&resolution_key),
+                &mut used_resolutions,
+                device_id,
                 &mut conflicts,
                 &mut applied_entity_count,
                 &mut skipped_entity_count,
                 &mut imported_change_log_count,
+                &mut resolved_entity_count,
             )?;
         }
 
         for category in &payload.budget_categories {
+            let resolution_key = history_key("budget_categories", &category.id);
             merge_budget_category_record(
                 &transaction,
                 category,
-                incoming_history.get(&history_key("budget_categories", &category.id)),
+                incoming_history.get(&resolution_key),
+                resolution_map.get(&resolution_key),
+                &mut used_resolutions,
+                device_id,
                 &mut conflicts,
                 &mut applied_entity_count,
                 &mut skipped_entity_count,
                 &mut imported_change_log_count,
+                &mut resolved_entity_count,
             )?;
         }
 
         for allocation in &payload.budget_allocations {
+            let resolution_key = history_key("budget_allocations", &allocation.id);
             merge_budget_allocation_record(
                 &transaction,
                 allocation,
-                incoming_history.get(&history_key("budget_allocations", &allocation.id)),
+                incoming_history.get(&resolution_key),
+                resolution_map.get(&resolution_key),
+                &mut used_resolutions,
+                device_id,
                 &mut conflicts,
                 &mut applied_entity_count,
                 &mut skipped_entity_count,
                 &mut imported_change_log_count,
+                &mut resolved_entity_count,
             )?;
         }
 
         for label in &payload.labels {
+            let resolution_key = history_key("labels", &label.id);
             merge_label_record(
                 &transaction,
                 label,
-                incoming_history.get(&history_key("labels", &label.id)),
+                incoming_history.get(&resolution_key),
+                resolution_map.get(&resolution_key),
+                &mut used_resolutions,
+                device_id,
                 &mut conflicts,
                 &mut applied_entity_count,
                 &mut skipped_entity_count,
                 &mut imported_change_log_count,
+                &mut resolved_entity_count,
             )?;
         }
 
         for task in &payload.tasks {
+            let resolution_key = history_key("tasks", &task.id);
             merge_task_record(
                 &transaction,
                 task,
-                incoming_history.get(&history_key("tasks", &task.id)),
+                incoming_history.get(&resolution_key),
+                resolution_map.get(&resolution_key),
+                &mut used_resolutions,
+                device_id,
                 &mut conflicts,
                 &mut applied_entity_count,
                 &mut skipped_entity_count,
                 &mut imported_change_log_count,
+                &mut resolved_entity_count,
             )?;
         }
 
@@ -2702,83 +2749,128 @@ impl WorkspaceDatabase {
         }
 
         for milestone in &payload.milestones {
+            let resolution_key = history_key("milestones", &milestone.id);
             merge_milestone_record(
                 &transaction,
                 milestone,
-                incoming_history.get(&history_key("milestones", &milestone.id)),
+                incoming_history.get(&resolution_key),
+                resolution_map.get(&resolution_key),
+                &mut used_resolutions,
+                device_id,
                 &mut conflicts,
                 &mut applied_entity_count,
                 &mut skipped_entity_count,
                 &mut imported_change_log_count,
+                &mut resolved_entity_count,
             )?;
         }
 
         for dependency in &payload.task_dependencies {
+            let resolution_key = history_key("task_dependencies", &dependency.id);
             merge_task_dependency_record(
                 &transaction,
                 dependency,
-                incoming_history.get(&history_key("task_dependencies", &dependency.id)),
+                incoming_history.get(&resolution_key),
+                resolution_map.get(&resolution_key),
+                &mut used_resolutions,
+                device_id,
                 &mut conflicts,
                 &mut applied_entity_count,
                 &mut skipped_entity_count,
                 &mut imported_change_log_count,
+                &mut resolved_entity_count,
             )?;
         }
 
         for entry in &payload.time_entries {
+            let resolution_key = history_key("time_entries", &entry.id);
             merge_time_entry_record(
                 &transaction,
                 entry,
-                incoming_history.get(&history_key("time_entries", &entry.id)),
+                incoming_history.get(&resolution_key),
+                resolution_map.get(&resolution_key),
+                &mut used_resolutions,
+                device_id,
                 &mut conflicts,
                 &mut applied_entity_count,
                 &mut skipped_entity_count,
                 &mut imported_change_log_count,
+                &mut resolved_entity_count,
             )?;
         }
 
         for attachment in &payload.attachments {
+            let resolution_key = history_key("attachments", &attachment.id);
             merge_attachment_record(
                 &transaction,
                 attachment,
-                incoming_history.get(&history_key("attachments", &attachment.id)),
+                incoming_history.get(&resolution_key),
+                resolution_map.get(&resolution_key),
+                &mut used_resolutions,
+                device_id,
                 &mut conflicts,
                 &mut applied_entity_count,
                 &mut skipped_entity_count,
                 &mut imported_change_log_count,
+                &mut resolved_entity_count,
             )?;
+        }
+
+        let unused_resolutions = resolution_map
+            .keys()
+            .filter(|key| !used_resolutions.contains(*key))
+            .cloned()
+            .collect::<Vec<_>>();
+        if !unused_resolutions.is_empty() {
+            return Err(AppError::InvalidInput(format!(
+                "import resolutions did not match current conflicts: {}",
+                unused_resolutions.join(", ")
+            )));
         }
 
         if !conflicts.is_empty() {
             return Ok(ImportProjectBundleResult {
-                project_id: payload.project.id,
-                project_name: payload.project.name,
+                project_id: payload.project.id.clone(),
+                project_name: payload.project.name.clone(),
                 applied_entity_count: 0,
                 skipped_entity_count: 0,
                 imported_change_log_count: 0,
+                resolved_entity_count: 0,
                 conflicts,
             });
         }
 
-        for attachment in payload
-            .attachments
+        validate_task_parent_graph(&transaction, &payload.project.id)?;
+        validate_task_dependency_graph(&transaction, &payload.project.id)?;
+
+        for attachment in list_attachment_records(&transaction, &payload.project.id)?
             .iter()
             .filter(|record| record.deleted_at.is_none())
         {
             let archive_path = attachment_archive_path(&attachment.sha256);
-            let bytes = attachment_files.get(&archive_path).ok_or_else(|| {
-                AppError::InvalidInput(format!(
-                    "bundle is missing attachment payload for {}",
-                    attachment.file_name
-                ))
-            })?;
-            if sha256_hex(bytes) != attachment.sha256 {
-                return Err(AppError::InvalidInput(format!(
-                    "attachment checksum mismatch for {}",
-                    attachment.file_name
-                )));
+            let blob_path =
+                attachment_blob_path(&attachment_storage_root(&self.path), &attachment.sha256);
+            let needs_bundle_bytes = match fs::read(&blob_path) {
+                Ok(existing_bytes) => sha256_hex(&existing_bytes) != attachment.sha256,
+                Err(error) if error.kind() == ErrorKind::NotFound => true,
+                Err(error) => return Err(error.into()),
+            };
+
+            if needs_bundle_bytes {
+                let bytes = attachment_files.get(&archive_path).ok_or_else(|| {
+                    AppError::InvalidInput(format!(
+                        "bundle is missing attachment payload for {}",
+                        attachment.file_name
+                    ))
+                })?;
+                if sha256_hex(bytes) != attachment.sha256 {
+                    return Err(AppError::InvalidInput(format!(
+                        "attachment checksum mismatch for {}",
+                        attachment.file_name
+                    )));
+                }
+                write_attachment_blob(&self.path, &attachment.sha256, bytes)?;
             }
-            write_attachment_blob(&self.path, &attachment.sha256, bytes)?;
         }
 
         transaction.commit()?;
@@ -2789,6 +2881,7 @@ impl WorkspaceDatabase {
             applied_entity_count,
             skipped_entity_count,
             imported_change_log_count,
+            resolved_entity_count,
             conflicts,
         })
     }
@@ -3105,6 +3198,21 @@ enum MergeDecision {
     Conflict(String),
 }
 
+fn build_import_resolution_map(
+    resolutions: &[ImportConflictResolution],
+) -> Result<HashMap<String, ImportConflictResolution>, AppError> {
+    let mut map = HashMap::new();
+    for resolution in resolutions {
+        let key = history_key(&resolution.entity_type, &resolution.entity_id);
+        if map.insert(key.clone(), resolution.clone()).is_some() {
+            return Err(AppError::InvalidInput(format!(
+                "duplicate import resolution for {key}"
+            )));
+        }
+    }
+    Ok(map)
+}
+
 fn history_key(entity_type: &str, entity_id: &str) -> String {
     format!("{entity_type}:{entity_id}")
 }
@@ -3144,6 +3252,10 @@ fn decide_merge(
         } else {
             MergeDecision::ApplyFrom(0)
         };
+    }
+
+    if was_previously_resolved_against_same_incoming(local_history, incoming_history) {
+        return MergeDecision::Skip;
     }
 
     let local_index_by_id = local_history
@@ -3192,7 +3304,111 @@ fn local_version_from_history(
         .or(fallback_version)
 }
 
-fn merge_entity<F>(
+fn next_resolution_version(
+    local_history: &[ChangeLogEntryRecord],
+    incoming_version: i64,
+    fallback_version: Option<i64>,
+) -> i64 {
+    local_version_from_history(local_history, fallback_version)
+        .unwrap_or(0)
+        .max(incoming_version)
+        + 1
+}
+
+fn resolved_incoming_change_id(entry: &ChangeLogEntryRecord) -> Option<String> {
+    serde_json::from_str::<serde_json::Value>(entry.field_changes.as_deref()?)
+        .ok()
+        .and_then(|value| {
+            value
+                .get("resolved_incoming_change_id")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+        })
+}
+
+fn was_previously_resolved_against_same_incoming(
+    local_history: &[ChangeLogEntryRecord],
+    incoming_history: &[ChangeLogEntryRecord],
+) -> bool {
+    let Some(local_latest) = local_history.last() else {
+        return false;
+    };
+    let Some(incoming_latest) = incoming_history.last() else {
+        return false;
+    };
+
+    resolved_incoming_change_id(local_latest).as_deref() == Some(incoming_latest.id.as_str())
+}
+
+fn merge_resolution_field_changes(
+    resolution: &ImportConflictResolution,
+    reason: &str,
+    local_change_id: Option<&str>,
+    local_version: Option<i64>,
+    incoming_change_id: Option<&str>,
+    incoming_version: i64,
+) -> serde_json::Value {
+    serde_json::json!({
+        "strategy": resolution.strategy,
+        "reason": reason,
+        "resolved_local_change_id": local_change_id,
+        "resolved_local_version": local_version,
+        "resolved_incoming_change_id": incoming_change_id,
+        "resolved_incoming_version": incoming_version,
+    })
+}
+
+fn validate_import_resolution(
+    resolution: &ImportConflictResolution,
+    entity_type: &str,
+    entity_id: &str,
+    reason: &str,
+    local_version: Option<i64>,
+    incoming_version: i64,
+    local_change_id: Option<&str>,
+    incoming_change_id: Option<&str>,
+) -> Result<(), AppError> {
+    if resolution.entity_type != entity_type || resolution.entity_id != entity_id {
+        return Err(AppError::InvalidInput(format!(
+            "import resolution entity mismatch for {}:{}",
+            entity_type, entity_id
+        )));
+    }
+    if resolution.reason != reason {
+        return Err(AppError::InvalidInput(format!(
+            "import resolution reason mismatch for {}:{}: expected {}, got {}",
+            entity_type, entity_id, reason, resolution.reason
+        )));
+    }
+    if resolution.local_version != local_version {
+        return Err(AppError::InvalidInput(format!(
+            "import resolution local version mismatch for {}:{}",
+            entity_type, entity_id
+        )));
+    }
+    if resolution.incoming_version != incoming_version {
+        return Err(AppError::InvalidInput(format!(
+            "import resolution incoming version mismatch for {}:{}",
+            entity_type, entity_id
+        )));
+    }
+    if resolution.local_change_id.as_deref() != local_change_id {
+        return Err(AppError::InvalidInput(format!(
+            "import resolution local change mismatch for {}:{}",
+            entity_type, entity_id
+        )));
+    }
+    if resolution.incoming_change_id.as_deref() != incoming_change_id {
+        return Err(AppError::InvalidInput(format!(
+            "import resolution incoming change mismatch for {}:{}",
+            entity_type, entity_id
+        )));
+    }
+
+    Ok(())
+}
+
+fn merge_entity<T, ApplyRecord, FetchLocalRecord, PrepareResolvedRecord>(
     connection: &Connection,
     entity_type: &str,
     entity_id: &str,
@@ -3200,20 +3416,30 @@ fn merge_entity<F>(
     incoming_history: Option<&Vec<ChangeLogEntryRecord>>,
     local_exists: bool,
     local_version: Option<i64>,
-    apply_record: F,
+    incoming_record: &T,
+    fetch_local_record: FetchLocalRecord,
+    prepare_resolved_record: PrepareResolvedRecord,
+    apply_record: ApplyRecord,
+    resolution: Option<&ImportConflictResolution>,
+    used_resolutions: &mut HashSet<String>,
+    device_id: &str,
     conflicts: &mut Vec<ConflictSummary>,
     applied_entity_count: &mut usize,
     skipped_entity_count: &mut usize,
     imported_change_log_count: &mut usize,
+    resolved_entity_count: &mut usize,
 ) -> Result<(), AppError>
 where
-    F: FnOnce(&Connection) -> Result<(), AppError>,
+    T: Clone,
+    ApplyRecord: Fn(&Connection, &T) -> Result<(), AppError>,
+    FetchLocalRecord: Fn(&Connection) -> Result<T, AppError>,
+    PrepareResolvedRecord: Fn(T, i64, &str, i64) -> T,
 {
     let incoming_history = incoming_history.cloned().unwrap_or_default();
     let local_history = fetch_change_log_history(connection, entity_type, entity_id)?;
     match decide_merge(&local_history, &incoming_history, local_exists) {
         MergeDecision::ApplyFrom(index) => {
-            apply_record(connection)?;
+            apply_record(connection, incoming_record)?;
             for entry in incoming_history.iter().skip(index) {
                 insert_change_log_record(connection, entry)?;
                 *imported_change_log_count += 1;
@@ -3224,13 +3450,68 @@ where
             *skipped_entity_count += 1;
         }
         MergeDecision::Conflict(reason) => {
-            conflicts.push(ConflictSummary {
-                entity_type: entity_type.into(),
-                entity_id: entity_id.into(),
-                reason,
-                local_version: local_version_from_history(&local_history, local_version),
-                incoming_version,
-            });
+            let local_latest = local_history.last();
+            let incoming_latest = incoming_history.last();
+            let conflict_local_version = local_version_from_history(&local_history, local_version);
+            let local_change_id = local_latest.map(|entry| entry.id.as_str());
+            let incoming_change_id = incoming_latest.map(|entry| entry.id.as_str());
+            let local_operation = local_latest.map(|entry| entry.operation.clone());
+            let incoming_operation = incoming_latest.map(|entry| entry.operation.clone());
+            if let Some(resolution) = resolution {
+                validate_import_resolution(
+                    resolution,
+                    entity_type,
+                    entity_id,
+                    &reason,
+                    conflict_local_version,
+                    incoming_version,
+                    local_change_id,
+                    incoming_change_id,
+                )?;
+
+                let now = now_ms();
+                let resolution_version =
+                    next_resolution_version(&local_history, incoming_version, local_version);
+                let base_record = match resolution.strategy {
+                    ImportConflictResolutionStrategy::KeepLocal => fetch_local_record(connection)?,
+                    ImportConflictResolutionStrategy::UseIncoming => incoming_record.clone(),
+                };
+                let resolved_record =
+                    prepare_resolved_record(base_record, resolution_version, device_id, now);
+                apply_record(connection, &resolved_record)?;
+
+                let field_changes = merge_resolution_field_changes(
+                    resolution,
+                    &reason,
+                    local_change_id,
+                    conflict_local_version,
+                    incoming_change_id,
+                    incoming_version,
+                );
+                append_change_log(
+                    connection,
+                    entity_type,
+                    entity_id,
+                    "update",
+                    Some(&field_changes),
+                    device_id,
+                    resolution_version,
+                )?;
+                used_resolutions.insert(history_key(entity_type, entity_id));
+                *resolved_entity_count += 1;
+            } else {
+                conflicts.push(ConflictSummary {
+                    entity_type: entity_type.into(),
+                    entity_id: entity_id.into(),
+                    reason,
+                    local_version: conflict_local_version,
+                    incoming_version,
+                    local_change_id: local_change_id.map(str::to_owned),
+                    incoming_change_id: incoming_change_id.map(str::to_owned),
+                    local_operation,
+                    incoming_operation,
+                });
+            }
         }
     }
 
@@ -3241,10 +3522,14 @@ fn merge_project_record(
     connection: &Connection,
     project: &ProjectRecord,
     incoming_history: Option<&Vec<ChangeLogEntryRecord>>,
+    resolution: Option<&ImportConflictResolution>,
+    used_resolutions: &mut HashSet<String>,
+    device_id: &str,
     conflicts: &mut Vec<ConflictSummary>,
     applied_entity_count: &mut usize,
     skipped_entity_count: &mut usize,
     imported_change_log_count: &mut usize,
+    resolved_entity_count: &mut usize,
 ) -> Result<(), AppError> {
     let local_version = existing_entity_version(connection, "projects", &project.id)?;
     merge_entity(
@@ -3255,11 +3540,24 @@ fn merge_project_record(
         incoming_history,
         local_version.is_some(),
         local_version,
-        |connection| upsert_project_record(connection, project),
+        project,
+        |connection| fetch_project_record(connection, &project.id),
+        |record, version, local_device_id, now| ProjectRecord {
+            device_id: local_device_id.to_string(),
+            version,
+            updated_by: None,
+            updated_at: now,
+            ..record
+        },
+        upsert_project_record,
+        resolution,
+        used_resolutions,
+        device_id,
         conflicts,
         applied_entity_count,
         skipped_entity_count,
         imported_change_log_count,
+        resolved_entity_count,
     )
 }
 
@@ -3267,10 +3565,14 @@ fn merge_team_member_record(
     connection: &Connection,
     member: &TeamMemberRecord,
     incoming_history: Option<&Vec<ChangeLogEntryRecord>>,
+    resolution: Option<&ImportConflictResolution>,
+    used_resolutions: &mut HashSet<String>,
+    device_id: &str,
     conflicts: &mut Vec<ConflictSummary>,
     applied_entity_count: &mut usize,
     skipped_entity_count: &mut usize,
     imported_change_log_count: &mut usize,
+    resolved_entity_count: &mut usize,
 ) -> Result<(), AppError> {
     let local_version = existing_entity_version(connection, "team_members", &member.id)?;
     merge_entity(
@@ -3281,11 +3583,23 @@ fn merge_team_member_record(
         incoming_history,
         local_version.is_some(),
         local_version,
-        |connection| upsert_team_member_record(connection, member),
+        member,
+        |connection| fetch_team_member_record(connection, &member.id),
+        |record, version, local_device_id, _now| TeamMemberRecord {
+            device_id: local_device_id.to_string(),
+            version,
+            updated_by: None,
+            ..record
+        },
+        upsert_team_member_record,
+        resolution,
+        used_resolutions,
+        device_id,
         conflicts,
         applied_entity_count,
         skipped_entity_count,
         imported_change_log_count,
+        resolved_entity_count,
     )
 }
 
@@ -3293,10 +3607,14 @@ fn merge_budget_category_record(
     connection: &Connection,
     category: &BudgetCategoryRecord,
     incoming_history: Option<&Vec<ChangeLogEntryRecord>>,
+    resolution: Option<&ImportConflictResolution>,
+    used_resolutions: &mut HashSet<String>,
+    device_id: &str,
     conflicts: &mut Vec<ConflictSummary>,
     applied_entity_count: &mut usize,
     skipped_entity_count: &mut usize,
     imported_change_log_count: &mut usize,
+    resolved_entity_count: &mut usize,
 ) -> Result<(), AppError> {
     let local_version = existing_entity_version(connection, "budget_categories", &category.id)?;
     merge_entity(
@@ -3307,11 +3625,24 @@ fn merge_budget_category_record(
         incoming_history,
         local_version.is_some(),
         local_version,
-        |connection| upsert_budget_category_record(connection, category),
+        category,
+        |connection| fetch_budget_category_record_any(connection, &category.id),
+        |record, version, local_device_id, now| BudgetCategoryRecord {
+            device_id: local_device_id.to_string(),
+            version,
+            updated_by: None,
+            updated_at: now,
+            ..record
+        },
+        upsert_budget_category_record,
+        resolution,
+        used_resolutions,
+        device_id,
         conflicts,
         applied_entity_count,
         skipped_entity_count,
         imported_change_log_count,
+        resolved_entity_count,
     )
 }
 
@@ -3319,10 +3650,14 @@ fn merge_budget_allocation_record(
     connection: &Connection,
     allocation: &BudgetAllocationRecord,
     incoming_history: Option<&Vec<ChangeLogEntryRecord>>,
+    resolution: Option<&ImportConflictResolution>,
+    used_resolutions: &mut HashSet<String>,
+    device_id: &str,
     conflicts: &mut Vec<ConflictSummary>,
     applied_entity_count: &mut usize,
     skipped_entity_count: &mut usize,
     imported_change_log_count: &mut usize,
+    resolved_entity_count: &mut usize,
 ) -> Result<(), AppError> {
     let local_version = existing_entity_version(connection, "budget_allocations", &allocation.id)?;
     merge_entity(
@@ -3333,11 +3668,24 @@ fn merge_budget_allocation_record(
         incoming_history,
         local_version.is_some(),
         local_version,
-        |connection| upsert_budget_allocation_record(connection, allocation),
+        allocation,
+        |connection| fetch_budget_allocation_record(connection, &allocation.id),
+        |record, version, local_device_id, now| BudgetAllocationRecord {
+            device_id: local_device_id.to_string(),
+            version,
+            updated_by: None,
+            updated_at: now,
+            ..record
+        },
+        upsert_budget_allocation_record,
+        resolution,
+        used_resolutions,
+        device_id,
         conflicts,
         applied_entity_count,
         skipped_entity_count,
         imported_change_log_count,
+        resolved_entity_count,
     )
 }
 
@@ -3345,10 +3693,14 @@ fn merge_label_record(
     connection: &Connection,
     label: &LabelRecord,
     incoming_history: Option<&Vec<ChangeLogEntryRecord>>,
+    resolution: Option<&ImportConflictResolution>,
+    used_resolutions: &mut HashSet<String>,
+    device_id: &str,
     conflicts: &mut Vec<ConflictSummary>,
     applied_entity_count: &mut usize,
     skipped_entity_count: &mut usize,
     imported_change_log_count: &mut usize,
+    resolved_entity_count: &mut usize,
 ) -> Result<(), AppError> {
     let local_version = existing_entity_version(connection, "labels", &label.id)?;
     merge_entity(
@@ -3359,11 +3711,24 @@ fn merge_label_record(
         incoming_history,
         local_version.is_some(),
         local_version,
-        |connection| upsert_label_record(connection, label),
+        label,
+        |connection| fetch_label_record(connection, &label.id),
+        |record, version, local_device_id, now| LabelRecord {
+            device_id: local_device_id.to_string(),
+            version,
+            updated_by: None,
+            updated_at: now,
+            ..record
+        },
+        upsert_label_record,
+        resolution,
+        used_resolutions,
+        device_id,
         conflicts,
         applied_entity_count,
         skipped_entity_count,
         imported_change_log_count,
+        resolved_entity_count,
     )
 }
 
@@ -3371,10 +3736,14 @@ fn merge_task_record(
     connection: &Connection,
     task: &TaskRecord,
     incoming_history: Option<&Vec<ChangeLogEntryRecord>>,
+    resolution: Option<&ImportConflictResolution>,
+    used_resolutions: &mut HashSet<String>,
+    device_id: &str,
     conflicts: &mut Vec<ConflictSummary>,
     applied_entity_count: &mut usize,
     skipped_entity_count: &mut usize,
     imported_change_log_count: &mut usize,
+    resolved_entity_count: &mut usize,
 ) -> Result<(), AppError> {
     let local_version = existing_entity_version(connection, "tasks", &task.id)?;
     merge_entity(
@@ -3385,11 +3754,24 @@ fn merge_task_record(
         incoming_history,
         local_version.is_some(),
         local_version,
-        |connection| upsert_task_record(connection, task),
+        task,
+        |connection| fetch_task_record(connection, &task.id),
+        |record, version, local_device_id, now| TaskRecord {
+            device_id: local_device_id.to_string(),
+            version,
+            updated_by: None,
+            updated_at: now,
+            ..record
+        },
+        upsert_task_record,
+        resolution,
+        used_resolutions,
+        device_id,
         conflicts,
         applied_entity_count,
         skipped_entity_count,
         imported_change_log_count,
+        resolved_entity_count,
     )
 }
 
@@ -3397,10 +3779,14 @@ fn merge_milestone_record(
     connection: &Connection,
     milestone: &MilestoneRecord,
     incoming_history: Option<&Vec<ChangeLogEntryRecord>>,
+    resolution: Option<&ImportConflictResolution>,
+    used_resolutions: &mut HashSet<String>,
+    device_id: &str,
     conflicts: &mut Vec<ConflictSummary>,
     applied_entity_count: &mut usize,
     skipped_entity_count: &mut usize,
     imported_change_log_count: &mut usize,
+    resolved_entity_count: &mut usize,
 ) -> Result<(), AppError> {
     let local_version = existing_entity_version(connection, "milestones", &milestone.id)?;
     merge_entity(
@@ -3411,11 +3797,23 @@ fn merge_milestone_record(
         incoming_history,
         local_version.is_some(),
         local_version,
-        |connection| upsert_milestone_record(connection, milestone),
+        milestone,
+        |connection| fetch_milestone_record(connection, &milestone.id),
+        |record, version, local_device_id, _now| MilestoneRecord {
+            device_id: local_device_id.to_string(),
+            version,
+            updated_by: None,
+            ..record
+        },
+        upsert_milestone_record,
+        resolution,
+        used_resolutions,
+        device_id,
         conflicts,
         applied_entity_count,
         skipped_entity_count,
         imported_change_log_count,
+        resolved_entity_count,
     )
 }
 
@@ -3423,10 +3821,14 @@ fn merge_task_dependency_record(
     connection: &Connection,
     dependency: &TaskDependencyRecord,
     incoming_history: Option<&Vec<ChangeLogEntryRecord>>,
+    resolution: Option<&ImportConflictResolution>,
+    used_resolutions: &mut HashSet<String>,
+    device_id: &str,
     conflicts: &mut Vec<ConflictSummary>,
     applied_entity_count: &mut usize,
     skipped_entity_count: &mut usize,
     imported_change_log_count: &mut usize,
+    resolved_entity_count: &mut usize,
 ) -> Result<(), AppError> {
     let local_version = existing_entity_version(connection, "task_dependencies", &dependency.id)?;
     merge_entity(
@@ -3437,11 +3839,23 @@ fn merge_task_dependency_record(
         incoming_history,
         local_version.is_some(),
         local_version,
-        |connection| upsert_task_dependency_record(connection, dependency),
+        dependency,
+        |connection| fetch_task_dependency_record(connection, &dependency.id),
+        |record, version, local_device_id, _now| TaskDependencyRecord {
+            device_id: local_device_id.to_string(),
+            version,
+            updated_by: None,
+            ..record
+        },
+        upsert_task_dependency_record,
+        resolution,
+        used_resolutions,
+        device_id,
         conflicts,
         applied_entity_count,
         skipped_entity_count,
         imported_change_log_count,
+        resolved_entity_count,
     )
 }
 
@@ -3449,10 +3863,14 @@ fn merge_time_entry_record(
     connection: &Connection,
     entry: &TimeEntryRecord,
     incoming_history: Option<&Vec<ChangeLogEntryRecord>>,
+    resolution: Option<&ImportConflictResolution>,
+    used_resolutions: &mut HashSet<String>,
+    device_id: &str,
     conflicts: &mut Vec<ConflictSummary>,
     applied_entity_count: &mut usize,
     skipped_entity_count: &mut usize,
     imported_change_log_count: &mut usize,
+    resolved_entity_count: &mut usize,
 ) -> Result<(), AppError> {
     let local_version = existing_entity_version(connection, "time_entries", &entry.id)?;
     merge_entity(
@@ -3463,11 +3881,23 @@ fn merge_time_entry_record(
         incoming_history,
         local_version.is_some(),
         local_version,
-        |connection| upsert_time_entry_record(connection, entry),
+        entry,
+        |connection| fetch_time_entry_record(connection, &entry.id),
+        |record, version, local_device_id, _now| TimeEntryRecord {
+            device_id: local_device_id.to_string(),
+            version,
+            updated_by: None,
+            ..record
+        },
+        upsert_time_entry_record,
+        resolution,
+        used_resolutions,
+        device_id,
         conflicts,
         applied_entity_count,
         skipped_entity_count,
         imported_change_log_count,
+        resolved_entity_count,
     )
 }
 
@@ -3475,10 +3905,14 @@ fn merge_attachment_record(
     connection: &Connection,
     attachment: &AttachmentRecord,
     incoming_history: Option<&Vec<ChangeLogEntryRecord>>,
+    resolution: Option<&ImportConflictResolution>,
+    used_resolutions: &mut HashSet<String>,
+    device_id: &str,
     conflicts: &mut Vec<ConflictSummary>,
     applied_entity_count: &mut usize,
     skipped_entity_count: &mut usize,
     imported_change_log_count: &mut usize,
+    resolved_entity_count: &mut usize,
 ) -> Result<(), AppError> {
     let local_version = existing_entity_version(connection, "attachments", &attachment.id)?;
     merge_entity(
@@ -3489,11 +3923,24 @@ fn merge_attachment_record(
         incoming_history,
         local_version.is_some(),
         local_version,
-        |connection| upsert_attachment_record(connection, attachment),
+        attachment,
+        |connection| fetch_attachment_record(connection, &attachment.id),
+        |record, version, local_device_id, now| AttachmentRecord {
+            device_id: local_device_id.to_string(),
+            version,
+            updated_by: None,
+            updated_at: now,
+            ..record
+        },
+        upsert_attachment_record,
+        resolution,
+        used_resolutions,
+        device_id,
         conflicts,
         applied_entity_count,
         skipped_entity_count,
         imported_change_log_count,
+        resolved_entity_count,
     )
 }
 
@@ -3602,6 +4049,23 @@ fn read_bundle_archive(
     Ok((manifest, payload, bundle_files))
 }
 
+fn validate_bundle_manifest(manifest: &ExportManifest) -> Result<(), AppError> {
+    if manifest.format_version != 1 {
+        return Err(AppError::InvalidInput(format!(
+            "unsupported bundle format version: {}",
+            manifest.format_version
+        )));
+    }
+    if manifest.schema_version > LATEST_SCHEMA_VERSION as u32 {
+        return Err(AppError::InvalidInput(format!(
+            "bundle schema version {} is newer than this app supports ({})",
+            manifest.schema_version, LATEST_SCHEMA_VERSION
+        )));
+    }
+
+    Ok(())
+}
+
 fn read_zip_entry<R: Read + std::io::Seek>(
     archive: &mut ZipArchive<R>,
     name: &str,
@@ -3630,6 +4094,56 @@ fn attachment_blob_path(root: &Path, sha256: &str) -> PathBuf {
 
 fn attachment_archive_path(sha256: &str) -> String {
     format!("attachments/{sha256}")
+}
+
+fn paths_refer_to_same_location(left: &Path, right: &Path) -> Result<bool, AppError> {
+    if left == right {
+        return Ok(true);
+    }
+
+    if let (Ok(left_metadata), Ok(right_metadata)) = (fs::metadata(left), fs::metadata(right)) {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+
+            if left_metadata.dev() == right_metadata.dev()
+                && left_metadata.ino() == right_metadata.ino()
+            {
+                return Ok(true);
+            }
+        }
+    }
+
+    Ok(normalize_macos_var_alias(normalize_path_for_compare(left)?)
+        == normalize_macos_var_alias(normalize_path_for_compare(right)?))
+}
+
+fn normalize_path_for_compare(path: &Path) -> Result<PathBuf, AppError> {
+    if let Ok(canonical) = fs::canonicalize(path) {
+        return Ok(canonical);
+    }
+
+    let absolute = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()?.join(path)
+    };
+
+    if let (Some(parent), Some(file_name)) = (absolute.parent(), absolute.file_name()) {
+        if let Ok(canonical_parent) = fs::canonicalize(parent) {
+            return Ok(canonical_parent.join(file_name));
+        }
+    }
+
+    Ok(absolute)
+}
+
+fn normalize_macos_var_alias(path: PathBuf) -> PathBuf {
+    if let Ok(suffix) = path.strip_prefix("/private/var") {
+        return PathBuf::from("/var").join(suffix);
+    }
+
+    path
 }
 
 fn write_attachment_blob(
@@ -3775,6 +4289,230 @@ fn fetch_project_record(
             },
         )
         .map_err(|_| AppError::InvalidInput(format!("project does not exist: {project_id}")))
+}
+
+fn fetch_task_record(connection: &Connection, task_id: &str) -> Result<TaskRecord, AppError> {
+    connection
+        .query_row(
+            "SELECT id, project_id, parent_id, title, description, status, priority, position, assignee_id,
+                    start_date, due_date, estimated_minutes, recurrence_rule_id, recurrence_key,
+                    metadata, device_id, version, deleted_at, created_by, updated_by, created_at,
+                    updated_at
+             FROM tasks
+             WHERE id = ?1",
+            [task_id],
+            |row| {
+                Ok(TaskRecord {
+                    id: row.get(0)?,
+                    project_id: row.get(1)?,
+                    parent_id: row.get(2)?,
+                    title: row.get(3)?,
+                    description: row.get(4)?,
+                    status: row.get(5)?,
+                    priority: row.get(6)?,
+                    position: row.get(7)?,
+                    assignee_id: row.get(8)?,
+                    start_date: row.get(9)?,
+                    due_date: row.get(10)?,
+                    estimated_minutes: row.get(11)?,
+                    recurrence_rule_id: row.get(12)?,
+                    recurrence_key: row.get(13)?,
+                    metadata: row.get(14)?,
+                    device_id: row.get(15)?,
+                    version: row.get(16)?,
+                    deleted_at: row.get(17)?,
+                    created_by: row.get(18)?,
+                    updated_by: row.get(19)?,
+                    created_at: row.get(20)?,
+                    updated_at: row.get(21)?,
+                })
+            },
+        )
+        .map_err(|_| AppError::InvalidInput(format!("task does not exist: {task_id}")))
+}
+
+fn fetch_team_member_record(
+    connection: &Connection,
+    member_id: &str,
+) -> Result<TeamMemberRecord, AppError> {
+    connection
+        .query_row(
+            "SELECT id, name, email, role, avatar_color, metadata, device_id, version,
+                    deleted_at, created_by, updated_by, created_at
+             FROM team_members
+             WHERE id = ?1",
+            [member_id],
+            |row| {
+                Ok(TeamMemberRecord {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    email: row.get(2)?,
+                    role: row.get(3)?,
+                    avatar_color: row.get(4)?,
+                    metadata: row.get(5)?,
+                    device_id: row.get(6)?,
+                    version: row.get(7)?,
+                    deleted_at: row.get(8)?,
+                    created_by: row.get(9)?,
+                    updated_by: row.get(10)?,
+                    created_at: row.get(11)?,
+                })
+            },
+        )
+        .map_err(|_| AppError::InvalidInput(format!("team member does not exist: {member_id}")))
+}
+
+fn fetch_task_dependency_record(
+    connection: &Connection,
+    dependency_id: &str,
+) -> Result<TaskDependencyRecord, AppError> {
+    connection
+        .query_row(
+            "SELECT id, predecessor_id, successor_id, dependency_type, lag_minutes, device_id, version,
+                    deleted_at, created_by, updated_by
+             FROM task_dependencies
+             WHERE id = ?1",
+            [dependency_id],
+            |row| {
+                Ok(TaskDependencyRecord {
+                    id: row.get(0)?,
+                    predecessor_id: row.get(1)?,
+                    successor_id: row.get(2)?,
+                    dependency_type: row.get(3)?,
+                    lag_minutes: row.get(4)?,
+                    device_id: row.get(5)?,
+                    version: row.get(6)?,
+                    deleted_at: row.get(7)?,
+                    created_by: row.get(8)?,
+                    updated_by: row.get(9)?,
+                })
+            },
+        )
+        .map_err(|_| {
+            AppError::InvalidInput(format!("task dependency does not exist: {dependency_id}"))
+        })
+}
+
+fn fetch_milestone_record(
+    connection: &Connection,
+    milestone_id: &str,
+) -> Result<MilestoneRecord, AppError> {
+    connection
+        .query_row(
+            "SELECT id, project_id, title, due_date, status, device_id, version, deleted_at,
+                    created_by, updated_by, created_at
+             FROM milestones
+             WHERE id = ?1",
+            [milestone_id],
+            |row| {
+                Ok(MilestoneRecord {
+                    id: row.get(0)?,
+                    project_id: row.get(1)?,
+                    title: row.get(2)?,
+                    due_date: row.get(3)?,
+                    status: row.get(4)?,
+                    device_id: row.get(5)?,
+                    version: row.get(6)?,
+                    deleted_at: row.get(7)?,
+                    created_by: row.get(8)?,
+                    updated_by: row.get(9)?,
+                    created_at: row.get(10)?,
+                })
+            },
+        )
+        .map_err(|_| AppError::InvalidInput(format!("milestone does not exist: {milestone_id}")))
+}
+
+fn fetch_label_record(connection: &Connection, label_id: &str) -> Result<LabelRecord, AppError> {
+    connection
+        .query_row(
+            "SELECT id, name, color, project_id, device_id, version, deleted_at, created_by,
+                    updated_by, created_at, updated_at
+             FROM labels
+             WHERE id = ?1",
+            [label_id],
+            |row| {
+                Ok(LabelRecord {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    color: row.get(2)?,
+                    project_id: row.get(3)?,
+                    device_id: row.get(4)?,
+                    version: row.get(5)?,
+                    deleted_at: row.get(6)?,
+                    created_by: row.get(7)?,
+                    updated_by: row.get(8)?,
+                    created_at: row.get(9)?,
+                    updated_at: row.get(10)?,
+                })
+            },
+        )
+        .map_err(|_| AppError::InvalidInput(format!("label does not exist: {label_id}")))
+}
+
+fn fetch_time_entry_record(
+    connection: &Connection,
+    entry_id: &str,
+) -> Result<TimeEntryRecord, AppError> {
+    connection
+        .query_row(
+            "SELECT id, task_id, member_id, started_at, ended_at, duration_ms, description, metadata,
+                    device_id, version, deleted_at, created_by, updated_by
+             FROM time_entries
+             WHERE id = ?1",
+            [entry_id],
+            |row| {
+                Ok(TimeEntryRecord {
+                    id: row.get(0)?,
+                    task_id: row.get(1)?,
+                    member_id: row.get(2)?,
+                    started_at: row.get(3)?,
+                    ended_at: row.get(4)?,
+                    duration_ms: row.get(5)?,
+                    description: row.get(6)?,
+                    metadata: row.get(7)?,
+                    device_id: row.get(8)?,
+                    version: row.get(9)?,
+                    deleted_at: row.get(10)?,
+                    created_by: row.get(11)?,
+                    updated_by: row.get(12)?,
+                })
+            },
+        )
+        .map_err(|_| AppError::InvalidInput(format!("time entry does not exist: {entry_id}")))
+}
+
+fn fetch_attachment_record(
+    connection: &Connection,
+    attachment_id: &str,
+) -> Result<AttachmentRecord, AppError> {
+    connection
+        .query_row(
+            "SELECT id, project_id, task_id, file_name, media_type, byte_size, sha256, device_id,
+                    version, deleted_at, created_by, updated_by, created_at, updated_at
+             FROM attachments
+             WHERE id = ?1",
+            [attachment_id],
+            |row| {
+                Ok(AttachmentRecord {
+                    id: row.get(0)?,
+                    project_id: row.get(1)?,
+                    task_id: row.get(2)?,
+                    file_name: row.get(3)?,
+                    media_type: row.get(4)?,
+                    byte_size: row.get(5)?,
+                    sha256: row.get(6)?,
+                    device_id: row.get(7)?,
+                    version: row.get(8)?,
+                    deleted_at: row.get(9)?,
+                    created_by: row.get(10)?,
+                    updated_by: row.get(11)?,
+                    created_at: row.get(12)?,
+                    updated_at: row.get(13)?,
+                })
+            },
+        )
+        .map_err(|_| AppError::InvalidInput(format!("attachment does not exist: {attachment_id}")))
 }
 
 fn list_task_records(
@@ -4644,6 +5382,297 @@ fn ensure_team_member_exists(connection: &Connection, member_id: &str) -> Result
     Ok(())
 }
 
+fn ensure_live_task_belongs_to_project(
+    connection: &Connection,
+    task_id: &str,
+    project_id: &str,
+) -> Result<(), AppError> {
+    let task_project_id: String = connection
+        .query_row(
+            "SELECT project_id FROM tasks WHERE id = ?1 AND deleted_at IS NULL",
+            [task_id],
+            |row| row.get(0),
+        )
+        .map_err(|_| AppError::InvalidInput(format!("task does not exist: {task_id}")))?;
+
+    if task_project_id != project_id {
+        return Err(AppError::InvalidInput(
+            "task must belong to the selected project".into(),
+        ));
+    }
+
+    Ok(())
+}
+
+fn ensure_task_parent_update_is_acyclic(
+    connection: &Connection,
+    task_id: &str,
+    parent_id: &str,
+) -> Result<(), AppError> {
+    let mut seen = HashSet::new();
+    let mut cursor = Some(parent_id.to_string());
+
+    while let Some(current_id) = cursor {
+        if current_id == task_id {
+            return Err(AppError::InvalidInput(
+                "task parent update would create a hierarchy cycle".into(),
+            ));
+        }
+        if !seen.insert(current_id.clone()) {
+            return Err(AppError::InvalidInput(
+                "task hierarchy already contains a cycle".into(),
+            ));
+        }
+
+        cursor = connection
+            .query_row(
+                "SELECT parent_id FROM tasks WHERE id = ?1 AND deleted_at IS NULL",
+                [current_id.as_str()],
+                |row| row.get(0),
+            )
+            .optional()?
+            .flatten();
+    }
+
+    Ok(())
+}
+
+fn ensure_dependency_create_is_acyclic(
+    connection: &Connection,
+    project_id: &str,
+    predecessor_id: &str,
+    successor_id: &str,
+) -> Result<(), AppError> {
+    let adjacency = live_dependency_adjacency(connection, project_id)?;
+    if dependency_path_exists(&adjacency, successor_id, predecessor_id) {
+        return Err(AppError::InvalidInput(
+            "task dependency would create a cycle".into(),
+        ));
+    }
+
+    Ok(())
+}
+
+fn ensure_no_active_timer_for_task(connection: &Connection, task_id: &str) -> Result<(), AppError> {
+    let active_task_id: Option<String> = connection
+        .query_row(
+            "SELECT task_id FROM timer_state WHERE id = 'workspace-active' AND task_id = ?1",
+            [task_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+
+    if active_task_id.is_some() {
+        return Err(AppError::InvalidInput(
+            "stop the active timer before deleting this task".into(),
+        ));
+    }
+
+    Ok(())
+}
+
+fn ensure_no_active_timer_for_project(
+    connection: &Connection,
+    project_id: &str,
+) -> Result<(), AppError> {
+    let active_task_id: Option<String> = connection
+        .query_row(
+            "SELECT ts.task_id
+             FROM timer_state ts
+             INNER JOIN tasks t ON t.id = ts.task_id
+             WHERE ts.id = 'workspace-active'
+               AND t.project_id = ?1
+               AND t.deleted_at IS NULL",
+            [project_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+
+    if active_task_id.is_some() {
+        return Err(AppError::InvalidInput(
+            "stop the active timer before deleting this project".into(),
+        ));
+    }
+
+    Ok(())
+}
+
+fn validate_task_parent_graph(connection: &Connection, project_id: &str) -> Result<(), AppError> {
+    let mut statement = connection.prepare(
+        "SELECT id, parent_id
+         FROM tasks
+         WHERE project_id = ?1 AND deleted_at IS NULL",
+    )?;
+    let rows = statement.query_map([project_id], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+    })?;
+    let parents = rows
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .collect::<HashMap<_, _>>();
+    let mut visiting = HashSet::new();
+    let mut visited = HashSet::new();
+
+    for task_id in parents.keys() {
+        visit_task_parent(task_id, &parents, &mut visiting, &mut visited)?;
+    }
+
+    Ok(())
+}
+
+fn visit_task_parent(
+    task_id: &str,
+    parents: &HashMap<String, Option<String>>,
+    visiting: &mut HashSet<String>,
+    visited: &mut HashSet<String>,
+) -> Result<(), AppError> {
+    if visited.contains(task_id) {
+        return Ok(());
+    }
+    if !visiting.insert(task_id.to_string()) {
+        return Err(AppError::InvalidInput(
+            "task hierarchy contains a cycle".into(),
+        ));
+    }
+
+    if let Some(parent_id) = parents.get(task_id).and_then(Clone::clone) {
+        if !parents.contains_key(&parent_id) {
+            return Err(AppError::InvalidInput(format!(
+                "task parent is not live in the same project: {parent_id}"
+            )));
+        }
+        visit_task_parent(&parent_id, parents, visiting, visited)?;
+    }
+
+    visiting.remove(task_id);
+    visited.insert(task_id.to_string());
+    Ok(())
+}
+
+fn validate_task_dependency_graph(
+    connection: &Connection,
+    project_id: &str,
+) -> Result<(), AppError> {
+    let task_ids = live_project_task_ids(connection, project_id)?;
+    let adjacency = live_dependency_adjacency(connection, project_id)?;
+    let mut indegree = task_ids
+        .iter()
+        .map(|task_id| (task_id.clone(), 0_usize))
+        .collect::<HashMap<_, _>>();
+
+    for successors in adjacency.values() {
+        for successor_id in successors {
+            if let Some(value) = indegree.get_mut(successor_id) {
+                *value += 1;
+            }
+        }
+    }
+
+    let mut queue = indegree
+        .iter()
+        .filter_map(|(task_id, degree)| (*degree == 0).then(|| task_id.clone()))
+        .collect::<Vec<_>>();
+    let mut visited_count = 0_usize;
+
+    while let Some(task_id) = queue.pop() {
+        visited_count += 1;
+        for successor_id in adjacency.get(&task_id).into_iter().flatten() {
+            if let Some(value) = indegree.get_mut(successor_id) {
+                *value -= 1;
+                if *value == 0 {
+                    queue.push(successor_id.clone());
+                }
+            }
+        }
+    }
+
+    if visited_count != indegree.len() {
+        return Err(AppError::InvalidInput(
+            "task dependency graph contains a cycle".into(),
+        ));
+    }
+
+    Ok(())
+}
+
+fn live_project_task_ids(
+    connection: &Connection,
+    project_id: &str,
+) -> Result<HashSet<String>, AppError> {
+    let mut statement = connection.prepare(
+        "SELECT id
+         FROM tasks
+         WHERE project_id = ?1 AND deleted_at IS NULL",
+    )?;
+    let rows = statement.query_map([project_id], |row| row.get(0))?;
+    rows.collect::<Result<HashSet<_>, _>>().map_err(Into::into)
+}
+
+fn live_dependency_adjacency(
+    connection: &Connection,
+    project_id: &str,
+) -> Result<HashMap<String, Vec<String>>, AppError> {
+    let mut statement = connection.prepare(
+        "SELECT td.predecessor_id, td.successor_id, predecessor.project_id, successor.project_id
+         FROM task_dependencies td
+         INNER JOIN tasks predecessor
+           ON predecessor.id = td.predecessor_id
+          AND predecessor.deleted_at IS NULL
+         INNER JOIN tasks successor
+           ON successor.id = td.successor_id
+          AND successor.deleted_at IS NULL
+         WHERE td.deleted_at IS NULL
+           AND (predecessor.project_id = ?1 OR successor.project_id = ?1)",
+    )?;
+    let rows = statement.query_map([project_id], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?,
+            row.get::<_, String>(3)?,
+        ))
+    })?;
+    let mut adjacency = HashMap::<String, Vec<String>>::new();
+
+    for row in rows {
+        let (predecessor_id, successor_id, predecessor_project_id, successor_project_id) = row?;
+        if predecessor_project_id != successor_project_id || predecessor_project_id != project_id {
+            return Err(AppError::InvalidInput(
+                "task dependencies must stay within the same project".into(),
+            ));
+        }
+        adjacency
+            .entry(predecessor_id)
+            .or_default()
+            .push(successor_id);
+    }
+
+    Ok(adjacency)
+}
+
+fn dependency_path_exists(
+    adjacency: &HashMap<String, Vec<String>>,
+    start_id: &str,
+    target_id: &str,
+) -> bool {
+    let mut stack = vec![start_id.to_string()];
+    let mut seen = HashSet::new();
+
+    while let Some(task_id) = stack.pop() {
+        if task_id == target_id {
+            return true;
+        }
+        if !seen.insert(task_id.clone()) {
+            continue;
+        }
+        if let Some(successors) = adjacency.get(&task_id) {
+            stack.extend(successors.iter().cloned());
+        }
+    }
+
+    false
+}
+
 fn current_version(connection: &Connection, table: &str, entity_id: &str) -> Result<i64, AppError> {
     let sql = format!("SELECT version FROM {table} WHERE id = ?1 AND deleted_at IS NULL");
     connection
@@ -5170,6 +6199,74 @@ fn fetch_budget_category_record(
         )
         .map_err(|_| {
             AppError::InvalidInput(format!("budget category does not exist: {category_id}"))
+        })
+}
+
+fn fetch_budget_category_record_any(
+    connection: &Connection,
+    category_id: &str,
+) -> Result<BudgetCategoryRecord, AppError> {
+    connection
+        .query_row(
+            "SELECT id, project_id, name, amount_minor, notes, sort_order, device_id, version,
+                    deleted_at, created_by, updated_by, created_at, updated_at
+             FROM budget_categories
+             WHERE id = ?1",
+            [category_id],
+            |row| {
+                Ok(BudgetCategoryRecord {
+                    id: row.get(0)?,
+                    project_id: row.get(1)?,
+                    name: row.get(2)?,
+                    amount_minor: row.get(3)?,
+                    notes: row.get(4)?,
+                    sort_order: row.get(5)?,
+                    device_id: row.get(6)?,
+                    version: row.get(7)?,
+                    deleted_at: row.get(8)?,
+                    created_by: row.get(9)?,
+                    updated_by: row.get(10)?,
+                    created_at: row.get(11)?,
+                    updated_at: row.get(12)?,
+                })
+            },
+        )
+        .map_err(|_| {
+            AppError::InvalidInput(format!("budget category does not exist: {category_id}"))
+        })
+}
+
+fn fetch_budget_allocation_record(
+    connection: &Connection,
+    allocation_id: &str,
+) -> Result<BudgetAllocationRecord, AppError> {
+    connection
+        .query_row(
+            "SELECT id, project_id, category_id, donor_name, amount_minor, notes, device_id, version,
+                    deleted_at, created_by, updated_by, created_at, updated_at
+             FROM budget_allocations
+             WHERE id = ?1",
+            [allocation_id],
+            |row| {
+                Ok(BudgetAllocationRecord {
+                    id: row.get(0)?,
+                    project_id: row.get(1)?,
+                    category_id: row.get(2)?,
+                    donor_name: row.get(3)?,
+                    amount_minor: row.get(4)?,
+                    notes: row.get(5)?,
+                    device_id: row.get(6)?,
+                    version: row.get(7)?,
+                    deleted_at: row.get(8)?,
+                    created_by: row.get(9)?,
+                    updated_by: row.get(10)?,
+                    created_at: row.get(11)?,
+                    updated_at: row.get(12)?,
+                })
+            },
+        )
+        .map_err(|_| {
+            AppError::InvalidInput(format!("budget allocation does not exist: {allocation_id}"))
         })
 }
 
@@ -6190,14 +7287,16 @@ mod tests {
     use std::fs;
 
     use chrono::{Days, Local};
+    use rusqlite::params;
     use tempfile::TempDir;
 
     use super::{format_iso_date, WorkspaceDatabase};
     use crate::models::{
         AppLockConfigureRequest, AppSettingUpsertRequest, AttachmentCreateRequest,
         BudgetAllocationCreateRequest, BudgetCategoryCreateRequest, ExportProjectBundleRequest,
-        ExportProjectPdfRequest, ExportProjectReportCsvRequest, ImportProjectBundleRequest,
-        LabelCreateRequest, MilestoneCreateRequest, ProjectCreateRequest, ProjectUpdateRequest,
+        ExportProjectPdfRequest, ExportProjectReportCsvRequest, ImportConflictResolution,
+        ImportConflictResolutionStrategy, ImportProjectBundleRequest, LabelCreateRequest,
+        MilestoneCreateRequest, ProjectCreateRequest, ProjectUpdateRequest,
         RecurringTaskRuleCreateRequest, TaskCreateRequest, TaskDependencyCreateRequest,
         TaskSearchRequest, TaskUpdateRequest, TeamMemberCreateRequest, TimerStartRequest,
         TimerStopRequest, WorkspaceBackupRequest,
@@ -6356,6 +7455,449 @@ mod tests {
             .expect("search tasks");
         assert_eq!(search.len(), 1);
         assert_eq!(search[0].title, "Child task updated");
+    }
+
+    #[test]
+    fn rejects_task_parent_cycles() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("workspace.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Hierarchy".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+        let parent = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Parent".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-test",
+            )
+            .expect("create parent");
+        let child = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: Some(parent.id.clone()),
+                    title: "Child".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-test",
+            )
+            .expect("create child");
+
+        let error = db
+            .update_task(
+                TaskUpdateRequest {
+                    id: parent.id.clone(),
+                    project_id: project.id.clone(),
+                    parent_id: Some(child.id),
+                    title: parent.title,
+                    description: parent.description,
+                    status: parent.status,
+                    priority: parent.priority,
+                    position: parent.position,
+                    assignee_id: parent.assignee_id,
+                    start_date: parent.start_date,
+                    due_date: parent.due_date,
+                    estimated_minutes: parent.estimated_minutes,
+                },
+                "device-test",
+            )
+            .expect_err("cycle should be rejected");
+
+        assert!(error.to_string().contains("hierarchy cycle"));
+        let tree = db.task_tree(&project.id).expect("task tree remains valid");
+        assert_eq!(tree.len(), 2);
+    }
+
+    #[test]
+    fn rejects_dependency_cycles() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("workspace.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Dependencies".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+        let first = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "First".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-test",
+            )
+            .expect("create first");
+        let second = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Second".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-test",
+            )
+            .expect("create second");
+        let third = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Third".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-test",
+            )
+            .expect("create third");
+
+        db.create_task_dependency(
+            TaskDependencyCreateRequest {
+                predecessor_id: first.id.clone(),
+                successor_id: second.id.clone(),
+                dependency_type: None,
+                lag_minutes: None,
+            },
+            "device-test",
+        )
+        .expect("create first dependency");
+        db.create_task_dependency(
+            TaskDependencyCreateRequest {
+                predecessor_id: second.id.clone(),
+                successor_id: third.id.clone(),
+                dependency_type: None,
+                lag_minutes: None,
+            },
+            "device-test",
+        )
+        .expect("create second dependency");
+
+        let error = db
+            .create_task_dependency(
+                TaskDependencyCreateRequest {
+                    predecessor_id: third.id,
+                    successor_id: first.id,
+                    dependency_type: None,
+                    lag_minutes: None,
+                },
+                "device-test",
+            )
+            .expect_err("cycle should be rejected");
+
+        assert!(error.to_string().contains("cycle"));
+    }
+
+    #[test]
+    fn validates_imported_dependency_graphs_before_commit() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("workspace.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Raw dependency graph".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+        let first = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "First".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-test",
+            )
+            .expect("create first");
+        let second = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Second".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-test",
+            )
+            .expect("create second");
+
+        let connection = db.writer.lock().expect("database lock");
+        connection
+            .execute(
+                "INSERT INTO task_dependencies (
+                    id, predecessor_id, successor_id, dependency_type, lag_minutes, device_id,
+                    version, deleted_at, created_by, updated_by
+                 ) VALUES (?1, ?2, ?3, 'finish_to_start', 0, 'device-test', 1, NULL, NULL, NULL)",
+                params!["dep-a", first.id.as_str(), second.id.as_str()],
+            )
+            .expect("insert first raw dependency");
+        connection
+            .execute(
+                "INSERT INTO task_dependencies (
+                    id, predecessor_id, successor_id, dependency_type, lag_minutes, device_id,
+                    version, deleted_at, created_by, updated_by
+                 ) VALUES (?1, ?2, ?3, 'finish_to_start', 0, 'device-test', 1, NULL, NULL, NULL)",
+                params!["dep-b", second.id.as_str(), first.id.as_str()],
+            )
+            .expect("insert second raw dependency");
+
+        let error = super::validate_task_dependency_graph(&connection, &project.id)
+            .expect_err("raw cycle should be rejected");
+        assert!(error.to_string().contains("cycle"));
+    }
+
+    #[test]
+    fn deleted_attachment_task_does_not_leave_orphan_blob() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("workspace.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Attachments".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+        let task = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Deleted target".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-test",
+            )
+            .expect("create task");
+        db.delete_task(&task.id, "device-test")
+            .expect("delete task");
+
+        let attachment_bytes = b"attachment-for-deleted-task";
+        let source_file = temp_dir.path().join("deleted-task-attachment.txt");
+        fs::write(&source_file, attachment_bytes).expect("write attachment source");
+        let sha = super::sha256_hex(attachment_bytes);
+        let blob_path =
+            super::attachment_blob_path(&super::attachment_storage_root(&workspace_path), &sha);
+
+        let error = db
+            .create_attachment(
+                AttachmentCreateRequest {
+                    project_id: project.id,
+                    task_id: Some(task.id),
+                    source_path: source_file.display().to_string(),
+                    file_name: Some("deleted-task-attachment.txt".into()),
+                },
+                "device-test",
+            )
+            .expect_err("deleted task attachment should be rejected");
+
+        assert!(error.to_string().contains("task does not exist"));
+        assert!(fs::metadata(blob_path).is_err());
+    }
+
+    #[test]
+    fn blocks_deleting_active_timer_task_or_project() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("workspace.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Timer guards".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+        let task = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Timed work".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-test",
+            )
+            .expect("create task");
+        db.start_timer(
+            TimerStartRequest {
+                task_id: task.id.clone(),
+                member_id: None,
+            },
+            "device-test",
+        )
+        .expect("start timer");
+
+        let task_error = db
+            .delete_task(&task.id, "device-test")
+            .expect_err("active timer task deletion should be blocked");
+        assert!(task_error.to_string().contains("active timer"));
+
+        let project_error = db
+            .delete_project(&project.id, "device-test")
+            .expect_err("active timer project deletion should be blocked");
+        assert!(project_error.to_string().contains("active timer"));
+
+        db.stop_timer(TimerStopRequest { description: None }, "device-test")
+            .expect("stop timer");
+        db.delete_task(&task.id, "device-test")
+            .expect("delete task after timer stops");
+    }
+
+    #[test]
+    fn refuses_to_backup_over_open_workspace() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("workspace.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+
+        let error = db
+            .workspace_backup(WorkspaceBackupRequest {
+                output_path: workspace_path.display().to_string(),
+            })
+            .expect_err("backup over source should be rejected");
+
+        assert!(error
+            .to_string()
+            .contains("different from the open workspace"));
+    }
+
+    #[test]
+    fn rejects_newer_bundle_schema_before_import() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let source_workspace = temp_dir.path().join("source.sqlite");
+        let target_workspace = temp_dir.path().join("target.sqlite");
+        let source = WorkspaceDatabase::create(&source_workspace, false, None).expect("source db");
+        let target = WorkspaceDatabase::create(&target_workspace, false, None).expect("target db");
+        let project = source
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Future bundle".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-a",
+            )
+            .expect("create project");
+        let bundle_path = temp_dir.path().join("future.900proj");
+        source
+            .export_project_bundle(ExportProjectBundleRequest {
+                project_id: project.id,
+                output_path: bundle_path.display().to_string(),
+            })
+            .expect("export bundle");
+
+        let (mut manifest, _payload, bundle_files) =
+            super::read_bundle_archive(bundle_path.to_str().expect("bundle path"))
+                .expect("read bundle");
+        manifest.schema_version = 999;
+        let manifest_bytes = serde_json::to_vec_pretty(&manifest).expect("manifest json");
+        super::write_bundle_archive(&bundle_path, &manifest_bytes, &bundle_files)
+            .expect("rewrite bundle");
+
+        let error = target
+            .import_project_bundle(
+                ImportProjectBundleRequest {
+                    input_path: bundle_path.display().to_string(),
+                    resolutions: Vec::new(),
+                },
+                "device-target",
+            )
+            .expect_err("newer schema should be rejected");
+
+        assert!(error.to_string().contains("newer than this app supports"));
     }
 
     #[test]
@@ -6743,9 +8285,13 @@ mod tests {
             })
             .expect("export bundle");
         target
-            .import_project_bundle(ImportProjectBundleRequest {
-                input_path: bundle_path.display().to_string(),
-            })
+            .import_project_bundle(
+                ImportProjectBundleRequest {
+                    input_path: bundle_path.display().to_string(),
+                    resolutions: Vec::new(),
+                },
+                "device-target",
+            )
             .expect("import bundle");
 
         let imported_snapshot = target
@@ -6835,9 +8381,13 @@ mod tests {
         assert!(artifact.bytes_written > 0);
 
         let result = target
-            .import_project_bundle(ImportProjectBundleRequest {
-                input_path: bundle_path.display().to_string(),
-            })
+            .import_project_bundle(
+                ImportProjectBundleRequest {
+                    input_path: bundle_path.display().to_string(),
+                    resolutions: Vec::new(),
+                },
+                "device-target",
+            )
             .expect("import bundle");
         assert!(result.conflicts.is_empty());
         assert!(result.applied_entity_count > 0);
@@ -6946,9 +8496,13 @@ mod tests {
         );
 
         let import_result = target
-            .import_project_bundle(ImportProjectBundleRequest {
-                input_path: bundle_path.display().to_string(),
-            })
+            .import_project_bundle(
+                ImportProjectBundleRequest {
+                    input_path: bundle_path.display().to_string(),
+                    resolutions: Vec::new(),
+                },
+                "device-target",
+            )
             .expect("import attachment bundle");
         assert!(import_result.conflicts.is_empty());
 
@@ -7090,9 +8644,13 @@ mod tests {
             })
             .expect("export initial bundle");
         target
-            .import_project_bundle(ImportProjectBundleRequest {
-                input_path: initial_bundle.display().to_string(),
-            })
+            .import_project_bundle(
+                ImportProjectBundleRequest {
+                    input_path: initial_bundle.display().to_string(),
+                    resolutions: Vec::new(),
+                },
+                "device-target",
+            )
             .expect("import initial bundle");
 
         source
@@ -7142,9 +8700,13 @@ mod tests {
             )
             .expect("update target task");
         let edit_conflict = target
-            .import_project_bundle(ImportProjectBundleRequest {
-                input_path: updated_bundle.display().to_string(),
-            })
+            .import_project_bundle(
+                ImportProjectBundleRequest {
+                    input_path: updated_bundle.display().to_string(),
+                    resolutions: Vec::new(),
+                },
+                "device-target",
+            )
             .expect("import edit conflict bundle");
         assert!(edit_conflict
             .conflicts
@@ -7155,9 +8717,13 @@ mod tests {
         let clean_target =
             WorkspaceDatabase::create(&clean_target_workspace, false, None).expect("clean target");
         clean_target
-            .import_project_bundle(ImportProjectBundleRequest {
-                input_path: initial_bundle.display().to_string(),
-            })
+            .import_project_bundle(
+                ImportProjectBundleRequest {
+                    input_path: initial_bundle.display().to_string(),
+                    resolutions: Vec::new(),
+                },
+                "device-target",
+            )
             .expect("seed clean target");
         clean_target
             .update_task(
@@ -7189,14 +8755,367 @@ mod tests {
             })
             .expect("export deleted bundle");
         let delete_conflict = clean_target
-            .import_project_bundle(ImportProjectBundleRequest {
-                input_path: deleted_bundle.display().to_string(),
-            })
+            .import_project_bundle(
+                ImportProjectBundleRequest {
+                    input_path: deleted_bundle.display().to_string(),
+                    resolutions: Vec::new(),
+                },
+                "device-target",
+            )
             .expect("import delete conflict bundle");
-        assert!(delete_conflict
+        let delete_conflict_summary = delete_conflict
             .conflicts
             .iter()
-            .any(|conflict| conflict.reason == "delete_vs_edit"));
+            .find(|conflict| conflict.reason == "delete_vs_edit")
+            .expect("delete conflict summary");
+        assert_eq!(
+            delete_conflict_summary.local_operation.as_deref(),
+            Some("update")
+        );
+        assert_eq!(
+            delete_conflict_summary.incoming_operation.as_deref(),
+            Some("delete")
+        );
+    }
+
+    #[test]
+    fn resolves_edit_conflicts_by_using_incoming_record() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let source_workspace = temp_dir.path().join("source.sqlite");
+        let target_workspace = temp_dir.path().join("target.sqlite");
+        let source = WorkspaceDatabase::create(&source_workspace, false, None).expect("source db");
+        let target = WorkspaceDatabase::create(&target_workspace, false, None).expect("target db");
+
+        let project = source
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Resolve incoming".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-a",
+            )
+            .expect("create project");
+        let task = source
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Shared task".into(),
+                    description: None,
+                    status: Some("todo".into()),
+                    priority: Some("medium".into()),
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-a",
+            )
+            .expect("create task");
+
+        let initial_bundle = temp_dir.path().join("initial.900proj");
+        source
+            .export_project_bundle(ExportProjectBundleRequest {
+                project_id: project.id.clone(),
+                output_path: initial_bundle.display().to_string(),
+            })
+            .expect("export initial bundle");
+        target
+            .import_project_bundle(
+                ImportProjectBundleRequest {
+                    input_path: initial_bundle.display().to_string(),
+                    resolutions: Vec::new(),
+                },
+                "device-target",
+            )
+            .expect("seed target");
+
+        source
+            .update_task(
+                TaskUpdateRequest {
+                    id: task.id.clone(),
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Incoming wins".into(),
+                    description: Some("source".into()),
+                    status: "in_progress".into(),
+                    priority: "high".into(),
+                    position: task.position,
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-a",
+            )
+            .expect("update source task");
+        target
+            .update_task(
+                TaskUpdateRequest {
+                    id: task.id.clone(),
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Local edit".into(),
+                    description: Some("target".into()),
+                    status: "review".into(),
+                    priority: "high".into(),
+                    position: task.position,
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-b",
+            )
+            .expect("update target task");
+
+        let updated_bundle = temp_dir.path().join("updated.900proj");
+        source
+            .export_project_bundle(ExportProjectBundleRequest {
+                project_id: project.id.clone(),
+                output_path: updated_bundle.display().to_string(),
+            })
+            .expect("export updated bundle");
+
+        let conflict = target
+            .import_project_bundle(
+                ImportProjectBundleRequest {
+                    input_path: updated_bundle.display().to_string(),
+                    resolutions: Vec::new(),
+                },
+                "device-target",
+            )
+            .expect("detect conflict");
+        let resolution = conflict
+            .conflicts
+            .iter()
+            .find(|entry| entry.entity_type == "tasks" && entry.entity_id == task.id)
+            .cloned()
+            .expect("task conflict");
+
+        let stale_error = target
+            .import_project_bundle(
+                ImportProjectBundleRequest {
+                    input_path: updated_bundle.display().to_string(),
+                    resolutions: vec![ImportConflictResolution {
+                        entity_type: resolution.entity_type.clone(),
+                        entity_id: resolution.entity_id.clone(),
+                        reason: resolution.reason.clone(),
+                        local_version: resolution.local_version,
+                        incoming_version: resolution.incoming_version + 1,
+                        local_change_id: resolution.local_change_id.clone(),
+                        incoming_change_id: resolution.incoming_change_id.clone(),
+                        strategy: ImportConflictResolutionStrategy::UseIncoming,
+                    }],
+                },
+                "device-target",
+            )
+            .expect_err("stale conflict fingerprint should be rejected");
+        assert!(stale_error.to_string().contains("incoming version"));
+
+        let resolved = target
+            .import_project_bundle(
+                ImportProjectBundleRequest {
+                    input_path: updated_bundle.display().to_string(),
+                    resolutions: vec![ImportConflictResolution {
+                        entity_type: resolution.entity_type.clone(),
+                        entity_id: resolution.entity_id.clone(),
+                        reason: resolution.reason.clone(),
+                        local_version: resolution.local_version,
+                        incoming_version: resolution.incoming_version,
+                        local_change_id: resolution.local_change_id.clone(),
+                        incoming_change_id: resolution.incoming_change_id.clone(),
+                        strategy: ImportConflictResolutionStrategy::UseIncoming,
+                    }],
+                },
+                "device-target",
+            )
+            .expect("resolve conflict");
+        assert!(resolved.conflicts.is_empty());
+        assert_eq!(resolved.resolved_entity_count, 1);
+
+        let imported_task = target
+            .list_tasks(&project.id)
+            .expect("list target tasks")
+            .into_iter()
+            .find(|candidate| candidate.id == task.id)
+            .expect("resolved task");
+        assert_eq!(imported_task.title, "Incoming wins");
+        assert_eq!(imported_task.status, "in_progress");
+
+        let repeat_import = target
+            .import_project_bundle(
+                ImportProjectBundleRequest {
+                    input_path: updated_bundle.display().to_string(),
+                    resolutions: Vec::new(),
+                },
+                "device-target",
+            )
+            .expect("repeat resolved import");
+        assert!(repeat_import.conflicts.is_empty());
+    }
+
+    #[test]
+    fn resolves_edit_conflicts_by_keeping_local_record() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let source_workspace = temp_dir.path().join("source.sqlite");
+        let target_workspace = temp_dir.path().join("target.sqlite");
+        let source = WorkspaceDatabase::create(&source_workspace, false, None).expect("source db");
+        let target = WorkspaceDatabase::create(&target_workspace, false, None).expect("target db");
+
+        let project = source
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Resolve local".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-a",
+            )
+            .expect("create project");
+        let task = source
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Shared task".into(),
+                    description: None,
+                    status: Some("todo".into()),
+                    priority: Some("medium".into()),
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-a",
+            )
+            .expect("create task");
+
+        let initial_bundle = temp_dir.path().join("initial.900proj");
+        source
+            .export_project_bundle(ExportProjectBundleRequest {
+                project_id: project.id.clone(),
+                output_path: initial_bundle.display().to_string(),
+            })
+            .expect("export initial bundle");
+        target
+            .import_project_bundle(
+                ImportProjectBundleRequest {
+                    input_path: initial_bundle.display().to_string(),
+                    resolutions: Vec::new(),
+                },
+                "device-target",
+            )
+            .expect("seed target");
+
+        source
+            .update_task(
+                TaskUpdateRequest {
+                    id: task.id.clone(),
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Incoming change".into(),
+                    description: Some("source".into()),
+                    status: "in_progress".into(),
+                    priority: "high".into(),
+                    position: task.position,
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-a",
+            )
+            .expect("update source task");
+        target
+            .update_task(
+                TaskUpdateRequest {
+                    id: task.id.clone(),
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Keep me".into(),
+                    description: Some("target".into()),
+                    status: "review".into(),
+                    priority: "high".into(),
+                    position: task.position,
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-b",
+            )
+            .expect("update target task");
+
+        let updated_bundle = temp_dir.path().join("updated.900proj");
+        source
+            .export_project_bundle(ExportProjectBundleRequest {
+                project_id: project.id.clone(),
+                output_path: updated_bundle.display().to_string(),
+            })
+            .expect("export updated bundle");
+
+        let conflict = target
+            .import_project_bundle(
+                ImportProjectBundleRequest {
+                    input_path: updated_bundle.display().to_string(),
+                    resolutions: Vec::new(),
+                },
+                "device-target",
+            )
+            .expect("detect conflict");
+        let resolution = conflict
+            .conflicts
+            .iter()
+            .find(|entry| entry.entity_type == "tasks" && entry.entity_id == task.id)
+            .cloned()
+            .expect("task conflict");
+
+        let resolved = target
+            .import_project_bundle(
+                ImportProjectBundleRequest {
+                    input_path: updated_bundle.display().to_string(),
+                    resolutions: vec![ImportConflictResolution {
+                        entity_type: resolution.entity_type.clone(),
+                        entity_id: resolution.entity_id.clone(),
+                        reason: resolution.reason.clone(),
+                        local_version: resolution.local_version,
+                        incoming_version: resolution.incoming_version,
+                        local_change_id: resolution.local_change_id.clone(),
+                        incoming_change_id: resolution.incoming_change_id.clone(),
+                        strategy: ImportConflictResolutionStrategy::KeepLocal,
+                    }],
+                },
+                "device-target",
+            )
+            .expect("resolve conflict");
+        assert!(resolved.conflicts.is_empty());
+        assert_eq!(resolved.resolved_entity_count, 1);
+
+        let imported_task = target
+            .list_tasks(&project.id)
+            .expect("list target tasks")
+            .into_iter()
+            .find(|candidate| candidate.id == task.id)
+            .expect("resolved task");
+        assert_eq!(imported_task.title, "Keep me");
+        assert_eq!(imported_task.status, "review");
+
+        let repeat_import = target
+            .import_project_bundle(
+                ImportProjectBundleRequest {
+                    input_path: updated_bundle.display().to_string(),
+                    resolutions: Vec::new(),
+                },
+                "device-target",
+            )
+            .expect("repeat resolved import");
+        assert!(repeat_import.conflicts.is_empty());
     }
 }
 

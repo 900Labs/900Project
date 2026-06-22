@@ -1,0 +1,114 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  applyResolutionToReason,
+  buildImportConflictResolutions,
+  conflictResolutionKey,
+  countResolvedConflicts,
+  retainMatchingResolutionSelections,
+  type ImportResolutionSelections
+} from "./import-resolutions";
+import type { ConflictSummary, ImportConflictResolutionStrategy } from "./types";
+
+const conflicts: ConflictSummary[] = [
+  {
+    entity_type: "tasks",
+    entity_id: "task-1",
+    reason: "edit_vs_edit",
+    local_version: 2,
+    incoming_version: 3,
+    local_change_id: "local-task-1-v2",
+    incoming_change_id: "incoming-task-1-v3",
+    local_operation: "update",
+    incoming_operation: "update"
+  },
+  {
+    entity_type: "attachments",
+    entity_id: "attachment-1",
+    reason: "edit_vs_edit",
+    local_version: 4,
+    incoming_version: 5,
+    local_change_id: "local-attachment-1-v4",
+    incoming_change_id: "incoming-attachment-1-v5",
+    local_operation: "update",
+    incoming_operation: "update"
+  },
+  {
+    entity_type: "tasks",
+    entity_id: "task-2",
+    reason: "delete_vs_edit",
+    local_version: 1,
+    incoming_version: 2,
+    local_change_id: "local-task-2-v1",
+    incoming_change_id: "incoming-task-2-v2",
+    local_operation: "update",
+    incoming_operation: "delete"
+  }
+];
+
+describe("import resolution helpers", () => {
+  it("builds stable selection keys", () => {
+    expect(conflictResolutionKey(conflicts[0])).toBe("tasks:task-1:edit_vs_edit");
+  });
+
+  it("counts only conflicts that have an explicit selection", () => {
+    const selections: ImportResolutionSelections = {
+      [conflictResolutionKey(conflicts[0])]: "keep_local" satisfies ImportConflictResolutionStrategy,
+      [conflictResolutionKey(conflicts[2])]:
+        "use_incoming" satisfies ImportConflictResolutionStrategy
+    };
+
+    expect(countResolvedConflicts(conflicts, selections)).toBe(2);
+  });
+
+  it("builds backend-ready resolution payloads in conflict order", () => {
+    const selections: ImportResolutionSelections = {
+      [conflictResolutionKey(conflicts[0])]: "keep_local" satisfies ImportConflictResolutionStrategy,
+      [conflictResolutionKey(conflicts[2])]:
+        "use_incoming" satisfies ImportConflictResolutionStrategy
+    };
+
+    expect(buildImportConflictResolutions(conflicts, selections)).toEqual([
+      {
+        entity_type: "tasks",
+        entity_id: "task-1",
+        reason: "edit_vs_edit",
+        local_version: 2,
+        incoming_version: 3,
+        local_change_id: "local-task-1-v2",
+        incoming_change_id: "incoming-task-1-v3",
+        strategy: "keep_local"
+      },
+      {
+        entity_type: "tasks",
+        entity_id: "task-2",
+        reason: "delete_vs_edit",
+        local_version: 1,
+        incoming_version: 2,
+        local_change_id: "local-task-2-v1",
+        incoming_change_id: "incoming-task-2-v2",
+        strategy: "use_incoming"
+      }
+    ]);
+  });
+
+  it("applies one selection across a grouped conflict reason", () => {
+    expect(
+      applyResolutionToReason(conflicts, {}, "edit_vs_edit", "use_incoming")
+    ).toEqual({
+      "tasks:task-1:edit_vs_edit": "use_incoming",
+      "attachments:attachment-1:edit_vs_edit": "use_incoming"
+    });
+  });
+
+  it("drops stale selections when a new import report arrives", () => {
+    const nextSelections = retainMatchingResolutionSelections([conflicts[0]], {
+      [conflictResolutionKey(conflicts[0])]: "keep_local",
+      [conflictResolutionKey(conflicts[1])]: "use_incoming"
+    });
+
+    expect(nextSelections).toEqual({
+      "tasks:task-1:edit_vs_edit": "keep_local"
+    });
+  });
+});

@@ -21,6 +21,7 @@ Sprint 11 extends the stable offline-first core in four directions:
   - `sha256`
   - sync-participating metadata (`device_id`, `version`, `deleted_at`, timestamps)
 - Attachment creates and deletes append deterministic `change_log` entries under the `attachments` entity type.
+- Attachment creates validate the target project and optional task before writing blob bytes. A task-linked attachment must reference a live task in the same project.
 
 ## Content-Addressed Storage
 
@@ -121,8 +122,20 @@ Sprint 11 extends the stable offline-first core in four directions:
   - deduplicated blobs shared by multiple attachments survive until the final live reference is deleted
 - Empty attachment-store prefix directories are pruned opportunistically after blob deletion.
 
+## Sprint 17 Extension: Integrity Guards
+
+- Attachment blob writes now happen inside the create flow only after project/task validation and before the metadata transaction commits.
+- If attachment creation fails because the task is deleted or belongs to another project, the backend returns an error without leaving a new orphaned blob in the content store.
+- Attachment listing does not surface stale task titles for deleted tasks; rows linked to deleted tasks are treated as project-level display entries until a future conflict-resolution or reassignment workflow exists.
+
+## Sprint 18 Extension: Conflict Resolution Import Path
+
+- Bundle import no longer restores attachment blobs from the raw incoming attachment list alone.
+- After merge decisions and conflict resolutions are applied, the backend restores blob content only for the final live attachment rows that remain in the transaction.
+- This keeps keep-local attachment resolutions from creating fresh orphan blobs for skipped incoming files.
+
 ## Known Gaps
 
 - Attachment preview still delegates to the OS default application; there is no inline preview pane inside the shell yet.
 - Some long-tail management copy still falls back to English and should keep moving into the shared catalog.
-- Deeper in-app conflict resolution actions are still pending on top of the existing metadata-first merge model.
+- Richer attachment-specific conflict UX is still pending: field-level diffs, preview-aware resolution, and reassignment flows for deleted-task attachments.

@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository is in active delivery and has completed the Sprint 16 manual merge-guard slice. The current product slice includes:
+The repository is in active delivery and has completed the Sprint 18 in-app import conflict resolution slice. The current product slice includes:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -47,6 +47,9 @@ The repository is in active delivery and has completed the Sprint 16 manual merg
 30. CI validation that runs on pull requests to `main` plus post-merge `main` pushes, avoiding duplicate sprint-branch workflow runs while keeping mainline smoke coverage.
 31. GitHub Actions CI and release workflows refreshed onto current Node 24-based action releases to clear the earlier runner deprecation warnings.
 32. A maintainer-facing merge guard script that waits for PR checks, performs the squash merge only after green, and watches the matching post-merge `main` CI run by merge commit SHA.
+33. Backend integrity guards for task hierarchy cycles, dependency cycles, active-timer deletion, attachment/task references, backup destinations, and bundle manifest/schema compatibility.
+34. Local verification that runs frontend tools through local `node_modules/.bin` binaries by default while preserving package-manager runner overrides for pinned `pnpm` and npm paths.
+35. In-app bundle-import conflict resolution actions with explicit keep-local or use-incoming retry flows, reviewed conflict fingerprint validation, directional delete-vs-edit details, transactional resolution application, and local merge-resolution logging.
 
 ## Core Decisions Already Locked
 
@@ -110,13 +113,15 @@ The repository is in active delivery and has completed the Sprint 16 manual merg
 - [Sprint 14 implementation notes](docs/sprints/sprint-14-ci-dedup-and-workflow-hygiene.md)
 - [Sprint 15 implementation notes](docs/sprints/sprint-15-actions-runtime-refresh.md)
 - [Sprint 16 implementation notes](docs/sprints/sprint-16-manual-merge-guard.md)
+- [Sprint 17 implementation notes](docs/sprints/sprint-17-integrity-validation-hardening.md)
+- [Sprint 18 implementation notes](docs/sprints/sprint-18-inapp-import-conflict-resolution.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
 
 ## Near-Term Milestones
 
-- Post-v1.1 polish: deeper in-app conflict resolution actions, release-signing automation, and remaining long-tail catalog coverage.
+- Post-v1.1 polish: release-signing automation, broader conflict-detail UX, and remaining long-tail catalog coverage.
 
 ## Delivery Workflow
 

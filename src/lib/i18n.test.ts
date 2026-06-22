@@ -5,6 +5,7 @@ import {
   localizeTemplateName,
   normalizeLocale,
   translate,
+  translateImportConflictOperation,
   translateImportConflictReason,
   translateTaskStatus
 } from "./i18n";
@@ -36,5 +37,7 @@ describe("i18n", () => {
     expect(translate("sw", "transfer.title")).toContain("hamisha");
     expect(translateImportConflictReason("fr", "delete_vs_edit")).toContain("Suppression");
     expect(translate("en", "attachments.showInFolder")).toContain("folder");
+    expect(translate("en", "transfer.applyResolutions")).toContain("Retry");
+    expect(translateImportConflictOperation("en", "delete")).toBe("delete");
   });
 });

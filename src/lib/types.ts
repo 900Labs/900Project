@@ -446,6 +446,7 @@ export interface ExportProjectBundleRequest {
 
 export interface ImportProjectBundleRequest {
   input_path: string;
+  resolutions?: ImportConflictResolution[];
 }
 
 export interface ConflictSummary {
@@ -454,6 +455,23 @@ export interface ConflictSummary {
   reason: string;
   local_version: number | null;
   incoming_version: number;
+  local_change_id: string | null;
+  incoming_change_id: string | null;
+  local_operation: string | null;
+  incoming_operation: string | null;
+}
+
+export type ImportConflictResolutionStrategy = "keep_local" | "use_incoming";
+
+export interface ImportConflictResolution {
+  entity_type: string;
+  entity_id: string;
+  reason: string;
+  local_version: number | null;
+  incoming_version: number;
+  local_change_id: string | null;
+  incoming_change_id: string | null;
+  strategy: ImportConflictResolutionStrategy;
 }
 
 export interface ImportProjectBundleResult {
@@ -462,5 +480,6 @@ export interface ImportProjectBundleResult {
   applied_entity_count: number;
   skipped_entity_count: number;
   imported_change_log_count: number;
+  resolved_entity_count: number;
   conflicts: ConflictSummary[];
 }

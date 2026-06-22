@@ -655,8 +655,9 @@ pub fn import_project_bundle(
     state: State<'_, AppState>,
     request: ImportProjectBundleRequest,
 ) -> Result<ImportProjectBundleResult, ErrorPayload> {
+    let device_id = state.device_id.clone();
     state
-        .with_workspace(|db| db.import_project_bundle(request))
+        .with_workspace(|db| db.import_project_bundle(request, &device_id))
         .map_err(ErrorPayload::from)
 }
 
