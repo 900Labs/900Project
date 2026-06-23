@@ -4,6 +4,8 @@ import {
   applyResolutionToReason,
   buildImportConflictResolutions,
   canApplyResolutionToConflict,
+  clearResolutionForConflict,
+  clearResolutionForReason,
   conflictResolutionKey,
   countResolvedConflicts,
   retainMatchingResolutionSelections,
@@ -139,6 +141,35 @@ describe("import resolution helpers", () => {
       applyResolutionToReason(conflicts, {}, "edit_vs_edit", "keep_local_file")
     ).toEqual({
       "attachments:attachment-1:edit_vs_edit": "keep_local_file"
+    });
+  });
+
+  it("can clear one explicit selection without touching the rest", () => {
+    expect(
+      clearResolutionForConflict(conflicts[1], {
+        [conflictResolutionKey(conflicts[0])]: "keep_local",
+        [conflictResolutionKey(conflicts[1])]: "use_incoming_file",
+        [conflictResolutionKey(conflicts[2])]: "use_incoming"
+      })
+    ).toEqual({
+      "tasks:task-1:edit_vs_edit": "keep_local",
+      "tasks:task-2:delete_vs_edit": "use_incoming"
+    });
+  });
+
+  it("can clear every selection in one conflict reason", () => {
+    expect(
+      clearResolutionForReason(
+        conflicts,
+        {
+          [conflictResolutionKey(conflicts[0])]: "keep_local",
+          [conflictResolutionKey(conflicts[1])]: "use_incoming_file",
+          [conflictResolutionKey(conflicts[2])]: "use_incoming"
+        },
+        "edit_vs_edit"
+      )
+    ).toEqual({
+      "tasks:task-2:delete_vs_edit": "use_incoming"
     });
   });
 

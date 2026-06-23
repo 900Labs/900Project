@@ -215,8 +215,17 @@ This is the first concrete step from "sync-ready" architecture toward real multi
   - unresolved conflicts still visible in the queue
 - In unresolved-only mode, fully selected groups disappear from the queue immediately, but the underlying selected resolutions remain part of the final retry payload until the user clears the report or changes a decision.
 
+## Sprint 31 Extension: Reversible Review Selections
+
+- Import review can now remove reviewed decisions without discarding the entire conflict report:
+  - one conflicted record at a time
+  - every selected record inside one reason group
+  - the entire current reviewed selection set
+- These clear and reset actions stay frontend-derived from `importResolutionSelections`. They do not introduce backend session state, partial write behavior, or a second resolution payload shape.
+- Switching between `Unresolved only` and `All conflicts` remains the way to revisit previously selected records in detail, but the shell no longer forces a full report reset just to make a conflict unresolved again.
+
 ## Follow-on Work
 
 - Future sync and bundle work should keep the same local-only table boundary and avoid collapsing temporary local state into portable history.
 - Sprint 18 intentionally resolves the current bundle against the local workspace. It does not yet create a full cross-device merge lineage that would automatically propagate the same decision into future divergent bundles from another device.
-- Attachment-aware merge decisions remain intentionally bounded. Sprint 30 improves the review queue around the existing strategies; it does not open arbitrary per-field mixing across entities.
+- Attachment-aware merge decisions remain intentionally bounded. Sprint 30 and Sprint 31 improve the review queue around the existing strategies; they do not open arbitrary per-field mixing across entities.

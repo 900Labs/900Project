@@ -222,3 +222,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Review-queue filtering should be derived from the same `importResolutionSelections` map that builds the retry payload. Do not create a second source of truth for which conflicts are considered resolved in the UI.
 - Group summaries need both visible and total counts once unresolved-only mode exists. A single `count` field stops being enough the moment fully selected groups can disappear from the active queue.
 - If a sprint starts after merge but before the matching post-merge `main` Rust job clears, record the exact stale run metadata in sprint notes. That keeps the exception auditable instead of turning "CI looked weird" into an untraceable habit.
+
+## Sprint 31 Import Selection Reset
+
+- Once unresolved-only mode exists, clearing selections becomes a first-class review action. Users need to make one conflict, one reason group, or the whole queue unresolved again without discarding the report.
+- Keep reset behavior in the same helper module that applies grouped selections. That preserves one source of truth for the explicit per-conflict payload and avoids accidental backend contract drift.
+- On this machine, a full `git checkout` between verified mainline commits can still stall even when the diff is only the prior sprint's file set. If the target commit is already local, checking out only the known changed files and then moving `HEAD` onto the pre-created branch is a workable fallback.

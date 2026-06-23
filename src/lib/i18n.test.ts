@@ -55,6 +55,9 @@ describe("i18n", () => {
     expect(translate("en", "transfer.unresolvedReviewComplete")).toContain("selection");
     expect(translate("es", "transfer.unresolvedInGroup")).toContain("grupo");
     expect(translate("en", "transfer.selectedInGroup")).toContain("selected");
+    expect(translate("en", "transfer.resetSelections")).toContain("Reset");
+    expect(translate("fr", "transfer.clearGroupSelections")).toContain("groupe");
+    expect(translate("es", "transfer.clearSelection")).toContain("decision");
     expect(translate("fr", "transfer.attachmentSameContent")).toContain("contenu");
     expect(translate("es", "transfer.attachmentContentChanged")).toContain("contenido");
     expect(translate("ar", "transfer.deletedState")).toContain("محذوف");
