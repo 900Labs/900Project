@@ -32,6 +32,12 @@ const conflicts: ConflictSummary[] = [
     display_name: "field-notes.pdf",
     project_id: "project-333333333333",
     related_task_id: null,
+    incoming_attachment: {
+      file_name: "field-notes-v2.pdf",
+      media_type: "application/pdf",
+      byte_size: 2048,
+      sha256: "sha-incoming"
+    },
     field_diffs: [
       {
         field: "file_name",

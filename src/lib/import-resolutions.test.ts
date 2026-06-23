@@ -40,6 +40,12 @@ const conflicts: ConflictSummary[] = [
     display_name: "release-plan.pdf",
     project_id: "project-1",
     related_task_id: null,
+    incoming_attachment: {
+      file_name: "release-plan-v2.pdf",
+      media_type: "application/pdf",
+      byte_size: 2048,
+      sha256: "sha-incoming"
+    },
     field_diffs: [
       {
         field: "file_name",
