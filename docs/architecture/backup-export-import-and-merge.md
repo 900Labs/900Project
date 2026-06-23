@@ -169,8 +169,31 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 - Changed fields are shown as chips alongside the dual preview so the reviewer can correlate the visual compare with the exact portable metadata that changed.
 - This is still a review-only UX improvement. The merge model and resolution contract remain the same keep-local or use-incoming retry flow introduced in Sprint 18.
 
+## Sprint 28 Extension: Attachment Hybrid Resolutions
+
+- Attachment conflicts can now use two attachment-only hybrid strategies in addition to the existing keep-local and use-incoming paths:
+  - keep the local file bytes while applying the incoming attachment details
+  - use the incoming file bytes while preserving the local attachment details
+- The backend still validates the same reviewed conflict fingerprint before any write is committed:
+  - entity
+  - reason
+  - local and incoming versions
+  - local and incoming change-log IDs
+- Hybrid attachment strategies are intentionally narrow:
+  - only live attachment `edit_vs_edit` conflicts are eligible
+  - the conflict must contain both file-content divergence and attachment-detail divergence
+  - non-attachment entities still reject the hybrid strategy values outright
+- For these strategies, "file" means the content-coupled fields:
+  - `sha256`
+  - `byte_size`
+  - `media_type`
+- "Attachment details" currently means:
+  - `file_name`
+  - `task_id`
+- Resolution application and change-log recording stay transactional and still write one local merge-resolution `update` entry after the final chosen record is applied.
+
 ## Follow-on Work
 
 - Future sync and bundle work should keep the same local-only table boundary and avoid collapsing temporary local state into portable history.
 - Sprint 18 intentionally resolves the current bundle against the local workspace. It does not yet create a full cross-device merge lineage that would automatically propagate the same decision into future divergent bundles from another device.
-- Attachment-aware merge decisions beyond keep-local and use-incoming remain open. Sprint 23 and Sprint 27 add richer inspection and compare UX, not a new attachment-specific resolution strategy.
+- Attachment-aware merge decisions remain intentionally bounded. Sprint 28 adds only the file-versus-details hybrid for live attachment edit conflicts; it does not open arbitrary per-field mixing across entities.

@@ -74,6 +74,7 @@
     workspaceStatus,
   } from "./lib/api";
   import {
+    attachmentConflictSupportsHybridResolution,
     attachmentHasInlinePreview,
     attachmentNeedsTaskReassignment,
     summarizeAttachmentConflict,
@@ -4512,6 +4513,34 @@
                               >
                                 {t("transfer.keepLocal")}
                               </button>
+                              {#if attachmentConflictSupportsHybridResolution(conflict)}
+                                <button
+                                  class:selected={importResolutionSelections[
+                                    conflictResolutionKey(conflict)
+                                  ] === "keep_local_file"}
+                                  type="button"
+                                  on:click={() =>
+                                    handleSelectImportResolution(
+                                      conflict,
+                                      "keep_local_file",
+                                    )}
+                                >
+                                  {t("transfer.keepLocalFile")}
+                                </button>
+                                <button
+                                  class:selected={importResolutionSelections[
+                                    conflictResolutionKey(conflict)
+                                  ] === "use_incoming_file"}
+                                  type="button"
+                                  on:click={() =>
+                                    handleSelectImportResolution(
+                                      conflict,
+                                      "use_incoming_file",
+                                    )}
+                                >
+                                  {t("transfer.useIncomingFile")}
+                                </button>
+                              {/if}
                               <button
                                 class:selected={importResolutionSelections[
                                   conflictResolutionKey(conflict)

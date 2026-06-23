@@ -183,7 +183,26 @@ Sprint 11 extends the stable offline-first core in four directions:
   - content changed
 - Compare mode also surfaces changed-field chips directly from `field_diffs[]`, keeping the backend as the source of truth for what changed while improving reviewer scan speed.
 
+## Sprint 28 Extension: Hybrid Attachment Resolution
+
+- Import review can now choose between four attachment outcomes for eligible live edit conflicts:
+  - keep local
+  - keep local file
+  - use incoming file
+  - use incoming
+- The hybrid file choices intentionally split attachment fields into two buckets:
+  - file-coupled fields: `sha256`, `byte_size`, `media_type`
+  - attachment-detail fields: `file_name`, `task_id`
+- The frontend only exposes the hybrid options when the backend conflict payload shows both:
+  - a file-content difference
+  - a detail difference
+- The backend re-validates those hybrid constraints before applying the resolution, so the shell cannot force a hybrid strategy onto:
+  - delete-vs-edit attachment conflicts
+  - metadata-only attachment conflicts
+  - non-attachment conflicts
+- This keeps attachment hybrid resolution additive to the existing reviewed preview/open/reveal boundary instead of turning import review into arbitrary record patch editing.
+
 ## Known Gaps
 
 - Attachment preview is intentionally bounded to images, PDFs, and text-like files. Other formats still fall back to explicit open and reveal actions.
-- Incoming attachment inspection is still review-only. The shell does not yet offer richer attachment-aware merge decisions beyond keep-local or use-incoming.
+- Attachment merge remains deliberately constrained. The shell now supports file-versus-details hybrid choices for live edit conflicts, but it still does not expose arbitrary per-field patching or richer binary diffing.

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   attachmentHasInlinePreview,
+  attachmentConflictSupportsHybridResolution,
   summarizeAttachmentConflict,
   attachmentNeedsTaskReassignment,
   attachmentScopeSelectionsEqual,
@@ -311,5 +312,67 @@ describe("attachments", () => {
         }),
       ),
     ).toBeNull();
+  });
+
+  it("recognizes attachment conflicts that can use hybrid file resolutions", () => {
+    expect(
+      attachmentConflictSupportsHybridResolution(
+        buildConflictSummary({
+          field_diffs: [
+            {
+              field: "file_name",
+              label: "File name",
+              local_value: "field-notes.pdf",
+              incoming_value: "handoff.pdf",
+            },
+            {
+              field: "sha256",
+              label: "SHA-256",
+              local_value: "abc123",
+              incoming_value: "def456",
+            },
+          ],
+        }),
+      ),
+    ).toBe(true);
+
+    expect(
+      attachmentConflictSupportsHybridResolution(
+        buildConflictSummary({
+          field_diffs: [
+            {
+              field: "sha256",
+              label: "SHA-256",
+              local_value: "abc123",
+              incoming_value: "def456",
+            },
+          ],
+        }),
+      ),
+    ).toBe(false);
+
+    expect(
+      attachmentConflictSupportsHybridResolution(
+        buildConflictSummary({
+          field_diffs: [
+            {
+              field: "file_name",
+              label: "File name",
+              local_value: "field-notes.pdf",
+              incoming_value: "handoff.pdf",
+            },
+          ],
+        }),
+      ),
+    ).toBe(false);
+
+    expect(
+      attachmentConflictSupportsHybridResolution(
+        buildConflictSummary({
+          reason: "delete_vs_edit",
+          incoming_attachment: null,
+        }),
+      ),
+    ).toBe(false);
   });
 });

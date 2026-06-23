@@ -13,6 +13,9 @@ export type AttachmentConflictInsight =
   | "metadata_changed"
   | "content_changed";
 
+const ATTACHMENT_CONTENT_FIELDS = new Set(["sha256", "byte_size", "media_type"]);
+const ATTACHMENT_METADATA_FIELDS = new Set(["file_name", "task_id"]);
+
 export function attachmentScopeStatus(
   attachment: AttachmentSummary,
 ): AttachmentScopeStatus {
@@ -89,6 +92,28 @@ export function summarizeAttachmentConflict(
   }
 
   return "metadata_changed";
+}
+
+export function attachmentConflictSupportsHybridResolution(
+  conflict: ConflictSummary,
+): boolean {
+  if (
+    !conflictHasLocalAttachment(conflict) ||
+    !conflictHasIncomingAttachment(conflict) ||
+    conflict.reason !== "edit_vs_edit"
+  ) {
+    return false;
+  }
+
+  const changedFields = new Set(conflict.field_diffs.map((diff) => diff.field));
+  const hasContentDiff = [...changedFields].some((field) =>
+    ATTACHMENT_CONTENT_FIELDS.has(field),
+  );
+  const hasMetadataDiff = [...changedFields].some((field) =>
+    ATTACHMENT_METADATA_FIELDS.has(field),
+  );
+
+  return hasContentDiff && hasMetadataDiff;
 }
 
 export function retainAttachmentScopeSelections(
