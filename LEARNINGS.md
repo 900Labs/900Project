@@ -196,3 +196,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Release workflow checklists are not enough once publish logic spans per-variant manifests, flattened asset copies, and optional updater metadata. Add a repo-owned verifier that can be run both in CI and locally so the release contract stays executable instead of drifting into prose.
 - Treat `release-index.json` and `latest.json` as derived artifacts that should be regenerated and then re-verified against staged files. If the publish directory can no longer prove its own manifests and updater payload, fail before touching the GitHub draft release.
 - The offline Windows suffix rule should be enforced again at publish verification time, not only during staging. Release invariants that matter to distribution should be checked at every layer where files can be renamed or copied.
+
+## Sprint 27 Attachment Conflict Compare
+
+- Side-by-side attachment review should stay derived from the existing conflict payload. Reusing backend-authored `field_diffs` and attachment preview commands is safer than inventing a second compare-specific IPC contract.
+- Compare mode should share the same preview loader helpers as the single-preview buttons. That keeps caching, error handling, and capability boundaries aligned instead of letting local and incoming compare paths drift.
+- In this Codex desktop environment, targeted `./node_modules/.bin/vitest run src/lib/attachments.test.ts src/lib/i18n.test.ts` again stayed silent until manual termination. Kill hung validation processes explicitly and rely on CI or a normal terminal for the authoritative frontend signal when this no-output pattern repeats.

@@ -71,3 +71,4 @@ The application follows a three-layer desktop architecture:
 - Sprint 24: signed-build updater client integration through Rust-owned status/check/install/restart commands, release-helper updater config gating, and disabled-state messaging for unsigned or offline variants.
 - Sprint 25: optional macOS release signing and notarization plumbing, including Apple credential normalization and temporary App Store Connect API-key materialization inside the release helper.
 - Sprint 26: release publish-asset verification that validates staged checksums, expected variants, release indexes, and updater manifests before draft-release upload.
+- Sprint 27: side-by-side attachment conflict comparison that reuses the reviewed local and incoming preview commands, adds lightweight compare cues from conflict field diffs, and keeps the shell on the existing backend conflict payload.

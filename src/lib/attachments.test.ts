@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   attachmentHasInlinePreview,
+  summarizeAttachmentConflict,
   attachmentNeedsTaskReassignment,
   attachmentScopeSelectionsEqual,
   attachmentScopeStatus,
@@ -226,5 +227,89 @@ describe("attachments", () => {
         }),
       ),
     ).toBe(false);
+  });
+
+  it("summarizes attachment conflict review cues from field diffs", () => {
+    expect(
+      summarizeAttachmentConflict(
+        buildConflictSummary({
+          field_diffs: [],
+        }),
+      ),
+    ).toBe("same_content");
+
+    expect(
+      summarizeAttachmentConflict(
+        buildConflictSummary({
+          field_diffs: [
+            {
+              field: "file_name",
+              label: "File name",
+              local_value: "field-notes.pdf",
+              incoming_value: "field-notes-v2.pdf",
+            },
+          ],
+        }),
+      ),
+    ).toBe("rename_only");
+
+    expect(
+      summarizeAttachmentConflict(
+        buildConflictSummary({
+          field_diffs: [
+            {
+              field: "task_id",
+              label: "Task ID",
+              local_value: "task-1",
+              incoming_value: "task-2",
+            },
+          ],
+        }),
+      ),
+    ).toBe("scope_only");
+
+    expect(
+      summarizeAttachmentConflict(
+        buildConflictSummary({
+          field_diffs: [
+            {
+              field: "sha256",
+              label: "SHA-256",
+              local_value: "abc123",
+              incoming_value: "def456",
+            },
+          ],
+        }),
+      ),
+    ).toBe("content_changed");
+
+    expect(
+      summarizeAttachmentConflict(
+        buildConflictSummary({
+          field_diffs: [
+            {
+              field: "file_name",
+              label: "File name",
+              local_value: "field-notes.pdf",
+              incoming_value: "field-notes-v2.pdf",
+            },
+            {
+              field: "task_id",
+              label: "Task ID",
+              local_value: "task-1",
+              incoming_value: "task-2",
+            },
+          ],
+        }),
+      ),
+    ).toBe("metadata_changed");
+
+    expect(
+      summarizeAttachmentConflict(
+        buildConflictSummary({
+          incoming_attachment: null,
+        }),
+      ),
+    ).toBeNull();
   });
 });

@@ -171,6 +171,18 @@ Sprint 11 extends the stable offline-first core in four directions:
   - incoming open and reveal actions materialize a temporary verified file only when the reviewer explicitly asks for it
 - Conflict payloads for attachment records now include `incoming_attachment` metadata so the shell can inspect incoming files even when the local attachment row was deleted already.
 
+## Sprint 27 Extension: Attachment Compare Ergonomics
+
+- The conflict drawer can now open a single side-by-side compare view for attachment conflicts that still have both local and incoming metadata available.
+- Local and incoming previews now share the same loader helpers as the standalone preview buttons, so compare mode does not widen the attachment capability surface or fork the preview logic.
+- The shell derives localized compare guidance from stable conflict field keys and the existing attachment metadata:
+  - same content
+  - rename only
+  - task placement only
+  - metadata changed
+  - content changed
+- Compare mode also surfaces changed-field chips directly from `field_diffs[]`, keeping the backend as the source of truth for what changed while improving reviewer scan speed.
+
 ## Known Gaps
 
 - Attachment preview is intentionally bounded to images, PDFs, and text-like files. Other formats still fall back to explicit open and reveal actions.

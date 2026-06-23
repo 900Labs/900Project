@@ -123,6 +123,12 @@ type MessageKey =
   | "transfer.incomingValue"
   | "transfer.focusRecord"
   | "transfer.deletedState"
+  | "transfer.compareVersions"
+  | "transfer.attachmentSameContent"
+  | "transfer.attachmentContentChanged"
+  | "transfer.attachmentRenameOnly"
+  | "transfer.attachmentScopeOnly"
+  | "transfer.attachmentMetadataChanged"
   | "dialog.workspaceCreate"
   | "dialog.workspaceOpen"
   | "dialog.attachmentOpen"
@@ -285,6 +291,17 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.incomingValue": "Incoming value",
     "transfer.focusRecord": "Open local record",
     "transfer.deletedState": "Deleted",
+    "transfer.compareVersions": "Compare versions",
+    "transfer.attachmentSameContent":
+      "Both versions point to the same file contents.",
+    "transfer.attachmentContentChanged":
+      "The incoming attachment changes the stored file contents.",
+    "transfer.attachmentRenameOnly":
+      "Only the attachment name changed.",
+    "transfer.attachmentScopeOnly":
+      "Only the task placement changed.",
+    "transfer.attachmentMetadataChanged":
+      "Only attachment metadata changed.",
     "dialog.workspaceCreate": "Choose a new workspace file",
     "dialog.workspaceOpen": "Choose an existing workspace file",
     "dialog.attachmentOpen": "Choose a source file to attach",
@@ -438,6 +455,17 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.incomingValue": "Valeur entrante",
     "transfer.focusRecord": "Ouvrir l'enregistrement local",
     "transfer.deletedState": "Supprime",
+    "transfer.compareVersions": "Comparer versions",
+    "transfer.attachmentSameContent":
+      "Les deux versions pointent vers le meme contenu de fichier.",
+    "transfer.attachmentContentChanged":
+      "L'attachement entrant change le contenu du fichier stocke.",
+    "transfer.attachmentRenameOnly":
+      "Seul le nom du fichier a change.",
+    "transfer.attachmentScopeOnly":
+      "Seul le rattachement a la tache a change.",
+    "transfer.attachmentMetadataChanged":
+      "Seules les metadonnees de l'attachement ont change.",
     "dialog.workspaceCreate": "Choisir un nouveau fichier workspace",
     "dialog.workspaceOpen": "Choisir un fichier workspace existant",
     "dialog.attachmentOpen": "Choisir un fichier source a joindre",
@@ -593,6 +621,17 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.incomingValue": "Valor entrante",
     "transfer.focusRecord": "Abrir registro local",
     "transfer.deletedState": "Eliminado",
+    "transfer.compareVersions": "Comparar versiones",
+    "transfer.attachmentSameContent":
+      "Ambas versiones apuntan al mismo contenido de archivo.",
+    "transfer.attachmentContentChanged":
+      "El adjunto entrante cambia el contenido almacenado.",
+    "transfer.attachmentRenameOnly":
+      "Solo cambio el nombre del adjunto.",
+    "transfer.attachmentScopeOnly":
+      "Solo cambio la asignacion a la tarea.",
+    "transfer.attachmentMetadataChanged":
+      "Solo cambiaron los metadatos del adjunto.",
     "dialog.workspaceCreate": "Elegir un nuevo archivo de espacio",
     "dialog.workspaceOpen": "Elegir un archivo de espacio existente",
     "dialog.attachmentOpen": "Elegir un archivo fuente para adjuntar",
@@ -742,6 +781,17 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.incomingValue": "القيمة الواردة",
     "transfer.focusRecord": "فتح السجل المحلي",
     "transfer.deletedState": "محذوف",
+    "transfer.compareVersions": "قارن النسختين",
+    "transfer.attachmentSameContent":
+      "كلتا النسختين تشيران الى نفس محتوى الملف.",
+    "transfer.attachmentContentChanged":
+      "المرفق الوارد يغير محتوى الملف المخزن.",
+    "transfer.attachmentRenameOnly":
+      "تغير اسم المرفق فقط.",
+    "transfer.attachmentScopeOnly":
+      "تغير ربط المهمة فقط.",
+    "transfer.attachmentMetadataChanged":
+      "تغيرت بيانات المرفق فقط.",
     "dialog.workspaceCreate": "اختر ملف مساحة عمل جديدا",
     "dialog.workspaceOpen": "اختر ملف مساحة عمل موجودا",
     "dialog.attachmentOpen": "اختر ملفا لاضافته كمرفق",
@@ -895,6 +945,17 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.incomingValue": "Thamani inayoingia",
     "transfer.focusRecord": "Fungua rekodi ya hapa",
     "transfer.deletedState": "Imefutwa",
+    "transfer.compareVersions": "Linganisha matoleo",
+    "transfer.attachmentSameContent":
+      "Matoleo yote mawili yanaonyesha maudhui yale yale ya faili.",
+    "transfer.attachmentContentChanged":
+      "Kiambatisho kinachoingia kinabadilisha maudhui yaliyohifadhiwa.",
+    "transfer.attachmentRenameOnly":
+      "Jina la kiambatisho pekee ndilo limebadilika.",
+    "transfer.attachmentScopeOnly":
+      "Mahali pa task pekee ndilo limebadilika.",
+    "transfer.attachmentMetadataChanged":
+      "Metadata ya kiambatisho pekee ndiyo imebadilika.",
     "dialog.workspaceCreate": "Chagua faili mpya ya workspace",
     "dialog.workspaceOpen": "Chagua faili iliyopo ya workspace",
     "dialog.attachmentOpen": "Chagua faili chanzo cha kuambatisha",
@@ -1047,6 +1108,17 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.incomingValue": "आगमन मान",
     "transfer.focusRecord": "स्थानीय रिकॉर्ड खोलें",
     "transfer.deletedState": "हटाया गया",
+    "transfer.compareVersions": "Versions compare करें",
+    "transfer.attachmentSameContent":
+      "दोनों versions एक ही file content को दिखाती हैं।",
+    "transfer.attachmentContentChanged":
+      "Incoming attachment stored file content बदल देता है।",
+    "transfer.attachmentRenameOnly":
+      "सिर्फ attachment का नाम बदला है।",
+    "transfer.attachmentScopeOnly":
+      "सिर्फ task placement बदला है।",
+    "transfer.attachmentMetadataChanged":
+      "सिर्फ attachment metadata बदला है।",
     "dialog.workspaceCreate": "नई workspace फाइल चुनें",
     "dialog.workspaceOpen": "मौजूदा workspace फाइल चुनें",
     "dialog.attachmentOpen": "अटैच करने के लिए स्रोत फाइल चुनें",
