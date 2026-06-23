@@ -190,3 +190,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - For GitHub Actions, prefer a repo secret containing the raw App Store Connect `.p8` contents over a runner-specific path. Materialize `APPLE_API_KEY_CONTENT` into a temporary `AuthKey_<key-id>.p8` file only for the macOS child build process, then delete it immediately after `tauri build` exits.
 - Apple ID and App Store Connect API-key auth should stay explicit, mutually complete modes. If any field for one mode is present, fail fast on missing siblings instead of letting Tauri error later with a less actionable message.
 - Apple signing and notarization secrets should be scoped to the notarized macOS workflow step itself, not merely stripped before spawning the child build. If both API-key content and path are present, prefer the secret content so a stale runner-local path cannot override the reviewed CI credential.
+
+## Sprint 26 Release Asset Verification
+
+- Release workflow checklists are not enough once publish logic spans per-variant manifests, flattened asset copies, and optional updater metadata. Add a repo-owned verifier that can be run both in CI and locally so the release contract stays executable instead of drifting into prose.
+- Treat `release-index.json` and `latest.json` as derived artifacts that should be regenerated and then re-verified against staged files. If the publish directory can no longer prove its own manifests and updater payload, fail before touching the GitHub draft release.
+- The offline Windows suffix rule should be enforced again at publish verification time, not only during staging. Release invariants that matter to distribution should be checked at every layer where files can be renamed or copied.

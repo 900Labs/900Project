@@ -167,6 +167,15 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: node scripts/release/build-static-updater-json.js
 
+      - name: Verify published release assets
+        env:
+          DOWNLOADS_ROOT: release-downloads
+          ASSET_DIRECTORY: release-publish
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          SIGN_UPDATER: ${{ inputs.sign_updater }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: node scripts/release/verify-publish-assets.js
+
       - name: Ensure draft release exists
         env:
           GH_TOKEN: ${{ github.token }}

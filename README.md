@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository is in active delivery and has completed the Sprint 24 updater client integration slice. The current product slice includes:
+The repository is in active delivery and has completed the Sprint 26 release asset verification slice. The current product slice includes:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -57,6 +57,7 @@ The repository is in active delivery and has completed the Sprint 24 updater cli
 40. Inline local attachment preview plus incoming-side bundle attachment inspection inside the import conflict drawer, with backend-generated preview payloads and reviewed temporary materialization for incoming open and reveal actions.
 41. An in-app updater status, check, install, and restart surface for signed desktop builds, with explicit disabled-state messaging for unsigned/dev builds and the offline Windows installer variant.
 42. Optional macOS code-signing and notarization plumbing in the release workflow, supporting Apple ID or App Store Connect API-key authentication when maintainer credentials are configured.
+43. Release publish-asset verification that checks per-variant manifests, artifact checksums and sizes, `release-index.json`, and `latest.json` before a draft GitHub release upload proceeds.
 
 ## Core Decisions Already Locked
 
@@ -129,13 +130,14 @@ The repository is in active delivery and has completed the Sprint 24 updater cli
 - [Sprint 23 implementation notes](docs/sprints/sprint-23-attachment-preview-inspection.md)
 - [Sprint 24 implementation notes](docs/sprints/sprint-24-updater-client-integration.md)
 - [Sprint 25 implementation notes](docs/sprints/sprint-25-macos-notarization-plumbing.md)
+- [Sprint 26 implementation notes](docs/sprints/sprint-26-release-asset-verification.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
 
 ## Near-Term Milestones
 
-- Post-v1.1 polish: the first maintainer-verified notarized macOS release run plus any follow-on attachment merge ergonomics beyond the new inline preview, incoming-side inspection, and updater client surface.
+- Post-v1.1 polish: the first maintainer-verified notarized macOS release run on top of the new publish-asset verification layer, plus any follow-on attachment merge ergonomics beyond the new inline preview, incoming-side inspection, and updater client surface.
 
 ## Delivery Workflow
 
