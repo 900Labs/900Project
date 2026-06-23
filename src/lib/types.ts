@@ -516,7 +516,11 @@ export interface ConflictSummary {
   field_diffs: ConflictFieldDiff[];
 }
 
-export type ImportConflictResolutionStrategy = "keep_local" | "use_incoming";
+export type ImportConflictResolutionStrategy =
+  | "keep_local"
+  | "use_incoming"
+  | "keep_local_file"
+  | "use_incoming_file";
 
 export interface ImportConflictResolution {
   entity_type: string;

@@ -110,7 +110,9 @@ type MessageKey =
   | "transfer.importGuidance"
   | "transfer.importEmpty"
   | "transfer.keepLocal"
+  | "transfer.keepLocalFile"
   | "transfer.useIncoming"
+  | "transfer.useIncomingFile"
   | "transfer.applyResolutions"
   | "transfer.resolutionProgress"
   | "transfer.resolutionReady"
@@ -275,7 +277,9 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.importEmpty":
       "Bundle import results and conflict summaries appear here.",
     "transfer.keepLocal": "Keep local",
+    "transfer.keepLocalFile": "Keep local file",
     "transfer.useIncoming": "Use incoming",
+    "transfer.useIncomingFile": "Use incoming file",
     "transfer.applyResolutions": "Retry import with selections",
     "transfer.resolutionProgress": "conflicts selected",
     "transfer.resolutionReady":
@@ -439,7 +443,9 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.importEmpty":
       "Les resultats d'import et les resumes de conflit apparaissent ici.",
     "transfer.keepLocal": "Garder local",
+    "transfer.keepLocalFile": "Garder le fichier local",
     "transfer.useIncoming": "Utiliser entrant",
+    "transfer.useIncomingFile": "Utiliser le fichier entrant",
     "transfer.applyResolutions": "Relancer l'import avec les choix",
     "transfer.resolutionProgress": "conflits selectionnes",
     "transfer.resolutionReady":
@@ -605,7 +611,9 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.importEmpty":
       "Los resultados de importacion y los resumenes de conflicto apareceran aqui.",
     "transfer.keepLocal": "Conservar local",
+    "transfer.keepLocalFile": "Conservar archivo local",
     "transfer.useIncoming": "Usar entrante",
+    "transfer.useIncomingFile": "Usar archivo entrante",
     "transfer.applyResolutions": "Reintentar importacion con decisiones",
     "transfer.resolutionProgress": "conflictos seleccionados",
     "transfer.resolutionReady":
@@ -767,7 +775,9 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "اختر ادناه الاحتفاظ بالمحلي او استخدام الوارد ثم اعد نفس الاستيراد لتطبيق كل القرارات في معاملة واحدة.",
     "transfer.importEmpty": "ستظهر هنا نتائج الاستيراد وملخصات التعارض.",
     "transfer.keepLocal": "الاحتفاظ بالمحلي",
+    "transfer.keepLocalFile": "الاحتفاظ بالملف المحلي",
     "transfer.useIncoming": "استخدام الوارد",
+    "transfer.useIncomingFile": "استخدام الملف الوارد",
     "transfer.applyResolutions": "اعادة الاستيراد بالاختيارات",
     "transfer.resolutionProgress": "تعارضات محددة",
     "transfer.resolutionReady":
@@ -929,7 +939,9 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.importEmpty":
       "Matokeo ya uingizaji na muhtasari wa migongano yataonekana hapa.",
     "transfer.keepLocal": "Baki na ya hapa",
+    "transfer.keepLocalFile": "Baki na faili ya hapa",
     "transfer.useIncoming": "Tumia inayoingia",
+    "transfer.useIncomingFile": "Tumia faili inayoingia",
     "transfer.applyResolutions": "Rudia uingizaji na maamuzi",
     "transfer.resolutionProgress": "migongano imechaguliwa",
     "transfer.resolutionReady":
@@ -1092,7 +1104,9 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.importEmpty":
       "Bundle import परिणाम और conflict summaries यहां दिखाई देंगे।",
     "transfer.keepLocal": "Local रखें",
+    "transfer.keepLocalFile": "Local file रखें",
     "transfer.useIncoming": "Incoming लें",
+    "transfer.useIncomingFile": "Incoming file लें",
     "transfer.applyResolutions": "चुने गए actions के साथ import दोबारा चलाएं",
     "transfer.resolutionProgress": "conflicts selected",
     "transfer.resolutionReady":

@@ -75,21 +75,22 @@ describe("import resolution helpers", () => {
 
   it("builds backend-ready resolution payloads in conflict order", () => {
     const selections: ImportResolutionSelections = {
-      [conflictResolutionKey(conflicts[0])]: "keep_local" satisfies ImportConflictResolutionStrategy,
+      [conflictResolutionKey(conflicts[1])]:
+        "keep_local_file" satisfies ImportConflictResolutionStrategy,
       [conflictResolutionKey(conflicts[2])]:
         "use_incoming" satisfies ImportConflictResolutionStrategy
     };
 
     expect(buildImportConflictResolutions(conflicts, selections)).toEqual([
       {
-        entity_type: "tasks",
-        entity_id: "task-1",
+        entity_type: "attachments",
+        entity_id: "attachment-1",
         reason: "edit_vs_edit",
-        local_version: 2,
-        incoming_version: 3,
-        local_change_id: "local-task-1-v2",
-        incoming_change_id: "incoming-task-1-v3",
-        strategy: "keep_local"
+        local_version: 4,
+        incoming_version: 5,
+        local_change_id: "local-attachment-1-v4",
+        incoming_change_id: "incoming-attachment-1-v5",
+        strategy: "keep_local_file"
       },
       {
         entity_type: "tasks",

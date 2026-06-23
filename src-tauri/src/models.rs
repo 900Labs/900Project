@@ -560,6 +560,8 @@ pub struct ImportProjectBundleRequest {
 pub enum ImportConflictResolutionStrategy {
     KeepLocal,
     UseIncoming,
+    KeepLocalFile,
+    UseIncomingFile,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

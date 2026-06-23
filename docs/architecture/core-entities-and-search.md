@@ -94,7 +94,7 @@ The current Tauri command families available to the frontend are:
 - `export_project_bundle`
 - `import_project_bundle`
 
-These commands are registered in [`src-tauri/src/lib.rs`](/Users/samirusani/Desktop/Codex/900Labs/900Project/src-tauri/src/lib.rs) and implemented in [`src-tauri/src/commands.rs`](/Users/samirusani/Desktop/Codex/900Labs/900Project/src-tauri/src/commands.rs).
+These commands are registered in `src-tauri/src/lib.rs` and implemented in `src-tauri/src/commands.rs`.
 
 ## Contract Notes
 
@@ -128,7 +128,7 @@ This is still an early foundation rather than a final merge engine, but the cont
 
 ## Frontend Shape
 
-The current UI shell in [`src/App.svelte`](/Users/samirusani/Desktop/Codex/900Labs/900Project/src/App.svelte) is a foundation console, not the final product surface. It exists to exercise the domain contracts end to end and should be treated as temporary product scaffolding.
+The current UI shell in `src/App.svelte` is a foundation console, not the final product surface. It exists to exercise the domain contracts end to end and should be treated as temporary product scaffolding.
 
 The current frontend responsibilities are:
 

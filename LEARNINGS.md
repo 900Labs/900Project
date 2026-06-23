@@ -202,3 +202,11 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Side-by-side attachment review should stay derived from the existing conflict payload. Reusing backend-authored `field_diffs` and attachment preview commands is safer than inventing a second compare-specific IPC contract.
 - Compare mode should share the same preview loader helpers as the single-preview buttons. That keeps caching, error handling, and capability boundaries aligned instead of letting local and incoming compare paths drift.
 - In this Codex desktop environment, targeted `./node_modules/.bin/vitest run src/lib/attachments.test.ts src/lib/i18n.test.ts` again stayed silent until manual termination. Kill hung validation processes explicitly and rely on CI or a normal terminal for the authoritative frontend signal when this no-output pattern repeats.
+
+## Sprint 28 Attachment Hybrid Resolution
+
+- Hybrid attachment merge should stay attachment-specific and field-bucketed. Mixing local and incoming state generically across all entities is far riskier than a narrow file-versus-details split for attachments.
+- Backend validation must own hybrid eligibility, not just the shell. The UI can hide unsupported strategies, but Rust still needs to reject hybrid requests that are not live attachment edit conflicts with both content and metadata divergence.
+- For attachments, treat `sha256`, `byte_size`, and `media_type` as one content-coupled file unit. Hybrid merge should not let those fields drift apart from each other.
+- Sprint notes and architecture docs should use repo-relative or inline code paths, not local absolute filesystem links. Open-source docs need to survive outside one machine.
+- In this Codex desktop environment, targeted `./node_modules/.bin/vitest run src/lib/attachments.test.ts src/lib/import-resolutions.test.ts src/lib/i18n.test.ts` again produced no output until manual termination. Clean up the stuck process and defer to CI or a normal terminal for the authoritative frontend result when that pattern recurs.

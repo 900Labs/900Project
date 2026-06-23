@@ -390,6 +390,7 @@ small,
 
 .conflict-actions {
   min-width: 13rem;
+  max-width: 34rem;
   justify-content: flex-end;
 }
 

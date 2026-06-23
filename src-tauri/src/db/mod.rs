@@ -3544,6 +3544,106 @@ fn validate_import_resolution(
     Ok(())
 }
 
+fn prepare_attachment_resolution_record(
+    mut record: AttachmentRecord,
+    version: i64,
+    local_device_id: &str,
+    now: i64,
+) -> AttachmentRecord {
+    record.device_id = local_device_id.to_string();
+    record.version = version;
+    record.updated_by = None;
+    record.updated_at = now;
+    record
+}
+
+fn attachment_has_content_changes(local: &AttachmentRecord, incoming: &AttachmentRecord) -> bool {
+    local.sha256 != incoming.sha256
+        || local.byte_size != incoming.byte_size
+        || local.media_type != incoming.media_type
+}
+
+fn attachment_has_metadata_changes(local: &AttachmentRecord, incoming: &AttachmentRecord) -> bool {
+    local.file_name != incoming.file_name || local.task_id != incoming.task_id
+}
+
+fn attachment_supports_hybrid_resolution(
+    local: &AttachmentRecord,
+    incoming: &AttachmentRecord,
+    reason: &str,
+    local_operation: Option<&str>,
+    incoming_operation: Option<&str>,
+) -> bool {
+    reason == "edit_vs_edit"
+        && local.deleted_at.is_none()
+        && incoming.deleted_at.is_none()
+        && local_operation != Some("delete")
+        && incoming_operation != Some("delete")
+        && attachment_has_content_changes(local, incoming)
+        && attachment_has_metadata_changes(local, incoming)
+}
+
+fn resolve_attachment_conflict_record(
+    local: &AttachmentRecord,
+    incoming: &AttachmentRecord,
+    strategy: &ImportConflictResolutionStrategy,
+    reason: &str,
+    local_operation: Option<&str>,
+    incoming_operation: Option<&str>,
+    version: i64,
+    local_device_id: &str,
+    now: i64,
+) -> Result<AttachmentRecord, AppError> {
+    let resolved = match strategy {
+        ImportConflictResolutionStrategy::KeepLocal => {
+            prepare_attachment_resolution_record(local.clone(), version, local_device_id, now)
+        }
+        ImportConflictResolutionStrategy::UseIncoming => {
+            prepare_attachment_resolution_record(incoming.clone(), version, local_device_id, now)
+        }
+        ImportConflictResolutionStrategy::KeepLocalFile => {
+            if !attachment_supports_hybrid_resolution(
+                local,
+                incoming,
+                reason,
+                local_operation,
+                incoming_operation,
+            ) {
+                return Err(AppError::InvalidInput(
+                    "attachment hybrid resolution requires live edit conflicts with both file and metadata differences".into(),
+                ));
+            }
+
+            let mut merged = incoming.clone();
+            merged.media_type = local.media_type.clone();
+            merged.byte_size = local.byte_size;
+            merged.sha256 = local.sha256.clone();
+            prepare_attachment_resolution_record(merged, version, local_device_id, now)
+        }
+        ImportConflictResolutionStrategy::UseIncomingFile => {
+            if !attachment_supports_hybrid_resolution(
+                local,
+                incoming,
+                reason,
+                local_operation,
+                incoming_operation,
+            ) {
+                return Err(AppError::InvalidInput(
+                    "attachment hybrid resolution requires live edit conflicts with both file and metadata differences".into(),
+                ));
+            }
+
+            let mut merged = local.clone();
+            merged.media_type = incoming.media_type.clone();
+            merged.byte_size = incoming.byte_size;
+            merged.sha256 = incoming.sha256.clone();
+            prepare_attachment_resolution_record(merged, version, local_device_id, now)
+        }
+    };
+
+    Ok(resolved)
+}
+
 #[derive(Debug, Clone)]
 struct ConflictRecordField {
     field: &'static str,
@@ -4052,6 +4152,13 @@ where
                         })?
                     }
                     ImportConflictResolutionStrategy::UseIncoming => incoming_record.clone(),
+                    ImportConflictResolutionStrategy::KeepLocalFile
+                    | ImportConflictResolutionStrategy::UseIncomingFile => {
+                        return Err(AppError::InvalidInput(format!(
+                            "attachment hybrid resolution is only supported for attachments, not {}:{}",
+                            entity_type, entity_id
+                        )));
+                    }
                 };
                 let resolved_record =
                     prepare_resolved_record(base_record, resolution_version, device_id, now);
@@ -4503,34 +4610,112 @@ fn merge_attachment_record(
     resolved_entity_count: &mut usize,
 ) -> Result<(), AppError> {
     let local_version = existing_entity_version(connection, "attachments", &attachment.id)?;
-    merge_entity(
-        connection,
-        "attachments",
-        &attachment.id,
-        attachment.version,
-        incoming_history,
-        local_version.is_some(),
-        local_version,
-        attachment,
-        |connection| fetch_attachment_record(connection, &attachment.id),
-        |record, version, local_device_id, now| AttachmentRecord {
-            device_id: local_device_id.to_string(),
-            version,
-            updated_by: None,
-            updated_at: now,
-            ..record
-        },
-        upsert_attachment_record,
-        preview_attachment_record,
-        resolution,
-        used_resolutions,
-        device_id,
-        conflicts,
-        applied_entity_count,
-        skipped_entity_count,
-        imported_change_log_count,
-        resolved_entity_count,
-    )
+    let incoming_history = incoming_history.cloned().unwrap_or_default();
+    let local_history = fetch_change_log_history(connection, "attachments", &attachment.id)?;
+
+    match decide_merge(&local_history, &incoming_history, local_version.is_some()) {
+        MergeDecision::ApplyFrom(index) => {
+            upsert_attachment_record(connection, attachment)?;
+            for entry in incoming_history.iter().skip(index) {
+                insert_change_log_record(connection, entry)?;
+                *imported_change_log_count += 1;
+            }
+            *applied_entity_count += 1;
+        }
+        MergeDecision::Skip => {
+            *skipped_entity_count += 1;
+        }
+        MergeDecision::Conflict(reason) => {
+            let local_latest = local_history.last();
+            let incoming_latest = incoming_history.last();
+            let conflict_local_version = local_version_from_history(&local_history, local_version);
+            let local_change_id = local_latest.map(|entry| entry.id.as_str());
+            let incoming_change_id = incoming_latest.map(|entry| entry.id.as_str());
+            let local_operation = local_latest.map(|entry| entry.operation.clone());
+            let incoming_operation = incoming_latest.map(|entry| entry.operation.clone());
+            let local_record = if local_version.is_some() {
+                Some(fetch_attachment_record(connection, &attachment.id)?)
+            } else {
+                None
+            };
+            let local_preview = local_record
+                .as_ref()
+                .map(|record| preview_attachment_record(connection, record))
+                .transpose()?;
+            let incoming_preview = preview_attachment_record(connection, attachment)?;
+
+            if let Some(resolution) = resolution {
+                validate_import_resolution(
+                    resolution,
+                    "attachments",
+                    &attachment.id,
+                    &reason,
+                    conflict_local_version,
+                    attachment.version,
+                    local_change_id,
+                    incoming_change_id,
+                )?;
+
+                let local_record = local_record.ok_or_else(|| {
+                    AppError::InvalidInput(format!(
+                        "local attachment no longer exists for attachments:{}",
+                        attachment.id
+                    ))
+                })?;
+                let now = now_ms();
+                let resolution_version =
+                    next_resolution_version(&local_history, attachment.version, local_version);
+                let resolved_record = resolve_attachment_conflict_record(
+                    &local_record,
+                    attachment,
+                    &resolution.strategy,
+                    &reason,
+                    local_operation.as_deref(),
+                    incoming_operation.as_deref(),
+                    resolution_version,
+                    device_id,
+                    now,
+                )?;
+                upsert_attachment_record(connection, &resolved_record)?;
+
+                let field_changes = merge_resolution_field_changes(
+                    resolution,
+                    &reason,
+                    local_change_id,
+                    conflict_local_version,
+                    incoming_change_id,
+                    attachment.version,
+                );
+                append_change_log(
+                    connection,
+                    "attachments",
+                    &attachment.id,
+                    "update",
+                    Some(&field_changes),
+                    device_id,
+                    resolution_version,
+                )?;
+                used_resolutions.insert(history_key("attachments", &attachment.id));
+                *resolved_entity_count += 1;
+            } else {
+                conflicts.push(build_conflict_summary(
+                    "attachments",
+                    &attachment.id,
+                    reason,
+                    conflict_local_version,
+                    attachment.version,
+                    local_change_id,
+                    incoming_change_id,
+                    local_operation.as_deref(),
+                    incoming_operation.as_deref(),
+                    local_preview.as_ref(),
+                    &incoming_preview,
+                ));
+            }
+        }
+    }
+
+    Ok(())
 }
 
 fn existing_entity_version(
@@ -8230,6 +8415,160 @@ mod tests {
         TeamMemberCreateRequest, TimerStartRequest, TimerStopRequest, WorkspaceBackupRequest,
     };
 
+    fn seed_attachment_conflict_fixture() -> (
+        TempDir,
+        WorkspaceDatabase,
+        WorkspaceDatabase,
+        String,
+        String,
+        String,
+        String,
+    ) {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let source_workspace = temp_dir.path().join("source.sqlite");
+        let target_workspace = temp_dir.path().join("target.sqlite");
+        let source = WorkspaceDatabase::create(&source_workspace, false, None).expect("source db");
+        let target = WorkspaceDatabase::create(&target_workspace, false, None).expect("target db");
+
+        let project = source
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Attachment merge".into(),
+                    description: Some("Hybrid resolution fixture".into()),
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-a",
+            )
+            .expect("create project");
+        let local_task = source
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Local task".into(),
+                    description: None,
+                    status: Some("todo".into()),
+                    priority: Some("medium".into()),
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-a",
+            )
+            .expect("create local task");
+        let incoming_task = source
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Incoming task".into(),
+                    description: None,
+                    status: Some("todo".into()),
+                    priority: Some("medium".into()),
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-a",
+            )
+            .expect("create incoming task");
+
+        let source_file = temp_dir.path().join("base-attachment.txt");
+        fs::write(&source_file, "base attachment").expect("write base attachment");
+        let attachment = source
+            .create_attachment(
+                AttachmentCreateRequest {
+                    project_id: project.id.clone(),
+                    task_id: Some(local_task.id.clone()),
+                    source_path: source_file.display().to_string(),
+                    file_name: Some("base-attachment.txt".into()),
+                },
+                "device-a",
+            )
+            .expect("create base attachment");
+
+        let initial_bundle = temp_dir.path().join("initial-attachments.900proj");
+        source
+            .export_project_bundle(ExportProjectBundleRequest {
+                project_id: project.id.clone(),
+                output_path: initial_bundle.display().to_string(),
+            })
+            .expect("export initial attachment bundle");
+        target
+            .import_project_bundle(
+                ImportProjectBundleRequest {
+                    input_path: initial_bundle.display().to_string(),
+                    resolutions: Vec::new(),
+                },
+                "device-target",
+            )
+            .expect("seed target workspace");
+
+        (
+            temp_dir,
+            source,
+            target,
+            project.id,
+            local_task.id,
+            incoming_task.id,
+            attachment.id,
+        )
+    }
+
+    fn mutate_attachment_for_conflict(
+        db: &WorkspaceDatabase,
+        attachment_id: &str,
+        file_name: &str,
+        task_id: Option<&str>,
+        bytes: &[u8],
+        device_id: &str,
+    ) {
+        let mut connection = db.writer.lock().expect("lock writer");
+        let transaction = connection.transaction().expect("start attachment mutation");
+        let existing = super::fetch_attachment_record(&transaction, attachment_id)
+            .expect("fetch attachment for mutation");
+        let version = existing.version + 1;
+        let now = super::now_ms();
+        let sha256 = super::sha256_hex(bytes);
+        let updated = AttachmentRecord {
+            task_id: task_id.map(str::to_owned),
+            file_name: file_name.into(),
+            media_type: Some("text/plain".into()),
+            byte_size: bytes.len() as i64,
+            sha256: sha256.clone(),
+            device_id: device_id.into(),
+            version,
+            updated_by: None,
+            updated_at: now,
+            ..existing
+        };
+        super::upsert_attachment_record(&transaction, &updated).expect("upsert mutated attachment");
+        super::append_change_log(
+            &transaction,
+            "attachments",
+            attachment_id,
+            "update",
+            Some(&serde_json::json!({
+                "project_id": updated.project_id,
+                "task_id": updated.task_id,
+                "file_name": updated.file_name,
+                "media_type": updated.media_type,
+                "byte_size": updated.byte_size,
+                "sha256": updated.sha256
+            })),
+            device_id,
+            version,
+        )
+        .expect("append attachment change log");
+        super::write_attachment_blob(&db.path, &sha256, bytes)
+            .expect("write mutated attachment blob");
+        transaction.commit().expect("commit attachment mutation");
+    }
+
     #[test]
     fn creates_hierarchy_search_and_supporting_entities() {
         let temp_dir = TempDir::new().expect("temp dir");
@@ -10465,6 +10804,250 @@ mod tests {
             )
             .expect("repeat resolved import");
         assert!(repeat_import.conflicts.is_empty());
+    }
+
+    #[test]
+    fn resolves_attachment_conflicts_by_keeping_local_file_and_using_incoming_details() {
+        let (temp_dir, source, target, project_id, local_task_id, incoming_task_id, attachment_id) =
+            seed_attachment_conflict_fixture();
+
+        mutate_attachment_for_conflict(
+            &target,
+            &attachment_id,
+            "local-review.txt",
+            Some(local_task_id.as_str()),
+            b"local attachment bytes",
+            "device-b",
+        );
+        let local_attachment = target
+            .fetch_attachment(&attachment_id)
+            .expect("fetch local attachment");
+
+        mutate_attachment_for_conflict(
+            &source,
+            &attachment_id,
+            "incoming-review.txt",
+            Some(incoming_task_id.as_str()),
+            b"incoming attachment bytes",
+            "device-a",
+        );
+
+        let updated_bundle = temp_dir.path().join("attachment-hybrid-local-file.900proj");
+        source
+            .export_project_bundle(ExportProjectBundleRequest {
+                project_id: project_id.clone(),
+                output_path: updated_bundle.display().to_string(),
+            })
+            .expect("export updated attachment bundle");
+
+        let conflict = target
+            .import_project_bundle(
+                ImportProjectBundleRequest {
+                    input_path: updated_bundle.display().to_string(),
+                    resolutions: Vec::new(),
+                },
+                "device-target",
+            )
+            .expect("detect attachment conflict");
+        let resolution = conflict
+            .conflicts
+            .iter()
+            .find(|entry| entry.entity_type == "attachments" && entry.entity_id == attachment_id)
+            .cloned()
+            .expect("attachment conflict");
+
+        let resolved = target
+            .import_project_bundle(
+                ImportProjectBundleRequest {
+                    input_path: updated_bundle.display().to_string(),
+                    resolutions: vec![ImportConflictResolution {
+                        entity_type: resolution.entity_type.clone(),
+                        entity_id: resolution.entity_id.clone(),
+                        reason: resolution.reason.clone(),
+                        local_version: resolution.local_version,
+                        incoming_version: resolution.incoming_version,
+                        local_change_id: resolution.local_change_id.clone(),
+                        incoming_change_id: resolution.incoming_change_id.clone(),
+                        strategy: ImportConflictResolutionStrategy::KeepLocalFile,
+                    }],
+                },
+                "device-target",
+            )
+            .expect("resolve attachment conflict");
+        assert!(resolved.conflicts.is_empty());
+        assert_eq!(resolved.resolved_entity_count, 1);
+
+        let imported_attachment = target
+            .fetch_attachment(&attachment_id)
+            .expect("fetch resolved attachment");
+        assert_eq!(imported_attachment.file_name, "incoming-review.txt");
+        assert_eq!(
+            imported_attachment.task_id.as_deref(),
+            Some(incoming_task_id.as_str())
+        );
+        assert_eq!(imported_attachment.sha256, local_attachment.sha256);
+        assert_eq!(imported_attachment.byte_size, local_attachment.byte_size);
+        assert_eq!(
+            imported_attachment.storage_path,
+            local_attachment.storage_path
+        );
+        assert!(fs::metadata(&imported_attachment.storage_path).is_ok());
+    }
+
+    #[test]
+    fn resolves_attachment_conflicts_by_using_incoming_file_and_keeping_local_details() {
+        let (temp_dir, source, target, project_id, local_task_id, incoming_task_id, attachment_id) =
+            seed_attachment_conflict_fixture();
+
+        mutate_attachment_for_conflict(
+            &target,
+            &attachment_id,
+            "local-review.txt",
+            Some(local_task_id.as_str()),
+            b"local attachment bytes",
+            "device-b",
+        );
+
+        mutate_attachment_for_conflict(
+            &source,
+            &attachment_id,
+            "incoming-review.txt",
+            Some(incoming_task_id.as_str()),
+            b"incoming attachment bytes",
+            "device-a",
+        );
+        let incoming_attachment = source
+            .fetch_attachment(&attachment_id)
+            .expect("fetch incoming attachment");
+
+        let updated_bundle = temp_dir
+            .path()
+            .join("attachment-hybrid-incoming-file.900proj");
+        source
+            .export_project_bundle(ExportProjectBundleRequest {
+                project_id: project_id.clone(),
+                output_path: updated_bundle.display().to_string(),
+            })
+            .expect("export updated attachment bundle");
+
+        let conflict = target
+            .import_project_bundle(
+                ImportProjectBundleRequest {
+                    input_path: updated_bundle.display().to_string(),
+                    resolutions: Vec::new(),
+                },
+                "device-target",
+            )
+            .expect("detect attachment conflict");
+        let resolution = conflict
+            .conflicts
+            .iter()
+            .find(|entry| entry.entity_type == "attachments" && entry.entity_id == attachment_id)
+            .cloned()
+            .expect("attachment conflict");
+
+        let resolved = target
+            .import_project_bundle(
+                ImportProjectBundleRequest {
+                    input_path: updated_bundle.display().to_string(),
+                    resolutions: vec![ImportConflictResolution {
+                        entity_type: resolution.entity_type.clone(),
+                        entity_id: resolution.entity_id.clone(),
+                        reason: resolution.reason.clone(),
+                        local_version: resolution.local_version,
+                        incoming_version: resolution.incoming_version,
+                        local_change_id: resolution.local_change_id.clone(),
+                        incoming_change_id: resolution.incoming_change_id.clone(),
+                        strategy: ImportConflictResolutionStrategy::UseIncomingFile,
+                    }],
+                },
+                "device-target",
+            )
+            .expect("resolve attachment conflict");
+        assert!(resolved.conflicts.is_empty());
+        assert_eq!(resolved.resolved_entity_count, 1);
+
+        let imported_attachment = target
+            .fetch_attachment(&attachment_id)
+            .expect("fetch resolved attachment");
+        assert_eq!(imported_attachment.file_name, "local-review.txt");
+        assert_eq!(
+            imported_attachment.task_id.as_deref(),
+            Some(local_task_id.as_str())
+        );
+        assert_eq!(imported_attachment.sha256, incoming_attachment.sha256);
+        assert_eq!(imported_attachment.byte_size, incoming_attachment.byte_size);
+        assert!(fs::metadata(&imported_attachment.storage_path).is_ok());
+    }
+
+    #[test]
+    fn rejects_attachment_hybrid_resolution_without_both_content_and_metadata_changes() {
+        let (temp_dir, source, target, project_id, local_task_id, incoming_task_id, attachment_id) =
+            seed_attachment_conflict_fixture();
+
+        let shared_bytes = b"shared metadata-only attachment bytes";
+        mutate_attachment_for_conflict(
+            &target,
+            &attachment_id,
+            "local-name.txt",
+            Some(local_task_id.as_str()),
+            shared_bytes,
+            "device-b",
+        );
+        mutate_attachment_for_conflict(
+            &source,
+            &attachment_id,
+            "incoming-name.txt",
+            Some(incoming_task_id.as_str()),
+            shared_bytes,
+            "device-a",
+        );
+
+        let updated_bundle = temp_dir.path().join("attachment-hybrid-reject.900proj");
+        source
+            .export_project_bundle(ExportProjectBundleRequest {
+                project_id: project_id.clone(),
+                output_path: updated_bundle.display().to_string(),
+            })
+            .expect("export updated attachment bundle");
+
+        let conflict = target
+            .import_project_bundle(
+                ImportProjectBundleRequest {
+                    input_path: updated_bundle.display().to_string(),
+                    resolutions: Vec::new(),
+                },
+                "device-target",
+            )
+            .expect("detect attachment conflict");
+        let resolution = conflict
+            .conflicts
+            .iter()
+            .find(|entry| entry.entity_type == "attachments" && entry.entity_id == attachment_id)
+            .cloned()
+            .expect("attachment conflict");
+
+        let error = target
+            .import_project_bundle(
+                ImportProjectBundleRequest {
+                    input_path: updated_bundle.display().to_string(),
+                    resolutions: vec![ImportConflictResolution {
+                        entity_type: resolution.entity_type.clone(),
+                        entity_id: resolution.entity_id.clone(),
+                        reason: resolution.reason.clone(),
+                        local_version: resolution.local_version,
+                        incoming_version: resolution.incoming_version,
+                        local_change_id: resolution.local_change_id.clone(),
+                        incoming_change_id: resolution.incoming_change_id.clone(),
+                        strategy: ImportConflictResolutionStrategy::KeepLocalFile,
+                    }],
+                },
+                "device-target",
+            )
+            .expect_err("metadata-only hybrid resolution should be rejected");
+        assert!(error
+            .to_string()
+            .contains("attachment hybrid resolution requires"));
     }
 }
 
