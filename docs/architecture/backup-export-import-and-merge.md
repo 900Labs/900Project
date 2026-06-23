@@ -192,8 +192,19 @@ This is the first concrete step from "sync-ready" architecture toward real multi
   - `task_id`
 - Resolution application and change-log recording stay transactional and still write one local merge-resolution `update` entry after the final chosen record is applied.
 
+## Sprint 29 Extension: Attachment-Aware Bulk Resolution Groups
+
+- Grouped import-review toolbars can still apply keep-local or use-incoming to every conflict in the selected reason bucket.
+- For reason groups that include eligible attachment edit conflicts, the same toolbar can now also apply:
+  - keep local file
+  - use incoming file
+- These grouped hybrid actions do not widen the backend merge contract. Instead, the frontend now skips conflicts that cannot legally accept the chosen strategy:
+  - task, project, label, milestone, and dependency conflicts are ignored for attachment-only hybrid strategies
+  - attachment conflicts that are delete-vs-edit or metadata-only are also ignored
+- The final payload sent back to Rust still contains only explicit per-conflict decisions, and the backend still re-validates each selected strategy against the reviewed conflict fingerprint before committing anything.
+
 ## Follow-on Work
 
 - Future sync and bundle work should keep the same local-only table boundary and avoid collapsing temporary local state into portable history.
 - Sprint 18 intentionally resolves the current bundle against the local workspace. It does not yet create a full cross-device merge lineage that would automatically propagate the same decision into future divergent bundles from another device.
-- Attachment-aware merge decisions remain intentionally bounded. Sprint 28 adds only the file-versus-details hybrid for live attachment edit conflicts; it does not open arbitrary per-field mixing across entities.
+- Attachment-aware merge decisions remain intentionally bounded. Sprint 29 adds grouped application of the existing file-versus-details hybrid for eligible attachment conflicts; it does not open arbitrary per-field mixing across entities.

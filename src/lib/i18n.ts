@@ -113,6 +113,7 @@ type MessageKey =
   | "transfer.keepLocalFile"
   | "transfer.useIncoming"
   | "transfer.useIncomingFile"
+  | "transfer.bulkHybridAttachmentHint"
   | "transfer.applyResolutions"
   | "transfer.resolutionProgress"
   | "transfer.resolutionReady"
@@ -280,6 +281,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.keepLocalFile": "Keep local file",
     "transfer.useIncoming": "Use incoming",
     "transfer.useIncomingFile": "Use incoming file",
+    "transfer.bulkHybridAttachmentHint":
+      "File-level bulk actions apply only to eligible attachment conflicts in this group.",
     "transfer.applyResolutions": "Retry import with selections",
     "transfer.resolutionProgress": "conflicts selected",
     "transfer.resolutionReady":
@@ -446,6 +449,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.keepLocalFile": "Garder le fichier local",
     "transfer.useIncoming": "Utiliser entrant",
     "transfer.useIncomingFile": "Utiliser le fichier entrant",
+    "transfer.bulkHybridAttachmentHint":
+      "Les actions de groupe sur le fichier ne s'appliquent qu'aux conflits de piece jointe eligibles dans ce groupe.",
     "transfer.applyResolutions": "Relancer l'import avec les choix",
     "transfer.resolutionProgress": "conflits selectionnes",
     "transfer.resolutionReady":
@@ -614,6 +619,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.keepLocalFile": "Conservar archivo local",
     "transfer.useIncoming": "Usar entrante",
     "transfer.useIncomingFile": "Usar archivo entrante",
+    "transfer.bulkHybridAttachmentHint":
+      "Las acciones masivas a nivel de archivo solo se aplican a conflictos de adjuntos elegibles en este grupo.",
     "transfer.applyResolutions": "Reintentar importacion con decisiones",
     "transfer.resolutionProgress": "conflictos seleccionados",
     "transfer.resolutionReady":
@@ -778,6 +785,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.keepLocalFile": "الاحتفاظ بالملف المحلي",
     "transfer.useIncoming": "استخدام الوارد",
     "transfer.useIncomingFile": "استخدام الملف الوارد",
+    "transfer.bulkHybridAttachmentHint":
+      "تنطبق اجراءات الملفات المجمعة فقط على تعارضات المرفقات المؤهلة داخل هذه المجموعة.",
     "transfer.applyResolutions": "اعادة الاستيراد بالاختيارات",
     "transfer.resolutionProgress": "تعارضات محددة",
     "transfer.resolutionReady":
@@ -942,6 +951,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.keepLocalFile": "Baki na faili ya hapa",
     "transfer.useIncoming": "Tumia inayoingia",
     "transfer.useIncomingFile": "Tumia faili inayoingia",
+    "transfer.bulkHybridAttachmentHint":
+      "Vitendo vya pamoja vya kiwango cha faili hutumika tu kwa migongano ya viambatisho vinavyostahili ndani ya kundi hili.",
     "transfer.applyResolutions": "Rudia uingizaji na maamuzi",
     "transfer.resolutionProgress": "migongano imechaguliwa",
     "transfer.resolutionReady":
@@ -1107,6 +1118,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.keepLocalFile": "Local file रखें",
     "transfer.useIncoming": "Incoming लें",
     "transfer.useIncomingFile": "Incoming file लें",
+    "transfer.bulkHybridAttachmentHint":
+      "File-level bulk actions इस group में सिर्फ eligible attachment conflicts पर लागू होते हैं.",
     "transfer.applyResolutions": "चुने गए actions के साथ import दोबारा चलाएं",
     "transfer.resolutionProgress": "conflicts selected",
     "transfer.resolutionReady":

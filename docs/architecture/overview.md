@@ -73,3 +73,4 @@ The application follows a three-layer desktop architecture:
 - Sprint 26: release publish-asset verification that validates staged checksums, expected variants, release indexes, and updater manifests before draft-release upload.
 - Sprint 27: side-by-side attachment conflict comparison that reuses the reviewed local and incoming preview commands, adds lightweight compare cues from conflict field diffs, and keeps the shell on the existing backend conflict payload.
 - Sprint 28: attachment-only hybrid conflict resolution that lets import review keep one side's file bytes and the other side's attachment details while preserving the same reviewed conflict fingerprint contract.
+- Sprint 29: attachment-aware grouped bulk resolution controls that can apply file-level hybrid choices only to eligible attachment conflicts inside a reason bucket without leaking invalid strategy values onto other entity types.

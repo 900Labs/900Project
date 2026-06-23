@@ -48,6 +48,8 @@ describe("i18n", () => {
     expect(translate("en", "transfer.compareVersions")).toContain("Compare");
     expect(translate("en", "transfer.keepLocalFile")).toContain("local file");
     expect(translate("fr", "transfer.useIncomingFile")).toContain("fichier");
+    expect(translate("en", "transfer.bulkHybridAttachmentHint")).toContain("attachment");
+    expect(translate("fr", "transfer.bulkHybridAttachmentHint")).toContain("piece jointe");
     expect(translate("fr", "transfer.attachmentSameContent")).toContain("contenu");
     expect(translate("es", "transfer.attachmentContentChanged")).toContain("contenido");
     expect(translate("ar", "transfer.deletedState")).toContain("محذوف");

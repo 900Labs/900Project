@@ -1,3 +1,4 @@
+import { attachmentConflictSupportsHybridResolution } from "./attachments";
 import type {
   ConflictSummary,
   ImportConflictResolution,
@@ -44,6 +45,17 @@ export function countResolvedConflicts(
   return conflicts.filter((conflict) => Boolean(selections[conflictResolutionKey(conflict)])).length;
 }
 
+export function canApplyResolutionToConflict(
+  conflict: ConflictSummary,
+  strategy: ImportConflictResolutionStrategy
+): boolean {
+  if (strategy === "keep_local" || strategy === "use_incoming") {
+    return true;
+  }
+
+  return attachmentConflictSupportsHybridResolution(conflict);
+}
+
 export function applyResolutionToReason(
   conflicts: ConflictSummary[],
   selections: ImportResolutionSelections,
@@ -52,7 +64,10 @@ export function applyResolutionToReason(
 ): ImportResolutionSelections {
   const nextSelections = { ...selections };
   for (const conflict of conflicts) {
-    if (conflict.reason === reason) {
+    if (
+      conflict.reason === reason &&
+      canApplyResolutionToConflict(conflict, strategy)
+    ) {
       nextSelections[conflictResolutionKey(conflict)] = strategy;
     }
   }

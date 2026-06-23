@@ -1,8 +1,10 @@
+import { attachmentConflictSupportsHybridResolution } from "./attachments";
 import type { ConflictSummary } from "./types";
 
 export interface ImportConflictGroup {
   reason: string;
   count: number;
+  hybridAttachmentCount: number;
   conflicts: ConflictSummary[];
 }
 
@@ -21,6 +23,9 @@ export function buildImportConflictGroups(conflicts: ConflictSummary[]): ImportC
     .map(([reason, groupConflicts]) => ({
       reason,
       count: groupConflicts.length,
+      hybridAttachmentCount: groupConflicts.filter(
+        attachmentConflictSupportsHybridResolution
+      ).length,
       conflicts: [...groupConflicts].sort(compareConflicts)
     }))
     .sort(compareGroups);
