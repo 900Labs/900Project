@@ -32,7 +32,20 @@ const conflicts: ConflictSummary[] = [
     display_name: "field-notes.pdf",
     project_id: "project-333333333333",
     related_task_id: null,
-    field_diffs: []
+    field_diffs: [
+      {
+        field: "file_name",
+        label: "Name",
+        local_value: "field-notes.pdf",
+        incoming_value: "field-notes-v2.pdf"
+      },
+      {
+        field: "sha256",
+        label: "Checksum",
+        local_value: "sha-local",
+        incoming_value: "sha-incoming"
+      }
+    ]
   },
   {
     entity_type: "projects",
@@ -57,6 +70,7 @@ describe("import conflict helpers", () => {
       {
         reason: "edit_vs_edit",
         count: 2,
+        hybridAttachmentCount: 1,
         conflicts: [
           conflicts[1],
           conflicts[2]
@@ -65,6 +79,7 @@ describe("import conflict helpers", () => {
       {
         reason: "delete_vs_edit",
         count: 1,
+        hybridAttachmentCount: 0,
         conflicts: [conflicts[0]]
       }
     ]);

@@ -210,3 +210,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - For attachments, treat `sha256`, `byte_size`, and `media_type` as one content-coupled file unit. Hybrid merge should not let those fields drift apart from each other.
 - Sprint notes and architecture docs should use repo-relative or inline code paths, not local absolute filesystem links. Open-source docs need to survive outside one machine.
 - In this Codex desktop environment, targeted `./node_modules/.bin/vitest run src/lib/attachments.test.ts src/lib/import-resolutions.test.ts src/lib/i18n.test.ts` again produced no output until manual termination. Clean up the stuck process and defer to CI or a normal terminal for the authoritative frontend result when that pattern recurs.
+
+## Sprint 29 Import Conflict Bulk Actions
+
+- Group-level resolution helpers must be strategy-aware. Attachment-only hybrid bulk actions should silently skip ineligible conflicts instead of populating selections the backend will reject later.
+- If grouped import-review UI grows richer than the per-conflict controls, keep the backend contract unchanged and derive the richer behavior in helper modules that still emit explicit per-conflict selections.
+- Post-merge `main` GitHub Actions metadata can appear stalled with an unchanged `updatedAt` timestamp for several minutes before it catches up again. Treat a seemingly frozen `main` run as an external-state exception only after the PR checks are green and the stale timestamp is explicit in the sprint notes.

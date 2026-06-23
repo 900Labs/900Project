@@ -202,7 +202,18 @@ Sprint 11 extends the stable offline-first core in four directions:
   - non-attachment conflicts
 - This keeps attachment hybrid resolution additive to the existing reviewed preview/open/reveal boundary instead of turning import review into arbitrary record patch editing.
 
+## Sprint 29 Extension: Grouped Hybrid Attachment Actions
+
+- Reason-group toolbars inside import review can now surface attachment-only bulk file actions when the current group contains eligible live attachment edit conflicts.
+- Those grouped actions still map onto the same four reviewed attachment outcomes:
+  - keep local
+  - keep local file
+  - use incoming file
+  - use incoming
+- The shell explicitly treats the file-level bulk actions as attachment-only. If the same reason group also contains task or project conflicts, those conflicts keep their existing selections and do not receive an invalid attachment-only strategy.
+- This keeps the grouped review UX aligned with the backend-owned hybrid eligibility rules instead of letting convenience bulk actions create frontend-only state the backend must later reject.
+
 ## Known Gaps
 
 - Attachment preview is intentionally bounded to images, PDFs, and text-like files. Other formats still fall back to explicit open and reveal actions.
-- Attachment merge remains deliberately constrained. The shell now supports file-versus-details hybrid choices for live edit conflicts, but it still does not expose arbitrary per-field patching or richer binary diffing.
+- Attachment merge remains deliberately constrained. The shell now supports file-versus-details hybrid choices for live edit conflicts and grouped bulk application of those same choices, but it still does not expose arbitrary per-field patching or richer binary diffing.

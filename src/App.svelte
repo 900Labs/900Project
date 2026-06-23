@@ -4450,6 +4450,11 @@
                             group.reason,
                           )}
                         </p>
+                        {#if group.hybridAttachmentCount > 0}
+                          <p class="panel-note">
+                            {t("transfer.bulkHybridAttachmentHint")}
+                          </p>
+                        {/if}
                       </div>
                       <div class="conflict-group-actions">
                         <span class="task-chip"
@@ -4466,6 +4471,30 @@
                         >
                           {t("transfer.keepLocal")}
                         </button>
+                        {#if group.hybridAttachmentCount > 0}
+                          <button
+                            class="secondary-button"
+                            type="button"
+                            on:click={() =>
+                              handleApplyResolutionGroup(
+                                group.reason,
+                                "keep_local_file",
+                              )}
+                          >
+                            {t("transfer.keepLocalFile")}
+                          </button>
+                          <button
+                            class="secondary-button"
+                            type="button"
+                            on:click={() =>
+                              handleApplyResolutionGroup(
+                                group.reason,
+                                "use_incoming_file",
+                              )}
+                          >
+                            {t("transfer.useIncomingFile")}
+                          </button>
+                        {/if}
                         <button
                           class="secondary-button"
                           type="button"

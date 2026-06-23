@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyResolutionToReason,
   buildImportConflictResolutions,
+  canApplyResolutionToConflict,
   conflictResolutionKey,
   countResolvedConflicts,
   retainMatchingResolutionSelections,
@@ -39,7 +40,20 @@ const conflicts: ConflictSummary[] = [
     display_name: "release-plan.pdf",
     project_id: "project-1",
     related_task_id: null,
-    field_diffs: []
+    field_diffs: [
+      {
+        field: "file_name",
+        label: "Name",
+        local_value: "release-plan.pdf",
+        incoming_value: "release-plan-v2.pdf"
+      },
+      {
+        field: "sha256",
+        label: "Checksum",
+        local_value: "sha-local",
+        incoming_value: "sha-incoming"
+      }
+    ]
   },
   {
     entity_type: "tasks",
@@ -112,6 +126,20 @@ describe("import resolution helpers", () => {
       "tasks:task-1:edit_vs_edit": "use_incoming",
       "attachments:attachment-1:edit_vs_edit": "use_incoming"
     });
+  });
+
+  it("applies hybrid grouped selections only to eligible attachment conflicts", () => {
+    expect(
+      applyResolutionToReason(conflicts, {}, "edit_vs_edit", "keep_local_file")
+    ).toEqual({
+      "attachments:attachment-1:edit_vs_edit": "keep_local_file"
+    });
+  });
+
+  it("reports which conflicts can accept a strategy", () => {
+    expect(canApplyResolutionToConflict(conflicts[0], "keep_local")).toBe(true);
+    expect(canApplyResolutionToConflict(conflicts[0], "use_incoming_file")).toBe(false);
+    expect(canApplyResolutionToConflict(conflicts[1], "use_incoming_file")).toBe(true);
   });
 
   it("drops stale selections when a new import report arrives", () => {
