@@ -230,7 +230,16 @@ Sprint 11 extends the stable offline-first core in four directions:
   - the entire reviewed selection set
 - These reset actions reuse the shared import-selection helpers, so attachment conflicts stay on the same explicit per-conflict resolution model as tasks, projects, and other records.
 
+## Sprint 32 Extension: Selected-Only Attachment Review
+
+- Attachment conflicts now participate in a selected-only import queue alongside tasks, projects, and other entities.
+- This selected-only mode keeps the existing attachment-specific review cues in place:
+  - hybrid-eligible group hints for the visible selected subset
+  - shared compare and preview actions for the selected conflicts still under audit
+  - the same explicit per-conflict payload that will be retried through Rust
+- No attachment-specific backend state was added. The queue is still a frontend projection over reviewed conflict selections.
+
 ## Known Gaps
 
 - Attachment preview is intentionally bounded to images, PDFs, and text-like files. Other formats still fall back to explicit open and reveal actions.
-- Attachment merge remains deliberately constrained. The shell now supports file-versus-details hybrid choices for live edit conflicts, grouped bulk application of those same choices, unresolved-first review filtering, reversible selection resets, and reviewed compare surface, but it still does not expose arbitrary per-field patching or richer binary diffing.
+- Attachment merge remains deliberately constrained. The shell now supports file-versus-details hybrid choices for live edit conflicts, grouped bulk application of those same choices, unresolved-first and selected-only review filtering, reversible selection resets, and reviewed compare surface, but it still does not expose arbitrary per-field patching or richer binary diffing.

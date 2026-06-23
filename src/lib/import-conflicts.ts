@@ -15,7 +15,7 @@ export interface ImportConflictGroup {
   conflicts: ConflictSummary[];
 }
 
-export type ImportConflictVisibilityMode = "all" | "unresolved";
+export type ImportConflictVisibilityMode = "all" | "unresolved" | "selected";
 
 const REASON_ORDER = ["edit_vs_edit", "delete_vs_edit", "no_common_ancestor"] as const;
 
@@ -37,12 +37,16 @@ export function buildImportConflictGroups(
       const resolvedConflicts = groupConflicts.filter((conflict) =>
         Boolean(selections[conflictResolutionKey(conflict)])
       );
-      const visibleConflicts =
-        visibilityMode === "unresolved"
-          ? groupConflicts.filter(
-              (conflict) => !selections[conflictResolutionKey(conflict)]
-            )
-          : groupConflicts;
+      const visibleConflicts = groupConflicts.filter((conflict) => {
+        const isSelected = Boolean(selections[conflictResolutionKey(conflict)]);
+        if (visibilityMode === "unresolved") {
+          return !isSelected;
+        }
+        if (visibilityMode === "selected") {
+          return isSelected;
+        }
+        return true;
+      });
 
       return {
         reason,

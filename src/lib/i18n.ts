@@ -115,8 +115,10 @@ type MessageKey =
   | "transfer.useIncomingFile"
   | "transfer.bulkHybridAttachmentHint"
   | "transfer.reviewUnresolvedOnly"
+  | "transfer.reviewSelectedOnly"
   | "transfer.reviewAllConflicts"
   | "transfer.unresolvedReviewComplete"
+  | "transfer.selectedReviewEmpty"
   | "transfer.unresolvedInGroup"
   | "transfer.selectedInGroup"
   | "transfer.resetSelections"
@@ -292,9 +294,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.bulkHybridAttachmentHint":
       "File-level bulk actions apply only to eligible attachment conflicts in this group.",
     "transfer.reviewUnresolvedOnly": "Unresolved only",
+    "transfer.reviewSelectedOnly": "Selected only",
     "transfer.reviewAllConflicts": "All conflicts",
     "transfer.unresolvedReviewComplete":
       "Every conflict currently has a selection. Switch back to all conflicts to review earlier choices before retrying the import.",
+    "transfer.selectedReviewEmpty":
+      "No conflicts are selected yet. Choose resolutions from the unresolved or full queue to review the retry payload here.",
     "transfer.unresolvedInGroup": "unresolved in this group",
     "transfer.selectedInGroup": "already selected",
     "transfer.resetSelections": "Reset selections",
@@ -469,9 +474,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.bulkHybridAttachmentHint":
       "Les actions de groupe sur le fichier ne s'appliquent qu'aux conflits de piece jointe eligibles dans ce groupe.",
     "transfer.reviewUnresolvedOnly": "Non resolus seulement",
+    "transfer.reviewSelectedOnly": "Selectionnes seulement",
     "transfer.reviewAllConflicts": "Tous les conflits",
     "transfer.unresolvedReviewComplete":
       "Chaque conflit a actuellement un choix. Revenez a tous les conflits pour revoir les decisions precedentes avant de relancer l'import.",
+    "transfer.selectedReviewEmpty":
+      "Aucun conflit n'a encore de choix. Choisissez des resolutions depuis la file non resolue ou complete pour revoir ici la charge utile de reprise.",
     "transfer.unresolvedInGroup": "non resolus dans ce groupe",
     "transfer.selectedInGroup": "deja selectionnes",
     "transfer.resetSelections": "Reinitialiser les choix",
@@ -648,9 +656,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.bulkHybridAttachmentHint":
       "Las acciones masivas a nivel de archivo solo se aplican a conflictos de adjuntos elegibles en este grupo.",
     "transfer.reviewUnresolvedOnly": "Solo sin resolver",
+    "transfer.reviewSelectedOnly": "Solo seleccionados",
     "transfer.reviewAllConflicts": "Todos los conflictos",
     "transfer.unresolvedReviewComplete":
       "Cada conflicto ya tiene una decision. Vuelve a todos los conflictos para revisar elecciones anteriores antes de reintentar la importacion.",
+    "transfer.selectedReviewEmpty":
+      "Todavia no hay conflictos seleccionados. Elige resoluciones desde la cola sin resolver o completa para revisar aqui la carga del reintento.",
     "transfer.unresolvedInGroup": "sin resolver en este grupo",
     "transfer.selectedInGroup": "ya seleccionados",
     "transfer.resetSelections": "Restablecer decisiones",
@@ -823,9 +834,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.bulkHybridAttachmentHint":
       "تنطبق اجراءات الملفات المجمعة فقط على تعارضات المرفقات المؤهلة داخل هذه المجموعة.",
     "transfer.reviewUnresolvedOnly": "غير المحلول فقط",
+    "transfer.reviewSelectedOnly": "المحدد فقط",
     "transfer.reviewAllConflicts": "كل التعارضات",
     "transfer.unresolvedReviewComplete":
       "كل تعارض لديه اختيار حاليا. ارجع الى كل التعارضات لمراجعة الاختيارات السابقة قبل اعادة الاستيراد.",
+    "transfer.selectedReviewEmpty":
+      "لا توجد تعارضات محددة بعد. اختر القرارات من قائمة غير المحلول او القائمة الكاملة لمراجعة حمولة اعادة المحاولة هنا.",
     "transfer.unresolvedInGroup": "غير محلول في هذه المجموعة",
     "transfer.selectedInGroup": "تم اختياره بالفعل",
     "transfer.resetSelections": "اعادة تعيين الاختيارات",
@@ -998,9 +1012,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.bulkHybridAttachmentHint":
       "Vitendo vya pamoja vya kiwango cha faili hutumika tu kwa migongano ya viambatisho vinavyostahili ndani ya kundi hili.",
     "transfer.reviewUnresolvedOnly": "Ambazo hazijatatuliwa tu",
+    "transfer.reviewSelectedOnly": "Zilizochaguliwa tu",
     "transfer.reviewAllConflicts": "Migongano yote",
     "transfer.unresolvedReviewComplete":
       "Kila mgongano tayari una uamuzi. Rudi kwenye migongano yote kukagua chaguo za awali kabla ya kurudia uingizaji.",
+    "transfer.selectedReviewEmpty":
+      "Bado hakuna migongano iliyochaguliwa. Chagua maamuzi kutoka foleni ya ambayo hayajatatuliwa au yote ili kukagua mzigo wa kurudia hapa.",
     "transfer.unresolvedInGroup": "hazijatatuliwa kwenye kundi hili",
     "transfer.selectedInGroup": "tayari zimechaguliwa",
     "transfer.resetSelections": "Weka upya maamuzi",
@@ -1174,9 +1191,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.bulkHybridAttachmentHint":
       "File-level bulk actions इस group में सिर्फ eligible attachment conflicts पर लागू होते हैं.",
     "transfer.reviewUnresolvedOnly": "सिर्फ unresolved",
+    "transfer.reviewSelectedOnly": "सिर्फ selected",
     "transfer.reviewAllConflicts": "सभी conflicts",
     "transfer.unresolvedReviewComplete":
       "हर conflict के लिए अभी एक selection है. Import दोबारा चलाने से पहले पुरानी choices देखने के लिए सभी conflicts पर लौटें.",
+    "transfer.selectedReviewEmpty":
+      "अभी कोई conflict selected नहीं है. Retry payload यहां review करने के लिए unresolved या full queue से resolutions चुनें.",
     "transfer.unresolvedInGroup": "इस group में unresolved",
     "transfer.selectedInGroup": "पहले से selected",
     "transfer.resetSelections": "Selections reset करें",

@@ -120,6 +120,38 @@ describe("import conflict helpers", () => {
     ]);
   });
 
+  it("can isolate already-selected conflicts for payload review", () => {
+    expect(
+      buildImportConflictGroups(
+        conflicts,
+        {
+          "attachments:attachment-111111111111:edit_vs_edit": "keep_local_file",
+          "tasks:task-222222222222:delete_vs_edit": "use_incoming"
+        },
+        "selected"
+      )
+    ).toEqual([
+      {
+        reason: "edit_vs_edit",
+        count: 1,
+        totalCount: 2,
+        resolvedCount: 1,
+        unresolvedCount: 1,
+        hybridAttachmentCount: 1,
+        conflicts: [conflicts[1]]
+      },
+      {
+        reason: "delete_vs_edit",
+        count: 1,
+        totalCount: 1,
+        resolvedCount: 1,
+        unresolvedCount: 0,
+        hybridAttachmentCount: 0,
+        conflicts: [conflicts[0]]
+      }
+    ]);
+  });
+
   it("shortens ids for human-facing summaries", () => {
     expect(shortId("attachment-111111111111")).toBe("attachment-1");
   });
