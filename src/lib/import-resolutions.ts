@@ -74,6 +74,29 @@ export function applyResolutionToReason(
   return nextSelections;
 }
 
+export function clearResolutionForConflict(
+  conflict: ConflictSummary,
+  selections: ImportResolutionSelections
+): ImportResolutionSelections {
+  const nextSelections = { ...selections };
+  delete nextSelections[conflictResolutionKey(conflict)];
+  return nextSelections;
+}
+
+export function clearResolutionForReason(
+  conflicts: ConflictSummary[],
+  selections: ImportResolutionSelections,
+  reason: string
+): ImportResolutionSelections {
+  const nextSelections = { ...selections };
+  for (const conflict of conflicts) {
+    if (conflict.reason === reason) {
+      delete nextSelections[conflictResolutionKey(conflict)];
+    }
+  }
+  return nextSelections;
+}
+
 export function retainMatchingResolutionSelections(
   conflicts: ConflictSummary[],
   selections: ImportResolutionSelections

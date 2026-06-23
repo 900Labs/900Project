@@ -222,7 +222,15 @@ Sprint 11 extends the stable offline-first core in four directions:
   - inline local and incoming preview details
 - This keeps large attachment-heavy conflict sets workable without broadening the attachment merge contract or inventing any attachment-only review state on the backend.
 
+## Sprint 31 Extension: Reversible Attachment Review Selections
+
+- The same import drawer can now clear:
+  - one selected attachment conflict
+  - every selected attachment conflict in the current reason group
+  - the entire reviewed selection set
+- These reset actions reuse the shared import-selection helpers, so attachment conflicts stay on the same explicit per-conflict resolution model as tasks, projects, and other records.
+
 ## Known Gaps
 
 - Attachment preview is intentionally bounded to images, PDFs, and text-like files. Other formats still fall back to explicit open and reveal actions.
-- Attachment merge remains deliberately constrained. The shell now supports file-versus-details hybrid choices for live edit conflicts, grouped bulk application of those same choices, unresolved-first review filtering, and reviewed compare surface, but it still does not expose arbitrary per-field patching or richer binary diffing.
+- Attachment merge remains deliberately constrained. The shell now supports file-versus-details hybrid choices for live edit conflicts, grouped bulk application of those same choices, unresolved-first review filtering, reversible selection resets, and reviewed compare surface, but it still does not expose arbitrary per-field patching or richer binary diffing.

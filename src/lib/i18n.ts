@@ -119,6 +119,9 @@ type MessageKey =
   | "transfer.unresolvedReviewComplete"
   | "transfer.unresolvedInGroup"
   | "transfer.selectedInGroup"
+  | "transfer.resetSelections"
+  | "transfer.clearGroupSelections"
+  | "transfer.clearSelection"
   | "transfer.applyResolutions"
   | "transfer.resolutionProgress"
   | "transfer.resolutionReady"
@@ -294,6 +297,9 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "Every conflict currently has a selection. Switch back to all conflicts to review earlier choices before retrying the import.",
     "transfer.unresolvedInGroup": "unresolved in this group",
     "transfer.selectedInGroup": "already selected",
+    "transfer.resetSelections": "Reset selections",
+    "transfer.clearGroupSelections": "Clear selected group actions",
+    "transfer.clearSelection": "Clear selection",
     "transfer.applyResolutions": "Retry import with selections",
     "transfer.resolutionProgress": "conflicts selected",
     "transfer.resolutionReady":
@@ -468,6 +474,9 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "Chaque conflit a actuellement un choix. Revenez a tous les conflits pour revoir les decisions precedentes avant de relancer l'import.",
     "transfer.unresolvedInGroup": "non resolus dans ce groupe",
     "transfer.selectedInGroup": "deja selectionnes",
+    "transfer.resetSelections": "Reinitialiser les choix",
+    "transfer.clearGroupSelections": "Effacer les choix du groupe",
+    "transfer.clearSelection": "Effacer le choix",
     "transfer.applyResolutions": "Relancer l'import avec les choix",
     "transfer.resolutionProgress": "conflits selectionnes",
     "transfer.resolutionReady":
@@ -644,6 +653,9 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "Cada conflicto ya tiene una decision. Vuelve a todos los conflictos para revisar elecciones anteriores antes de reintentar la importacion.",
     "transfer.unresolvedInGroup": "sin resolver en este grupo",
     "transfer.selectedInGroup": "ya seleccionados",
+    "transfer.resetSelections": "Restablecer decisiones",
+    "transfer.clearGroupSelections": "Limpiar decisiones del grupo",
+    "transfer.clearSelection": "Limpiar decision",
     "transfer.applyResolutions": "Reintentar importacion con decisiones",
     "transfer.resolutionProgress": "conflictos seleccionados",
     "transfer.resolutionReady":
@@ -816,6 +828,9 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "كل تعارض لديه اختيار حاليا. ارجع الى كل التعارضات لمراجعة الاختيارات السابقة قبل اعادة الاستيراد.",
     "transfer.unresolvedInGroup": "غير محلول في هذه المجموعة",
     "transfer.selectedInGroup": "تم اختياره بالفعل",
+    "transfer.resetSelections": "اعادة تعيين الاختيارات",
+    "transfer.clearGroupSelections": "مسح اختيارات المجموعة",
+    "transfer.clearSelection": "مسح الاختيار",
     "transfer.applyResolutions": "اعادة الاستيراد بالاختيارات",
     "transfer.resolutionProgress": "تعارضات محددة",
     "transfer.resolutionReady":
@@ -988,6 +1003,9 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "Kila mgongano tayari una uamuzi. Rudi kwenye migongano yote kukagua chaguo za awali kabla ya kurudia uingizaji.",
     "transfer.unresolvedInGroup": "hazijatatuliwa kwenye kundi hili",
     "transfer.selectedInGroup": "tayari zimechaguliwa",
+    "transfer.resetSelections": "Weka upya maamuzi",
+    "transfer.clearGroupSelections": "Futa maamuzi ya kundi",
+    "transfer.clearSelection": "Futa uamuzi",
     "transfer.applyResolutions": "Rudia uingizaji na maamuzi",
     "transfer.resolutionProgress": "migongano imechaguliwa",
     "transfer.resolutionReady":
@@ -1161,6 +1179,9 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "हर conflict के लिए अभी एक selection है. Import दोबारा चलाने से पहले पुरानी choices देखने के लिए सभी conflicts पर लौटें.",
     "transfer.unresolvedInGroup": "इस group में unresolved",
     "transfer.selectedInGroup": "पहले से selected",
+    "transfer.resetSelections": "Selections reset करें",
+    "transfer.clearGroupSelections": "Group selections clear करें",
+    "transfer.clearSelection": "Selection clear करें",
     "transfer.applyResolutions": "चुने गए actions के साथ import दोबारा चलाएं",
     "transfer.resolutionProgress": "conflicts selected",
     "transfer.resolutionReady":

@@ -130,6 +130,8 @@
   import {
     applyResolutionToReason,
     buildImportConflictResolutions,
+    clearResolutionForConflict,
+    clearResolutionForReason,
     conflictResolutionKey,
     countResolvedConflicts,
     retainMatchingResolutionSelections,
@@ -1707,6 +1709,25 @@
       reason,
       strategy,
     );
+  }
+
+  function handleClearImportResolution(conflict: ConflictSummary) {
+    importResolutionSelections = clearResolutionForConflict(
+      conflict,
+      importResolutionSelections,
+    );
+  }
+
+  function handleClearResolutionGroup(reason: string) {
+    importResolutionSelections = clearResolutionForReason(
+      lastImportResult?.conflicts ?? [],
+      importResolutionSelections,
+      reason,
+    );
+  }
+
+  function handleResetImportSelections() {
+    importResolutionSelections = {};
   }
 
   function canFocusImportConflict(conflict: ConflictSummary) {
@@ -4451,6 +4472,14 @@
                   <button
                     class="secondary-button"
                     type="button"
+                    disabled={resolvedImportConflictCount === 0 || loading}
+                    on:click={handleResetImportSelections}
+                  >
+                    {t("transfer.resetSelections")}
+                  </button>
+                  <button
+                    class="secondary-button"
+                    type="button"
                     on:click={clearImportReport}
                   >
                     {t("common.clear")}
@@ -4472,6 +4501,14 @@
                     {t("transfer.unresolvedReviewComplete")}
                   </p>
                   <div class="row-actions">
+                    <button
+                      class="secondary-button"
+                      type="button"
+                      disabled={resolvedImportConflictCount === 0 || loading}
+                      on:click={handleResetImportSelections}
+                    >
+                      {t("transfer.resetSelections")}
+                    </button>
                     <button
                       class="secondary-button"
                       type="button"
@@ -4523,6 +4560,15 @@
                               group.count,
                             )}{/if}</span
                         >
+                        <button
+                          class="secondary-button"
+                          type="button"
+                          disabled={group.resolvedCount === 0 || loading}
+                          on:click={() =>
+                            handleClearResolutionGroup(group.reason)}
+                        >
+                          {t("transfer.clearGroupSelections")}
+                        </button>
                         <button
                           class="secondary-button"
                           type="button"
@@ -4646,6 +4692,19 @@
                               >
                                 {t("transfer.useIncoming")}
                               </button>
+                              {#if importResolutionSelections[
+                                conflictResolutionKey(conflict)
+                              ]}
+                                <button
+                                  class="secondary-button"
+                                  type="button"
+                                  disabled={loading}
+                                  on:click={() =>
+                                    handleClearImportResolution(conflict)}
+                                >
+                                  {t("transfer.clearSelection")}
+                                </button>
+                              {/if}
                             </div>
                           </div>
                           {#if hasImportConflictDetails(conflict)}
