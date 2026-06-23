@@ -114,6 +114,11 @@ type MessageKey =
   | "transfer.useIncoming"
   | "transfer.useIncomingFile"
   | "transfer.bulkHybridAttachmentHint"
+  | "transfer.reviewUnresolvedOnly"
+  | "transfer.reviewAllConflicts"
+  | "transfer.unresolvedReviewComplete"
+  | "transfer.unresolvedInGroup"
+  | "transfer.selectedInGroup"
   | "transfer.applyResolutions"
   | "transfer.resolutionProgress"
   | "transfer.resolutionReady"
@@ -283,6 +288,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.useIncomingFile": "Use incoming file",
     "transfer.bulkHybridAttachmentHint":
       "File-level bulk actions apply only to eligible attachment conflicts in this group.",
+    "transfer.reviewUnresolvedOnly": "Unresolved only",
+    "transfer.reviewAllConflicts": "All conflicts",
+    "transfer.unresolvedReviewComplete":
+      "Every conflict currently has a selection. Switch back to all conflicts to review earlier choices before retrying the import.",
+    "transfer.unresolvedInGroup": "unresolved in this group",
+    "transfer.selectedInGroup": "already selected",
     "transfer.applyResolutions": "Retry import with selections",
     "transfer.resolutionProgress": "conflicts selected",
     "transfer.resolutionReady":
@@ -451,6 +462,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.useIncomingFile": "Utiliser le fichier entrant",
     "transfer.bulkHybridAttachmentHint":
       "Les actions de groupe sur le fichier ne s'appliquent qu'aux conflits de piece jointe eligibles dans ce groupe.",
+    "transfer.reviewUnresolvedOnly": "Non resolus seulement",
+    "transfer.reviewAllConflicts": "Tous les conflits",
+    "transfer.unresolvedReviewComplete":
+      "Chaque conflit a actuellement un choix. Revenez a tous les conflits pour revoir les decisions precedentes avant de relancer l'import.",
+    "transfer.unresolvedInGroup": "non resolus dans ce groupe",
+    "transfer.selectedInGroup": "deja selectionnes",
     "transfer.applyResolutions": "Relancer l'import avec les choix",
     "transfer.resolutionProgress": "conflits selectionnes",
     "transfer.resolutionReady":
@@ -621,6 +638,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.useIncomingFile": "Usar archivo entrante",
     "transfer.bulkHybridAttachmentHint":
       "Las acciones masivas a nivel de archivo solo se aplican a conflictos de adjuntos elegibles en este grupo.",
+    "transfer.reviewUnresolvedOnly": "Solo sin resolver",
+    "transfer.reviewAllConflicts": "Todos los conflictos",
+    "transfer.unresolvedReviewComplete":
+      "Cada conflicto ya tiene una decision. Vuelve a todos los conflictos para revisar elecciones anteriores antes de reintentar la importacion.",
+    "transfer.unresolvedInGroup": "sin resolver en este grupo",
+    "transfer.selectedInGroup": "ya seleccionados",
     "transfer.applyResolutions": "Reintentar importacion con decisiones",
     "transfer.resolutionProgress": "conflictos seleccionados",
     "transfer.resolutionReady":
@@ -787,6 +810,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.useIncomingFile": "استخدام الملف الوارد",
     "transfer.bulkHybridAttachmentHint":
       "تنطبق اجراءات الملفات المجمعة فقط على تعارضات المرفقات المؤهلة داخل هذه المجموعة.",
+    "transfer.reviewUnresolvedOnly": "غير المحلول فقط",
+    "transfer.reviewAllConflicts": "كل التعارضات",
+    "transfer.unresolvedReviewComplete":
+      "كل تعارض لديه اختيار حاليا. ارجع الى كل التعارضات لمراجعة الاختيارات السابقة قبل اعادة الاستيراد.",
+    "transfer.unresolvedInGroup": "غير محلول في هذه المجموعة",
+    "transfer.selectedInGroup": "تم اختياره بالفعل",
     "transfer.applyResolutions": "اعادة الاستيراد بالاختيارات",
     "transfer.resolutionProgress": "تعارضات محددة",
     "transfer.resolutionReady":
@@ -953,6 +982,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.useIncomingFile": "Tumia faili inayoingia",
     "transfer.bulkHybridAttachmentHint":
       "Vitendo vya pamoja vya kiwango cha faili hutumika tu kwa migongano ya viambatisho vinavyostahili ndani ya kundi hili.",
+    "transfer.reviewUnresolvedOnly": "Ambazo hazijatatuliwa tu",
+    "transfer.reviewAllConflicts": "Migongano yote",
+    "transfer.unresolvedReviewComplete":
+      "Kila mgongano tayari una uamuzi. Rudi kwenye migongano yote kukagua chaguo za awali kabla ya kurudia uingizaji.",
+    "transfer.unresolvedInGroup": "hazijatatuliwa kwenye kundi hili",
+    "transfer.selectedInGroup": "tayari zimechaguliwa",
     "transfer.applyResolutions": "Rudia uingizaji na maamuzi",
     "transfer.resolutionProgress": "migongano imechaguliwa",
     "transfer.resolutionReady":
@@ -1120,6 +1155,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.useIncomingFile": "Incoming file लें",
     "transfer.bulkHybridAttachmentHint":
       "File-level bulk actions इस group में सिर्फ eligible attachment conflicts पर लागू होते हैं.",
+    "transfer.reviewUnresolvedOnly": "सिर्फ unresolved",
+    "transfer.reviewAllConflicts": "सभी conflicts",
+    "transfer.unresolvedReviewComplete":
+      "हर conflict के लिए अभी एक selection है. Import दोबारा चलाने से पहले पुरानी choices देखने के लिए सभी conflicts पर लौटें.",
+    "transfer.unresolvedInGroup": "इस group में unresolved",
+    "transfer.selectedInGroup": "पहले से selected",
     "transfer.applyResolutions": "चुने गए actions के साथ import दोबारा चलाएं",
     "transfer.resolutionProgress": "conflicts selected",
     "transfer.resolutionReady":

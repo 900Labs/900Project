@@ -216,3 +216,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Group-level resolution helpers must be strategy-aware. Attachment-only hybrid bulk actions should silently skip ineligible conflicts instead of populating selections the backend will reject later.
 - If grouped import-review UI grows richer than the per-conflict controls, keep the backend contract unchanged and derive the richer behavior in helper modules that still emit explicit per-conflict selections.
 - Post-merge `main` GitHub Actions metadata can appear stalled with an unchanged `updatedAt` timestamp for several minutes before it catches up again. Treat a seemingly frozen `main` run as an external-state exception only after the PR checks are green and the stale timestamp is explicit in the sprint notes.
+
+## Sprint 30 Unresolved-First Import Review
+
+- Review-queue filtering should be derived from the same `importResolutionSelections` map that builds the retry payload. Do not create a second source of truth for which conflicts are considered resolved in the UI.
+- Group summaries need both visible and total counts once unresolved-only mode exists. A single `count` field stops being enough the moment fully selected groups can disappear from the active queue.
+- If a sprint starts after merge but before the matching post-merge `main` Rust job clears, record the exact stale run metadata in sprint notes. That keeps the exception auditable instead of turning "CI looked weird" into an untraceable habit.

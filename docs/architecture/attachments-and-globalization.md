@@ -213,7 +213,16 @@ Sprint 11 extends the stable offline-first core in four directions:
 - The shell explicitly treats the file-level bulk actions as attachment-only. If the same reason group also contains task or project conflicts, those conflicts keep their existing selections and do not receive an invalid attachment-only strategy.
 - This keeps the grouped review UX aligned with the backend-owned hybrid eligibility rules instead of letting convenience bulk actions create frontend-only state the backend must later reject.
 
+## Sprint 30 Extension: Unresolved-First Attachment Review
+
+- Import review can now hide already-selected conflicts from the current queue while keeping those selections intact for the final retry payload.
+- Attachment conflict groups participate in the same unresolved-first queueing as every other entity type, but they preserve the extra attachment-only cues already in place:
+  - hybrid-eligible group hints
+  - side-by-side compare actions
+  - inline local and incoming preview details
+- This keeps large attachment-heavy conflict sets workable without broadening the attachment merge contract or inventing any attachment-only review state on the backend.
+
 ## Known Gaps
 
 - Attachment preview is intentionally bounded to images, PDFs, and text-like files. Other formats still fall back to explicit open and reveal actions.
-- Attachment merge remains deliberately constrained. The shell now supports file-versus-details hybrid choices for live edit conflicts and grouped bulk application of those same choices, but it still does not expose arbitrary per-field patching or richer binary diffing.
+- Attachment merge remains deliberately constrained. The shell now supports file-versus-details hybrid choices for live edit conflicts, grouped bulk application of those same choices, unresolved-first review filtering, and reviewed compare surface, but it still does not expose arbitrary per-field patching or richer binary diffing.
