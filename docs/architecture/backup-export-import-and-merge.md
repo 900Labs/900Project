@@ -203,8 +203,20 @@ This is the first concrete step from "sync-ready" architecture toward real multi
   - attachment conflicts that are delete-vs-edit or metadata-only are also ignored
 - The final payload sent back to Rust still contains only explicit per-conflict decisions, and the backend still re-validates each selected strategy against the reviewed conflict fingerprint before committing anything.
 
+## Sprint 30 Extension: Unresolved-First Review Queue
+
+- Import review can now switch between:
+  - all conflicts
+  - unresolved conflicts only
+- This visibility mode is frontend-derived from the existing `importResolutionSelections` state. It does not create a second backend review cursor or any new persisted merge state.
+- Reason groups now carry enough derived metadata for the shell to show review progress without changing the backend conflict payload:
+  - total conflicts in the group
+  - already selected conflicts
+  - unresolved conflicts still visible in the queue
+- In unresolved-only mode, fully selected groups disappear from the queue immediately, but the underlying selected resolutions remain part of the final retry payload until the user clears the report or changes a decision.
+
 ## Follow-on Work
 
 - Future sync and bundle work should keep the same local-only table boundary and avoid collapsing temporary local state into portable history.
 - Sprint 18 intentionally resolves the current bundle against the local workspace. It does not yet create a full cross-device merge lineage that would automatically propagate the same decision into future divergent bundles from another device.
-- Attachment-aware merge decisions remain intentionally bounded. Sprint 29 adds grouped application of the existing file-versus-details hybrid for eligible attachment conflicts; it does not open arbitrary per-field mixing across entities.
+- Attachment-aware merge decisions remain intentionally bounded. Sprint 30 improves the review queue around the existing strategies; it does not open arbitrary per-field mixing across entities.

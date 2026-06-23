@@ -1,16 +1,29 @@
 import { attachmentConflictSupportsHybridResolution } from "./attachments";
+import {
+  conflictResolutionKey,
+  type ImportResolutionSelections,
+} from "./import-resolutions";
 import type { ConflictSummary } from "./types";
 
 export interface ImportConflictGroup {
   reason: string;
   count: number;
+  totalCount: number;
+  resolvedCount: number;
+  unresolvedCount: number;
   hybridAttachmentCount: number;
   conflicts: ConflictSummary[];
 }
 
+export type ImportConflictVisibilityMode = "all" | "unresolved";
+
 const REASON_ORDER = ["edit_vs_edit", "delete_vs_edit", "no_common_ancestor"] as const;
 
-export function buildImportConflictGroups(conflicts: ConflictSummary[]): ImportConflictGroup[] {
+export function buildImportConflictGroups(
+  conflicts: ConflictSummary[],
+  selections: ImportResolutionSelections = {},
+  visibilityMode: ImportConflictVisibilityMode = "all"
+): ImportConflictGroup[] {
   const grouped = new Map<string, ConflictSummary[]>();
 
   for (const conflict of conflicts) {
@@ -20,14 +33,30 @@ export function buildImportConflictGroups(conflicts: ConflictSummary[]): ImportC
   }
 
   return [...grouped.entries()]
-    .map(([reason, groupConflicts]) => ({
-      reason,
-      count: groupConflicts.length,
-      hybridAttachmentCount: groupConflicts.filter(
-        attachmentConflictSupportsHybridResolution
-      ).length,
-      conflicts: [...groupConflicts].sort(compareConflicts)
-    }))
+    .map(([reason, groupConflicts]) => {
+      const resolvedConflicts = groupConflicts.filter((conflict) =>
+        Boolean(selections[conflictResolutionKey(conflict)])
+      );
+      const visibleConflicts =
+        visibilityMode === "unresolved"
+          ? groupConflicts.filter(
+              (conflict) => !selections[conflictResolutionKey(conflict)]
+            )
+          : groupConflicts;
+
+      return {
+        reason,
+        count: visibleConflicts.length,
+        totalCount: groupConflicts.length,
+        resolvedCount: resolvedConflicts.length,
+        unresolvedCount: groupConflicts.length - resolvedConflicts.length,
+        hybridAttachmentCount: visibleConflicts.filter(
+          attachmentConflictSupportsHybridResolution
+        ).length,
+        conflicts: [...visibleConflicts].sort(compareConflicts),
+      };
+    })
+    .filter((group) => group.count > 0)
     .sort(compareGroups);
 }
 

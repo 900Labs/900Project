@@ -76,6 +76,9 @@ describe("import conflict helpers", () => {
       {
         reason: "edit_vs_edit",
         count: 2,
+        totalCount: 2,
+        resolvedCount: 0,
+        unresolvedCount: 2,
         hybridAttachmentCount: 1,
         conflicts: [
           conflicts[1],
@@ -85,8 +88,34 @@ describe("import conflict helpers", () => {
       {
         reason: "delete_vs_edit",
         count: 1,
+        totalCount: 1,
+        resolvedCount: 0,
+        unresolvedCount: 1,
         hybridAttachmentCount: 0,
         conflicts: [conflicts[0]]
+      }
+    ]);
+  });
+
+  it("can hide already-selected conflicts and fully resolved groups", () => {
+    expect(
+      buildImportConflictGroups(
+        conflicts,
+        {
+          "projects:project-333333333333:edit_vs_edit": "keep_local",
+          "tasks:task-222222222222:delete_vs_edit": "use_incoming"
+        },
+        "unresolved"
+      )
+    ).toEqual([
+      {
+        reason: "edit_vs_edit",
+        count: 1,
+        totalCount: 2,
+        resolvedCount: 1,
+        unresolvedCount: 1,
+        hybridAttachmentCount: 1,
+        conflicts: [conflicts[1]]
       }
     ]);
   });

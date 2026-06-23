@@ -123,7 +123,10 @@
     translateImportConflictReason,
     type SupportedLocale,
   } from "./lib/i18n";
-  import { buildImportConflictGroups } from "./lib/import-conflicts";
+  import {
+    buildImportConflictGroups,
+    type ImportConflictVisibilityMode,
+  } from "./lib/import-conflicts";
   import {
     applyResolutionToReason,
     buildImportConflictResolutions,
@@ -298,9 +301,11 @@
   let bundleInputPath = "";
   let lastImportResult: ImportProjectBundleResult | null = null;
   let importResolutionSelections: ImportResolutionSelections = {};
+  let importConflictVisibilityMode: ImportConflictVisibilityMode = "unresolved";
   let importConflictGroups = buildImportConflictGroups([]);
   let pendingImportResolutions: ImportConflictResolution[] = [];
   let resolvedImportConflictCount = 0;
+  let visibleImportConflictCount = 0;
   let expandedConflictLocalPreviewId = "";
   let expandedConflictIncomingPreviewId = "";
   let conflictLocalPreviewLoadingId = "";
@@ -480,6 +485,12 @@
       : 0;
   $: importConflictGroups = buildImportConflictGroups(
     lastImportResult?.conflicts ?? [],
+    importResolutionSelections,
+    importConflictVisibilityMode,
+  );
+  $: visibleImportConflictCount = importConflictGroups.reduce(
+    (count, group) => count + group.count,
+    0,
   );
   $: pendingImportResolutions = buildImportConflictResolutions(
     lastImportResult?.conflicts ?? [],
@@ -1637,6 +1648,7 @@
         resolutions: [],
       });
       importResolutionSelections = {};
+      importConflictVisibilityMode = "unresolved";
       resetImportConflictPreviewState();
       await refreshWorkspaceData();
     });
@@ -1663,6 +1675,7 @@
         resolutions: pendingImportResolutions,
       });
       resetImportConflictPreviewState();
+      importConflictVisibilityMode = "unresolved";
       importResolutionSelections =
         lastImportResult.conflicts.length === 0
           ? {}
@@ -1935,6 +1948,7 @@
   function clearImportReport() {
     lastImportResult = null;
     importResolutionSelections = {};
+    importConflictVisibilityMode = "unresolved";
     resetImportConflictPreviewState();
   }
 
@@ -4416,6 +4430,24 @@
                   </p>
                 </div>
                 <div class="row-actions">
+                  <div class="segmented">
+                    <button
+                      class:selected={importConflictVisibilityMode ===
+                        "unresolved"}
+                      type="button"
+                      on:click={() =>
+                        (importConflictVisibilityMode = "unresolved")}
+                    >
+                      {t("transfer.reviewUnresolvedOnly")}
+                    </button>
+                    <button
+                      class:selected={importConflictVisibilityMode === "all"}
+                      type="button"
+                      on:click={() => (importConflictVisibilityMode = "all")}
+                    >
+                      {t("transfer.reviewAllConflicts")}
+                    </button>
+                  </div>
                   <button
                     class="secondary-button"
                     type="button"
@@ -4433,7 +4465,24 @@
                   </button>
                 </div>
               </div>
-              <div class="conflict-groups">
+              {#if importConflictVisibilityMode === "unresolved" &&
+              visibleImportConflictCount === 0}
+                <section class="conflict-group">
+                  <p class="panel-note">
+                    {t("transfer.unresolvedReviewComplete")}
+                  </p>
+                  <div class="row-actions">
+                    <button
+                      class="secondary-button"
+                      type="button"
+                      on:click={() => (importConflictVisibilityMode = "all")}
+                    >
+                      {t("transfer.reviewAllConflicts")}
+                    </button>
+                  </div>
+                </section>
+              {:else}
+                <div class="conflict-groups">
                 {#each importConflictGroups as group}
                   <section class="conflict-group">
                     <div class="report-card-header">
@@ -4450,6 +4499,16 @@
                             group.reason,
                           )}
                         </p>
+                        <p class="panel-note">
+                          {formatLocalizedNumber(group.unresolvedCount)} {t(
+                            "transfer.unresolvedInGroup",
+                          )}
+                          {#if group.resolvedCount > 0}
+                            · {formatLocalizedNumber(group.resolvedCount)} {t(
+                              "transfer.selectedInGroup",
+                            )}
+                          {/if}
+                        </p>
                         {#if group.hybridAttachmentCount > 0}
                           <p class="panel-note">
                             {t("transfer.bulkHybridAttachmentHint")}
@@ -4458,7 +4517,11 @@
                       </div>
                       <div class="conflict-group-actions">
                         <span class="task-chip"
-                          >{formatLocalizedNumber(group.count)}</span
+                          >{#if importConflictVisibilityMode === "unresolved"}{formatLocalizedNumber(
+                              group.count,
+                            )} / {formatLocalizedNumber(group.totalCount)}{:else}{formatLocalizedNumber(
+                              group.count,
+                            )}{/if}</span
                         >
                         <button
                           class="secondary-button"
@@ -5086,7 +5149,8 @@
                     </div>
                   </section>
                 {/each}
-              </div>
+                </div>
+              {/if}
             {/if}
           {:else}
             <p class="empty">{t("transfer.importEmpty")}</p>
