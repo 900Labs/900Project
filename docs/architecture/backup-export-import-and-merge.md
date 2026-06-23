@@ -154,8 +154,23 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 - Incoming open and reveal actions first extract the attachment to a deterministic temp preview directory after re-reading the archived bytes and re-checking the stored SHA-256. This keeps the inspection path consistent with the bundle-integrity contract instead of creating a generic bundle file API.
 - Successful imports or workspace switches clear the cached incoming attachment preview context so a later retry cannot accidentally inspect stale bundle state.
 
+## Sprint 27 Extension: Side-by-Side Attachment Compare
+
+- The import conflict drawer can now expand both the local and incoming attachment preview for the same conflicted attachment in one compare action.
+- The compare path reuses the same reviewed preview commands already in place for:
+  - live local attachment preview
+  - incoming bundle attachment preview
+- The shell derives lightweight review cues from the backend-authored `field_diffs` payload instead of introducing a second backend summary contract:
+  - same content
+  - rename only
+  - task placement only
+  - metadata changed
+  - content changed
+- Changed fields are shown as chips alongside the dual preview so the reviewer can correlate the visual compare with the exact portable metadata that changed.
+- This is still a review-only UX improvement. The merge model and resolution contract remain the same keep-local or use-incoming retry flow introduced in Sprint 18.
+
 ## Follow-on Work
 
 - Future sync and bundle work should keep the same local-only table boundary and avoid collapsing temporary local state into portable history.
 - Sprint 18 intentionally resolves the current bundle against the local workspace. It does not yet create a full cross-device merge lineage that would automatically propagate the same decision into future divergent bundles from another device.
-- Attachment-aware merge decisions beyond keep-local and use-incoming remain open. Sprint 23 adds inspection, not a new attachment-specific resolution strategy.
+- Attachment-aware merge decisions beyond keep-local and use-incoming remain open. Sprint 23 and Sprint 27 add richer inspection and compare UX, not a new attachment-specific resolution strategy.

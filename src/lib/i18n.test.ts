@@ -45,6 +45,9 @@ describe("i18n", () => {
     expect(translate("fr", "attachments.reassignTask")).toContain("Reaffecter");
     expect(translate("en", "transfer.applyResolutions")).toContain("Retry");
     expect(translate("en", "transfer.viewDetails")).toContain("details");
+    expect(translate("en", "transfer.compareVersions")).toContain("Compare");
+    expect(translate("fr", "transfer.attachmentSameContent")).toContain("contenu");
+    expect(translate("es", "transfer.attachmentContentChanged")).toContain("contenido");
     expect(translate("ar", "transfer.deletedState")).toContain("محذوف");
     expect(translateImportConflictOperation("en", "delete")).toBe("delete");
     expect(translateImportConflictFieldLabel("fr", "file_name", "File name")).toContain("fichier");

@@ -6,6 +6,12 @@ import type {
 } from "./types";
 
 export type AttachmentScopeStatus = "task" | "project" | "deleted_task";
+export type AttachmentConflictInsight =
+  | "same_content"
+  | "rename_only"
+  | "scope_only"
+  | "metadata_changed"
+  | "content_changed";
 
 export function attachmentScopeStatus(
   attachment: AttachmentSummary,
@@ -52,6 +58,37 @@ export function conflictHasIncomingAttachment(
     conflict.incoming_operation !== "delete" &&
     Boolean(conflict.incoming_attachment)
   );
+}
+
+export function summarizeAttachmentConflict(
+  conflict: ConflictSummary,
+): AttachmentConflictInsight | null {
+  if (
+    !conflictHasLocalAttachment(conflict) ||
+    !conflictHasIncomingAttachment(conflict)
+  ) {
+    return null;
+  }
+
+  const changedFields = conflict.field_diffs.map((diff) => diff.field);
+
+  if (changedFields.includes("sha256")) {
+    return "content_changed";
+  }
+
+  if (changedFields.length === 0) {
+    return "same_content";
+  }
+
+  if (changedFields.every((field) => field === "file_name")) {
+    return "rename_only";
+  }
+
+  if (changedFields.every((field) => field === "task_id")) {
+    return "scope_only";
+  }
+
+  return "metadata_changed";
 }
 
 export function retainAttachmentScopeSelections(

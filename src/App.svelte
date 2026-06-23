@@ -76,6 +76,7 @@
   import {
     attachmentHasInlinePreview,
     attachmentNeedsTaskReassignment,
+    summarizeAttachmentConflict,
     conflictHasIncomingAttachment,
     conflictHasLocalAttachment,
     attachmentScopeSelectionsEqual,
@@ -1768,6 +1769,50 @@
     });
   }
 
+  async function loadLocalImportConflictPreview(conflict: ConflictSummary) {
+    if (conflictLocalPreviewById[conflict.entity_id]) {
+      return conflictLocalPreviewById[conflict.entity_id];
+    }
+
+    error = "";
+    conflictLocalPreviewLoadingId = conflict.entity_id;
+
+    try {
+      const preview = await previewAttachment(conflict.entity_id);
+      conflictLocalPreviewById = {
+        ...conflictLocalPreviewById,
+        [conflict.entity_id]: preview,
+      };
+      return preview;
+    } finally {
+      if (conflictLocalPreviewLoadingId === conflict.entity_id) {
+        conflictLocalPreviewLoadingId = "";
+      }
+    }
+  }
+
+  async function loadIncomingImportConflictPreview(conflict: ConflictSummary) {
+    if (conflictIncomingPreviewById[conflict.entity_id]) {
+      return conflictIncomingPreviewById[conflict.entity_id];
+    }
+
+    error = "";
+    conflictIncomingPreviewLoadingId = conflict.entity_id;
+
+    try {
+      const preview = await previewImportConflictAttachment(conflict.entity_id);
+      conflictIncomingPreviewById = {
+        ...conflictIncomingPreviewById,
+        [conflict.entity_id]: preview,
+      };
+      return preview;
+    } finally {
+      if (conflictIncomingPreviewLoadingId === conflict.entity_id) {
+        conflictIncomingPreviewLoadingId = "";
+      }
+    }
+  }
+
   async function handleToggleImportConflictLocalPreview(
     conflict: ConflictSummary,
   ) {
@@ -1781,25 +1826,12 @@
     }
 
     expandedConflictLocalPreviewId = conflict.entity_id;
-    if (conflictLocalPreviewById[conflict.entity_id]) {
-      return;
-    }
-
-    error = "";
-    conflictLocalPreviewLoadingId = conflict.entity_id;
 
     try {
-      conflictLocalPreviewById = {
-        ...conflictLocalPreviewById,
-        [conflict.entity_id]: await previewAttachment(conflict.entity_id),
-      };
+      await loadLocalImportConflictPreview(conflict);
     } catch (cause) {
       expandedConflictLocalPreviewId = "";
       error = cause instanceof Error ? cause.message : String(cause);
-    } finally {
-      if (conflictLocalPreviewLoadingId === conflict.entity_id) {
-        conflictLocalPreviewLoadingId = "";
-      }
     }
   }
 
@@ -1816,28 +1848,78 @@
     }
 
     expandedConflictIncomingPreviewId = conflict.entity_id;
-    if (conflictIncomingPreviewById[conflict.entity_id]) {
-      return;
-    }
-
-    error = "";
-    conflictIncomingPreviewLoadingId = conflict.entity_id;
 
     try {
-      conflictIncomingPreviewById = {
-        ...conflictIncomingPreviewById,
-        [conflict.entity_id]: await previewImportConflictAttachment(
-          conflict.entity_id,
-        ),
-      };
+      await loadIncomingImportConflictPreview(conflict);
     } catch (cause) {
       expandedConflictIncomingPreviewId = "";
       error = cause instanceof Error ? cause.message : String(cause);
-    } finally {
-      if (conflictIncomingPreviewLoadingId === conflict.entity_id) {
-        conflictIncomingPreviewLoadingId = "";
-      }
     }
+  }
+
+  async function handleToggleImportConflictAttachmentCompare(
+    conflict: ConflictSummary,
+  ) {
+    if (
+      !conflictHasLocalAttachment(conflict) ||
+      !conflictHasIncomingAttachment(conflict)
+    ) {
+      return;
+    }
+
+    const alreadyExpanded =
+      expandedConflictLocalPreviewId === conflict.entity_id &&
+      expandedConflictIncomingPreviewId === conflict.entity_id;
+    if (alreadyExpanded) {
+      expandedConflictLocalPreviewId = "";
+      expandedConflictIncomingPreviewId = "";
+      return;
+    }
+
+    expandedConflictLocalPreviewId = conflict.entity_id;
+    expandedConflictIncomingPreviewId = conflict.entity_id;
+
+    try {
+      await Promise.all([
+        loadLocalImportConflictPreview(conflict),
+        loadIncomingImportConflictPreview(conflict),
+      ]);
+    } catch (cause) {
+      expandedConflictLocalPreviewId = "";
+      expandedConflictIncomingPreviewId = "";
+      error = cause instanceof Error ? cause.message : String(cause);
+    }
+  }
+
+  function isComparingImportConflictAttachments(conflict: ConflictSummary) {
+    return (
+      expandedConflictLocalPreviewId === conflict.entity_id &&
+      expandedConflictIncomingPreviewId === conflict.entity_id
+    );
+  }
+
+  function importConflictAttachmentSummaryKey(
+    conflict: ConflictSummary,
+  ): Parameters<typeof translate>[1] | null {
+    switch (summarizeAttachmentConflict(conflict)) {
+      case "same_content":
+        return "transfer.attachmentSameContent";
+      case "rename_only":
+        return "transfer.attachmentRenameOnly";
+      case "scope_only":
+        return "transfer.attachmentScopeOnly";
+      case "metadata_changed":
+        return "transfer.attachmentMetadataChanged";
+      case "content_changed":
+        return "transfer.attachmentContentChanged";
+      default:
+        return null;
+    }
+  }
+
+  function importConflictAttachmentSummaryText(conflict: ConflictSummary) {
+    const key = importConflictAttachmentSummaryKey(conflict);
+    return key ? t(key) : "";
   }
 
   function hasImportConflictDetails(conflict: ConflictSummary) {
@@ -4498,6 +4580,23 @@
                                       {t("transfer.focusRecord")}
                                     </button>
                                   {/if}
+                                  {#if conflictHasLocalAttachment(conflict) && conflictHasIncomingAttachment(conflict)}
+                                    <button
+                                      class="secondary-button"
+                                      type="button"
+                                      disabled={loading ||
+                                        conflictLocalPreviewLoadingId ===
+                                          conflict.entity_id ||
+                                        conflictIncomingPreviewLoadingId ===
+                                          conflict.entity_id}
+                                      on:click={() =>
+                                        void handleToggleImportConflictAttachmentCompare(
+                                          conflict,
+                                        )}
+                                    >
+                                      {t("transfer.compareVersions")}
+                                    </button>
+                                  {/if}
                                   {#if conflictHasLocalAttachment(conflict)}
                                     <button
                                       class="secondary-button"
@@ -4586,161 +4685,341 @@
                                   {/if}
                                 </div>
                               {/if}
-                              {#if expandedConflictLocalPreviewId === conflict.entity_id}
-                                <div
-                                  class="attachment-preview conflict-preview"
-                                >
-                                  {#if conflictLocalPreviewLoadingId === conflict.entity_id}
-                                    <p class="panel-note">
-                                      {t("common.loading")}
+                              {#if isComparingImportConflictAttachments(conflict)}
+                                <div class="attachment-compare">
+                                  {#if importConflictAttachmentSummaryKey(conflict)}
+                                    <p
+                                      class="panel-note"
+                                      class:warning-note={summarizeAttachmentConflict(
+                                        conflict,
+                                      ) === "content_changed"}
+                                    >
+                                      {importConflictAttachmentSummaryText(
+                                        conflict,
+                                      )}
                                     </p>
-                                  {:else if conflictLocalPreviewById[conflict.entity_id]}
-                                    <div class="attachment-preview-header">
-                                      <div>
-                                        <strong
-                                          >{conflictLocalPreviewById[
+                                  {/if}
+                                  {#if conflict.field_diffs.length > 0}
+                                    <div class="attachment-compare-fields">
+                                      {#each conflict.field_diffs as diff}
+                                        <span class="task-chip">
+                                          {formatImportConflictFieldLabel(diff)}
+                                        </span>
+                                      {/each}
+                                    </div>
+                                  {/if}
+                                  <div class="attachment-compare-grid">
+                                    <div
+                                      class="attachment-preview conflict-preview"
+                                    >
+                                      {#if conflictLocalPreviewLoadingId === conflict.entity_id}
+                                        <p class="panel-note">
+                                          {t("common.loading")}
+                                        </p>
+                                      {:else if conflictLocalPreviewById[conflict.entity_id]}
+                                        <div class="attachment-preview-header">
+                                          <div>
+                                            <strong
+                                              >{conflictLocalPreviewById[
+                                                conflict.entity_id
+                                              ].display_name}</strong
+                                            >
+                                            <p>
+                                              {t("transfer.localVersion")} ·
+                                              {formatBytes(
+                                                conflictLocalPreviewById[
+                                                  conflict.entity_id
+                                                ].byte_size,
+                                              )} ·
+                                              {conflictLocalPreviewById[
+                                                conflict.entity_id
+                                              ].media_type ??
+                                                "application/octet-stream"}
+                                            </p>
+                                          </div>
+                                        </div>
+                                        {#if attachmentPreviewReasonLabel(conflictLocalPreviewById[conflict.entity_id])}
+                                          <p
+                                            class="panel-note"
+                                            class:warning-note={conflictLocalPreviewById[
+                                              conflict.entity_id
+                                            ].reason === "binary_text"}
+                                          >
+                                            {attachmentPreviewReasonLabel(
+                                              conflictLocalPreviewById[
+                                                conflict.entity_id
+                                              ],
+                                            )}
+                                          </p>
+                                        {/if}
+                                        {#if attachmentHasInlinePreview(conflictLocalPreviewById[conflict.entity_id])}
+                                          {#if conflictLocalPreviewById[conflict.entity_id].kind === "image" && conflictLocalPreviewById[conflict.entity_id].data_url}
+                                            <img
+                                              class="attachment-preview-image"
+                                              alt={conflictLocalPreviewById[
+                                                conflict.entity_id
+                                              ].display_name}
+                                              src={conflictLocalPreviewById[
+                                                conflict.entity_id
+                                              ].data_url}
+                                            />
+                                          {:else if conflictLocalPreviewById[conflict.entity_id].kind === "pdf" && conflictLocalPreviewById[conflict.entity_id].data_url}
+                                            <iframe
+                                              class="attachment-preview-frame"
+                                              src={conflictLocalPreviewById[
+                                                conflict.entity_id
+                                              ].data_url}
+                                              title={conflictLocalPreviewById[
+                                                conflict.entity_id
+                                              ].display_name}
+                                            />
+                                          {:else if conflictLocalPreviewById[conflict.entity_id].kind === "text" && conflictLocalPreviewById[conflict.entity_id].text_content !== null}
+                                            <pre class="attachment-preview-text">
+{conflictLocalPreviewById[conflict.entity_id].text_content}</pre>
+                                            {#if conflictLocalPreviewById[conflict.entity_id].truncated}
+                                              <p class="panel-note">
+                                                {t("attachments.previewTruncated")}
+                                              </p>
+                                            {/if}
+                                          {/if}
+                                        {/if}
+                                      {/if}
+                                    </div>
+                                    <div
+                                      class="attachment-preview conflict-preview"
+                                    >
+                                      {#if conflictIncomingPreviewLoadingId === conflict.entity_id}
+                                        <p class="panel-note">
+                                          {t("common.loading")}
+                                        </p>
+                                      {:else if conflictIncomingPreviewById[conflict.entity_id]}
+                                        <div class="attachment-preview-header">
+                                          <div>
+                                            <strong
+                                              >{conflictIncomingPreviewById[
+                                                conflict.entity_id
+                                              ].display_name}</strong
+                                            >
+                                            <p>
+                                              {t("transfer.incomingVersion")} ·
+                                              {formatBytes(
+                                                conflictIncomingPreviewById[
+                                                  conflict.entity_id
+                                                ].byte_size,
+                                              )} ·
+                                              {conflictIncomingPreviewById[
+                                                conflict.entity_id
+                                              ].media_type ??
+                                                "application/octet-stream"}
+                                            </p>
+                                          </div>
+                                        </div>
+                                        {#if attachmentPreviewReasonLabel(conflictIncomingPreviewById[conflict.entity_id])}
+                                          <p
+                                            class="panel-note"
+                                            class:warning-note={conflictIncomingPreviewById[
+                                              conflict.entity_id
+                                            ].reason === "binary_text"}
+                                          >
+                                            {attachmentPreviewReasonLabel(
+                                              conflictIncomingPreviewById[
+                                                conflict.entity_id
+                                              ],
+                                            )}
+                                          </p>
+                                        {/if}
+                                        {#if attachmentHasInlinePreview(conflictIncomingPreviewById[conflict.entity_id])}
+                                          {#if conflictIncomingPreviewById[conflict.entity_id].kind === "image" && conflictIncomingPreviewById[conflict.entity_id].data_url}
+                                            <img
+                                              class="attachment-preview-image"
+                                              alt={conflictIncomingPreviewById[
+                                                conflict.entity_id
+                                              ].display_name}
+                                              src={conflictIncomingPreviewById[
+                                                conflict.entity_id
+                                              ].data_url}
+                                            />
+                                          {:else if conflictIncomingPreviewById[conflict.entity_id].kind === "pdf" && conflictIncomingPreviewById[conflict.entity_id].data_url}
+                                            <iframe
+                                              class="attachment-preview-frame"
+                                              src={conflictIncomingPreviewById[
+                                                conflict.entity_id
+                                              ].data_url}
+                                              title={conflictIncomingPreviewById[
+                                                conflict.entity_id
+                                              ].display_name}
+                                            />
+                                          {:else if conflictIncomingPreviewById[conflict.entity_id].kind === "text" && conflictIncomingPreviewById[conflict.entity_id].text_content !== null}
+                                            <pre class="attachment-preview-text">
+{conflictIncomingPreviewById[conflict.entity_id].text_content}</pre>
+                                            {#if conflictIncomingPreviewById[conflict.entity_id].truncated}
+                                              <p class="panel-note">
+                                                {t("attachments.previewTruncated")}
+                                              </p>
+                                            {/if}
+                                          {/if}
+                                        {/if}
+                                      {/if}
+                                    </div>
+                                  </div>
+                                </div>
+                              {:else}
+                                {#if expandedConflictLocalPreviewId === conflict.entity_id}
+                                  <div
+                                    class="attachment-preview conflict-preview"
+                                  >
+                                    {#if conflictLocalPreviewLoadingId === conflict.entity_id}
+                                      <p class="panel-note">
+                                        {t("common.loading")}
+                                      </p>
+                                    {:else if conflictLocalPreviewById[conflict.entity_id]}
+                                      <div class="attachment-preview-header">
+                                        <div>
+                                          <strong
+                                            >{conflictLocalPreviewById[
+                                              conflict.entity_id
+                                            ].display_name}</strong
+                                          >
+                                          <p>
+                                            {t("transfer.localVersion")} ·
+                                            {formatBytes(
+                                              conflictLocalPreviewById[
+                                                conflict.entity_id
+                                              ].byte_size,
+                                            )} ·
+                                            {conflictLocalPreviewById[
+                                              conflict.entity_id
+                                            ].media_type ??
+                                              "application/octet-stream"}
+                                          </p>
+                                        </div>
+                                      </div>
+                                      {#if attachmentPreviewReasonLabel(conflictLocalPreviewById[conflict.entity_id])}
+                                        <p
+                                          class="panel-note"
+                                          class:warning-note={conflictLocalPreviewById[
                                             conflict.entity_id
-                                          ].display_name}</strong
+                                          ].reason === "binary_text"}
                                         >
-                                        <p>
-                                          {t("transfer.localVersion")} ·
-                                          {formatBytes(
+                                          {attachmentPreviewReasonLabel(
                                             conflictLocalPreviewById[
                                               conflict.entity_id
-                                            ].byte_size,
-                                          )} ·
-                                          {conflictLocalPreviewById[
-                                            conflict.entity_id
-                                          ].media_type ??
-                                            "application/octet-stream"}
+                                            ],
+                                          )}
                                         </p>
-                                      </div>
-                                    </div>
-                                    {#if attachmentPreviewReasonLabel(conflictLocalPreviewById[conflict.entity_id])}
-                                      <p
-                                        class="panel-note"
-                                        class:warning-note={conflictLocalPreviewById[
-                                          conflict.entity_id
-                                        ].reason === "binary_text"}
-                                      >
-                                        {attachmentPreviewReasonLabel(
-                                          conflictLocalPreviewById[
-                                            conflict.entity_id
-                                          ],
-                                        )}
-                                      </p>
-                                    {/if}
-                                    {#if attachmentHasInlinePreview(conflictLocalPreviewById[conflict.entity_id])}
-                                      {#if conflictLocalPreviewById[conflict.entity_id].kind === "image" && conflictLocalPreviewById[conflict.entity_id].data_url}
-                                        <img
-                                          class="attachment-preview-image"
-                                          alt={conflictLocalPreviewById[
-                                            conflict.entity_id
-                                          ].display_name}
-                                          src={conflictLocalPreviewById[
-                                            conflict.entity_id
-                                          ].data_url}
-                                        />
-                                      {:else if conflictLocalPreviewById[conflict.entity_id].kind === "pdf" && conflictLocalPreviewById[conflict.entity_id].data_url}
-                                        <iframe
-                                          class="attachment-preview-frame"
-                                          src={conflictLocalPreviewById[
-                                            conflict.entity_id
-                                          ].data_url}
-                                          title={conflictLocalPreviewById[
-                                            conflict.entity_id
-                                          ].display_name}
-                                        />
-                                      {:else if conflictLocalPreviewById[conflict.entity_id].kind === "text" && conflictLocalPreviewById[conflict.entity_id].text_content !== null}
-                                        <pre class="attachment-preview-text">
+                                      {/if}
+                                      {#if attachmentHasInlinePreview(conflictLocalPreviewById[conflict.entity_id])}
+                                        {#if conflictLocalPreviewById[conflict.entity_id].kind === "image" && conflictLocalPreviewById[conflict.entity_id].data_url}
+                                          <img
+                                            class="attachment-preview-image"
+                                            alt={conflictLocalPreviewById[
+                                              conflict.entity_id
+                                            ].display_name}
+                                            src={conflictLocalPreviewById[
+                                              conflict.entity_id
+                                            ].data_url}
+                                          />
+                                        {:else if conflictLocalPreviewById[conflict.entity_id].kind === "pdf" && conflictLocalPreviewById[conflict.entity_id].data_url}
+                                          <iframe
+                                            class="attachment-preview-frame"
+                                            src={conflictLocalPreviewById[
+                                              conflict.entity_id
+                                            ].data_url}
+                                            title={conflictLocalPreviewById[
+                                              conflict.entity_id
+                                            ].display_name}
+                                          />
+                                        {:else if conflictLocalPreviewById[conflict.entity_id].kind === "text" && conflictLocalPreviewById[conflict.entity_id].text_content !== null}
+                                          <pre class="attachment-preview-text">
 {conflictLocalPreviewById[conflict.entity_id].text_content}</pre>
-                                        {#if conflictLocalPreviewById[conflict.entity_id].truncated}
-                                          <p class="panel-note">
-                                            {t("attachments.previewTruncated")}
-                                          </p>
+                                          {#if conflictLocalPreviewById[conflict.entity_id].truncated}
+                                            <p class="panel-note">
+                                              {t("attachments.previewTruncated")}
+                                            </p>
+                                          {/if}
                                         {/if}
                                       {/if}
                                     {/if}
-                                  {/if}
-                                </div>
-                              {/if}
-                              {#if expandedConflictIncomingPreviewId === conflict.entity_id}
-                                <div
-                                  class="attachment-preview conflict-preview"
-                                >
-                                  {#if conflictIncomingPreviewLoadingId === conflict.entity_id}
-                                    <p class="panel-note">
-                                      {t("common.loading")}
-                                    </p>
-                                  {:else if conflictIncomingPreviewById[conflict.entity_id]}
-                                    <div class="attachment-preview-header">
-                                      <div>
-                                        <strong
-                                          >{conflictIncomingPreviewById[
+                                  </div>
+                                {/if}
+                                {#if expandedConflictIncomingPreviewId === conflict.entity_id}
+                                  <div
+                                    class="attachment-preview conflict-preview"
+                                  >
+                                    {#if conflictIncomingPreviewLoadingId === conflict.entity_id}
+                                      <p class="panel-note">
+                                        {t("common.loading")}
+                                      </p>
+                                    {:else if conflictIncomingPreviewById[conflict.entity_id]}
+                                      <div class="attachment-preview-header">
+                                        <div>
+                                          <strong
+                                            >{conflictIncomingPreviewById[
+                                              conflict.entity_id
+                                            ].display_name}</strong
+                                          >
+                                          <p>
+                                            {t("transfer.incomingVersion")} ·
+                                            {formatBytes(
+                                              conflictIncomingPreviewById[
+                                                conflict.entity_id
+                                              ].byte_size,
+                                            )} ·
+                                            {conflictIncomingPreviewById[
+                                              conflict.entity_id
+                                            ].media_type ??
+                                              "application/octet-stream"}
+                                          </p>
+                                        </div>
+                                      </div>
+                                      {#if attachmentPreviewReasonLabel(conflictIncomingPreviewById[conflict.entity_id])}
+                                        <p
+                                          class="panel-note"
+                                          class:warning-note={conflictIncomingPreviewById[
                                             conflict.entity_id
-                                          ].display_name}</strong
+                                          ].reason === "binary_text"}
                                         >
-                                        <p>
-                                          {t("transfer.incomingVersion")} ·
-                                          {formatBytes(
+                                          {attachmentPreviewReasonLabel(
                                             conflictIncomingPreviewById[
                                               conflict.entity_id
-                                            ].byte_size,
-                                          )} ·
-                                          {conflictIncomingPreviewById[
-                                            conflict.entity_id
-                                          ].media_type ??
-                                            "application/octet-stream"}
+                                            ],
+                                          )}
                                         </p>
-                                      </div>
-                                    </div>
-                                    {#if attachmentPreviewReasonLabel(conflictIncomingPreviewById[conflict.entity_id])}
-                                      <p
-                                        class="panel-note"
-                                        class:warning-note={conflictIncomingPreviewById[
-                                          conflict.entity_id
-                                        ].reason === "binary_text"}
-                                      >
-                                        {attachmentPreviewReasonLabel(
-                                          conflictIncomingPreviewById[
-                                            conflict.entity_id
-                                          ],
-                                        )}
-                                      </p>
-                                    {/if}
-                                    {#if attachmentHasInlinePreview(conflictIncomingPreviewById[conflict.entity_id])}
-                                      {#if conflictIncomingPreviewById[conflict.entity_id].kind === "image" && conflictIncomingPreviewById[conflict.entity_id].data_url}
-                                        <img
-                                          class="attachment-preview-image"
-                                          alt={conflictIncomingPreviewById[
-                                            conflict.entity_id
-                                          ].display_name}
-                                          src={conflictIncomingPreviewById[
-                                            conflict.entity_id
-                                          ].data_url}
-                                        />
-                                      {:else if conflictIncomingPreviewById[conflict.entity_id].kind === "pdf" && conflictIncomingPreviewById[conflict.entity_id].data_url}
-                                        <iframe
-                                          class="attachment-preview-frame"
-                                          src={conflictIncomingPreviewById[
-                                            conflict.entity_id
-                                          ].data_url}
-                                          title={conflictIncomingPreviewById[
-                                            conflict.entity_id
-                                          ].display_name}
-                                        />
-                                      {:else if conflictIncomingPreviewById[conflict.entity_id].kind === "text" && conflictIncomingPreviewById[conflict.entity_id].text_content !== null}
-                                        <pre class="attachment-preview-text">
+                                      {/if}
+                                      {#if attachmentHasInlinePreview(conflictIncomingPreviewById[conflict.entity_id])}
+                                        {#if conflictIncomingPreviewById[conflict.entity_id].kind === "image" && conflictIncomingPreviewById[conflict.entity_id].data_url}
+                                          <img
+                                            class="attachment-preview-image"
+                                            alt={conflictIncomingPreviewById[
+                                              conflict.entity_id
+                                            ].display_name}
+                                            src={conflictIncomingPreviewById[
+                                              conflict.entity_id
+                                            ].data_url}
+                                          />
+                                        {:else if conflictIncomingPreviewById[conflict.entity_id].kind === "pdf" && conflictIncomingPreviewById[conflict.entity_id].data_url}
+                                          <iframe
+                                            class="attachment-preview-frame"
+                                            src={conflictIncomingPreviewById[
+                                              conflict.entity_id
+                                            ].data_url}
+                                            title={conflictIncomingPreviewById[
+                                              conflict.entity_id
+                                            ].display_name}
+                                          />
+                                        {:else if conflictIncomingPreviewById[conflict.entity_id].kind === "text" && conflictIncomingPreviewById[conflict.entity_id].text_content !== null}
+                                          <pre class="attachment-preview-text">
 {conflictIncomingPreviewById[conflict.entity_id].text_content}</pre>
-                                        {#if conflictIncomingPreviewById[conflict.entity_id].truncated}
-                                          <p class="panel-note">
-                                            {t("attachments.previewTruncated")}
-                                          </p>
+                                          {#if conflictIncomingPreviewById[conflict.entity_id].truncated}
+                                            <p class="panel-note">
+                                              {t("attachments.previewTruncated")}
+                                            </p>
+                                          {/if}
                                         {/if}
                                       {/if}
                                     {/if}
-                                  {/if}
-                                </div>
+                                  </div>
+                                {/if}
                               {/if}
                             </details>
                           {/if}
