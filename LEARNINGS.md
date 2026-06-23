@@ -235,3 +235,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Selected-only review is useful only if group context survives the filter. Keep showing visible-versus-total counts so reviewers can audit the retry payload without losing the original scope of each reason group.
 - Selected-only review must not expose reason-level bulk apply actions unless those actions are scoped to the visible selected subset. Otherwise an audit view can accidentally select hidden unresolved conflicts in the same reason group.
 - When a local `git fetch` hangs but the prior sprint branch tree is proven identical to the merged `main` tree, it is reasonable to branch from that verified tree and document the exception explicitly instead of blocking the sprint on transport state.
+
+## Sprint 33 Import Selection Audit Summary
+
+- Once the shell offers a selected-only review queue, the pending retry payload still needs a non-button audit surface. Strategy summary chips and per-conflict selected-action labels make the chosen payload much easier to scan than relying on segmented button state alone.
+- Keep payload audit UI derived from the same `importResolutionSelections` map that builds the backend retry request. If the summary is computed from anything else, the review surface can drift away from what Rust will actually receive.
+- When the primary checkout is damaged by `compressed,dataless` files inside both `.git` and the worktree, a fresh temp clone is a safer sprint vehicle than trying to force in-place repair mid-sprint. Preserve the damaged metadata, document the exception, and keep the actual feature work on the healthy clone.

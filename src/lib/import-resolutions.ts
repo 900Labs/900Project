@@ -6,6 +6,17 @@ import type {
 } from "./types";
 
 export type ImportResolutionSelections = Record<string, ImportConflictResolutionStrategy>;
+export interface ImportResolutionStrategySummary {
+  strategy: ImportConflictResolutionStrategy;
+  count: number;
+}
+
+const STRATEGY_ORDER: ImportConflictResolutionStrategy[] = [
+  "keep_local",
+  "keep_local_file",
+  "use_incoming_file",
+  "use_incoming"
+];
 
 export function conflictResolutionKey(
   conflict: Pick<ConflictSummary, "entity_type" | "entity_id" | "reason">
@@ -43,6 +54,27 @@ export function countResolvedConflicts(
   selections: ImportResolutionSelections
 ): number {
   return conflicts.filter((conflict) => Boolean(selections[conflictResolutionKey(conflict)])).length;
+}
+
+export function summarizeSelectedResolutionStrategies(
+  conflicts: ConflictSummary[],
+  selections: ImportResolutionSelections
+): ImportResolutionStrategySummary[] {
+  const counts = new Map<ImportConflictResolutionStrategy, number>();
+
+  for (const conflict of conflicts) {
+    const strategy = selections[conflictResolutionKey(conflict)];
+    if (!strategy) {
+      continue;
+    }
+
+    counts.set(strategy, (counts.get(strategy) ?? 0) + 1);
+  }
+
+  return STRATEGY_ORDER.flatMap((strategy) => {
+    const count = counts.get(strategy);
+    return count ? [{ strategy, count }] : [];
+  });
 }
 
 export function canApplyResolutionToConflict(

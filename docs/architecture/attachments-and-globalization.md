@@ -239,6 +239,11 @@ Sprint 11 extends the stable offline-first core in four directions:
   - the same explicit per-conflict payload that will be retried through Rust
 - No attachment-specific backend state was added. The queue is still a frontend projection over reviewed conflict selections.
 
+## Sprint 33 Extension: Attachment Resolution Audit Labels
+
+- Attachment conflicts now echo their selected retry strategy directly inside the conflict row, so the selected-only queue no longer depends on highlighted action buttons alone during file-versus-details review.
+- The shared payload summary also counts attachment-only file strategies alongside the generic keep-local and use-incoming paths, making hybrid attachment decisions visible at the same audit layer as every other entity type.
+
 ## Known Gaps
 
 - Attachment preview is intentionally bounded to images, PDFs, and text-like files. Other formats still fall back to explicit open and reveal actions.

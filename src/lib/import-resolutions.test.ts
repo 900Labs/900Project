@@ -9,6 +9,7 @@ import {
   conflictResolutionKey,
   countResolvedConflicts,
   retainMatchingResolutionSelections,
+  summarizeSelectedResolutionStrategies,
   type ImportResolutionSelections
 } from "./import-resolutions";
 import type { ConflictSummary, ImportConflictResolutionStrategy } from "./types";
@@ -177,6 +178,20 @@ describe("import resolution helpers", () => {
     expect(canApplyResolutionToConflict(conflicts[0], "keep_local")).toBe(true);
     expect(canApplyResolutionToConflict(conflicts[0], "use_incoming_file")).toBe(false);
     expect(canApplyResolutionToConflict(conflicts[1], "use_incoming_file")).toBe(true);
+  });
+
+  it("summarizes the selected retry payload by strategy", () => {
+    expect(
+      summarizeSelectedResolutionStrategies(conflicts, {
+        [conflictResolutionKey(conflicts[0])]: "keep_local",
+        [conflictResolutionKey(conflicts[1])]: "use_incoming_file",
+        [conflictResolutionKey(conflicts[2])]: "use_incoming"
+      })
+    ).toEqual([
+      { strategy: "keep_local", count: 1 },
+      { strategy: "use_incoming_file", count: 1 },
+      { strategy: "use_incoming", count: 1 }
+    ]);
   });
 
   it("drops stale selections when a new import report arrives", () => {

@@ -135,6 +135,7 @@
     conflictResolutionKey,
     countResolvedConflicts,
     retainMatchingResolutionSelections,
+    summarizeSelectedResolutionStrategies,
     type ImportResolutionSelections,
   } from "./lib/import-resolutions";
   import {
@@ -307,6 +308,10 @@
   let importConflictGroups = buildImportConflictGroups([]);
   let pendingImportResolutions: ImportConflictResolution[] = [];
   let resolvedImportConflictCount = 0;
+  let importResolutionStrategySummaries = summarizeSelectedResolutionStrategies(
+    [],
+    {},
+  );
   let visibleImportConflictCount = 0;
   let expandedConflictLocalPreviewId = "";
   let expandedConflictIncomingPreviewId = "";
@@ -499,6 +504,10 @@
     importResolutionSelections,
   );
   $: resolvedImportConflictCount = countResolvedConflicts(
+    lastImportResult?.conflicts ?? [],
+    importResolutionSelections,
+  );
+  $: importResolutionStrategySummaries = summarizeSelectedResolutionStrategies(
     lastImportResult?.conflicts ?? [],
     importResolutionSelections,
   );
@@ -2203,6 +2212,21 @@
       conflict.incoming_operation,
     );
     return `${t("transfer.localVersion")} ${localOperation} ${conflict.local_version ?? t("common.none")} / ${t("transfer.incomingVersion")} ${incomingOperation} ${conflict.incoming_version}`;
+  }
+
+  function importResolutionStrategyLabel(
+    strategy: ImportConflictResolutionStrategy,
+  ) {
+    if (strategy === "keep_local") {
+      return t("transfer.keepLocal");
+    }
+    if (strategy === "keep_local_file") {
+      return t("transfer.keepLocalFile");
+    }
+    if (strategy === "use_incoming_file") {
+      return t("transfer.useIncomingFile");
+    }
+    return t("transfer.useIncoming");
   }
 
   function formatImportConflictFieldValue(
@@ -4449,6 +4473,16 @@
                       {t("transfer.resolutionPending")}
                     {/if}
                   </p>
+                  {#if importResolutionStrategySummaries.length > 0}
+                    <div class="attachment-compare-fields">
+                      {#each importResolutionStrategySummaries as summary}
+                        <span class="task-chip"
+                          >{formatLocalizedNumber(summary.count)}
+                          {importResolutionStrategyLabel(summary.strategy)}</span
+                        >
+                      {/each}
+                    </div>
+                  {/if}
                 </div>
                 <div class="row-actions">
                   <div class="segmented">
@@ -4655,6 +4689,9 @@
                     </div>
                     <div class="task-list compact">
                       {#each group.conflicts as conflict}
+                        {@const selectedStrategy = importResolutionSelections[
+                          conflictResolutionKey(conflict)
+                        ]}
                         <div class="conflict-item">
                           <div class="task-row">
                             <div class="task-primary">
@@ -4672,12 +4709,20 @@
                                 )} · {conflict.entity_id}
                               </p>
                               <p>{formatImportConflictVersions(conflict)}</p>
+                              {#if selectedStrategy}
+                                <p class="task-meta">
+                                  <span class="task-chip"
+                                    >{importResolutionStrategyLabel(
+                                      selectedStrategy,
+                                    )}</span
+                                  >
+                                </p>
+                              {/if}
                             </div>
                             <div class="segmented conflict-actions">
                               <button
-                                class:selected={importResolutionSelections[
-                                  conflictResolutionKey(conflict)
-                                ] === "keep_local"}
+                                class:selected={selectedStrategy ===
+                                  "keep_local"}
                                 type="button"
                                 on:click={() =>
                                   handleSelectImportResolution(
@@ -4689,9 +4734,8 @@
                               </button>
                               {#if attachmentConflictSupportsHybridResolution(conflict)}
                                 <button
-                                  class:selected={importResolutionSelections[
-                                    conflictResolutionKey(conflict)
-                                  ] === "keep_local_file"}
+                                  class:selected={selectedStrategy ===
+                                    "keep_local_file"}
                                   type="button"
                                   on:click={() =>
                                     handleSelectImportResolution(
@@ -4702,9 +4746,8 @@
                                   {t("transfer.keepLocalFile")}
                                 </button>
                                 <button
-                                  class:selected={importResolutionSelections[
-                                    conflictResolutionKey(conflict)
-                                  ] === "use_incoming_file"}
+                                  class:selected={selectedStrategy ===
+                                    "use_incoming_file"}
                                   type="button"
                                   on:click={() =>
                                     handleSelectImportResolution(
@@ -4716,9 +4759,8 @@
                                 </button>
                               {/if}
                               <button
-                                class:selected={importResolutionSelections[
-                                  conflictResolutionKey(conflict)
-                                ] === "use_incoming"}
+                                class:selected={selectedStrategy ===
+                                  "use_incoming"}
                                 type="button"
                                 on:click={() =>
                                   handleSelectImportResolution(
@@ -4728,9 +4770,7 @@
                               >
                                 {t("transfer.useIncoming")}
                               </button>
-                              {#if importResolutionSelections[
-                                conflictResolutionKey(conflict)
-                              ]}
+                              {#if selectedStrategy}
                                 <button
                                   class="secondary-button"
                                   type="button"
