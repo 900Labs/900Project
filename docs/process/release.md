@@ -42,7 +42,7 @@ Current behavior:
    - accepts either Apple ID auth (`APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`) or App Store Connect API-key auth (`APPLE_API_KEY`, `APPLE_API_ISSUER`, plus `APPLE_API_KEY_CONTENT` or `APPLE_API_KEY_PATH`)
    - materializes `APPLE_API_KEY_CONTENT` to a temporary `AuthKey_<key-id>.p8` file and passes the resulting `APPLE_API_KEY_PATH` only to the macOS Tauri build child process
    - prefers `APPLE_API_KEY_CONTENT` over `APPLE_API_KEY_PATH` when both are configured, so GitHub-hosted releases do not accidentally use a stale runner-local path
-7. When `publish_release=true`, downloads the staged artifacts, writes an aggregate `release-index.json`, optionally writes a static updater `latest.json`, and creates or updates a draft GitHub release with the assembled assets.
+7. When `publish_release=true`, downloads the staged artifacts, writes an aggregate `release-index.json`, optionally writes a static updater `latest.json`, verifies the published asset set, and only then creates or updates a draft GitHub release with the assembled assets.
 
 ## Workflow Inputs
 
@@ -66,6 +66,32 @@ Current behavior:
 - Windows offline:
   - offline-WebView2 `.exe` and `.msi` installers renamed with `-offline-webview2`
   - no updater artifacts, because this variant is for disconnected manual installs rather than in-app update delivery
+
+## Publish Verification
+
+- Workflow step: `Verify published release assets`
+- Script: `node scripts/release/verify-publish-assets.js`
+- Package alias: `npm run release:verify:publish`
+
+The verifier checks:
+
+- all four expected release variants are present
+- every staged asset in the per-variant manifests exists in the publish directory
+- file sizes and SHA-256 digests still match the staged `release-manifest.json` values
+- `release-index.json` matches the collected manifests exactly
+- `latest.json` is absent when `sign_updater=false`
+- `latest.json` is present and matches the staged updater artifacts when `sign_updater=true`
+
+Local example:
+
+```bash
+npm run release:verify:publish -- \
+  --downloads-root release-downloads \
+  --asset-directory release-publish \
+  --release-tag v0.1.0 \
+  --sign-updater true \
+  --repo 900Labs/900Project
+```
 
 ## Secrets
 
@@ -100,6 +126,7 @@ Recommended GitHub Actions setup:
 
 - Use `APPLE_API_KEY_CONTENT` for GitHub-hosted CI and release runners rather than `APPLE_API_KEY_PATH`. The release helper writes the secret contents to a reviewed temporary `AuthKey_<key-id>.p8` file, prefers that content when both content and path are present, and deletes the temporary file after the build process exits.
 - Keep `APPLE_API_KEY_PATH` for trusted local maintainer runs or self-hosted runners where the key already exists on disk.
+- Use `npm run release:verify:publish` after downloading workflow artifacts locally if a maintainer wants the same structural verification outside GitHub Actions.
 
 ## Repo Variables and Build-Time Updater Inputs
 
@@ -126,6 +153,7 @@ Recommended GitHub Actions setup:
    - verify the offline Windows artifact names end with `-offline-webview2`
    - verify `release-index.json` matches the expected variant/file inventory
    - verify `latest.json` exists only when updater signing was enabled
+   - rerun `npm run release:verify:publish` locally if you downloaded the release artifacts outside the GitHub workflow and want the same manifest/checksum verification before publication
    - if macOS notarization was enabled, validate the DMG or unpacked app with the usual maintainer-side Apple verification commands before public release
    - if a signed updater-capable build was produced, open the app and confirm the updater panel reports an enabled state instead of a missing-config reason
 9. Publish the GitHub draft release manually only after any external signing/notarization requirements are satisfied.
@@ -134,4 +162,5 @@ Recommended GitHub Actions setup:
 
 - The updater client is now wired into the app runtime, but it only becomes active in builds that embed the public key and updater endpoints. Unsigned/dev builds and the offline Windows installer intentionally remain updater-disabled.
 - The workflow now represents the macOS signing/notarization credential contract, but it still depends on maintainer-provided Apple credentials and a real notarized release rehearsal outside CI.
+- The publish verifier proves structure, checksums, and updater manifest consistency, but it does not replace maintainer-side platform trust checks such as Apple notarization inspection or installer launch smoke tests.
 - The pinned macOS release runner is `macos-15`, which currently produces an arm64 updater target. Universal or Intel-specific macOS release automation would be a separate follow-on slice.

@@ -65,7 +65,7 @@ run_local_bin_task() {
     lint) ./node_modules/.bin/eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js scripts/release/*.js ;;
     test)
       ./node_modules/.bin/vitest run
-      node --test scripts/release/release-artifacts.test.js
+      node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js
       ;;
     build) ./node_modules/.bin/vite build ;;
     *)
@@ -92,7 +92,7 @@ frontend_runner() {
         lint) npm exec -- eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js scripts/release/*.js ;;
         test)
           npm exec -- vitest run
-          node --test scripts/release/release-artifacts.test.js
+          node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js
           ;;
         build) npm exec -- vite build ;;
         *)

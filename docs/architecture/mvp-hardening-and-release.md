@@ -38,6 +38,9 @@ Sprint 7 adds the first hardening layer on top of the offline planning core.
   - Apple signing and notarization inputs are scoped to the notarized macOS build step instead of every release matrix child
   - the release helper normalizes Apple ID or App Store Connect API-key auth into the exact Tauri environment contract
   - App Store Connect `.p8` key content can be stored as a repo secret, takes precedence over a configured path, and is materialized to a reviewed temporary file only for the macOS build process
+- Sprint 26 adds publish-asset verification:
+  - the publish job now validates staged asset checksums, variant coverage, `release-index.json`, and `latest.json` before upload
+  - maintainers also get a repo-owned `release:verify:publish` command instead of relying only on checklist prose
 
 ## Follow-on Notes
 
