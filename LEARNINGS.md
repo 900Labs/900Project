@@ -183,3 +183,10 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Tauri's updater plugin can stay backend-owned even when the shell drives the UX. Initialize the plugin once, then use `UpdaterExt::updater_builder()` from Rust commands so public keys, endpoints, and install flow remain outside the frontend capability surface.
 - Updater-capable and updater-disabled builds must be explicit product states, not accidental side effects. Strip updater config from non-signed or offline variants at build time and surface a reviewed disabled reason in the shell instead of letting "check for updates" fail opportunistically.
 - In this Codex desktop environment, local Node 22 runs can fail before project code loads with `ERR_INVALID_PACKAGE_CONFIG` while resolving pnpm-installed tool packages such as `svelte-check`, `eslint`, or `typescript`. Treat that separately from the older silent-stall pattern and document the exact command before assuming the sprint change introduced a frontend regression.
+
+## Sprint 25 macOS Notarization Plumbing
+
+- Keep Apple release credentials normalized in the repo's release helper, not in opaque workflow shell. The Tauri contract is exact enough that the helper can validate it once and keep the workflow YAML readable.
+- For GitHub Actions, prefer a repo secret containing the raw App Store Connect `.p8` contents over a runner-specific path. Materialize `APPLE_API_KEY_CONTENT` into a temporary `AuthKey_<key-id>.p8` file only for the macOS child build process, then delete it immediately after `tauri build` exits.
+- Apple ID and App Store Connect API-key auth should stay explicit, mutually complete modes. If any field for one mode is present, fail fast on missing siblings instead of letting Tauri error later with a less actionable message.
+- Apple signing and notarization secrets should be scoped to the notarized macOS workflow step itself, not merely stripped before spawning the child build. If both API-key content and path are present, prefer the secret content so a stale runner-local path cannot override the reviewed CI credential.

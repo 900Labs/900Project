@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 export const RELEASE_VARIANTS = Object.freeze({
@@ -36,6 +37,36 @@ export const RELEASE_VARIANTS = Object.freeze({
     configFiles: ["src-tauri/tauri.windows.offline.conf.json"]
   }
 });
+
+const APPLE_ID_AUTH_ENV_KEYS = Object.freeze(["APPLE_ID", "APPLE_PASSWORD", "APPLE_TEAM_ID"]);
+const APPLE_API_KEY_AUTH_ENV_KEYS = Object.freeze([
+  "APPLE_API_KEY",
+  "APPLE_API_ISSUER",
+  "APPLE_API_KEY_PATH",
+  "APPLE_API_KEY_CONTENT"
+]);
+const MACOS_SIGNING_ENV_KEYS = Object.freeze([
+  "APPLE_CERTIFICATE",
+  "APPLE_CERTIFICATE_PASSWORD",
+  "APPLE_SIGNING_IDENTITY",
+  "APPLE_PROVIDER_SHORT_NAME",
+  ...APPLE_ID_AUTH_ENV_KEYS,
+  ...APPLE_API_KEY_AUTH_ENV_KEYS
+]);
+
+function hasEnvValue(value) {
+  return value !== undefined && value !== null && value !== "";
+}
+
+function hasAnyEnvValue(env, keys) {
+  return keys.some((key) => hasEnvValue(env[key]));
+}
+
+function deleteEnvKeys(env, keys) {
+  for (const key of keys) {
+    delete env[key];
+  }
+}
 
 export function parseBoolean(value, fallback = false) {
   if (value === undefined || value === null || value === "") {
@@ -112,6 +143,153 @@ export function resolveUpdaterBuildEnv(plan, env) {
 
   nextEnv.NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS = `https://github.com/${env.GITHUB_REPOSITORY}/releases/latest/download/latest.json`;
   return nextEnv;
+}
+
+export function resolveMacosNotarizationConfig(plan, env) {
+  if (plan.platform !== "macos" || !parseBoolean(env.NOTARIZE_MACOS, false)) {
+    return { enabled: false };
+  }
+
+  if (!hasEnvValue(env.APPLE_CERTIFICATE)) {
+    throw new Error("APPLE_CERTIFICATE is required when NOTARIZE_MACOS=true");
+  }
+
+  if (!hasEnvValue(env.APPLE_CERTIFICATE_PASSWORD)) {
+    throw new Error("APPLE_CERTIFICATE_PASSWORD is required when NOTARIZE_MACOS=true");
+  }
+
+  const config = {
+    enabled: true,
+    certificate: env.APPLE_CERTIFICATE,
+    certificatePassword: env.APPLE_CERTIFICATE_PASSWORD,
+    signingIdentity: hasEnvValue(env.APPLE_SIGNING_IDENTITY)
+      ? env.APPLE_SIGNING_IDENTITY
+      : undefined,
+    providerShortName: hasEnvValue(env.APPLE_PROVIDER_SHORT_NAME)
+      ? env.APPLE_PROVIDER_SHORT_NAME
+      : undefined
+  };
+
+  if (hasAnyEnvValue(env, APPLE_ID_AUTH_ENV_KEYS)) {
+    const missing = APPLE_ID_AUTH_ENV_KEYS.filter((key) => !hasEnvValue(env[key]));
+    if (missing.length > 0) {
+      throw new Error(
+        `${missing.join(", ")} required when NOTARIZE_MACOS=true with Apple ID notarization`
+      );
+    }
+
+    return {
+      ...config,
+      auth: {
+        type: "apple-id",
+        appleId: env.APPLE_ID,
+        password: env.APPLE_PASSWORD,
+        teamId: env.APPLE_TEAM_ID
+      }
+    };
+  }
+
+  if (hasAnyEnvValue(env, APPLE_API_KEY_AUTH_ENV_KEYS)) {
+    if (!hasEnvValue(env.APPLE_API_KEY)) {
+      throw new Error("APPLE_API_KEY is required when NOTARIZE_MACOS=true with API key auth");
+    }
+
+    if (!hasEnvValue(env.APPLE_API_ISSUER)) {
+      throw new Error(
+        "APPLE_API_ISSUER is required when NOTARIZE_MACOS=true with API key auth"
+      );
+    }
+
+    if (hasEnvValue(env.APPLE_API_KEY_CONTENT)) {
+      return {
+        ...config,
+        auth: {
+          type: "api-key-content",
+          keyId: env.APPLE_API_KEY,
+          issuer: env.APPLE_API_ISSUER,
+          keyContent: env.APPLE_API_KEY_CONTENT
+        }
+      };
+    }
+
+    if (!hasEnvValue(env.APPLE_API_KEY_PATH)) {
+      throw new Error(
+        "APPLE_API_KEY_CONTENT or APPLE_API_KEY_PATH is required when NOTARIZE_MACOS=true with API key auth"
+      );
+    }
+
+    return {
+      ...config,
+      auth: {
+        type: "api-key-path",
+        keyId: env.APPLE_API_KEY,
+        issuer: env.APPLE_API_ISSUER,
+        keyPath: env.APPLE_API_KEY_PATH
+      }
+    };
+  }
+
+  throw new Error(
+    "NOTARIZE_MACOS=true requires either APPLE_ID/APPLE_PASSWORD/APPLE_TEAM_ID or APPLE_API_KEY/APPLE_API_ISSUER with APPLE_API_KEY_CONTENT or APPLE_API_KEY_PATH"
+  );
+}
+
+export function prepareReleaseBuildEnv(plan, env) {
+  const childEnv = resolveUpdaterBuildEnv(plan, env);
+  delete childEnv.NOTARIZE_MACOS;
+  deleteEnvKeys(childEnv, MACOS_SIGNING_ENV_KEYS);
+
+  const notarization = resolveMacosNotarizationConfig(plan, env);
+  if (!notarization.enabled) {
+    return {
+      childEnv,
+      cleanup() {}
+    };
+  }
+
+  childEnv.APPLE_CERTIFICATE = notarization.certificate;
+  childEnv.APPLE_CERTIFICATE_PASSWORD = notarization.certificatePassword;
+
+  if (notarization.signingIdentity) {
+    childEnv.APPLE_SIGNING_IDENTITY = notarization.signingIdentity;
+  }
+
+  if (notarization.providerShortName) {
+    childEnv.APPLE_PROVIDER_SHORT_NAME = notarization.providerShortName;
+  }
+
+  if (notarization.auth.type === "apple-id") {
+    childEnv.APPLE_ID = notarization.auth.appleId;
+    childEnv.APPLE_PASSWORD = notarization.auth.password;
+    childEnv.APPLE_TEAM_ID = notarization.auth.teamId;
+    return {
+      childEnv,
+      cleanup() {}
+    };
+  }
+
+  childEnv.APPLE_API_KEY = notarization.auth.keyId;
+  childEnv.APPLE_API_ISSUER = notarization.auth.issuer;
+
+  if (notarization.auth.type === "api-key-path") {
+    childEnv.APPLE_API_KEY_PATH = notarization.auth.keyPath;
+    return {
+      childEnv,
+      cleanup() {}
+    };
+  }
+
+  const tempDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "900project-apple-api-key-"));
+  const keyPath = path.join(tempDirectory, `AuthKey_${notarization.auth.keyId}.p8`);
+  fs.writeFileSync(keyPath, notarization.auth.keyContent, "utf8");
+  childEnv.APPLE_API_KEY_PATH = keyPath;
+
+  return {
+    childEnv,
+    cleanup() {
+      fs.rmSync(tempDirectory, { recursive: true, force: true });
+    }
+  };
 }
 
 export function ensureEmptyDirectory(directoryPath) {

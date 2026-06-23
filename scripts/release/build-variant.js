@@ -7,7 +7,7 @@ import process from "node:process";
 import {
   getReleaseVariantPlan,
   parseBoolean,
-  resolveUpdaterBuildEnv
+  prepareReleaseBuildEnv
 } from "./release-artifacts.js";
 
 const variant = process.env.RELEASE_VARIANT || process.argv[2];
@@ -18,7 +18,7 @@ if (!variant) {
 
 const signUpdater = parseBoolean(process.env.SIGN_UPDATER, false);
 const plan = getReleaseVariantPlan(variant, { signUpdater });
-const childEnv = resolveUpdaterBuildEnv(plan, process.env);
+const prepared = prepareReleaseBuildEnv(plan, process.env);
 
 const tauriBinary =
   process.platform === "win32"
@@ -30,9 +30,14 @@ for (const configFile of plan.configFiles) {
   args.push("--config", configFile);
 }
 
-const result = spawnSync(tauriBinary, args, {
-  stdio: "inherit",
-  env: childEnv
-});
+let result;
+try {
+  result = spawnSync(tauriBinary, args, {
+    stdio: "inherit",
+    env: prepared.childEnv
+  });
+} finally {
+  prepared.cleanup();
+}
 
 process.exit(result.status ?? 1);

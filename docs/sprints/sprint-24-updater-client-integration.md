@@ -51,4 +51,4 @@ Close the release-consumption gap left after Sprint 22 by wiring the published s
 ## Follow-on Work
 
 - The updater client currently exposes the minimal reviewed lifecycle: status, check, install, and restart. If future work adds progress UI or richer release-channel selection, keep that logic behind the same Rust-owned updater boundary instead of moving file or network authority into the frontend.
-- macOS signing and notarization remain out of scope for this sprint. The updater client is ready for signed artifact consumption, but release operations still need a notarization follow-on slice before public macOS distribution is fully production-ready.
+- macOS signing and notarization moved into Sprint 25. Sprint 24 only closed the client-side consumption path.
