@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository is in active delivery and has completed the Sprint 31 reversible import selection slice. The current product slice includes:
+The repository is in active delivery and has completed the Sprint 32 selected-only import review slice. The current product slice includes:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -63,6 +63,7 @@ The repository is in active delivery and has completed the Sprint 31 reversible 
 46. Grouped import-conflict toolbars that can now apply attachment-only file-level bulk actions to eligible live attachment edit conflicts without writing invalid selections onto other conflict types in the same reason bucket.
 47. Unresolved-first import conflict review that can hide already-selected conflicts, collapse fully resolved reason groups, and switch back to the full review queue without changing the explicit per-conflict resolution payload.
 48. Reversible import-review selections that can clear one conflict, one reason group, or the whole reviewed selection set without closing the current report or widening the backend merge contract.
+49. A selected-only import review queue that isolates already-chosen conflicts and reason groups so maintainers can audit the exact retry payload without introducing backend session state or a second resolution contract.
 
 ## Core Decisions Already Locked
 
@@ -141,13 +142,14 @@ The repository is in active delivery and has completed the Sprint 31 reversible 
 - [Sprint 29 implementation notes](docs/sprints/sprint-29-import-conflict-bulk-actions.md)
 - [Sprint 30 implementation notes](docs/sprints/sprint-30-import-review-unresolved-filter.md)
 - [Sprint 31 implementation notes](docs/sprints/sprint-31-import-selection-reset.md)
+- [Sprint 32 implementation notes](docs/sprints/sprint-32-import-review-selected-filter.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
 
 ## Near-Term Milestones
 
-- Post-v1.1 polish: the first maintainer-verified notarized macOS release run on top of the new publish-asset verification layer, plus any future attachment-aware merge decisions beyond the current hybrid file choices, reversible review selections, grouped file-level bulk actions, unresolved-first review queue, and reviewed compare surface.
+- Post-v1.1 polish: the first maintainer-verified notarized macOS release run on top of the new publish-asset verification layer, plus any future attachment-aware merge decisions beyond the current hybrid file choices, grouped file-level bulk actions, unresolved-first and selected-only review queues, reversible review selections, and reviewed compare surface.
 
 ## Delivery Workflow
 

@@ -51,8 +51,10 @@ describe("i18n", () => {
     expect(translate("en", "transfer.bulkHybridAttachmentHint")).toContain("attachment");
     expect(translate("fr", "transfer.bulkHybridAttachmentHint")).toContain("piece jointe");
     expect(translate("en", "transfer.reviewUnresolvedOnly")).toContain("Unresolved");
+    expect(translate("en", "transfer.reviewSelectedOnly")).toContain("Selected");
     expect(translate("fr", "transfer.reviewAllConflicts")).toContain("conflits");
     expect(translate("en", "transfer.unresolvedReviewComplete")).toContain("selection");
+    expect(translate("fr", "transfer.selectedReviewEmpty")).toContain("choix");
     expect(translate("es", "transfer.unresolvedInGroup")).toContain("grupo");
     expect(translate("en", "transfer.selectedInGroup")).toContain("selected");
     expect(translate("en", "transfer.resetSelections")).toContain("Reset");

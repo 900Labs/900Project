@@ -228,3 +228,10 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Once unresolved-only mode exists, clearing selections becomes a first-class review action. Users need to make one conflict, one reason group, or the whole queue unresolved again without discarding the report.
 - Keep reset behavior in the same helper module that applies grouped selections. That preserves one source of truth for the explicit per-conflict payload and avoids accidental backend contract drift.
 - On this machine, a full `git checkout` between verified mainline commits can still stall even when the diff is only the prior sprint's file set. If the target commit is already local, checking out only the known changed files and then moving `HEAD` onto the pre-created branch is a workable fallback.
+
+## Sprint 32 Selected-Only Import Review
+
+- If import review offers multiple queue views, derive every view from the same `importResolutionSelections` map and grouped conflict metadata. A selected-only audit queue should not introduce its own temporary selection state.
+- Selected-only review is useful only if group context survives the filter. Keep showing visible-versus-total counts so reviewers can audit the retry payload without losing the original scope of each reason group.
+- Selected-only review must not expose reason-level bulk apply actions unless those actions are scoped to the visible selected subset. Otherwise an audit view can accidentally select hidden unresolved conflicts in the same reason group.
+- When a local `git fetch` hangs but the prior sprint branch tree is proven identical to the merged `main` tree, it is reasonable to branch from that verified tree and document the exception explicitly instead of blocking the sprint on transport state.

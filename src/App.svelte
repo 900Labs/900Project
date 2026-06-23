@@ -4462,6 +4462,14 @@
                       {t("transfer.reviewUnresolvedOnly")}
                     </button>
                     <button
+                      class:selected={importConflictVisibilityMode ===
+                        "selected"}
+                      type="button"
+                      on:click={() => (importConflictVisibilityMode = "selected")}
+                    >
+                      {t("transfer.reviewSelectedOnly")}
+                    </button>
+                    <button
                       class:selected={importConflictVisibilityMode === "all"}
                       type="button"
                       on:click={() => (importConflictVisibilityMode = "all")}
@@ -4494,21 +4502,44 @@
                   </button>
                 </div>
               </div>
-              {#if importConflictVisibilityMode === "unresolved" &&
+              {#if importConflictVisibilityMode !== "all" &&
               visibleImportConflictCount === 0}
                 <section class="conflict-group">
                   <p class="panel-note">
-                    {t("transfer.unresolvedReviewComplete")}
+                    {#if importConflictVisibilityMode === "unresolved"}
+                      {t("transfer.unresolvedReviewComplete")}
+                    {:else}
+                      {t("transfer.selectedReviewEmpty")}
+                    {/if}
                   </p>
                   <div class="row-actions">
-                    <button
-                      class="secondary-button"
-                      type="button"
-                      disabled={resolvedImportConflictCount === 0 || loading}
-                      on:click={handleResetImportSelections}
-                    >
-                      {t("transfer.resetSelections")}
-                    </button>
+                    {#if importConflictVisibilityMode === "unresolved"}
+                      <button
+                        class="secondary-button"
+                        type="button"
+                        on:click={() =>
+                          (importConflictVisibilityMode = "selected")}
+                      >
+                        {t("transfer.reviewSelectedOnly")}
+                      </button>
+                      <button
+                        class="secondary-button"
+                        type="button"
+                        disabled={resolvedImportConflictCount === 0 || loading}
+                        on:click={handleResetImportSelections}
+                      >
+                        {t("transfer.resetSelections")}
+                      </button>
+                    {:else}
+                      <button
+                        class="secondary-button"
+                        type="button"
+                        on:click={() =>
+                          (importConflictVisibilityMode = "unresolved")}
+                      >
+                        {t("transfer.reviewUnresolvedOnly")}
+                      </button>
+                    {/if}
                     <button
                       class="secondary-button"
                       type="button"
@@ -4546,20 +4577,23 @@
                             )}
                           {/if}
                         </p>
-                        {#if group.hybridAttachmentCount > 0}
+                        {#if group.hybridAttachmentCount > 0 &&
+                          importConflictVisibilityMode !== "selected"}
                           <p class="panel-note">
                             {t("transfer.bulkHybridAttachmentHint")}
                           </p>
                         {/if}
                       </div>
                       <div class="conflict-group-actions">
-                        <span class="task-chip"
-                          >{#if importConflictVisibilityMode === "unresolved"}{formatLocalizedNumber(
-                              group.count,
-                            )} / {formatLocalizedNumber(group.totalCount)}{:else}{formatLocalizedNumber(
-                              group.count,
-                            )}{/if}</span
-                        >
+                        <span class="task-chip">
+                          {#if importConflictVisibilityMode === "all"}
+                            {formatLocalizedNumber(group.count)}
+                          {:else}
+                            {formatLocalizedNumber(group.count)} / {formatLocalizedNumber(
+                              group.totalCount,
+                            )}
+                          {/if}
+                        </span>
                         <button
                           class="secondary-button"
                           type="button"
@@ -4569,52 +4603,54 @@
                         >
                           {t("transfer.clearGroupSelections")}
                         </button>
-                        <button
-                          class="secondary-button"
-                          type="button"
-                          on:click={() =>
-                            handleApplyResolutionGroup(
-                              group.reason,
-                              "keep_local",
-                            )}
-                        >
-                          {t("transfer.keepLocal")}
-                        </button>
-                        {#if group.hybridAttachmentCount > 0}
+                        {#if importConflictVisibilityMode !== "selected"}
                           <button
                             class="secondary-button"
                             type="button"
                             on:click={() =>
                               handleApplyResolutionGroup(
                                 group.reason,
-                                "keep_local_file",
+                                "keep_local",
                               )}
                           >
-                            {t("transfer.keepLocalFile")}
+                            {t("transfer.keepLocal")}
                           </button>
+                          {#if group.hybridAttachmentCount > 0}
+                            <button
+                              class="secondary-button"
+                              type="button"
+                              on:click={() =>
+                                handleApplyResolutionGroup(
+                                  group.reason,
+                                  "keep_local_file",
+                                )}
+                            >
+                              {t("transfer.keepLocalFile")}
+                            </button>
+                            <button
+                              class="secondary-button"
+                              type="button"
+                              on:click={() =>
+                                handleApplyResolutionGroup(
+                                  group.reason,
+                                  "use_incoming_file",
+                                )}
+                            >
+                              {t("transfer.useIncomingFile")}
+                            </button>
+                          {/if}
                           <button
                             class="secondary-button"
                             type="button"
                             on:click={() =>
                               handleApplyResolutionGroup(
                                 group.reason,
-                                "use_incoming_file",
+                                "use_incoming",
                               )}
                           >
-                            {t("transfer.useIncomingFile")}
+                            {t("transfer.useIncoming")}
                           </button>
                         {/if}
-                        <button
-                          class="secondary-button"
-                          type="button"
-                          on:click={() =>
-                            handleApplyResolutionGroup(
-                              group.reason,
-                              "use_incoming",
-                            )}
-                        >
-                          {t("transfer.useIncoming")}
-                        </button>
                       </div>
                     </div>
                     <div class="task-list compact">

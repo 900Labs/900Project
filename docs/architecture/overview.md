@@ -76,3 +76,4 @@ The application follows a three-layer desktop architecture:
 - Sprint 29: attachment-aware grouped bulk resolution controls that can apply file-level hybrid choices only to eligible attachment conflicts inside a reason bucket without leaking invalid strategy values onto other entity types.
 - Sprint 30: unresolved-first import review controls that hide already-selected conflicts and fully resolved reason groups while preserving the same explicit per-conflict resolution payload sent back to Rust.
 - Sprint 31: reversible import-review selection controls that can clear one conflict, one reason group, or the whole current selection set without closing the review report or changing the backend merge contract.
+- Sprint 32: selected-only import review controls that isolate the already-chosen conflict set so maintainers can audit the pending retry payload without creating backend review sessions or a second resolution shape.
