@@ -269,3 +269,10 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - One corrected release file is not enough for recovery. If a variant artifact changes, restage that variant so the corrected bundle files and the corrected per-variant `release-manifest.json` move together before rebuilding `release-publish/`.
 - The workflow publish path and the maintainer recovery path should share the same repo-owned script. If release upload, `latest.json` generation, and publish-directory verification live in different ad hoc shell steps, the recovery drill drifts almost immediately.
 - Interrupted draft-release uploads are safest to recover by rerunning the verified upload pass with `--skip-collect true --skip-updater-manifest true --publish true`. That keeps the already-reviewed asset set stable while relying on `gh release upload --clobber` for idempotent replacement.
+
+## Sprint 38 Attachment Preview Depth and Fallback Diagnostics
+
+- Preview diagnostics should stay backend-authored with a small stable reason-code set, and the shell should map those reasons through one shared helper. Leaving reason handling inline in multiple surfaces makes new backend reasons silently collapse to generic copy.
+- Broaden text-like preview coverage with explicit allowlists, not loose heuristics. Some short extensions are ambiguous across text and binary/media ecosystems, so the safer rule is "small reviewed list" rather than "anything that looks source-like."
+- When expanding source-style preview coverage, test the plain extension as well as the JSX/TSX-style variants. It is easy to prove the broad idea with `.tsx` while still leaving ordinary `.ts` attachments outside the real app path.
+- A healthy clone still needs a frozen dependency install before `./scripts/verify-local.sh` can run, because the validation script now targets local `node_modules/.bin` tools directly.

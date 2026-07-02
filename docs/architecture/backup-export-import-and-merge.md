@@ -169,6 +169,12 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 - Changed fields are shown as chips alongside the dual preview so the reviewer can correlate the visual compare with the exact portable metadata that changed.
 - This is still a review-only UX improvement. The merge model and resolution contract remain the same keep-local or use-incoming retry flow introduced in Sprint 18.
 
+## Sprint 38 Extension: Reviewed Preview Diagnostics
+
+- Local and incoming attachment preview still share the same reviewed Rust preview boundary, so diagnostics stay consistent between workspace blobs and `.900proj` bundle inspection.
+- Preview failure is now more specific for common non-inline cases such as office documents, archive files, and audio or video files.
+- Text-like preview coverage is broader, but it is still bounded to safe inline text rendering. This sprint does not introduce generic file reads, binary diffing, or any new merge behavior.
+
 ## Sprint 28 Extension: Attachment Hybrid Resolutions
 
 - Attachment conflicts can now use two attachment-only hybrid strategies in addition to the existing keep-local and use-incoming paths:

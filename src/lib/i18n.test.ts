@@ -54,6 +54,9 @@ describe("i18n", () => {
     expect(translate("fr", "transfer.entityFilterAll")).toContain("entite");
     expect(translate("es", "transfer.attachmentFilterCompare")).toContain("versiones");
     expect(translate("ar", "transfer.resetFocusFilters")).toContain("مرشحات");
+    expect(translate("en", "attachments.previewArchive")).toContain("archive");
+    expect(translate("fr", "attachments.previewOfficeDocument")).toContain("documents");
+    expect(translate("es", "attachments.previewMediaFile")).toContain("audio");
     expect(translate("en", "transfer.reviewUnresolvedOnly")).toContain("Unresolved");
     expect(translate("en", "transfer.reviewSelectedOnly")).toContain("Selected");
     expect(translate("fr", "transfer.reviewAllConflicts")).toContain("conflits");

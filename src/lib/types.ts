@@ -361,7 +361,14 @@ export interface AttachmentPreview {
   media_type: string | null;
   byte_size: number;
   kind: "image" | "pdf" | "text" | "unsupported";
-  reason: string | null;
+  reason:
+    | "too_large"
+    | "unsupported_type"
+    | "archive_file"
+    | "office_document"
+    | "media_file"
+    | "binary_text"
+    | null;
   data_url: string | null;
   text_content: string | null;
   truncated: boolean;

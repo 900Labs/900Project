@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository is in active delivery and has completed the Sprint 35 import review handoff export slice. The current product slice includes:
+The repository is in active delivery and has completed the Sprint 38 attachment preview depth and fallback diagnostics slice. Sprint 39 is the next post-v1.1 polish target. The current product slice includes:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -113,6 +113,7 @@ The repository is in active delivery and has completed the Sprint 35 import revi
 - [Attachments and globalization architecture](docs/architecture/attachments-and-globalization.md)
 - [Repository layout](docs/architecture/repo-layout.md)
 - [Post-v1.1 polish roadmap](docs/roadmaps/post-v1.1-polish.md)
+- [Post-v1.1 execution plan](docs/roadmaps/post-v1.1-execution-plan.md)
 - [Local validation notes](docs/process/local-validation.md)
 - [Release process](docs/process/release.md)
 - [Sprint workflow](docs/process/sprint-workflow.md)
@@ -158,7 +159,7 @@ The repository is in active delivery and has completed the Sprint 35 import revi
 
 ## Near-Term Milestones
 
-- Post-v1.1 polish now has an explicit roadmap in [docs/roadmaps/post-v1.1-polish.md](docs/roadmaps/post-v1.1-polish.md), covering the completed Sprint 36 notarized-release hardening slice plus the active Sprint 37 through Sprint 48 queue for release operability, diagnostics, accessibility, fixtures, performance gates, supportability, compatibility, security-boundary regression, and open-source maintainer handoff.
+- Post-v1.1 polish now has both an explicit roadmap in [docs/roadmaps/post-v1.1-polish.md](docs/roadmaps/post-v1.1-polish.md) and an execution plan in [docs/roadmaps/post-v1.1-execution-plan.md](docs/roadmaps/post-v1.1-execution-plan.md), covering the completed Sprint 36 notarized-release hardening slice plus the active Sprint 37 through Sprint 48 queue for release operability, diagnostics, accessibility, fixtures, performance gates, supportability, compatibility, security-boundary regression, and open-source maintainer handoff.
 
 ## Delivery Workflow
 

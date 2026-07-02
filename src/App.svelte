@@ -78,6 +78,7 @@
     attachmentConflictSupportsHybridResolution,
     attachmentHasInlinePreview,
     attachmentNeedsTaskReassignment,
+    attachmentPreviewMessageKey,
     summarizeAttachmentConflict,
     conflictHasIncomingAttachment,
     conflictHasLocalAttachment,
@@ -2593,18 +2594,8 @@
   }
 
   function attachmentPreviewReasonLabel(preview: AttachmentPreview) {
-    switch (preview.reason) {
-      case "too_large":
-        return t("attachments.previewTooLarge");
-      case "unsupported_type":
-        return t("attachments.previewUnsupported");
-      case "binary_text":
-        return t("attachments.previewBinaryText");
-      default:
-        return preview.kind === "unsupported"
-          ? t("attachments.previewUnsupported")
-          : "";
-    }
+    const messageKey = attachmentPreviewMessageKey(preview);
+    return messageKey ? t(messageKey) : "";
   }
 
   function formatDuration(durationMs: number) {
