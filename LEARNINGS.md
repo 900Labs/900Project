@@ -260,4 +260,5 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 
 - The first notarized release preflight should be run against the actual merged `main` code, not only against a local sprint branch name. GitHub workflow dispatch will reject a ref that exists only locally.
 - On GitHub-hosted Windows runners, launching `node_modules/.bin/tauri.cmd` through `spawnSync(...)` without `shell: true` fails immediately and can look like a silent `exit 1` if the release helper ignores `result.error`.
+- Tauri Windows bundles need a committed `src-tauri/icons/icon.ico`. PNG bundle icons alone are not enough; the Windows resource step inside `tauri-build` fails late with ``icons/icon.ico` not found` once the build finally reaches the real bundle path.
 - The current external blocker for a real notarized macOS release is missing Apple signing material, starting with `APPLE_CERTIFICATE`. The repo can and should fail fast on that contract, but the sprint cannot reach a successful notarized artifact until those secrets exist.
