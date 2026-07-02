@@ -1,4 +1,8 @@
-import { attachmentConflictSupportsHybridResolution } from "./attachments";
+import {
+  attachmentConflictSupportsHybridResolution,
+  conflictHasIncomingAttachment,
+  conflictHasLocalAttachment,
+} from "./attachments";
 import {
   conflictResolutionKey,
   type ImportResolutionSelections,
@@ -16,13 +20,43 @@ export interface ImportConflictGroup {
 }
 
 export type ImportConflictVisibilityMode = "all" | "unresolved" | "selected";
+export type ImportConflictAttachmentCapabilityFilter =
+  | "all"
+  | "attachments_only"
+  | "local_attachment_actions"
+  | "incoming_attachment_actions"
+  | "compare_available"
+  | "hybrid_file_actions";
+
+export interface ImportConflictFocusFilters {
+  entityType: string;
+  attachmentCapability: ImportConflictAttachmentCapabilityFilter;
+}
+
+export interface ImportConflictFilterOption<Value extends string = string> {
+  value: Value;
+  count: number;
+}
 
 const REASON_ORDER = ["edit_vs_edit", "delete_vs_edit", "no_common_ancestor"] as const;
+const ATTACHMENT_CAPABILITY_OPTIONS: readonly ImportConflictAttachmentCapabilityFilter[] = [
+  "all",
+  "attachments_only",
+  "local_attachment_actions",
+  "incoming_attachment_actions",
+  "compare_available",
+  "hybrid_file_actions",
+];
+const DEFAULT_FOCUS_FILTERS: ImportConflictFocusFilters = {
+  entityType: "all",
+  attachmentCapability: "all",
+};
 
 export function buildImportConflictGroups(
   conflicts: ConflictSummary[],
   selections: ImportResolutionSelections = {},
-  visibilityMode: ImportConflictVisibilityMode = "all"
+  visibilityMode: ImportConflictVisibilityMode = "all",
+  focusFilters: ImportConflictFocusFilters = DEFAULT_FOCUS_FILTERS,
 ): ImportConflictGroup[] {
   const grouped = new Map<string, ConflictSummary[]>();
 
@@ -35,17 +69,13 @@ export function buildImportConflictGroups(
   return [...grouped.entries()]
     .map(([reason, groupConflicts]) => {
       const resolvedConflicts = groupConflicts.filter((conflict) =>
-        Boolean(selections[conflictResolutionKey(conflict)])
+        isSelectedImportConflict(conflict, selections),
       );
       const visibleConflicts = groupConflicts.filter((conflict) => {
-        const isSelected = Boolean(selections[conflictResolutionKey(conflict)]);
-        if (visibilityMode === "unresolved") {
-          return !isSelected;
-        }
-        if (visibilityMode === "selected") {
-          return isSelected;
-        }
-        return true;
+        return (
+          matchesImportConflictVisibility(conflict, selections, visibilityMode) &&
+          matchesImportConflictFocusFilters(conflict, focusFilters)
+        );
       });
 
       return {
@@ -62,6 +92,77 @@ export function buildImportConflictGroups(
     })
     .filter((group) => group.count > 0)
     .sort(compareGroups);
+}
+
+export function countVisibleImportConflicts(
+  conflicts: ConflictSummary[],
+  selections: ImportResolutionSelections = {},
+  visibilityMode: ImportConflictVisibilityMode = "all",
+): number {
+  return conflicts.filter((conflict) =>
+    matchesImportConflictVisibility(conflict, selections, visibilityMode),
+  ).length;
+}
+
+export function buildImportConflictEntityTypeOptions(
+  conflicts: ConflictSummary[],
+  selections: ImportResolutionSelections = {},
+  visibilityMode: ImportConflictVisibilityMode = "all",
+  focusFilters: ImportConflictFocusFilters = DEFAULT_FOCUS_FILTERS,
+): ImportConflictFilterOption[] {
+  const visibleConflicts = conflicts.filter((conflict) =>
+    matchesImportConflictVisibility(conflict, selections, visibilityMode) &&
+    matchesAttachmentCapabilityFilter(
+      conflict,
+      focusFilters.attachmentCapability,
+    ),
+  );
+  const entityTypeCounts = new Map<string, number>();
+
+  for (const conflict of visibleConflicts) {
+    entityTypeCounts.set(
+      conflict.entity_type,
+      (entityTypeCounts.get(conflict.entity_type) ?? 0) + 1,
+    );
+  }
+
+  return [
+    { value: "all", count: visibleConflicts.length },
+    ...[...entityTypeCounts.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([value, count]) => ({ value, count })),
+  ];
+}
+
+export function buildImportConflictAttachmentCapabilityOptions(
+  conflicts: ConflictSummary[],
+  selections: ImportResolutionSelections = {},
+  visibilityMode: ImportConflictVisibilityMode = "all",
+  focusFilters: ImportConflictFocusFilters = DEFAULT_FOCUS_FILTERS,
+): ImportConflictFilterOption<ImportConflictAttachmentCapabilityFilter>[] {
+  const visibleConflicts = conflicts.filter((conflict) =>
+    matchesImportConflictVisibility(conflict, selections, visibilityMode) &&
+    matchesEntityTypeFilter(conflict, focusFilters.entityType),
+  );
+
+  return ATTACHMENT_CAPABILITY_OPTIONS.map((value) => ({
+    value,
+    count:
+      value === "all"
+        ? visibleConflicts.length
+        : visibleConflicts.filter((conflict) =>
+            matchesAttachmentCapabilityFilter(conflict, value),
+          ).length,
+  }));
+}
+
+export function filterImportConflictsByFocus(
+  conflicts: ConflictSummary[],
+  focusFilters: ImportConflictFocusFilters = DEFAULT_FOCUS_FILTERS,
+): ConflictSummary[] {
+  return conflicts.filter((conflict) =>
+    matchesImportConflictFocusFilters(conflict, focusFilters),
+  );
 }
 
 export function summarizeConflictIds(conflicts: ConflictSummary[], limit = 3): string[] {
@@ -95,4 +196,73 @@ function compareConflicts(left: ConflictSummary, right: ConflictSummary): number
 function reasonRank(reason: string): number {
   const index = REASON_ORDER.indexOf(reason as (typeof REASON_ORDER)[number]);
   return index === -1 ? REASON_ORDER.length : index;
+}
+
+function isSelectedImportConflict(
+  conflict: ConflictSummary,
+  selections: ImportResolutionSelections,
+): boolean {
+  return Boolean(selections[conflictResolutionKey(conflict)]);
+}
+
+function matchesImportConflictVisibility(
+  conflict: ConflictSummary,
+  selections: ImportResolutionSelections,
+  visibilityMode: ImportConflictVisibilityMode,
+): boolean {
+  const isSelected = isSelectedImportConflict(conflict, selections);
+
+  if (visibilityMode === "unresolved") {
+    return !isSelected;
+  }
+
+  if (visibilityMode === "selected") {
+    return isSelected;
+  }
+
+  return true;
+}
+
+function matchesImportConflictFocusFilters(
+  conflict: ConflictSummary,
+  focusFilters: ImportConflictFocusFilters,
+): boolean {
+  return (
+    matchesEntityTypeFilter(conflict, focusFilters.entityType) &&
+    matchesAttachmentCapabilityFilter(
+      conflict,
+      focusFilters.attachmentCapability,
+    )
+  );
+}
+
+function matchesEntityTypeFilter(
+  conflict: ConflictSummary,
+  entityType: string,
+): boolean {
+  return entityType === "all" || conflict.entity_type === entityType;
+}
+
+function matchesAttachmentCapabilityFilter(
+  conflict: ConflictSummary,
+  capability: ImportConflictAttachmentCapabilityFilter,
+): boolean {
+  switch (capability) {
+    case "attachments_only":
+      return conflict.entity_type === "attachments";
+    case "local_attachment_actions":
+      return conflictHasLocalAttachment(conflict);
+    case "incoming_attachment_actions":
+      return conflictHasIncomingAttachment(conflict);
+    case "compare_available":
+      return (
+        conflictHasLocalAttachment(conflict) &&
+        conflictHasIncomingAttachment(conflict)
+      );
+    case "hybrid_file_actions":
+      return attachmentConflictSupportsHybridResolution(conflict);
+    case "all":
+    default:
+      return true;
+  }
 }

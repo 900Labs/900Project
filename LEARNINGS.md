@@ -242,3 +242,10 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - A fixed strategy audit order makes selected review easier to scan across large conflict sets. The stable order here is `keep_local`, `keep_local_file`, `use_incoming_file`, then `use_incoming`.
 - When the primary checkout's Git metadata is damaged but the working tree content is still readable, continue sprint execution from a healthy temp clone and document the exception instead of forcing risky in-place `.git` repair.
 - `svelte-check` and `vite build` still surface the pre-existing self-closing `<iframe />` warnings in `src/App.svelte`. Treat them as repo baseline warnings unless a sprint is explicitly cleaning up that markup.
+
+## Sprint 34 Import Review Focus Filters
+
+- Focus-filter option counts should be derived from the current visibility queue before the focus filters are applied. If the counts are derived from the already-filtered subset, the controls stop explaining what is still available and can strand the reviewer in a zero-result view.
+- Once focus filters exist, reason-level bulk actions must operate on the current focus-filtered reason slice instead of the raw full reason bucket. Reusing full-bucket actions underneath a filtered view silently mutates hidden conflicts and breaks review trust.
+- A zero-result focus-filter state is not the same as an unresolved-only or selected-only empty queue. Keep a distinct empty-state message and a direct focus-filter reset action so maintainers can recover without changing the underlying reviewed selection set.
+- Attachment capability filters should stay tied to affordances the shell already exposes from the reviewed conflict payload, such as local actions, incoming actions, compare, and hybrid eligibility. Do not invent new backend summary fields just to support queue filtering.

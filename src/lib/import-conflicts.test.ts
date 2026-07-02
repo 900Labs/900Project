@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { buildImportConflictGroups, shortId, summarizeConflictIds } from "./import-conflicts";
+import {
+  buildImportConflictAttachmentCapabilityOptions,
+  buildImportConflictEntityTypeOptions,
+  buildImportConflictGroups,
+  shortId,
+  summarizeConflictIds,
+} from "./import-conflicts";
 import type { ConflictSummary } from "./types";
 
 const conflicts: ConflictSummary[] = [
@@ -67,6 +73,60 @@ const conflicts: ConflictSummary[] = [
     project_id: "project-333333333333",
     related_task_id: null,
     field_diffs: []
+  }
+];
+
+const focusFilterConflicts: ConflictSummary[] = [
+  ...conflicts,
+  {
+    entity_type: "attachments",
+    entity_id: "attachment-444444444444",
+    reason: "delete_vs_edit",
+    local_version: null,
+    incoming_version: 2,
+    local_change_id: null,
+    incoming_change_id: "incoming-attachment-444-v2",
+    local_operation: "delete",
+    incoming_operation: "update",
+    display_name: "incoming-only.png",
+    project_id: "project-333333333333",
+    related_task_id: null,
+    incoming_attachment: {
+      file_name: "incoming-only.png",
+      media_type: "image/png",
+      byte_size: 1024,
+      sha256: "sha-incoming-444"
+    },
+    field_diffs: [
+      {
+        field: "file_name",
+        label: "Name",
+        local_value: null,
+        incoming_value: "incoming-only.png"
+      }
+    ]
+  },
+  {
+    entity_type: "attachments",
+    entity_id: "attachment-555555555555",
+    reason: "delete_vs_edit",
+    local_version: 6,
+    incoming_version: 7,
+    local_change_id: "local-attachment-555-v6",
+    incoming_change_id: "incoming-attachment-555-v7",
+    local_operation: "update",
+    incoming_operation: "delete",
+    display_name: "local-only.txt",
+    project_id: "project-333333333333",
+    related_task_id: null,
+    field_diffs: [
+      {
+        field: "sha256",
+        label: "Checksum",
+        local_value: "sha-local-555",
+        incoming_value: null
+      }
+    ]
   }
 ];
 
@@ -161,6 +221,121 @@ describe("import conflict helpers", () => {
       "tasks:task-2222222",
       "attachments:attachment-1",
       "projects:project-3333"
+    ]);
+  });
+
+  it("derives entity-type focus filter options from the visible queue", () => {
+    expect(buildImportConflictEntityTypeOptions(focusFilterConflicts)).toEqual([
+      { value: "all", count: 5 },
+      { value: "attachments", count: 3 },
+      { value: "projects", count: 1 },
+      { value: "tasks", count: 1 }
+    ]);
+  });
+
+  it("derives attachment-capability focus filter options from the visible queue", () => {
+    expect(
+      buildImportConflictAttachmentCapabilityOptions(focusFilterConflicts),
+    ).toEqual([
+      { value: "all", count: 5 },
+      { value: "attachments_only", count: 3 },
+      { value: "local_attachment_actions", count: 2 },
+      { value: "incoming_attachment_actions", count: 2 },
+      { value: "compare_available", count: 1 },
+      { value: "hybrid_file_actions", count: 1 }
+    ]);
+  });
+
+  it("keeps focus-filter option counts aligned with the selected-only queue", () => {
+    const selections = {
+      "attachments:attachment-555555555555:delete_vs_edit": "keep_local",
+      "tasks:task-222222222222:delete_vs_edit": "use_incoming"
+    } as const;
+
+    expect(
+      buildImportConflictEntityTypeOptions(
+        focusFilterConflicts,
+        selections,
+        "selected",
+      ),
+    ).toEqual([
+      { value: "all", count: 2 },
+      { value: "attachments", count: 1 },
+      { value: "tasks", count: 1 }
+    ]);
+    expect(
+      buildImportConflictAttachmentCapabilityOptions(
+        focusFilterConflicts,
+        selections,
+        "selected",
+      ),
+    ).toEqual([
+      { value: "all", count: 2 },
+      { value: "attachments_only", count: 1 },
+      { value: "local_attachment_actions", count: 1 },
+      { value: "incoming_attachment_actions", count: 0 },
+      { value: "compare_available", count: 0 },
+      { value: "hybrid_file_actions", count: 0 }
+    ]);
+  });
+
+  it("facets option counts against the other active focus filter", () => {
+    expect(
+      buildImportConflictEntityTypeOptions(
+        focusFilterConflicts,
+        {},
+        "all",
+        {
+          entityType: "all",
+          attachmentCapability: "local_attachment_actions"
+        },
+      ),
+    ).toEqual([
+      { value: "all", count: 2 },
+      { value: "attachments", count: 2 }
+    ]);
+
+    expect(
+      buildImportConflictAttachmentCapabilityOptions(
+        focusFilterConflicts,
+        {},
+        "all",
+        {
+          entityType: "projects",
+          attachmentCapability: "all"
+        },
+      ),
+    ).toEqual([
+      { value: "all", count: 1 },
+      { value: "attachments_only", count: 0 },
+      { value: "local_attachment_actions", count: 0 },
+      { value: "incoming_attachment_actions", count: 0 },
+      { value: "compare_available", count: 0 },
+      { value: "hybrid_file_actions", count: 0 }
+    ]);
+  });
+
+  it("applies entity-type and attachment-capability focus filters inside reason groups", () => {
+    expect(
+      buildImportConflictGroups(
+        focusFilterConflicts,
+        {},
+        "all",
+        {
+          entityType: "attachments",
+          attachmentCapability: "compare_available"
+        },
+      ),
+    ).toEqual([
+      {
+        reason: "edit_vs_edit",
+        count: 1,
+        totalCount: 2,
+        resolvedCount: 0,
+        unresolvedCount: 2,
+        hybridAttachmentCount: 1,
+        conflicts: [focusFilterConflicts[1]]
+      }
     ]);
   });
 });
