@@ -127,13 +127,13 @@
     type SupportedLocale,
   } from "./lib/i18n";
   import {
-    buildImportConflictFallbackFocusKeys,
+    buildImportConflictFallbackFocusActions,
     buildImportConflictAttachmentCapabilityOptions,
     buildImportConflictEntityTypeOptions,
     buildImportConflictGroups,
     countVisibleImportConflicts,
     filterImportConflictsByFocus,
-    listVisibleImportConflictKeys,
+    type ImportConflictFallbackFocusAction,
     type ImportConflictGroup,
     type ImportConflictAttachmentCapabilityFilter,
     type ImportConflictVisibilityMode,
@@ -588,6 +588,7 @@
     importResolutionSelections,
   );
   $: importReviewStatusMessage = buildImportReviewStatusMessage(
+    currentLocale,
     lastImportResult,
     resolvedImportConflictCount,
     visibleImportConflictCount,
@@ -797,6 +798,10 @@
     )}"]`;
   }
 
+  function importConflictClearActionSelector(conflictKey: string) {
+    return `[data-import-conflict-clear="${escapeSelectorValue(conflictKey)}"]`;
+  }
+
   function importConflictStrategyButtonSelector(
     conflictKey: string,
     strategy: ImportConflictResolutionStrategy,
@@ -804,6 +809,23 @@
     return `[data-import-conflict-action="${escapeSelectorValue(
       `${conflictKey}:${strategy}`,
     )}"]`;
+  }
+
+  function importConflictFallbackActionSelector(
+    action: ImportConflictFallbackFocusAction,
+  ) {
+    if (action.kind === "selected") {
+      return importConflictStrategyButtonSelector(
+        action.conflictKey,
+        action.strategy,
+      );
+    }
+
+    if (action.kind === "clear") {
+      return importConflictClearActionSelector(action.conflictKey);
+    }
+
+    return importConflictPrimaryActionSelector(action.conflictKey);
   }
 
   function importConflictReasonHeadingId(reason: string) {
@@ -861,6 +883,7 @@
   }
 
   function buildImportReviewStatusMessage(
+    locale: SupportedLocale,
     importResult: ImportProjectBundleResult | null,
     resolvedCount: number,
     visibleCount: number,
@@ -873,10 +896,12 @@
     }
 
     const fragments = [
-      `${formatLocalizedNumber(resolvedCount)} / ${formatLocalizedNumber(
+      `${formatNumber(resolvedCount, locale)} / ${formatNumber(
         importResult.conflicts.length,
-      )} ${t("transfer.resolutionProgress")}.`,
-      `${t(
+        locale,
+      )} ${translate(locale, "transfer.resolutionProgress")}.`,
+      `${translate(
+        locale,
         visibilityMode === "unresolved"
           ? "transfer.reviewUnresolvedOnly"
           : visibilityMode === "selected"
@@ -887,28 +912,31 @@
 
     if (visibleCount === 0) {
       if (queuedCount > 0) {
-        fragments.push(t("transfer.focusFilterEmpty"));
+        fragments.push(translate(locale, "transfer.focusFilterEmpty"));
       } else if (visibilityMode === "unresolved") {
-        fragments.push(t("transfer.unresolvedReviewComplete"));
+        fragments.push(translate(locale, "transfer.unresolvedReviewComplete"));
       } else if (visibilityMode === "selected") {
-        fragments.push(t("transfer.selectedReviewEmpty"));
+        fragments.push(translate(locale, "transfer.selectedReviewEmpty"));
       } else {
-        fragments.push(`0 ${t("transfer.visibleConflicts")}.`);
+        fragments.push(`0 ${translate(locale, "transfer.visibleConflicts")}.`);
       }
     } else {
       fragments.push(
-        `${formatLocalizedNumber(visibleCount)} ${t("transfer.visibleConflicts")}.`,
+        `${formatNumber(visibleCount, locale)} ${translate(
+          locale,
+          "transfer.visibleConflicts",
+        )}.`,
       );
     }
 
     if (hasFocusFilters) {
-      fragments.push(t("transfer.focusFiltersActive"));
+      fragments.push(translate(locale, "transfer.focusFiltersActive"));
     }
 
     fragments.push(
       resolvedCount === importResult.conflicts.length
-        ? t("transfer.resolutionReady")
-        : t("transfer.resolutionPending"),
+        ? translate(locale, "transfer.resolutionReady")
+        : translate(locale, "transfer.resolutionPending"),
     );
 
     return fragments.join(" ");
@@ -2037,15 +2065,17 @@
     strategy: ImportConflictResolutionStrategy,
   ) {
     const conflictKey = conflictResolutionKey(conflict);
-    const fallbackFocusSelectors = buildImportConflictFallbackFocusKeys(
-      importConflictGroups,
-      conflictKey,
-    ).map(importConflictPrimaryActionSelector);
-
-    importResolutionSelections = {
+    const nextSelections = {
       ...importResolutionSelections,
       [conflictKey]: strategy,
     };
+    const fallbackFocusSelectors = buildImportConflictFallbackFocusActions(
+      importConflictGroups,
+      conflictKey,
+      nextSelections,
+    ).map(importConflictFallbackActionSelector);
+
+    importResolutionSelections = nextSelections;
 
     scheduleImportReviewFocus([
       ...(importConflictVisibilityMode === "unresolved"
@@ -2066,17 +2096,19 @@
     group: ImportConflictGroup,
     strategy: ImportConflictResolutionStrategy,
   ) {
-    const fallbackFocusSelectors = buildImportConflictFallbackFocusKeys(
-      importConflictGroups,
-      group.conflicts[0] ? conflictResolutionKey(group.conflicts[0]) : null,
-    ).map(importConflictPrimaryActionSelector);
-
-    importResolutionSelections = applyResolutionToReason(
+    const nextSelections = applyResolutionToReason(
       focusScopedReasonConflicts(group.reason),
       importResolutionSelections,
       group.reason,
       strategy,
     );
+    const fallbackFocusSelectors = buildImportConflictFallbackFocusActions(
+      importConflictGroups,
+      group.conflicts[0] ? conflictResolutionKey(group.conflicts[0]) : null,
+      nextSelections,
+    ).map(importConflictFallbackActionSelector);
+
+    importResolutionSelections = nextSelections;
 
     if (importConflictVisibilityMode === "unresolved") {
       scheduleImportReviewFocus([
@@ -2090,15 +2122,17 @@
 
   function handleClearImportResolution(conflict: ConflictSummary) {
     const conflictKey = conflictResolutionKey(conflict);
-    const fallbackFocusSelectors = buildImportConflictFallbackFocusKeys(
-      importConflictGroups,
-      conflictKey,
-    ).map(importConflictPrimaryActionSelector);
-
-    importResolutionSelections = clearResolutionForConflict(
+    const nextSelections = clearResolutionForConflict(
       conflict,
       importResolutionSelections,
     );
+    const fallbackFocusSelectors = buildImportConflictFallbackFocusActions(
+      importConflictGroups,
+      conflictKey,
+      nextSelections,
+    ).map(importConflictFallbackActionSelector);
+
+    importResolutionSelections = nextSelections;
 
     scheduleImportReviewFocus([
       ...(importConflictVisibilityMode === "selected"
@@ -2116,16 +2150,18 @@
   }
 
   function handleClearResolutionGroup(group: ImportConflictGroup) {
-    const fallbackFocusSelectors = buildImportConflictFallbackFocusKeys(
-      importConflictGroups,
-      group.conflicts[0] ? conflictResolutionKey(group.conflicts[0]) : null,
-    ).map(importConflictPrimaryActionSelector);
-
-    importResolutionSelections = clearResolutionForReason(
+    const nextSelections = clearResolutionForReason(
       focusScopedReasonConflicts(group.reason),
       importResolutionSelections,
       group.reason,
     );
+    const fallbackFocusSelectors = buildImportConflictFallbackFocusActions(
+      importConflictGroups,
+      group.conflicts[0] ? conflictResolutionKey(group.conflicts[0]) : null,
+      nextSelections,
+    ).map(importConflictFallbackActionSelector);
+
+    importResolutionSelections = nextSelections;
 
     if (importConflictVisibilityMode === "selected") {
       scheduleImportReviewFocus([
@@ -2165,13 +2201,15 @@
   }
 
   function handleResetImportFocusFilters() {
-    const fallbackFocusSelectors = listVisibleImportConflictKeys(
+    const fallbackFocusSelectors = buildImportConflictFallbackFocusActions(
       buildImportConflictGroups(
         lastImportResult?.conflicts ?? [],
         importResolutionSelections,
         importConflictVisibilityMode,
       ),
-    ).map(importConflictPrimaryActionSelector);
+      null,
+      importResolutionSelections,
+    ).map(importConflictFallbackActionSelector);
 
     resetImportFocusFilters();
     scheduleImportReviewFocus([
@@ -5148,7 +5186,7 @@
                 <div class="row-actions">
                   <div
                     class="segmented"
-                    role="radiogroup"
+                    role="group"
                     aria-label={t("transfer.reviewModeLabel")}
                   >
                     <button
@@ -5156,8 +5194,7 @@
                       class:selected={importConflictVisibilityMode ===
                         "unresolved"}
                       type="button"
-                      role="radio"
-                      aria-checked={importConflictVisibilityMode ===
+                      aria-pressed={importConflictVisibilityMode ===
                         "unresolved"}
                       on:click={() =>
                         handleSetImportConflictVisibilityMode("unresolved")}
@@ -5169,8 +5206,7 @@
                       class:selected={importConflictVisibilityMode ===
                         "selected"}
                       type="button"
-                      role="radio"
-                      aria-checked={importConflictVisibilityMode === "selected"}
+                      aria-pressed={importConflictVisibilityMode === "selected"}
                       on:click={() =>
                         handleSetImportConflictVisibilityMode("selected")}
                     >
@@ -5180,8 +5216,7 @@
                       id={IMPORT_REVIEW_MODE_BUTTON_IDS.all}
                       class:selected={importConflictVisibilityMode === "all"}
                       type="button"
-                      role="radio"
-                      aria-checked={importConflictVisibilityMode === "all"}
+                      aria-pressed={importConflictVisibilityMode === "all"}
                       on:click={() =>
                         handleSetImportConflictVisibilityMode("all")}
                     >
@@ -5594,6 +5629,7 @@
                                 </button>
                                 {#if selectedStrategy}
                                   <button
+                                    data-import-conflict-clear={conflictKey}
                                     class="secondary-button"
                                     type="button"
                                     disabled={loading}

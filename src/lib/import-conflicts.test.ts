@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildImportConflictFallbackFocusActions,
   buildImportConflictFallbackFocusKeys,
   buildImportConflictAttachmentCapabilityOptions,
   buildImportConflictEntityTypeOptions,
@@ -232,6 +233,65 @@ describe("import conflict helpers", () => {
     ).toEqual([
       "tasks:task-222222222222:delete_vs_edit",
       "attachments:attachment-111111111111:edit_vs_edit",
+    ]);
+  });
+
+  it("prefers the next conflict's current selected action and clear button", () => {
+    const selections = {
+      "attachments:attachment-111111111111:edit_vs_edit": "keep_local_file",
+      "projects:project-333333333333:edit_vs_edit": "use_incoming",
+      "tasks:task-222222222222:delete_vs_edit": "keep_local",
+    } as const;
+    const groups = buildImportConflictGroups(conflicts, selections, "selected");
+
+    expect(
+      buildImportConflictFallbackFocusActions(
+        groups,
+        "attachments:attachment-111111111111:edit_vs_edit",
+        {
+          "projects:project-333333333333:edit_vs_edit": "use_incoming",
+          "tasks:task-222222222222:delete_vs_edit": "keep_local",
+        },
+      ),
+    ).toEqual([
+      {
+        kind: "selected",
+        conflictKey: "projects:project-333333333333:edit_vs_edit",
+        strategy: "use_incoming",
+      },
+      {
+        kind: "clear",
+        conflictKey: "projects:project-333333333333:edit_vs_edit",
+      },
+      {
+        kind: "selected",
+        conflictKey: "tasks:task-222222222222:delete_vs_edit",
+        strategy: "keep_local",
+      },
+      {
+        kind: "clear",
+        conflictKey: "tasks:task-222222222222:delete_vs_edit",
+      },
+    ]);
+  });
+
+  it("falls back to primary actions for unresolved conflicts", () => {
+    const groups = buildImportConflictGroups(conflicts);
+
+    expect(
+      buildImportConflictFallbackFocusActions(
+        groups,
+        "attachments:attachment-111111111111:edit_vs_edit",
+      ),
+    ).toEqual([
+      {
+        kind: "primary",
+        conflictKey: "projects:project-333333333333:edit_vs_edit",
+      },
+      {
+        kind: "primary",
+        conflictKey: "tasks:task-222222222222:delete_vs_edit",
+      },
     ]);
   });
 

@@ -7,7 +7,10 @@ import {
   conflictResolutionKey,
   type ImportResolutionSelections,
 } from "./import-resolutions";
-import type { ConflictSummary } from "./types";
+import type {
+  ConflictSummary,
+  ImportConflictResolutionStrategy,
+} from "./types";
 
 export interface ImportConflictGroup {
   reason: string;
@@ -37,6 +40,21 @@ export interface ImportConflictFilterOption<Value extends string = string> {
   value: Value;
   count: number;
 }
+
+export type ImportConflictFallbackFocusAction =
+  | {
+      kind: "primary";
+      conflictKey: string;
+    }
+  | {
+      kind: "selected";
+      conflictKey: string;
+      strategy: ImportConflictResolutionStrategy;
+    }
+  | {
+      kind: "clear";
+      conflictKey: string;
+    };
 
 const REASON_ORDER = [
   "edit_vs_edit",
@@ -199,6 +217,34 @@ export function buildImportConflictFallbackFocusKeys(
   }
 
   return [...keys.slice(index + 1), ...keys.slice(0, index)];
+}
+
+export function buildImportConflictFallbackFocusActions(
+  groups: ImportConflictGroup[],
+  activeConflictKey: string | null,
+  selections: ImportResolutionSelections = {},
+): ImportConflictFallbackFocusAction[] {
+  return buildImportConflictFallbackFocusKeys(
+    groups,
+    activeConflictKey,
+  ).flatMap<ImportConflictFallbackFocusAction>((conflictKey) => {
+    const selectedStrategy = selections[conflictKey];
+    if (!selectedStrategy) {
+      return [{ kind: "primary", conflictKey }];
+    }
+
+    return [
+      {
+        kind: "selected",
+        conflictKey,
+        strategy: selectedStrategy,
+      },
+      {
+        kind: "clear",
+        conflictKey,
+      },
+    ];
+  });
 }
 
 export function summarizeConflictIds(
