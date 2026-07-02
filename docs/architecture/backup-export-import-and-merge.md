@@ -263,6 +263,29 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 - Group counts and selected-resolution audit behavior still derive from the same underlying conflict list.
 - Reason-level apply and clear actions now operate on the current focus-filtered slice of that reason bucket. In `unresolved` mode that still lets a maintainer clear or replace hidden selected records inside the same focus slice, but it no longer mutates records outside the active entity/capability filters.
 
+## Sprint 35 Extension: Import Review Handoff Export
+
+- Import review can now produce two maintainer-facing handoff outputs from the same reviewed state that drives retry:
+  - a human-readable summary suitable for copy/paste handoff
+  - a backend-written JSON artifact suitable for audit trails or support/debugging
+- Both outputs stay derived from the existing shell state:
+  - the current reviewed conflict payload
+  - the explicit `importResolutionSelections` map
+  - the exact retry payload built from those selections
+- The JSON handoff artifact is intentionally narrow. It captures:
+  - project identity
+  - total, selected, and unresolved conflict counts
+  - the stable strategy summary
+  - the exact per-conflict retry resolutions, including local and incoming version plus change-log IDs
+  - lightweight human-readable identifiers such as `display_name`
+- The artifact intentionally does not capture:
+  - full field-diff payloads
+  - attachment preview bytes
+  - generic bundle contents
+  - hidden backend review-session state
+- Focus filters and queue mode are maintainability aids, not a second source of truth. The exported handoff data is derived from the full reviewed conflict set and the explicit selected resolutions, not from whichever subset is currently visible in the queue.
+- Filesystem ownership stays backend-side. The shell still chooses the destination path through the existing desktop dialog layer, but Rust owns the final JSON write and returns the standard `ExportArtifact` response.
+
 ## Follow-on Work
 
 - Future sync and bundle work should keep the same local-only table boundary and avoid collapsing temporary local state into portable history.

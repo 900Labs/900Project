@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{fs, path::PathBuf};
 
 use tauri::State;
 
@@ -13,11 +13,11 @@ use crate::{
         AppSettingUpsertRequest, AttachmentCreateRequest, AttachmentPreview, AttachmentSummary,
         AttachmentUpdateRequest, AvailableUpdateSummary, BudgetAllocationCreateRequest,
         BudgetAllocationSummary, BudgetCategoryCreateRequest, BudgetCategorySummary,
-        ExportArtifact, ExportProjectBundleRequest, ExportProjectPdfRequest,
-        ExportProjectReportCsvRequest, ImportProjectBundleRequest, ImportProjectBundleResult,
-        LabelCreateRequest, LabelSummary, MilestoneCreateRequest, MilestoneSummary,
-        ProjectBudgetSnapshot, ProjectCreateRequest, ProjectDashboard, ProjectReportSnapshot,
-        ProjectSummary, ProjectTemplateSummary, ProjectUpdateRequest,
+        ExportArtifact, ExportImportReviewHandoffRequest, ExportProjectBundleRequest,
+        ExportProjectPdfRequest, ExportProjectReportCsvRequest, ImportProjectBundleRequest,
+        ImportProjectBundleResult, LabelCreateRequest, LabelSummary, MilestoneCreateRequest,
+        MilestoneSummary, ProjectBudgetSnapshot, ProjectCreateRequest, ProjectDashboard,
+        ProjectReportSnapshot, ProjectSummary, ProjectTemplateSummary, ProjectUpdateRequest,
         RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary, TaskCreateRequest,
         TaskDependencyCreateRequest, TaskDependencySummary, TaskSearchRequest, TaskSummary,
         TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberSummary,
@@ -773,6 +773,16 @@ pub fn export_project_bundle(
 }
 
 #[tauri::command]
+pub fn export_import_review_handoff(
+    state: State<'_, AppState>,
+    request: ExportImportReviewHandoffRequest,
+) -> Result<ExportArtifact, ErrorPayload> {
+    state
+        .with_workspace(|_| write_import_review_handoff(request))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
 pub fn import_project_bundle(
     state: State<'_, AppState>,
     request: ImportProjectBundleRequest,
@@ -814,4 +824,113 @@ fn normalize_workspace_path(path: &str) -> Result<PathBuf, ErrorPayload> {
     }
 
     Ok(PathBuf::from(path))
+}
+
+fn write_import_review_handoff(
+    request: ExportImportReviewHandoffRequest,
+) -> Result<ExportArtifact, AppError> {
+    if request.output_path.trim().is_empty() {
+        return Err(AppError::InvalidInput(
+            "import review handoff output path is required".into(),
+        ));
+    }
+
+    let output_path = PathBuf::from(&request.output_path);
+    if let Some(parent) = output_path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)?;
+        }
+    }
+
+    let bytes = serde_json::to_vec_pretty(&request.artifact)
+        .map_err(|cause| AppError::State(format!("serialize handoff artifact: {cause}")))?;
+    fs::write(&output_path, &bytes)?;
+
+    Ok(ExportArtifact {
+        path: output_path.display().to_string(),
+        bytes_written: bytes.len(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::write_import_review_handoff;
+    use crate::models::{
+        ExportImportReviewHandoffRequest, ImportConflictResolutionStrategy,
+        ImportReviewHandoffArtifact, ImportReviewHandoffResolution,
+        ImportReviewHandoffStrategySummary, ImportReviewHandoffSummary,
+    };
+    use tempfile::tempdir;
+
+    #[test]
+    fn import_review_handoff_export_writes_pretty_json() {
+        let dir = tempdir().expect("tempdir");
+        let output_path = dir.path().join("handoff").join("review.json");
+        let request = ExportImportReviewHandoffRequest {
+            output_path: output_path.display().to_string(),
+            artifact: ImportReviewHandoffArtifact {
+                project_id: "project-1".into(),
+                project_name: "Release Ops".into(),
+                summary: ImportReviewHandoffSummary {
+                    applied_entity_count: 4,
+                    skipped_entity_count: 1,
+                    imported_change_log_count: 7,
+                    resolved_entity_count: 2,
+                    total_conflict_count: 3,
+                    selected_resolution_count: 2,
+                    unresolved_conflict_count: 1,
+                    strategy_summary: vec![ImportReviewHandoffStrategySummary {
+                        strategy: ImportConflictResolutionStrategy::KeepLocal,
+                        count: 1,
+                    }],
+                },
+                resolutions: vec![ImportReviewHandoffResolution {
+                    entity_type: "tasks".into(),
+                    entity_id: "task-1".into(),
+                    display_name: Some("Prepare release notes".into()),
+                    reason: "edit_vs_edit".into(),
+                    local_version: Some(2),
+                    incoming_version: 3,
+                    local_change_id: Some("local-task-1-v2".into()),
+                    incoming_change_id: Some("incoming-task-1-v3".into()),
+                    strategy: ImportConflictResolutionStrategy::KeepLocal,
+                }],
+            },
+        };
+
+        let artifact = write_import_review_handoff(request).expect("write handoff");
+        let written = std::fs::read_to_string(&output_path).expect("read handoff");
+
+        assert_eq!(artifact.path, output_path.display().to_string());
+        assert_eq!(artifact.bytes_written, written.as_bytes().len());
+        assert!(written.contains("\n  \"project_id\": \"project-1\""));
+        assert!(written.contains("\"selected_resolution_count\": 2"));
+    }
+
+    #[test]
+    fn import_review_handoff_export_requires_an_output_path() {
+        let error = write_import_review_handoff(ExportImportReviewHandoffRequest {
+            output_path: "   ".into(),
+            artifact: ImportReviewHandoffArtifact {
+                project_id: "project-1".into(),
+                project_name: "Release Ops".into(),
+                summary: ImportReviewHandoffSummary {
+                    applied_entity_count: 0,
+                    skipped_entity_count: 0,
+                    imported_change_log_count: 0,
+                    resolved_entity_count: 0,
+                    total_conflict_count: 0,
+                    selected_resolution_count: 0,
+                    unresolved_conflict_count: 0,
+                    strategy_summary: Vec::new(),
+                },
+                resolutions: Vec::new(),
+            },
+        })
+        .expect_err("path validation");
+
+        assert!(error
+            .to_string()
+            .contains("import review handoff output path is required"));
+    }
 }

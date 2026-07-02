@@ -36,4 +36,12 @@ describe("file-dialog helpers", () => {
     await expect(pickSavePath({ defaultPath: "report.pdf" })).resolves.toBe("/tmp/report.pdf");
     expect(saveMock).toHaveBeenCalledWith({ defaultPath: "report.pdf" });
   });
+
+  it("exposes the handoff json save filter", async () => {
+    const { IMPORT_REVIEW_HANDOFF_DIALOG_FILTERS } = await import("./file-dialog");
+
+    expect(IMPORT_REVIEW_HANDOFF_DIALOG_FILTERS).toEqual([
+      { name: "Import review handoff", extensions: ["json"] }
+    ]);
+  });
 });

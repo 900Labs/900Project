@@ -537,6 +537,51 @@ pub struct ExportArtifact {
     pub bytes_written: usize,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ImportReviewHandoffStrategySummary {
+    pub strategy: ImportConflictResolutionStrategy,
+    pub count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ImportReviewHandoffSummary {
+    pub applied_entity_count: usize,
+    pub skipped_entity_count: usize,
+    pub imported_change_log_count: usize,
+    pub resolved_entity_count: usize,
+    pub total_conflict_count: usize,
+    pub selected_resolution_count: usize,
+    pub unresolved_conflict_count: usize,
+    pub strategy_summary: Vec<ImportReviewHandoffStrategySummary>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ImportReviewHandoffResolution {
+    pub entity_type: String,
+    pub entity_id: String,
+    pub display_name: Option<String>,
+    pub reason: String,
+    pub local_version: Option<i64>,
+    pub incoming_version: i64,
+    pub local_change_id: Option<String>,
+    pub incoming_change_id: Option<String>,
+    pub strategy: ImportConflictResolutionStrategy,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ImportReviewHandoffArtifact {
+    pub project_id: String,
+    pub project_name: String,
+    pub summary: ImportReviewHandoffSummary,
+    pub resolutions: Vec<ImportReviewHandoffResolution>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ExportImportReviewHandoffRequest {
+    pub output_path: String,
+    pub artifact: ImportReviewHandoffArtifact,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct WorkspaceBackupRequest {
     pub output_path: String,

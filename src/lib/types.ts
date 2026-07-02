@@ -478,6 +478,33 @@ export interface ExportArtifact {
   bytes_written: number;
 }
 
+export interface ImportReviewHandoffStrategySummary {
+  strategy: ImportConflictResolutionStrategy;
+  count: number;
+}
+
+export interface ImportReviewHandoffSummary {
+  applied_entity_count: number;
+  skipped_entity_count: number;
+  imported_change_log_count: number;
+  resolved_entity_count: number;
+  total_conflict_count: number;
+  selected_resolution_count: number;
+  unresolved_conflict_count: number;
+  strategy_summary: ImportReviewHandoffStrategySummary[];
+}
+
+export interface ImportReviewHandoffResolution extends ImportConflictResolution {
+  display_name: string | null;
+}
+
+export interface ImportReviewHandoffArtifact {
+  project_id: string;
+  project_name: string;
+  summary: ImportReviewHandoffSummary;
+  resolutions: ImportReviewHandoffResolution[];
+}
+
 export interface WorkspaceBackupRequest {
   output_path: string;
 }
@@ -485,6 +512,11 @@ export interface WorkspaceBackupRequest {
 export interface ExportProjectBundleRequest {
   project_id: string;
   output_path: string;
+}
+
+export interface ExportImportReviewHandoffRequest {
+  output_path: string;
+  artifact: ImportReviewHandoffArtifact;
 }
 
 export interface ImportProjectBundleRequest {

@@ -15,6 +15,7 @@ import type {
   BudgetAllocationSummary,
   BudgetCategoryCreateRequest,
   BudgetCategorySummary,
+  ExportImportReviewHandoffRequest,
   ExportProjectBundleRequest,
   ExportArtifact,
   ExportProjectPdfRequest,
@@ -410,6 +411,12 @@ export async function exportProjectBundle(
   request: ExportProjectBundleRequest,
 ): Promise<ExportArtifact> {
   return invoke("export_project_bundle", { request });
+}
+
+export async function exportImportReviewHandoff(
+  request: ExportImportReviewHandoffRequest,
+): Promise<ExportArtifact> {
+  return invoke("export_import_review_handoff", { request });
 }
 
 export async function importProjectBundle(

@@ -64,6 +64,14 @@ describe("i18n", () => {
     expect(translate("en", "transfer.resetSelections")).toContain("Reset");
     expect(translate("en", "transfer.selectionAuditTitle")).toContain("retry");
     expect(translate("fr", "transfer.selectionAuditGuidance")).toContain("strategie");
+    expect(translate("en", "transfer.handoffTitle")).toContain("handoff");
+    expect(translate("fr", "transfer.copyHandoffSummary")).toContain("transmission");
+    expect(translate("es", "transfer.exportHandoffJson")).toContain("JSON");
+    expect(translate("ar", "transfer.handoffSummaryCopied")).toContain("الحافظة");
+    expect(translate("sw", "transfer.handoffSummaryLabel")).toContain("kusoma");
+    expect(translate("en", "transfer.handoffSelectedResolutions")).toContain("Selected");
+    expect(translate("fr", "transfer.handoffRemainingConflicts")).toContain("restants");
+    expect(translate("en", "transfer.handoffResolutionList")).toContain("Reviewed");
     expect(translate("fr", "transfer.clearGroupSelections")).toContain("groupe");
     expect(translate("es", "transfer.clearSelection")).toContain("decision");
     expect(translate("fr", "transfer.attachmentSameContent")).toContain("contenu");
@@ -77,5 +85,6 @@ describe("i18n", () => {
     expect(translateImportConflictFieldLabel("en", "future_field", "Future field")).toBe(
       "Future field"
     );
+    expect(translate("en", "dialog.importReviewHandoffSave")).toContain("handoff");
   });
 });

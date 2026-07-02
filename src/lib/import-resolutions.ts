@@ -2,13 +2,29 @@ import { attachmentConflictSupportsHybridResolution } from "./attachments";
 import type {
   ConflictSummary,
   ImportConflictResolution,
-  ImportConflictResolutionStrategy
+  ImportConflictResolutionStrategy,
+  ImportProjectBundleResult,
+  ImportReviewHandoffArtifact
 } from "./types";
 
 export type ImportResolutionSelections = Record<string, ImportConflictResolutionStrategy>;
 export interface SelectedResolutionStrategySummary {
   strategy: ImportConflictResolutionStrategy;
   count: number;
+}
+
+export interface ImportReviewHandoffParams {
+  result: Pick<
+    ImportProjectBundleResult,
+    | "project_id"
+    | "project_name"
+    | "applied_entity_count"
+    | "skipped_entity_count"
+    | "imported_change_log_count"
+    | "resolved_entity_count"
+    | "conflicts"
+  >;
+  selections: ImportResolutionSelections;
 }
 
 const STRATEGY_SUMMARY_ORDER: ImportConflictResolutionStrategy[] = [
@@ -70,6 +86,51 @@ export function summarizeSelectedResolutionStrategies(
     const count = counts.get(strategy) ?? 0;
     return count > 0 ? [{ strategy, count }] : [];
   });
+}
+
+export function buildImportReviewHandoffArtifact(
+  params: ImportReviewHandoffParams
+): ImportReviewHandoffArtifact {
+  const resolutions = params.result.conflicts.flatMap((conflict) => {
+    const strategy = params.selections[conflictResolutionKey(conflict)];
+    if (!strategy) {
+      return [];
+    }
+
+    return [
+      {
+        entity_type: conflict.entity_type,
+        entity_id: conflict.entity_id,
+        display_name: conflict.display_name,
+        reason: conflict.reason,
+        local_version: conflict.local_version,
+        incoming_version: conflict.incoming_version,
+        local_change_id: conflict.local_change_id,
+        incoming_change_id: conflict.incoming_change_id,
+        strategy
+      }
+    ];
+  });
+  const selectedStrategySummary = summarizeSelectedResolutionStrategies(
+    params.result.conflicts,
+    params.selections
+  );
+
+  return {
+    project_id: params.result.project_id,
+    project_name: params.result.project_name,
+    summary: {
+      applied_entity_count: params.result.applied_entity_count,
+      skipped_entity_count: params.result.skipped_entity_count,
+      imported_change_log_count: params.result.imported_change_log_count,
+      resolved_entity_count: params.result.resolved_entity_count,
+      total_conflict_count: params.result.conflicts.length,
+      selected_resolution_count: resolutions.length,
+      unresolved_conflict_count: params.result.conflicts.length - resolutions.length,
+      strategy_summary: selectedStrategySummary
+    },
+    resolutions
+  };
 }
 
 export function canApplyResolutionToConflict(
