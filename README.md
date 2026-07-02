@@ -150,13 +150,15 @@ The repository is in active delivery and has completed the Sprint 35 import revi
 - [Sprint 33 implementation notes](docs/sprints/sprint-33-import-selection-audit-summary.md)
 - [Sprint 34 implementation notes](docs/sprints/sprint-34-import-review-focus-filters.md)
 - [Sprint 35 implementation notes](docs/sprints/sprint-35-import-review-handoff-export.md)
+- [Sprint 36 implementation notes](docs/sprints/sprint-36-maintainer-verified-notarized-macos-release.md)
+- [Sprint 37 implementation notes](docs/sprints/sprint-37-release-rehearsal-and-recovery-hardening.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
 
 ## Near-Term Milestones
 
-- Post-v1.1 polish now has an explicit roadmap in [docs/roadmaps/post-v1.1-polish.md](docs/roadmaps/post-v1.1-polish.md), covering the completed Sprint 35 handoff-export slice plus the active Sprint 36 through Sprint 48 queue for release operability, diagnostics, accessibility, fixtures, performance gates, supportability, compatibility, security-boundary regression, and open-source maintainer handoff.
+- Post-v1.1 polish now has an explicit roadmap in [docs/roadmaps/post-v1.1-polish.md](docs/roadmaps/post-v1.1-polish.md), covering the completed Sprint 36 notarized-release hardening slice plus the active Sprint 37 through Sprint 48 queue for release operability, diagnostics, accessibility, fixtures, performance gates, supportability, compatibility, security-boundary regression, and open-source maintainer handoff.
 
 ## Delivery Workflow
 

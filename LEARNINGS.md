@@ -263,3 +263,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Tauri Windows bundles need a committed `src-tauri/icons/icon.ico`. PNG bundle icons alone are not enough; the Windows resource step inside `tauri-build` fails late with ``icons/icon.ico` not found` once the build finally reaches the real bundle path.
 - After the Windows launcher and icon asset fixes were in place, the Sprint 36 branch release preflight succeeded on Linux plus both Windows variants. The remaining failure was the expected external macOS credential gate, not another repo-side release bug.
 - The current external blocker for a real notarized macOS release is missing Apple signing material, starting with `APPLE_CERTIFICATE`. The repo can and should fail fast on that contract, but the sprint cannot reach a successful notarized artifact until those secrets exist.
+
+## Sprint 37 Release Rehearsal and Recovery Hardening
+
+- One corrected release file is not enough for recovery. If a variant artifact changes, restage that variant so the corrected bundle files and the corrected per-variant `release-manifest.json` move together before rebuilding `release-publish/`.
+- The workflow publish path and the maintainer recovery path should share the same repo-owned script. If release upload, `latest.json` generation, and publish-directory verification live in different ad hoc shell steps, the recovery drill drifts almost immediately.
+- Interrupted draft-release uploads are safest to recover by rerunning the verified upload pass with `--skip-collect true --skip-updater-manifest true --publish true`. That keeps the already-reviewed asset set stable while relying on `gh release upload --clobber` for idempotent replacement.

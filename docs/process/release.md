@@ -43,7 +43,7 @@ Current behavior:
    - accepts either Apple ID auth (`APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`) or App Store Connect API-key auth (`APPLE_API_KEY`, `APPLE_API_ISSUER`, plus `APPLE_API_KEY_CONTENT` or `APPLE_API_KEY_PATH`)
    - materializes `APPLE_API_KEY_CONTENT` to a temporary `AuthKey_<key-id>.p8` file and passes the resulting `APPLE_API_KEY_PATH` only to the macOS Tauri build child process
    - prefers `APPLE_API_KEY_CONTENT` over `APPLE_API_KEY_PATH` when both are configured, so GitHub-hosted releases do not accidentally use a stale runner-local path
-8. When `publish_release=true`, downloads the staged artifacts, writes an aggregate `release-index.json`, optionally writes a static updater `latest.json`, verifies the published asset set, and only then creates or updates a draft GitHub release with the assembled assets.
+8. When `publish_release=true`, downloads the staged artifacts and then runs the repo-owned `scripts/release/release-publish-assets.js` flow to collect `release-index.json`, optionally rebuild `latest.json`, verify the published asset set, and create or update the draft GitHub release with the exact verified files.
 
 ## Workflow Inputs
 
@@ -70,7 +70,7 @@ Current behavior:
 
 ## Publish Verification
 
-- Workflow step: `Verify published release assets`
+- Workflow step: invoked inside `Prepare and verify published release assets`
 - Script: `node scripts/release/verify-publish-assets.js`
 - Package alias: `npm run release:verify:publish`
 
@@ -92,6 +92,37 @@ npm run release:verify:publish -- \
   --release-tag v0.1.0 \
   --sign-updater true \
   --repo 900Labs/900Project
+```
+
+## Release Publish and Recovery Script
+
+- Workflow steps:
+  - `Prepare and verify published release assets`
+  - `Upload verified release assets`
+- Script: `node scripts/release/release-publish-assets.js`
+- Package alias: `npm run release:publish:assets`
+
+The publish/recovery script wraps three actions behind one repo-owned entrypoint:
+
+- collect staged artifacts into `release-publish/` and write `release-index.json`
+- optionally rebuild `latest.json` from the staged updater artifacts
+- verify the publish directory, then optionally create or update the draft GitHub release and upload the verified files
+
+Supported recovery flags:
+
+- `--publish true`: upload the already-verified assets to the draft release
+- `--skip-collect true`: reuse the existing `release-publish/` directory instead of rebuilding it from `release-downloads/`
+- `--skip-updater-manifest true`: keep the existing `latest.json` instead of rebuilding it from the staged updater artifacts
+
+Local example:
+
+```bash
+npm run release:publish:assets -- \
+  --downloads-root release-downloads \
+  --asset-directory release-publish \
+  --release-tag v0.1.0 \
+  --repo 900Labs/900Project \
+  --sign-updater true
 ```
 
 ## Secrets
@@ -128,6 +159,7 @@ Recommended GitHub Actions setup:
 - Use `APPLE_API_KEY_CONTENT` for GitHub-hosted CI and release runners rather than `APPLE_API_KEY_PATH`. The release helper writes the secret contents to a reviewed temporary `AuthKey_<key-id>.p8` file, prefers that content when both content and path are present, and deletes the temporary file after the build process exits.
 - Keep `APPLE_API_KEY_PATH` for trusted local maintainer runs or self-hosted runners where the key already exists on disk.
 - Use `npm run release:verify:publish` after downloading workflow artifacts locally if a maintainer wants the same structural verification outside GitHub Actions.
+- Use `npm run release:publish:assets` for the actual release-recovery drills so the workflow publish path and the maintainer recovery path stay on the same script contract.
 
 ## Repo Variables and Build-Time Updater Inputs
 
@@ -154,14 +186,91 @@ Recommended GitHub Actions setup:
    - verify the offline Windows artifact names end with `-offline-webview2`
    - verify `release-index.json` matches the expected variant/file inventory
    - verify `latest.json` exists only when updater signing was enabled
-   - rerun `npm run release:verify:publish` locally if you downloaded the release artifacts outside the GitHub workflow and want the same manifest/checksum verification before publication
+   - rerun `npm run release:publish:assets` locally if you downloaded the release artifacts outside the GitHub workflow and want the same collect, manifest, checksum, and draft-release logic before publication
    - if macOS notarization was enabled, validate the DMG or unpacked app with the usual maintainer-side Apple verification commands before public release
    - if a signed updater-capable build was produced, open the app and confirm the updater panel reports an enabled state instead of a missing-config reason
 9. Publish the GitHub draft release manually only after any external signing/notarization requirements are satisfied.
+
+## Recovery Drills
+
+### One bad staged artifact
+
+1. Download the full staged artifact set from the relevant `Release` workflow run into `release-downloads/`.
+2. Rebuild or otherwise obtain the corrected bundle output for the affected variant.
+3. Restage that variant into the matching subdirectory so the corrected files and corrected `release-manifest.json` stay together:
+
+```bash
+node scripts/release/stage-release-artifacts.js \
+  --release-tag v0.1.0 \
+  --variant windows-online \
+  --bundle-root src-tauri/target/release/bundle \
+  --output-dir release-downloads/windows-online \
+  --sign-updater true
+```
+
+4. Rebuild and verify the flattened publish directory:
+
+```bash
+npm run release:publish:assets -- \
+  --downloads-root release-downloads \
+  --asset-directory release-publish \
+  --release-tag v0.1.0 \
+  --repo 900Labs/900Project \
+  --sign-updater true
+```
+
+5. Upload the verified assets without recollecting or rewriting `latest.json` again:
+
+```bash
+npm run release:publish:assets -- \
+  --downloads-root release-downloads \
+  --asset-directory release-publish \
+  --release-tag v0.1.0 \
+  --repo 900Labs/900Project \
+  --sign-updater true \
+  --publish true \
+  --skip-collect true \
+  --skip-updater-manifest true
+```
+
+Do not patch only `release-publish/` when a staged artifact changes. The corrected file must travel with the corrected per-variant `release-manifest.json`.
+
+### One failed updater manifest or note change
+
+1. Keep the corrected `release-downloads/` and `release-publish/` directories.
+2. Rerun the publish script with `--skip-collect true` but without `--skip-updater-manifest true` so `latest.json` is rebuilt from the staged updater artifacts:
+
+```bash
+npm run release:publish:assets -- \
+  --downloads-root release-downloads \
+  --asset-directory release-publish \
+  --release-tag v0.1.0 \
+  --repo 900Labs/900Project \
+  --sign-updater true \
+  --skip-collect true
+```
+
+### Interrupted draft-release publish
+
+1. Reuse the already-verified `release-publish/` directory.
+2. Rerun only the verified upload pass:
+
+```bash
+npm run release:publish:assets -- \
+  --downloads-root release-downloads \
+  --asset-directory release-publish \
+  --release-tag v0.1.0 \
+  --repo 900Labs/900Project \
+  --sign-updater true \
+  --publish true \
+  --skip-collect true \
+  --skip-updater-manifest true
+```
 
 ## Known Release Gaps
 
 - The updater client is now wired into the app runtime, but it only becomes active in builds that embed the public key and updater endpoints. Unsigned/dev builds and the offline Windows installer intentionally remain updater-disabled.
 - The workflow now represents the macOS signing/notarization credential contract, but it still depends on maintainer-provided Apple credentials and a real notarized release rehearsal outside CI. The Sprint 36 branch preflight run `28619593931` confirmed Linux and both Windows variants succeed, while macOS still fails immediately when `APPLE_CERTIFICATE` is not configured.
+- Release recovery is now repo-owned, but one-bad-artifact recovery still assumes a maintainer can reproduce or otherwise obtain the corrected bundle output for the affected variant before restaging it.
 - The publish verifier proves structure, checksums, and updater manifest consistency, but it does not replace maintainer-side platform trust checks such as Apple notarization inspection or installer launch smoke tests.
 - The pinned macOS release runner is `macos-15`, which currently produces an arm64 updater target. Universal or Intel-specific macOS release automation would be a separate follow-on slice.
