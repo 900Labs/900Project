@@ -130,6 +130,8 @@ type MessageKey =
   | "transfer.attachmentFilterHybrid"
   | "transfer.focusFilterEmpty"
   | "transfer.resetFocusFilters"
+  | "transfer.focusFiltersActive"
+  | "transfer.reviewModeLabel"
   | "transfer.reviewUnresolvedOnly"
   | "transfer.reviewSelectedOnly"
   | "transfer.reviewAllConflicts"
@@ -140,10 +142,14 @@ type MessageKey =
   | "transfer.resetSelections"
   | "transfer.clearGroupSelections"
   | "transfer.clearSelection"
+  | "transfer.groupActionsLabel"
+  | "transfer.conflictActionsLabel"
+  | "transfer.detailsActionsLabel"
   | "transfer.applyResolutions"
   | "transfer.resolutionProgress"
   | "transfer.resolutionReady"
   | "transfer.resolutionPending"
+  | "transfer.visibleConflicts"
   | "transfer.selectionAuditTitle"
   | "transfer.selectionAuditGuidance"
   | "transfer.handoffTitle"
@@ -339,12 +345,13 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.attachmentFilterLocal": "Local attachment actions available",
     "transfer.attachmentFilterIncoming":
       "Incoming attachment actions available",
-    "transfer.attachmentFilterCompare":
-      "Both attachment versions available",
+    "transfer.attachmentFilterCompare": "Both attachment versions available",
     "transfer.attachmentFilterHybrid": "Hybrid file actions available",
     "transfer.focusFilterEmpty":
       "No conflicts match the current focus filters.",
     "transfer.resetFocusFilters": "Reset focus filters",
+    "transfer.focusFiltersActive": "Focus filters are active.",
+    "transfer.reviewModeLabel": "Review queue mode",
     "transfer.reviewUnresolvedOnly": "Unresolved only",
     "transfer.reviewSelectedOnly": "Selected only",
     "transfer.reviewAllConflicts": "All conflicts",
@@ -355,6 +362,9 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.unresolvedInGroup": "unresolved in this group",
     "transfer.selectedInGroup": "already selected",
     "transfer.resetSelections": "Reset selections",
+    "transfer.groupActionsLabel": "group actions",
+    "transfer.conflictActionsLabel": "conflict actions",
+    "transfer.detailsActionsLabel": "detail actions",
     "transfer.clearGroupSelections": "Clear selected group actions",
     "transfer.clearSelection": "Clear selection",
     "transfer.applyResolutions": "Retry import with selections",
@@ -363,6 +373,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "All conflicts have a selected action. Retry the import to apply them together.",
     "transfer.resolutionPending":
       "Select one action for each conflict before retrying the import.",
+    "transfer.visibleConflicts": "visible conflicts",
     "transfer.selectionAuditTitle": "Pending retry payload",
     "transfer.selectionAuditGuidance":
       "This strategy summary is derived from the same explicit selections that will be sent back with the retry request.",
@@ -391,12 +402,9 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "Both versions point to the same file contents.",
     "transfer.attachmentContentChanged":
       "The incoming attachment changes the stored file contents.",
-    "transfer.attachmentRenameOnly":
-      "Only the attachment name changed.",
-    "transfer.attachmentScopeOnly":
-      "Only the task placement changed.",
-    "transfer.attachmentMetadataChanged":
-      "Only attachment metadata changed.",
+    "transfer.attachmentRenameOnly": "Only the attachment name changed.",
+    "transfer.attachmentScopeOnly": "Only the task placement changed.",
+    "transfer.attachmentMetadataChanged": "Only attachment metadata changed.",
     "dialog.workspaceCreate": "Choose a new workspace file",
     "dialog.workspaceOpen": "Choose an existing workspace file",
     "dialog.attachmentOpen": "Choose a source file to attach",
@@ -565,6 +573,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.focusFilterEmpty":
       "Aucun conflit ne correspond aux filtres de focus actuels.",
     "transfer.resetFocusFilters": "Reinitialiser les filtres de focus",
+    "transfer.focusFiltersActive": "Les filtres de focus sont actifs.",
+    "transfer.reviewModeLabel": "Mode de file de revision",
     "transfer.reviewUnresolvedOnly": "Non resolus seulement",
     "transfer.reviewSelectedOnly": "Selectionnes seulement",
     "transfer.reviewAllConflicts": "Tous les conflits",
@@ -575,6 +585,9 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.unresolvedInGroup": "non resolus dans ce groupe",
     "transfer.selectedInGroup": "deja selectionnes",
     "transfer.resetSelections": "Reinitialiser les choix",
+    "transfer.groupActionsLabel": "actions du groupe",
+    "transfer.conflictActionsLabel": "actions du conflit",
+    "transfer.detailsActionsLabel": "actions du detail",
     "transfer.clearGroupSelections": "Effacer les choix du groupe",
     "transfer.clearSelection": "Effacer le choix",
     "transfer.applyResolutions": "Relancer l'import avec les choix",
@@ -583,6 +596,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "Tous les conflits ont une action choisie. Relancez l'import pour les appliquer ensemble.",
     "transfer.resolutionPending":
       "Choisissez une action pour chaque conflit avant de relancer l'import.",
+    "transfer.visibleConflicts": "conflits visibles",
     "transfer.selectionAuditTitle": "Charge utile du nouvel essai",
     "transfer.selectionAuditGuidance":
       "Ce resume par strategie est derive des memes choix explicites qui seront renvoyes avec la nouvelle tentative.",
@@ -612,10 +626,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "Les deux versions pointent vers le meme contenu de fichier.",
     "transfer.attachmentContentChanged":
       "L'attachement entrant change le contenu du fichier stocke.",
-    "transfer.attachmentRenameOnly":
-      "Seul le nom du fichier a change.",
-    "transfer.attachmentScopeOnly":
-      "Seul le rattachement a la tache a change.",
+    "transfer.attachmentRenameOnly": "Seul le nom du fichier a change.",
+    "transfer.attachmentScopeOnly": "Seul le rattachement a la tache a change.",
     "transfer.attachmentMetadataChanged":
       "Seules les metadonnees de l'attachement ont change.",
     "dialog.workspaceCreate": "Choisir un nouveau fichier workspace",
@@ -626,7 +638,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "dialog.backupSave": "Choisir un chemin de sauvegarde",
     "dialog.bundleExport": "Choisir un chemin de bundle",
     "dialog.bundleImport": "Choisir un bundle a importer",
-    "dialog.importReviewHandoffSave": "Choisir un chemin de transmission de revue",
+    "dialog.importReviewHandoffSave":
+      "Choisir un chemin de transmission de revue",
     "templates.title": "Modeles",
     "template.custom": "Personnalise",
     "template.noneSelected": "Aucune selection",
@@ -777,8 +790,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.attachmentFilterLabel": "Capacidad de adjunto",
     "transfer.attachmentFilterAll": "Todas las capacidades de conflicto",
     "transfer.attachmentFilterAny": "Cualquier conflicto de adjunto",
-    "transfer.attachmentFilterLocal":
-      "Acciones de adjunto local disponibles",
+    "transfer.attachmentFilterLocal": "Acciones de adjunto local disponibles",
     "transfer.attachmentFilterIncoming":
       "Acciones de adjunto entrante disponibles",
     "transfer.attachmentFilterCompare":
@@ -788,6 +800,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.focusFilterEmpty":
       "Ningun conflicto coincide con los filtros de enfoque actuales.",
     "transfer.resetFocusFilters": "Restablecer filtros de enfoque",
+    "transfer.focusFiltersActive": "Los filtros de enfoque estan activos.",
+    "transfer.reviewModeLabel": "Modo de la cola de revision",
     "transfer.reviewUnresolvedOnly": "Solo sin resolver",
     "transfer.reviewSelectedOnly": "Solo seleccionados",
     "transfer.reviewAllConflicts": "Todos los conflictos",
@@ -798,6 +812,9 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.unresolvedInGroup": "sin resolver en este grupo",
     "transfer.selectedInGroup": "ya seleccionados",
     "transfer.resetSelections": "Restablecer decisiones",
+    "transfer.groupActionsLabel": "acciones del grupo",
+    "transfer.conflictActionsLabel": "acciones del conflicto",
+    "transfer.detailsActionsLabel": "acciones del detalle",
     "transfer.clearGroupSelections": "Limpiar decisiones del grupo",
     "transfer.clearSelection": "Limpiar decision",
     "transfer.applyResolutions": "Reintentar importacion con decisiones",
@@ -806,6 +823,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "Todos los conflictos tienen una accion elegida. Reintenta la importacion para aplicarlas juntas.",
     "transfer.resolutionPending":
       "Elige una accion para cada conflicto antes de reintentar la importacion.",
+    "transfer.visibleConflicts": "conflictos visibles",
     "transfer.selectionAuditTitle": "Carga pendiente del reintento",
     "transfer.selectionAuditGuidance":
       "Este resumen por estrategia se deriva de las mismas selecciones explicitas que se enviaran con el reintento.",
@@ -835,10 +853,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "Ambas versiones apuntan al mismo contenido de archivo.",
     "transfer.attachmentContentChanged":
       "El adjunto entrante cambia el contenido almacenado.",
-    "transfer.attachmentRenameOnly":
-      "Solo cambio el nombre del adjunto.",
-    "transfer.attachmentScopeOnly":
-      "Solo cambio la asignacion a la tarea.",
+    "transfer.attachmentRenameOnly": "Solo cambio el nombre del adjunto.",
+    "transfer.attachmentScopeOnly": "Solo cambio la asignacion a la tarea.",
     "transfer.attachmentMetadataChanged":
       "Solo cambiaron los metadatos del adjunto.",
     "dialog.workspaceCreate": "Elegir un nuevo archivo de espacio",
@@ -909,12 +925,10 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "updater.availableVersion": "الإصدار المتاح",
     "updater.notes": "ملاحظات الإصدار",
     "updater.publishedAt": "تاريخ النشر",
-    "updater.noUpdate":
-      "لا يوجد إصدار أحدث متاح لهذا البناء حاليا.",
+    "updater.noUpdate": "لا يوجد إصدار أحدث متاح لهذا البناء حاليا.",
     "updater.ready":
       "يوجد تحديث متاح. يمكنك تثبيته الآن أو متابعة العمل وتطبيقه لاحقا.",
-    "updater.installed":
-      "تم تثبيت التحديث. أعد تشغيل التطبيق لإكمال التطبيق.",
+    "updater.installed": "تم تثبيت التحديث. أعد تشغيل التطبيق لإكمال التطبيق.",
     "updater.disabledMissingPublicKey":
       "لا يستطيع هذا البناء التحقق من توقيعات التحديث لأنه لا يحتوي على مفتاح عام مضمن.",
     "updater.disabledMissingEndpoints":
@@ -1003,6 +1017,8 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.focusFilterEmpty":
       "لا توجد تعارضات تطابق مرشحات التركيز الحالية.",
     "transfer.resetFocusFilters": "اعادة تعيين مرشحات التركيز",
+    "transfer.focusFiltersActive": "مرشحات التركيز مفعلة.",
+    "transfer.reviewModeLabel": "وضع قائمة المراجعة",
     "transfer.reviewUnresolvedOnly": "غير المحلول فقط",
     "transfer.reviewSelectedOnly": "المحدد فقط",
     "transfer.reviewAllConflicts": "كل التعارضات",
@@ -1013,6 +1029,9 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.unresolvedInGroup": "غير محلول في هذه المجموعة",
     "transfer.selectedInGroup": "تم اختياره بالفعل",
     "transfer.resetSelections": "اعادة تعيين الاختيارات",
+    "transfer.groupActionsLabel": "اجراءات المجموعة",
+    "transfer.conflictActionsLabel": "اجراءات التعارض",
+    "transfer.detailsActionsLabel": "اجراءات التفاصيل",
     "transfer.clearGroupSelections": "مسح اختيارات المجموعة",
     "transfer.clearSelection": "مسح الاختيار",
     "transfer.applyResolutions": "اعادة الاستيراد بالاختيارات",
@@ -1020,6 +1039,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.resolutionReady":
       "كل التعارضات لها اجراء محدد. اعد الاستيراد لتطبيقها معا.",
     "transfer.resolutionPending": "اختر اجراء لكل تعارض قبل اعادة الاستيراد.",
+    "transfer.visibleConflicts": "تعارضات ظاهرة",
     "transfer.selectionAuditTitle": "حمولة اعادة المحاولة المعلقة",
     "transfer.selectionAuditGuidance":
       "هذا الملخص حسب الاستراتيجية مشتق من نفس الاختيارات الصريحة التي سترسل مع طلب اعادة المحاولة.",
@@ -1047,12 +1067,9 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "كلتا النسختين تشيران الى نفس محتوى الملف.",
     "transfer.attachmentContentChanged":
       "المرفق الوارد يغير محتوى الملف المخزن.",
-    "transfer.attachmentRenameOnly":
-      "تغير اسم المرفق فقط.",
-    "transfer.attachmentScopeOnly":
-      "تغير ربط المهمة فقط.",
-    "transfer.attachmentMetadataChanged":
-      "تغيرت بيانات المرفق فقط.",
+    "transfer.attachmentRenameOnly": "تغير اسم المرفق فقط.",
+    "transfer.attachmentScopeOnly": "تغير ربط المهمة فقط.",
+    "transfer.attachmentMetadataChanged": "تغيرت بيانات المرفق فقط.",
     "dialog.workspaceCreate": "اختر ملف مساحة عمل جديدا",
     "dialog.workspaceOpen": "اختر ملف مساحة عمل موجودا",
     "dialog.attachmentOpen": "اختر ملفا لاضافته كمرفق",
@@ -1216,11 +1233,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "Hatua za kiambatisho kinachoingia zinapatikana",
     "transfer.attachmentFilterCompare":
       "Matoleo yote ya kiambatisho yanapatikana",
-    "transfer.attachmentFilterHybrid":
-      "Hatua mseto za faili zinapatikana",
+    "transfer.attachmentFilterHybrid": "Hatua mseto za faili zinapatikana",
     "transfer.focusFilterEmpty":
       "Hakuna migogoro inayolingana na vichujio vya sasa vya kuzingatia.",
     "transfer.resetFocusFilters": "Weka upya vichujio vya kuzingatia",
+    "transfer.focusFiltersActive": "Vichujio vya kuzingatia vimewashwa.",
+    "transfer.reviewModeLabel": "Hali ya foleni ya uhakiki",
     "transfer.reviewUnresolvedOnly": "Ambazo hazijatatuliwa tu",
     "transfer.reviewSelectedOnly": "Zilizochaguliwa tu",
     "transfer.reviewAllConflicts": "Migongano yote",
@@ -1231,6 +1249,9 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.unresolvedInGroup": "hazijatatuliwa kwenye kundi hili",
     "transfer.selectedInGroup": "tayari zimechaguliwa",
     "transfer.resetSelections": "Weka upya maamuzi",
+    "transfer.groupActionsLabel": "hatua za kundi",
+    "transfer.conflictActionsLabel": "hatua za mgogoro",
+    "transfer.detailsActionsLabel": "hatua za maelezo",
     "transfer.clearGroupSelections": "Futa maamuzi ya kundi",
     "transfer.clearSelection": "Futa uamuzi",
     "transfer.applyResolutions": "Rudia uingizaji na maamuzi",
@@ -1239,6 +1260,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "Migongano yote ina hatua iliyochaguliwa. Rudia uingizaji ili kuzitumia pamoja.",
     "transfer.resolutionPending":
       "Chagua hatua moja kwa kila mgongano kabla ya kurudia uingizaji.",
+    "transfer.visibleConflicts": "migongano inayoonekana",
     "transfer.selectionAuditTitle": "Mzigo wa marudio unaosubiri",
     "transfer.selectionAuditGuidance":
       "Muhtasari huu wa mikakati umetokana na chaguo zilezile wazi zitakazotumwa pamoja na ombi la kurudia.",
@@ -1271,8 +1293,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "Kiambatisho kinachoingia kinabadilisha maudhui yaliyohifadhiwa.",
     "transfer.attachmentRenameOnly":
       "Jina la kiambatisho pekee ndilo limebadilika.",
-    "transfer.attachmentScopeOnly":
-      "Mahali pa task pekee ndilo limebadilika.",
+    "transfer.attachmentScopeOnly": "Mahali pa task pekee ndilo limebadilika.",
     "transfer.attachmentMetadataChanged":
       "Metadata ya kiambatisho pekee ndiyo imebadilika.",
     "dialog.workspaceCreate": "Chagua faili mpya ya workspace",
@@ -1343,8 +1364,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "updater.availableVersion": "उपलब्ध संस्करण",
     "updater.notes": "रिलीज नोट्स",
     "updater.publishedAt": "प्रकाशित",
-    "updater.noUpdate":
-      "इस build के लिए अभी कोई नया संस्करण उपलब्ध नहीं है।",
+    "updater.noUpdate": "इस build के लिए अभी कोई नया संस्करण उपलब्ध नहीं है।",
     "updater.ready":
       "एक अपडेट उपलब्ध है। इसे अभी इंस्टॉल करें या बाद में लागू करें।",
     "updater.installed":
@@ -1431,17 +1451,15 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.attachmentFilterLabel": "अटैचमेंट क्षमता",
     "transfer.attachmentFilterAll": "सभी conflict capacities",
     "transfer.attachmentFilterAny": "कोई भी attachment conflict",
-    "transfer.attachmentFilterLocal":
-      "Local attachment actions उपलब्ध",
-    "transfer.attachmentFilterIncoming":
-      "Incoming attachment actions उपलब्ध",
-    "transfer.attachmentFilterCompare":
-      "दोनों attachment versions उपलब्ध",
-    "transfer.attachmentFilterHybrid":
-      "Hybrid file actions उपलब्ध",
+    "transfer.attachmentFilterLocal": "Local attachment actions उपलब्ध",
+    "transfer.attachmentFilterIncoming": "Incoming attachment actions उपलब्ध",
+    "transfer.attachmentFilterCompare": "दोनों attachment versions उपलब्ध",
+    "transfer.attachmentFilterHybrid": "Hybrid file actions उपलब्ध",
     "transfer.focusFilterEmpty":
       "मौजूदा focus filters से मेल खाने वाला कोई conflict नहीं है।",
     "transfer.resetFocusFilters": "फोकस फिल्टर रीसेट करें",
+    "transfer.focusFiltersActive": "Focus filters चालू हैं।",
+    "transfer.reviewModeLabel": "Review queue mode",
     "transfer.reviewUnresolvedOnly": "सिर्फ unresolved",
     "transfer.reviewSelectedOnly": "सिर्फ selected",
     "transfer.reviewAllConflicts": "सभी conflicts",
@@ -1452,6 +1470,9 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.unresolvedInGroup": "इस group में unresolved",
     "transfer.selectedInGroup": "पहले से selected",
     "transfer.resetSelections": "Selections reset करें",
+    "transfer.groupActionsLabel": "group actions",
+    "transfer.conflictActionsLabel": "conflict actions",
+    "transfer.detailsActionsLabel": "detail actions",
     "transfer.clearGroupSelections": "Group selections clear करें",
     "transfer.clearSelection": "Selection clear करें",
     "transfer.applyResolutions": "चुने गए actions के साथ import दोबारा चलाएं",
@@ -1460,6 +1481,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "सभी conflicts के लिए action चुन लिया गया है। उन्हें साथ में apply करने के लिए import दोबारा चलाएं।",
     "transfer.resolutionPending":
       "Import दोबारा चलाने से पहले हर conflict के लिए एक action चुनिए।",
+    "transfer.visibleConflicts": "visible conflicts",
     "transfer.selectionAuditTitle": "Pending retry payload",
     "transfer.selectionAuditGuidance":
       "यह strategy summary उन्हीं explicit selections से निकाला गया है जो retry request के साथ भेजे जाएंगे।",
@@ -1489,12 +1511,9 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "दोनों versions एक ही file content को दिखाती हैं।",
     "transfer.attachmentContentChanged":
       "Incoming attachment stored file content बदल देता है।",
-    "transfer.attachmentRenameOnly":
-      "सिर्फ attachment का नाम बदला है।",
-    "transfer.attachmentScopeOnly":
-      "सिर्फ task placement बदला है।",
-    "transfer.attachmentMetadataChanged":
-      "सिर्फ attachment metadata बदला है।",
+    "transfer.attachmentRenameOnly": "सिर्फ attachment का नाम बदला है।",
+    "transfer.attachmentScopeOnly": "सिर्फ task placement बदला है।",
+    "transfer.attachmentMetadataChanged": "सिर्फ attachment metadata बदला है।",
     "dialog.workspaceCreate": "नई workspace फाइल चुनें",
     "dialog.workspaceOpen": "मौजूदा workspace फाइल चुनें",
     "dialog.attachmentOpen": "अटैच करने के लिए स्रोत फाइल चुनें",

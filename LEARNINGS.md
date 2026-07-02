@@ -276,3 +276,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Broaden text-like preview coverage with explicit allowlists, not loose heuristics. Some short extensions are ambiguous across text and binary/media ecosystems, so the safer rule is "small reviewed list" rather than "anything that looks source-like."
 - When expanding source-style preview coverage, test the plain extension as well as the JSX/TSX-style variants. It is easy to prove the broad idea with `.tsx` while still leaving ordinary `.ts` attachments outside the real app path.
 - A healthy clone still needs a frozen dependency install before `./scripts/verify-local.sh` can run, because the validation script now targets local `node_modules/.bin` tools directly.
+
+## Sprint 39 Import Review Accessibility and Keyboard Flow
+
+- When queue modes intentionally remove rows after a selection or clear action, retain keyboard continuity from the current visible queue order instead of inventing a hidden review cursor. The fallback should stay derived from `importConflictGroups` and the current explicit selection map.
+- Import-review accessibility state should be computed from existing shell state only. Progress announcements, empty-state messaging, and focus-filter status do not need a second temporary review model if the current counts, mode, and filters are already available.
+- Separate temp worktrees can reuse the healthy clone's frontend dependencies by symlinking `node_modules` into the new worktree. That is faster and less error-prone than reinstalling when the repo's local validation and formatting paths already assume `node_modules/.bin`.

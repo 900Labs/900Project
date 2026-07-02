@@ -16,6 +16,18 @@ Fresh clones need dependencies installed before this script can work because it 
 npx pnpm install --frozen-lockfile
 ```
 
+If you validate from a secondary git worktree, that worktree also needs access to the dependency tree. The simplest options are:
+
+```bash
+npx pnpm install --frozen-lockfile
+```
+
+or, when a healthy sibling checkout already has a complete install:
+
+```bash
+ln -s /path/to/healthy-clone/node_modules node_modules
+```
+
 The script runs frontend tools through local `node_modules/.bin` binaries by default. That keeps local closeout focused on the actual compiler, linter, test runner, and bundler instead of the package-runner layer that can stall in this Codex desktop environment.
 
 The repo contract remains `pnpm` for dependency installation and lockfile policy. If a contributor needs to validate through package scripts, use:

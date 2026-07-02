@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
 
   import UpdaterPanel from "./lib/UpdaterPanel.svelte";
   import {
@@ -127,11 +127,13 @@
     type SupportedLocale,
   } from "./lib/i18n";
   import {
+    buildImportConflictFallbackFocusKeys,
     buildImportConflictAttachmentCapabilityOptions,
     buildImportConflictEntityTypeOptions,
     buildImportConflictGroups,
     countVisibleImportConflicts,
     filterImportConflictsByFocus,
+    listVisibleImportConflictKeys,
     type ImportConflictGroup,
     type ImportConflictAttachmentCapabilityFilter,
     type ImportConflictVisibilityMode,
@@ -203,6 +205,14 @@
   } from "./lib/types";
 
   type TaskViewMode = "list" | "kanban" | "gantt" | "calendar";
+  const IMPORT_REVIEW_MODE_BUTTON_IDS: Record<
+    ImportConflictVisibilityMode,
+    string
+  > = {
+    unresolved: "import-review-mode-unresolved",
+    selected: "import-review-mode-selected",
+    all: "import-review-mode-all",
+  };
 
   let status: WorkspaceStatus | null = null;
   let overview: AppOverview | null = null;
@@ -321,7 +331,9 @@
   let importConflictEntityTypeFilter = "all";
   let importConflictAttachmentCapabilityFilter: ImportConflictAttachmentCapabilityFilter =
     "all";
-  let importConflictEntityTypeOptions = buildImportConflictEntityTypeOptions([]);
+  let importConflictEntityTypeOptions = buildImportConflictEntityTypeOptions(
+    [],
+  );
   let importConflictAttachmentCapabilityOptions =
     buildImportConflictAttachmentCapabilityOptions([]);
   let importConflictGroups = buildImportConflictGroups([]);
@@ -329,10 +341,9 @@
   let resolvedImportConflictCount = 0;
   let queuedImportConflictCount = 0;
   let visibleImportConflictCount = 0;
-  let selectedImportResolutionStrategies = summarizeSelectedResolutionStrategies(
-    [],
-    {},
-  );
+  let selectedImportResolutionStrategies =
+    summarizeSelectedResolutionStrategies([], {});
+  let importReviewStatusMessage = "";
   let importReviewHandoffArtifact: ImportReviewHandoffArtifact | null = null;
   let importReviewHandoffSummaryText = "";
   let importReviewHandoffSummaryRows = 8;
@@ -407,6 +418,7 @@
   let latestBurndownRemaining = 0;
   let latestBurnupScope = 0;
   let latestBurnupCompleted = 0;
+  let importReviewFocusRequestId = 0;
 
   $: selectedProject =
     projects.find((project) => project.id === selectedProjectId) ?? null;
@@ -575,13 +587,20 @@
     lastImportResult?.conflicts ?? [],
     importResolutionSelections,
   );
-  $: importReviewHandoffArtifact =
-    lastImportResult
-      ? buildImportReviewHandoffArtifact({
-          result: lastImportResult,
-          selections: importResolutionSelections,
-        })
-      : null;
+  $: importReviewStatusMessage = buildImportReviewStatusMessage(
+    lastImportResult,
+    resolvedImportConflictCount,
+    visibleImportConflictCount,
+    queuedImportConflictCount,
+    importConflictVisibilityMode,
+    hasImportConflictFocusFilters(),
+  );
+  $: importReviewHandoffArtifact = lastImportResult
+    ? buildImportReviewHandoffArtifact({
+        result: lastImportResult,
+        selections: importResolutionSelections,
+      })
+    : null;
   $: importReviewHandoffSummaryText = importReviewHandoffArtifact
     ? buildImportReviewHandoffSummary(importReviewHandoffArtifact)
     : "";
@@ -589,7 +608,9 @@
     16,
     Math.max(8, importReviewHandoffSummaryText.split("\n").length),
   );
-  $: if (importReviewHandoffSummaryText !== importReviewHandoffCopyFeedbackKey) {
+  $: if (
+    importReviewHandoffSummaryText !== importReviewHandoffCopyFeedbackKey
+  ) {
     importReviewHandoffCopyFeedbackKey = importReviewHandoffSummaryText;
     importReviewHandoffSummaryCopied = false;
   }
@@ -742,6 +763,155 @@
     conflictIncomingPreviewLoadingId = "";
     conflictLocalPreviewById = {};
     conflictIncomingPreviewById = {};
+  }
+
+  function importConflictDisplayName(conflict: ConflictSummary) {
+    return (
+      conflict.display_name ??
+      translateImportConflictEntityType(currentLocale, conflict.entity_type)
+    );
+  }
+
+  function importConflictAccessibleLabel(conflict: ConflictSummary) {
+    return `${importConflictDisplayName(conflict)} (${translateImportConflictEntityType(
+      currentLocale,
+      conflict.entity_type,
+    )} · ${conflict.entity_id})`;
+  }
+
+  function importConflictDomKey(key: string) {
+    return key.replace(/[^a-zA-Z0-9_-]/g, "-");
+  }
+
+  function escapeSelectorValue(value: string) {
+    return value.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
+  }
+
+  function importReviewModeButtonSelector(mode: ImportConflictVisibilityMode) {
+    return `#${IMPORT_REVIEW_MODE_BUTTON_IDS[mode]}`;
+  }
+
+  function importConflictPrimaryActionSelector(conflictKey: string) {
+    return `[data-import-conflict-primary="${escapeSelectorValue(
+      conflictKey,
+    )}"]`;
+  }
+
+  function importConflictStrategyButtonSelector(
+    conflictKey: string,
+    strategy: ImportConflictResolutionStrategy,
+  ) {
+    return `[data-import-conflict-action="${escapeSelectorValue(
+      `${conflictKey}:${strategy}`,
+    )}"]`;
+  }
+
+  function importConflictReasonHeadingId(reason: string) {
+    return `import-conflict-group-${importConflictDomKey(reason)}`;
+  }
+
+  function importConflictDetailsId(conflict: ConflictSummary) {
+    return `import-conflict-details-${importConflictDomKey(
+      conflictResolutionKey(conflict),
+    )}`;
+  }
+
+  function importConflictComparePreviewId(conflict: ConflictSummary) {
+    return `import-conflict-compare-${importConflictDomKey(
+      conflictResolutionKey(conflict),
+    )}`;
+  }
+
+  function importConflictLocalPreviewId(conflict: ConflictSummary) {
+    return `import-conflict-local-preview-${importConflictDomKey(
+      conflictResolutionKey(conflict),
+    )}`;
+  }
+
+  function importConflictIncomingPreviewId(conflict: ConflictSummary) {
+    return `import-conflict-incoming-preview-${importConflictDomKey(
+      conflictResolutionKey(conflict),
+    )}`;
+  }
+
+  function scheduleImportReviewFocus(selectors: string[]) {
+    if (typeof document === "undefined") {
+      return;
+    }
+
+    const uniqueSelectors = selectors.filter(
+      (selector, index) =>
+        selector.length > 0 && selectors.indexOf(selector) === index,
+    );
+    const requestId = ++importReviewFocusRequestId;
+
+    void tick().then(() => {
+      if (requestId !== importReviewFocusRequestId) {
+        return;
+      }
+
+      for (const selector of uniqueSelectors) {
+        const element = document.querySelector<HTMLElement>(selector);
+        if (element && !element.matches(":disabled")) {
+          element.focus();
+          return;
+        }
+      }
+    });
+  }
+
+  function buildImportReviewStatusMessage(
+    importResult: ImportProjectBundleResult | null,
+    resolvedCount: number,
+    visibleCount: number,
+    queuedCount: number,
+    visibilityMode: ImportConflictVisibilityMode,
+    hasFocusFilters: boolean,
+  ) {
+    if (!importResult || importResult.conflicts.length === 0) {
+      return "";
+    }
+
+    const fragments = [
+      `${formatLocalizedNumber(resolvedCount)} / ${formatLocalizedNumber(
+        importResult.conflicts.length,
+      )} ${t("transfer.resolutionProgress")}.`,
+      `${t(
+        visibilityMode === "unresolved"
+          ? "transfer.reviewUnresolvedOnly"
+          : visibilityMode === "selected"
+            ? "transfer.reviewSelectedOnly"
+            : "transfer.reviewAllConflicts",
+      )}.`,
+    ];
+
+    if (visibleCount === 0) {
+      if (queuedCount > 0) {
+        fragments.push(t("transfer.focusFilterEmpty"));
+      } else if (visibilityMode === "unresolved") {
+        fragments.push(t("transfer.unresolvedReviewComplete"));
+      } else if (visibilityMode === "selected") {
+        fragments.push(t("transfer.selectedReviewEmpty"));
+      } else {
+        fragments.push(`0 ${t("transfer.visibleConflicts")}.`);
+      }
+    } else {
+      fragments.push(
+        `${formatLocalizedNumber(visibleCount)} ${t("transfer.visibleConflicts")}.`,
+      );
+    }
+
+    if (hasFocusFilters) {
+      fragments.push(t("transfer.focusFiltersActive"));
+    }
+
+    fragments.push(
+      resolvedCount === importResult.conflicts.length
+        ? t("transfer.resolutionReady")
+        : t("transfer.resolutionPending"),
+    );
+
+    return fragments.join(" ");
   }
 
   async function refreshStatus() {
@@ -1822,7 +1992,7 @@
       });
       importResolutionSelections = {};
       importConflictVisibilityMode = "unresolved";
-      handleResetImportFocusFilters();
+      resetImportFocusFilters();
       resetImportConflictPreviewState();
       await refreshWorkspaceData();
     });
@@ -1850,7 +2020,7 @@
       });
       resetImportConflictPreviewState();
       importConflictVisibilityMode = "unresolved";
-      handleResetImportFocusFilters();
+      resetImportFocusFilters();
       importResolutionSelections =
         lastImportResult.conflicts.length === 0
           ? {}
@@ -1866,46 +2036,157 @@
     conflict: ConflictSummary,
     strategy: ImportConflictResolutionStrategy,
   ) {
+    const conflictKey = conflictResolutionKey(conflict);
+    const fallbackFocusSelectors = buildImportConflictFallbackFocusKeys(
+      importConflictGroups,
+      conflictKey,
+    ).map(importConflictPrimaryActionSelector);
+
     importResolutionSelections = {
       ...importResolutionSelections,
-      [conflictResolutionKey(conflict)]: strategy,
+      [conflictKey]: strategy,
     };
+
+    scheduleImportReviewFocus([
+      ...(importConflictVisibilityMode === "unresolved"
+        ? []
+        : [importConflictStrategyButtonSelector(conflictKey, strategy)]),
+      ...fallbackFocusSelectors,
+      importReviewModeButtonSelector(
+        importConflictVisibilityMode === "unresolved"
+          ? "selected"
+          : importConflictVisibilityMode,
+      ),
+      "#import-review-reset-selections",
+      importReviewModeButtonSelector("all"),
+    ]);
   }
 
   function handleApplyResolutionGroup(
     group: ImportConflictGroup,
     strategy: ImportConflictResolutionStrategy,
   ) {
+    const fallbackFocusSelectors = buildImportConflictFallbackFocusKeys(
+      importConflictGroups,
+      group.conflicts[0] ? conflictResolutionKey(group.conflicts[0]) : null,
+    ).map(importConflictPrimaryActionSelector);
+
     importResolutionSelections = applyResolutionToReason(
       focusScopedReasonConflicts(group.reason),
       importResolutionSelections,
       group.reason,
       strategy,
     );
+
+    if (importConflictVisibilityMode === "unresolved") {
+      scheduleImportReviewFocus([
+        ...fallbackFocusSelectors,
+        importReviewModeButtonSelector("selected"),
+        "#import-review-reset-selections",
+        importReviewModeButtonSelector("all"),
+      ]);
+    }
   }
 
   function handleClearImportResolution(conflict: ConflictSummary) {
+    const conflictKey = conflictResolutionKey(conflict);
+    const fallbackFocusSelectors = buildImportConflictFallbackFocusKeys(
+      importConflictGroups,
+      conflictKey,
+    ).map(importConflictPrimaryActionSelector);
+
     importResolutionSelections = clearResolutionForConflict(
       conflict,
       importResolutionSelections,
     );
+
+    scheduleImportReviewFocus([
+      ...(importConflictVisibilityMode === "selected"
+        ? []
+        : [importConflictPrimaryActionSelector(conflictKey)]),
+      ...fallbackFocusSelectors,
+      importReviewModeButtonSelector(
+        importConflictVisibilityMode === "selected"
+          ? "unresolved"
+          : importConflictVisibilityMode,
+      ),
+      "#import-review-reset-selections",
+      importReviewModeButtonSelector("all"),
+    ]);
   }
 
   function handleClearResolutionGroup(group: ImportConflictGroup) {
+    const fallbackFocusSelectors = buildImportConflictFallbackFocusKeys(
+      importConflictGroups,
+      group.conflicts[0] ? conflictResolutionKey(group.conflicts[0]) : null,
+    ).map(importConflictPrimaryActionSelector);
+
     importResolutionSelections = clearResolutionForReason(
       focusScopedReasonConflicts(group.reason),
       importResolutionSelections,
       group.reason,
     );
+
+    if (importConflictVisibilityMode === "selected") {
+      scheduleImportReviewFocus([
+        ...fallbackFocusSelectors,
+        importReviewModeButtonSelector("unresolved"),
+        "#import-review-reset-selections",
+        importReviewModeButtonSelector("all"),
+      ]);
+    }
   }
 
   function handleResetImportSelections() {
+    const fallbackFocusSelectors = buildImportConflictGroups(
+      lastImportResult?.conflicts ?? [],
+      {},
+      importConflictVisibilityMode,
+      currentImportConflictFocusFilters(),
+    ).flatMap((group) =>
+      group.conflicts.map((conflict) =>
+        importConflictPrimaryActionSelector(conflictResolutionKey(conflict)),
+      ),
+    );
+
     importResolutionSelections = {};
+
+    scheduleImportReviewFocus([
+      ...fallbackFocusSelectors,
+      importReviewModeButtonSelector("unresolved"),
+      importReviewModeButtonSelector(importConflictVisibilityMode),
+      importReviewModeButtonSelector("all"),
+    ]);
+  }
+
+  function resetImportFocusFilters() {
+    importConflictEntityTypeFilter = "all";
+    importConflictAttachmentCapabilityFilter = "all";
   }
 
   function handleResetImportFocusFilters() {
-    importConflictEntityTypeFilter = "all";
-    importConflictAttachmentCapabilityFilter = "all";
+    const fallbackFocusSelectors = listVisibleImportConflictKeys(
+      buildImportConflictGroups(
+        lastImportResult?.conflicts ?? [],
+        importResolutionSelections,
+        importConflictVisibilityMode,
+      ),
+    ).map(importConflictPrimaryActionSelector);
+
+    resetImportFocusFilters();
+    scheduleImportReviewFocus([
+      "#import-review-focus-entity",
+      ...fallbackFocusSelectors,
+      importReviewModeButtonSelector(importConflictVisibilityMode),
+      importReviewModeButtonSelector("all"),
+    ]);
+  }
+
+  function handleSetImportConflictVisibilityMode(
+    mode: ImportConflictVisibilityMode,
+  ) {
+    importConflictVisibilityMode = mode;
+    scheduleImportReviewFocus([importReviewModeButtonSelector(mode)]);
   }
 
   function canFocusImportConflict(conflict: ConflictSummary) {
@@ -2148,7 +2429,7 @@
     lastImportResult = null;
     importResolutionSelections = {};
     importConflictVisibilityMode = "unresolved";
-    handleResetImportFocusFilters();
+    resetImportFocusFilters();
     resetImportConflictPreviewState();
   }
 
@@ -2398,12 +2679,14 @@
       }
     }
 
-    return lines.filter((line, index, all) => {
-      if (line !== "") {
-        return true;
-      }
-      return all[index - 1] !== "";
-    }).join("\n");
+    return lines
+      .filter((line, index, all) => {
+        if (line !== "") {
+          return true;
+        }
+        return all[index - 1] !== "";
+      })
+      .join("\n");
   }
 
   function formatImportReviewConflictLabel(
@@ -4792,7 +5075,8 @@
                     </button>
                     <button
                       type="button"
-                      disabled={!importReviewHandoffOutputPath.trim() || loading}
+                      disabled={!importReviewHandoffOutputPath.trim() ||
+                        loading}
                       on:click={handleExportImportReviewHandoff}
                     >
                       {t("transfer.exportHandoffJson")}
@@ -4862,33 +5146,50 @@
                   </p>
                 </div>
                 <div class="row-actions">
-                  <div class="segmented">
+                  <div
+                    class="segmented"
+                    role="radiogroup"
+                    aria-label={t("transfer.reviewModeLabel")}
+                  >
                     <button
+                      id={IMPORT_REVIEW_MODE_BUTTON_IDS.unresolved}
                       class:selected={importConflictVisibilityMode ===
                         "unresolved"}
                       type="button"
+                      role="radio"
+                      aria-checked={importConflictVisibilityMode ===
+                        "unresolved"}
                       on:click={() =>
-                        (importConflictVisibilityMode = "unresolved")}
+                        handleSetImportConflictVisibilityMode("unresolved")}
                     >
                       {t("transfer.reviewUnresolvedOnly")}
                     </button>
                     <button
+                      id={IMPORT_REVIEW_MODE_BUTTON_IDS.selected}
                       class:selected={importConflictVisibilityMode ===
                         "selected"}
                       type="button"
-                      on:click={() => (importConflictVisibilityMode = "selected")}
+                      role="radio"
+                      aria-checked={importConflictVisibilityMode === "selected"}
+                      on:click={() =>
+                        handleSetImportConflictVisibilityMode("selected")}
                     >
                       {t("transfer.reviewSelectedOnly")}
                     </button>
                     <button
+                      id={IMPORT_REVIEW_MODE_BUTTON_IDS.all}
                       class:selected={importConflictVisibilityMode === "all"}
                       type="button"
-                      on:click={() => (importConflictVisibilityMode = "all")}
+                      role="radio"
+                      aria-checked={importConflictVisibilityMode === "all"}
+                      on:click={() =>
+                        handleSetImportConflictVisibilityMode("all")}
                     >
                       {t("transfer.reviewAllConflicts")}
                     </button>
                   </div>
                   <button
+                    id="import-review-reset-selections"
                     class="secondary-button"
                     type="button"
                     disabled={resolvedImportConflictCount === 0 || loading}
@@ -4913,6 +5214,9 @@
                   </button>
                 </div>
               </div>
+              <p class="visually-hidden" aria-live="polite">
+                {importReviewStatusMessage}
+              </p>
               {#if selectedImportResolutionStrategies.length > 0}
                 <section class="selection-audit">
                   <div>
@@ -4924,9 +5228,8 @@
                   <div class="selection-audit-chips">
                     {#each selectedImportResolutionStrategies as summary (summary.strategy)}
                       <span class="task-chip">
-                        {formatLocalizedNumber(summary.count)} {formatImportResolutionStrategyLabel(
-                          summary.strategy,
-                        )}
+                        {formatLocalizedNumber(summary.count)}
+                        {formatImportResolutionStrategyLabel(summary.strategy)}
                       </span>
                     {/each}
                   </div>
@@ -4942,9 +5245,9 @@
                   </div>
                   <div class="row-actions">
                     <span class="task-chip">
-                      {formatLocalizedNumber(
-                        visibleImportConflictCount,
-                      )} / {formatLocalizedNumber(queuedImportConflictCount)}
+                      {formatLocalizedNumber(visibleImportConflictCount)} / {formatLocalizedNumber(
+                        queuedImportConflictCount,
+                      )}
                     </span>
                     <button
                       class="secondary-button"
@@ -4959,7 +5262,10 @@
                 <div class="two-up">
                   <label>
                     {t("transfer.entityFilterLabel")}
-                    <select bind:value={importConflictEntityTypeFilter}>
+                    <select
+                      id="import-review-focus-entity"
+                      bind:value={importConflictEntityTypeFilter}
+                    >
                       {#each importConflictEntityTypeOptions as option (option.value)}
                         <option value={option.value}>
                           {importConflictEntityTypeFilterLabel(option.value)} ({formatLocalizedNumber(
@@ -4971,7 +5277,9 @@
                   </label>
                   <label>
                     {t("transfer.attachmentFilterLabel")}
-                    <select bind:value={importConflictAttachmentCapabilityFilter}>
+                    <select
+                      bind:value={importConflictAttachmentCapabilityFilter}
+                    >
                       {#each importConflictAttachmentCapabilityOptions as option (option.value)}
                         <option value={option.value}>
                           {importConflictAttachmentCapabilityFilterLabel(
@@ -4983,8 +5291,7 @@
                   </label>
                 </div>
               </section>
-              {#if queuedImportConflictCount > 0 &&
-              visibleImportConflictCount === 0}
+              {#if queuedImportConflictCount > 0 && visibleImportConflictCount === 0}
                 <section class="conflict-group">
                   <p class="panel-note">
                     {t("transfer.focusFilterEmpty")}
@@ -5000,14 +5307,14 @@
                     <button
                       class="secondary-button"
                       type="button"
-                      on:click={() => (importConflictVisibilityMode = "all")}
+                      on:click={() =>
+                        handleSetImportConflictVisibilityMode("all")}
                     >
                       {t("transfer.reviewAllConflicts")}
                     </button>
                   </div>
                 </section>
-              {:else if importConflictVisibilityMode !== "all" &&
-              visibleImportConflictCount === 0}
+              {:else if importConflictVisibilityMode !== "all" && visibleImportConflictCount === 0}
                 <section class="conflict-group">
                   <p class="panel-note">
                     {#if importConflictVisibilityMode === "unresolved"}
@@ -5022,7 +5329,7 @@
                         class="secondary-button"
                         type="button"
                         on:click={() =>
-                          (importConflictVisibilityMode = "selected")}
+                          handleSetImportConflictVisibilityMode("selected")}
                       >
                         {t("transfer.reviewSelectedOnly")}
                       </button>
@@ -5039,7 +5346,7 @@
                         class="secondary-button"
                         type="button"
                         on:click={() =>
-                          (importConflictVisibilityMode = "unresolved")}
+                          handleSetImportConflictVisibilityMode("unresolved")}
                       >
                         {t("transfer.reviewUnresolvedOnly")}
                       </button>
@@ -5047,7 +5354,8 @@
                     <button
                       class="secondary-button"
                       type="button"
-                      on:click={() => (importConflictVisibilityMode = "all")}
+                      on:click={() =>
+                        handleSetImportConflictVisibilityMode("all")}
                     >
                       {t("transfer.reviewAllConflicts")}
                     </button>
@@ -5055,400 +5363,691 @@
                 </section>
               {:else}
                 <div class="conflict-groups">
-                {#each importConflictGroups as group}
-                  <section class="conflict-group">
-                    <div class="report-card-header">
-                      <div>
-                        <strong
-                          >{translateImportConflictReason(
-                            currentLocale,
-                            group.reason,
-                          )}</strong
-                        >
-                        <p class="panel-note">
-                          {translateImportConflictGuidance(
-                            currentLocale,
-                            group.reason,
-                          )}
-                        </p>
-                        <p class="panel-note">
-                          {formatLocalizedNumber(
-                            hasImportConflictFocusFilters()
-                              ? focusScopedUnresolvedGroupCount(group)
-                              : group.unresolvedCount,
-                          )} {t(
-                            "transfer.unresolvedInGroup",
-                          )}
-                          {#if (hasImportConflictFocusFilters()
-                            ? focusScopedResolvedGroupCount(group)
-                            : group.resolvedCount) > 0}
-                            · {formatLocalizedNumber(
-                              hasImportConflictFocusFilters()
-                                ? focusScopedResolvedGroupCount(group)
-                                : group.resolvedCount,
-                            )} {t(
-                              "transfer.selectedInGroup",
+                  {#each importConflictGroups as group}
+                    <section
+                      class="conflict-group"
+                      aria-labelledby={importConflictReasonHeadingId(
+                        group.reason,
+                      )}
+                    >
+                      <div class="report-card-header">
+                        <div>
+                          <h3 id={importConflictReasonHeadingId(group.reason)}>
+                            {translateImportConflictReason(
+                              currentLocale,
+                              group.reason,
                             )}
-                          {/if}
-                        </p>
-                        {#if group.hybridAttachmentCount > 0 &&
-                          importConflictVisibilityMode !== "selected"}
+                          </h3>
                           <p class="panel-note">
-                            {t("transfer.bulkHybridAttachmentHint")}
-                          </p>
-                        {/if}
-                      </div>
-                      <div class="conflict-group-actions">
-                        <span class="task-chip">
-                          {#if importConflictVisibilityMode === "all"}
-                            {formatLocalizedNumber(group.count)}
-                          {:else}
-                            {formatLocalizedNumber(group.count)} / {formatLocalizedNumber(
-                              group.totalCount,
+                            {translateImportConflictGuidance(
+                              currentLocale,
+                              group.reason,
                             )}
+                          </p>
+                          <p class="panel-note">
+                            {formatLocalizedNumber(
+                              hasImportConflictFocusFilters()
+                                ? focusScopedUnresolvedGroupCount(group)
+                                : group.unresolvedCount,
+                            )}
+                            {t("transfer.unresolvedInGroup")}
+                            {#if (hasImportConflictFocusFilters() ? focusScopedResolvedGroupCount(group) : group.resolvedCount) > 0}
+                              · {formatLocalizedNumber(
+                                hasImportConflictFocusFilters()
+                                  ? focusScopedResolvedGroupCount(group)
+                                  : group.resolvedCount,
+                              )}
+                              {t("transfer.selectedInGroup")}
+                            {/if}
+                          </p>
+                          {#if group.hybridAttachmentCount > 0 && importConflictVisibilityMode !== "selected"}
+                            <p class="panel-note">
+                              {t("transfer.bulkHybridAttachmentHint")}
+                            </p>
                           {/if}
-                        </span>
-                        <button
-                          class="secondary-button"
-                          type="button"
-                          disabled={(hasImportConflictFocusFilters()
-                            ? focusScopedResolvedGroupCount(group)
-                            : group.resolvedCount) === 0 || loading}
-                          on:click={() => handleClearResolutionGroup(group)}
+                        </div>
+                        <div
+                          class="conflict-group-actions"
+                          role="group"
+                          aria-label={`${translateImportConflictReason(
+                            currentLocale,
+                            group.reason,
+                          )} ${t("transfer.groupActionsLabel")}`}
                         >
-                          {t("transfer.clearGroupSelections")}
-                        </button>
-                        {#if importConflictVisibilityMode !== "selected"}
+                          <span class="task-chip">
+                            {#if importConflictVisibilityMode === "all"}
+                              {formatLocalizedNumber(group.count)}
+                            {:else}
+                              {formatLocalizedNumber(group.count)} / {formatLocalizedNumber(
+                                group.totalCount,
+                              )}
+                            {/if}
+                          </span>
                           <button
                             class="secondary-button"
                             type="button"
-                            on:click={() =>
-                              handleApplyResolutionGroup(
-                                group,
-                                "keep_local",
-                              )}
+                            disabled={(hasImportConflictFocusFilters()
+                              ? focusScopedResolvedGroupCount(group)
+                              : group.resolvedCount) === 0 || loading}
+                            on:click={() => handleClearResolutionGroup(group)}
                           >
-                            {t("transfer.keepLocal")}
+                            {t("transfer.clearGroupSelections")}
                           </button>
-                          {#if group.hybridAttachmentCount > 0}
+                          {#if importConflictVisibilityMode !== "selected"}
                             <button
                               class="secondary-button"
                               type="button"
                               on:click={() =>
-                                handleApplyResolutionGroup(
-                                  group,
-                                  "keep_local_file",
-                                )}
+                                handleApplyResolutionGroup(group, "keep_local")}
                             >
-                              {t("transfer.keepLocalFile")}
+                              {t("transfer.keepLocal")}
                             </button>
+                            {#if group.hybridAttachmentCount > 0}
+                              <button
+                                class="secondary-button"
+                                type="button"
+                                on:click={() =>
+                                  handleApplyResolutionGroup(
+                                    group,
+                                    "keep_local_file",
+                                  )}
+                              >
+                                {t("transfer.keepLocalFile")}
+                              </button>
+                              <button
+                                class="secondary-button"
+                                type="button"
+                                on:click={() =>
+                                  handleApplyResolutionGroup(
+                                    group,
+                                    "use_incoming_file",
+                                  )}
+                              >
+                                {t("transfer.useIncomingFile")}
+                              </button>
+                            {/if}
                             <button
                               class="secondary-button"
                               type="button"
                               on:click={() =>
                                 handleApplyResolutionGroup(
                                   group,
-                                  "use_incoming_file",
+                                  "use_incoming",
                                 )}
                             >
-                              {t("transfer.useIncomingFile")}
+                              {t("transfer.useIncoming")}
                             </button>
                           {/if}
-                          <button
-                          class="secondary-button"
-                          type="button"
-                          on:click={() =>
-                            handleApplyResolutionGroup(
-                              group,
-                              "use_incoming",
-                            )}
-                        >
-                            {t("transfer.useIncoming")}
-                          </button>
-                        {/if}
+                        </div>
                       </div>
-                    </div>
-                    <div class="task-list compact">
-                      {#each group.conflicts as conflict}
-                        {@const selectedStrategy =
-                          importResolutionSelections[
-                            conflictResolutionKey(conflict)
-                          ]}
-                        <div class="conflict-item">
-                          <div class="task-row">
-                            <div class="task-primary">
-                              <strong>
-                                {conflict.display_name ??
-                                  translateImportConflictEntityType(
+                      <div class="task-list compact">
+                        {#each group.conflicts as conflict}
+                          {@const selectedStrategy =
+                            importResolutionSelections[
+                              conflictResolutionKey(conflict)
+                            ]}
+                          {@const conflictKey = conflictResolutionKey(conflict)}
+                          <article class="conflict-item">
+                            <div class="task-row">
+                              <div class="task-primary">
+                                <strong>
+                                  {importConflictDisplayName(conflict)}
+                                </strong>
+                                <p class="task-meta">
+                                  {translateImportConflictEntityType(
                                     currentLocale,
                                     conflict.entity_type,
-                                  )}
-                              </strong>
-                              <p class="task-meta">
-                                {translateImportConflictEntityType(
-                                  currentLocale,
-                                  conflict.entity_type,
-                                )} · {conflict.entity_id}
-                              </p>
-                              <p>{formatImportConflictVersions(conflict)}</p>
-                              {#if selectedStrategy}
-                                <p class="task-meta">
-                                  <span class="task-chip">
-                                    {formatImportResolutionStrategyLabel(
-                                      selectedStrategy,
-                                    )}
-                                  </span>
+                                  )} · {conflict.entity_id}
                                 </p>
-                              {/if}
-                            </div>
-                            <div class="segmented conflict-actions">
-                              <button
-                                class:selected={selectedStrategy ===
-                                  "keep_local"}
-                                type="button"
-                                on:click={() =>
-                                  handleSelectImportResolution(
-                                    conflict,
-                                    "keep_local",
-                                  )}
-                              >
-                                {t("transfer.keepLocal")}
-                              </button>
-                              {#if attachmentConflictSupportsHybridResolution(conflict)}
-                                <button
-                                  class:selected={selectedStrategy ===
-                                    "keep_local_file"}
-                                  type="button"
-                                  on:click={() =>
-                                    handleSelectImportResolution(
-                                      conflict,
-                                      "keep_local_file",
-                                    )}
-                                >
-                                  {t("transfer.keepLocalFile")}
-                                </button>
-                                <button
-                                  class:selected={selectedStrategy ===
-                                    "use_incoming_file"}
-                                  type="button"
-                                  on:click={() =>
-                                    handleSelectImportResolution(
-                                      conflict,
-                                      "use_incoming_file",
-                                    )}
-                                >
-                                  {t("transfer.useIncomingFile")}
-                                </button>
-                              {/if}
-                              <button
-                                class:selected={selectedStrategy ===
-                                  "use_incoming"}
-                                type="button"
-                                on:click={() =>
-                                  handleSelectImportResolution(
-                                    conflict,
-                                    "use_incoming",
-                                  )}
-                              >
-                                {t("transfer.useIncoming")}
-                              </button>
-                              {#if selectedStrategy}
-                                <button
-                                  class="secondary-button"
-                                  type="button"
-                                  disabled={loading}
-                                  on:click={() =>
-                                    handleClearImportResolution(conflict)}
-                                >
-                                  {t("transfer.clearSelection")}
-                                </button>
-                              {/if}
-                            </div>
-                          </div>
-                          {#if hasImportConflictDetails(conflict)}
-                            <details class="conflict-details">
-                              <summary>{t("transfer.viewDetails")}</summary>
-                              {#if conflict.field_diffs.length === 0}
-                                <p class="panel-note">
-                                  {t("transfer.detailsEmpty")}
-                                </p>
-                              {:else}
-                                <div class="conflict-diff-list">
-                                  {#each conflict.field_diffs as diff}
-                                    <div class="conflict-diff-row">
-                                      <strong class="conflict-diff-field">
-                                        {formatImportConflictFieldLabel(diff)}
-                                      </strong>
-                                      <div class="conflict-diff-side">
-                                        <span>{t("transfer.localValue")}</span>
-                                        <p>
-                                          {formatImportConflictFieldValue(
-                                            diff.local_value,
-                                            conflict.local_operation,
-                                          )}
-                                        </p>
-                                      </div>
-                                      <div class="conflict-diff-side">
-                                        <span
-                                          >{t("transfer.incomingValue")}</span
-                                        >
-                                        <p>
-                                          {formatImportConflictFieldValue(
-                                            diff.incoming_value,
-                                            conflict.incoming_operation,
-                                          )}
-                                        </p>
-                                      </div>
-                                    </div>
-                                  {/each}
-                                </div>
-                              {/if}
-                              {#if canFocusImportConflict(conflict) || conflictHasLocalAttachment(conflict) || conflictHasIncomingAttachment(conflict)}
-                                <div class="conflict-details-actions">
-                                  {#if canFocusImportConflict(conflict)}
-                                    <button
-                                      class="secondary-button"
-                                      type="button"
-                                      disabled={loading}
-                                      on:click={() =>
-                                        void handleFocusImportConflict(
-                                          conflict,
-                                        )}
-                                    >
-                                      {t("transfer.focusRecord")}
-                                    </button>
-                                  {/if}
-                                  {#if conflictHasLocalAttachment(conflict) && conflictHasIncomingAttachment(conflict)}
-                                    <button
-                                      class="secondary-button"
-                                      type="button"
-                                      disabled={loading ||
-                                        conflictLocalPreviewLoadingId ===
-                                          conflict.entity_id ||
-                                        conflictIncomingPreviewLoadingId ===
-                                          conflict.entity_id}
-                                      on:click={() =>
-                                        void handleToggleImportConflictAttachmentCompare(
-                                          conflict,
-                                        )}
-                                    >
-                                      {t("transfer.compareVersions")}
-                                    </button>
-                                  {/if}
-                                  {#if conflictHasLocalAttachment(conflict)}
-                                    <button
-                                      class="secondary-button"
-                                      type="button"
-                                      disabled={loading ||
-                                        conflictLocalPreviewLoadingId ===
-                                          conflict.entity_id}
-                                      on:click={() =>
-                                        void handleToggleImportConflictLocalPreview(
-                                          conflict,
-                                        )}
-                                    >
-                                      {t("attachments.preview")} ({t(
-                                        "transfer.localVersion",
-                                      )})
-                                    </button>
-                                    <button
-                                      class="secondary-button"
-                                      type="button"
-                                      disabled={loading}
-                                      on:click={() =>
-                                        void handleOpenLocalImportConflictAttachment(
-                                          conflict,
-                                        )}
-                                    >
-                                      {t("attachments.open")} ({t(
-                                        "transfer.localVersion",
-                                      )})
-                                    </button>
-                                    <button
-                                      class="secondary-button"
-                                      type="button"
-                                      disabled={loading}
-                                      on:click={() =>
-                                        void handleRevealLocalImportConflictAttachment(
-                                          conflict,
-                                        )}
-                                    >
-                                      {t("attachments.showInFolder")} ({t(
-                                        "transfer.localVersion",
-                                      )})
-                                    </button>
-                                  {/if}
-                                  {#if conflictHasIncomingAttachment(conflict)}
-                                    <button
-                                      class="secondary-button"
-                                      type="button"
-                                      disabled={loading ||
-                                        conflictIncomingPreviewLoadingId ===
-                                          conflict.entity_id}
-                                      on:click={() =>
-                                        void handleToggleImportConflictIncomingPreview(
-                                          conflict,
-                                        )}
-                                    >
-                                      {t("attachments.preview")} ({t(
-                                        "transfer.incomingVersion",
-                                      )})
-                                    </button>
-                                    <button
-                                      class="secondary-button"
-                                      type="button"
-                                      disabled={loading}
-                                      on:click={() =>
-                                        void handleOpenIncomingImportConflictAttachment(
-                                          conflict,
-                                        )}
-                                    >
-                                      {t("attachments.open")} ({t(
-                                        "transfer.incomingVersion",
-                                      )})
-                                    </button>
-                                    <button
-                                      class="secondary-button"
-                                      type="button"
-                                      disabled={loading}
-                                      on:click={() =>
-                                        void handleRevealIncomingImportConflictAttachment(
-                                          conflict,
-                                        )}
-                                    >
-                                      {t("attachments.showInFolder")} ({t(
-                                        "transfer.incomingVersion",
-                                      )})
-                                    </button>
-                                  {/if}
-                                </div>
-                              {/if}
-                              {#if isComparingImportConflictAttachments(conflict)}
-                                <div class="attachment-compare">
-                                  {#if importConflictAttachmentSummaryKey(conflict)}
-                                    <p
-                                      class="panel-note"
-                                      class:warning-note={summarizeAttachmentConflict(
-                                        conflict,
-                                      ) === "content_changed"}
-                                    >
-                                      {importConflictAttachmentSummaryText(
-                                        conflict,
+                                <p>{formatImportConflictVersions(conflict)}</p>
+                                {#if selectedStrategy}
+                                  <p class="task-meta">
+                                    <span class="task-chip">
+                                      {formatImportResolutionStrategyLabel(
+                                        selectedStrategy,
                                       )}
-                                    </p>
-                                  {/if}
-                                  {#if conflict.field_diffs.length > 0}
-                                    <div class="attachment-compare-fields">
-                                      {#each conflict.field_diffs as diff}
-                                        <span class="task-chip">
+                                    </span>
+                                  </p>
+                                {/if}
+                              </div>
+                              <div
+                                class="segmented conflict-actions"
+                                role="group"
+                                aria-label={`${importConflictAccessibleLabel(
+                                  conflict,
+                                )} ${t("transfer.conflictActionsLabel")}`}
+                              >
+                                <button
+                                  data-import-conflict-primary={conflictKey}
+                                  data-import-conflict-action={`${conflictKey}:keep_local`}
+                                  class:selected={selectedStrategy ===
+                                    "keep_local"}
+                                  aria-pressed={selectedStrategy ===
+                                    "keep_local"}
+                                  type="button"
+                                  aria-label={`${t("transfer.keepLocal")}: ${importConflictAccessibleLabel(
+                                    conflict,
+                                  )}`}
+                                  on:click={() =>
+                                    handleSelectImportResolution(
+                                      conflict,
+                                      "keep_local",
+                                    )}
+                                >
+                                  {t("transfer.keepLocal")}
+                                </button>
+                                {#if attachmentConflictSupportsHybridResolution(conflict)}
+                                  <button
+                                    data-import-conflict-action={`${conflictKey}:keep_local_file`}
+                                    class:selected={selectedStrategy ===
+                                      "keep_local_file"}
+                                    aria-pressed={selectedStrategy ===
+                                      "keep_local_file"}
+                                    type="button"
+                                    aria-label={`${t("transfer.keepLocalFile")}: ${importConflictAccessibleLabel(
+                                      conflict,
+                                    )}`}
+                                    on:click={() =>
+                                      handleSelectImportResolution(
+                                        conflict,
+                                        "keep_local_file",
+                                      )}
+                                  >
+                                    {t("transfer.keepLocalFile")}
+                                  </button>
+                                  <button
+                                    data-import-conflict-action={`${conflictKey}:use_incoming_file`}
+                                    class:selected={selectedStrategy ===
+                                      "use_incoming_file"}
+                                    aria-pressed={selectedStrategy ===
+                                      "use_incoming_file"}
+                                    type="button"
+                                    aria-label={`${t("transfer.useIncomingFile")}: ${importConflictAccessibleLabel(
+                                      conflict,
+                                    )}`}
+                                    on:click={() =>
+                                      handleSelectImportResolution(
+                                        conflict,
+                                        "use_incoming_file",
+                                      )}
+                                  >
+                                    {t("transfer.useIncomingFile")}
+                                  </button>
+                                {/if}
+                                <button
+                                  data-import-conflict-action={`${conflictKey}:use_incoming`}
+                                  class:selected={selectedStrategy ===
+                                    "use_incoming"}
+                                  aria-pressed={selectedStrategy ===
+                                    "use_incoming"}
+                                  type="button"
+                                  aria-label={`${t("transfer.useIncoming")}: ${importConflictAccessibleLabel(
+                                    conflict,
+                                  )}`}
+                                  on:click={() =>
+                                    handleSelectImportResolution(
+                                      conflict,
+                                      "use_incoming",
+                                    )}
+                                >
+                                  {t("transfer.useIncoming")}
+                                </button>
+                                {#if selectedStrategy}
+                                  <button
+                                    class="secondary-button"
+                                    type="button"
+                                    disabled={loading}
+                                    aria-label={`${t("transfer.clearSelection")}: ${importConflictAccessibleLabel(
+                                      conflict,
+                                    )}`}
+                                    on:click={() =>
+                                      handleClearImportResolution(conflict)}
+                                  >
+                                    {t("transfer.clearSelection")}
+                                  </button>
+                                {/if}
+                              </div>
+                            </div>
+                            {#if hasImportConflictDetails(conflict)}
+                              <details
+                                class="conflict-details"
+                                id={importConflictDetailsId(conflict)}
+                              >
+                                <summary
+                                  aria-label={`${t("transfer.viewDetails")}: ${importConflictAccessibleLabel(
+                                    conflict,
+                                  )}`}
+                                >
+                                  {t("transfer.viewDetails")}
+                                </summary>
+                                {#if conflict.field_diffs.length === 0}
+                                  <p class="panel-note">
+                                    {t("transfer.detailsEmpty")}
+                                  </p>
+                                {:else}
+                                  <div class="conflict-diff-list">
+                                    {#each conflict.field_diffs as diff}
+                                      <div class="conflict-diff-row">
+                                        <strong class="conflict-diff-field">
                                           {formatImportConflictFieldLabel(diff)}
-                                        </span>
-                                      {/each}
+                                        </strong>
+                                        <div class="conflict-diff-side">
+                                          <span>{t("transfer.localValue")}</span
+                                          >
+                                          <p>
+                                            {formatImportConflictFieldValue(
+                                              diff.local_value,
+                                              conflict.local_operation,
+                                            )}
+                                          </p>
+                                        </div>
+                                        <div class="conflict-diff-side">
+                                          <span
+                                            >{t("transfer.incomingValue")}</span
+                                          >
+                                          <p>
+                                            {formatImportConflictFieldValue(
+                                              diff.incoming_value,
+                                              conflict.incoming_operation,
+                                            )}
+                                          </p>
+                                        </div>
+                                      </div>
+                                    {/each}
+                                  </div>
+                                {/if}
+                                {#if canFocusImportConflict(conflict) || conflictHasLocalAttachment(conflict) || conflictHasIncomingAttachment(conflict)}
+                                  <div
+                                    class="conflict-details-actions"
+                                    role="group"
+                                    aria-label={`${importConflictAccessibleLabel(
+                                      conflict,
+                                    )} ${t("transfer.detailsActionsLabel")}`}
+                                  >
+                                    {#if canFocusImportConflict(conflict)}
+                                      <button
+                                        class="secondary-button"
+                                        type="button"
+                                        disabled={loading}
+                                        aria-label={`${t("transfer.focusRecord")}: ${importConflictAccessibleLabel(
+                                          conflict,
+                                        )}`}
+                                        on:click={() =>
+                                          void handleFocusImportConflict(
+                                            conflict,
+                                          )}
+                                      >
+                                        {t("transfer.focusRecord")}
+                                      </button>
+                                    {/if}
+                                    {#if conflictHasLocalAttachment(conflict) && conflictHasIncomingAttachment(conflict)}
+                                      <button
+                                        class="secondary-button"
+                                        type="button"
+                                        aria-controls={importConflictComparePreviewId(
+                                          conflict,
+                                        )}
+                                        aria-expanded={isComparingImportConflictAttachments(
+                                          conflict,
+                                        )}
+                                        disabled={loading ||
+                                          conflictLocalPreviewLoadingId ===
+                                            conflict.entity_id ||
+                                          conflictIncomingPreviewLoadingId ===
+                                            conflict.entity_id}
+                                        aria-label={`${t("transfer.compareVersions")}: ${importConflictAccessibleLabel(
+                                          conflict,
+                                        )}`}
+                                        on:click={() =>
+                                          void handleToggleImportConflictAttachmentCompare(
+                                            conflict,
+                                          )}
+                                      >
+                                        {t("transfer.compareVersions")}
+                                      </button>
+                                    {/if}
+                                    {#if conflictHasLocalAttachment(conflict)}
+                                      <button
+                                        class="secondary-button"
+                                        type="button"
+                                        aria-controls={importConflictLocalPreviewId(
+                                          conflict,
+                                        )}
+                                        aria-expanded={expandedConflictLocalPreviewId ===
+                                          conflict.entity_id ||
+                                          isComparingImportConflictAttachments(
+                                            conflict,
+                                          )}
+                                        disabled={loading ||
+                                          conflictLocalPreviewLoadingId ===
+                                            conflict.entity_id}
+                                        aria-label={`${t("attachments.preview")} (${t(
+                                          "transfer.localVersion",
+                                        )}): ${importConflictAccessibleLabel(
+                                          conflict,
+                                        )}`}
+                                        on:click={() =>
+                                          void handleToggleImportConflictLocalPreview(
+                                            conflict,
+                                          )}
+                                      >
+                                        {t("attachments.preview")} ({t(
+                                          "transfer.localVersion",
+                                        )})
+                                      </button>
+                                      <button
+                                        class="secondary-button"
+                                        type="button"
+                                        disabled={loading}
+                                        aria-label={`${t("attachments.open")} (${t(
+                                          "transfer.localVersion",
+                                        )}): ${importConflictAccessibleLabel(
+                                          conflict,
+                                        )}`}
+                                        on:click={() =>
+                                          void handleOpenLocalImportConflictAttachment(
+                                            conflict,
+                                          )}
+                                      >
+                                        {t("attachments.open")} ({t(
+                                          "transfer.localVersion",
+                                        )})
+                                      </button>
+                                      <button
+                                        class="secondary-button"
+                                        type="button"
+                                        disabled={loading}
+                                        aria-label={`${t("attachments.showInFolder")} (${t(
+                                          "transfer.localVersion",
+                                        )}): ${importConflictAccessibleLabel(
+                                          conflict,
+                                        )}`}
+                                        on:click={() =>
+                                          void handleRevealLocalImportConflictAttachment(
+                                            conflict,
+                                          )}
+                                      >
+                                        {t("attachments.showInFolder")} ({t(
+                                          "transfer.localVersion",
+                                        )})
+                                      </button>
+                                    {/if}
+                                    {#if conflictHasIncomingAttachment(conflict)}
+                                      <button
+                                        class="secondary-button"
+                                        type="button"
+                                        aria-controls={importConflictIncomingPreviewId(
+                                          conflict,
+                                        )}
+                                        aria-expanded={expandedConflictIncomingPreviewId ===
+                                          conflict.entity_id ||
+                                          isComparingImportConflictAttachments(
+                                            conflict,
+                                          )}
+                                        disabled={loading ||
+                                          conflictIncomingPreviewLoadingId ===
+                                            conflict.entity_id}
+                                        aria-label={`${t("attachments.preview")} (${t(
+                                          "transfer.incomingVersion",
+                                        )}): ${importConflictAccessibleLabel(
+                                          conflict,
+                                        )}`}
+                                        on:click={() =>
+                                          void handleToggleImportConflictIncomingPreview(
+                                            conflict,
+                                          )}
+                                      >
+                                        {t("attachments.preview")} ({t(
+                                          "transfer.incomingVersion",
+                                        )})
+                                      </button>
+                                      <button
+                                        class="secondary-button"
+                                        type="button"
+                                        disabled={loading}
+                                        aria-label={`${t("attachments.open")} (${t(
+                                          "transfer.incomingVersion",
+                                        )}): ${importConflictAccessibleLabel(
+                                          conflict,
+                                        )}`}
+                                        on:click={() =>
+                                          void handleOpenIncomingImportConflictAttachment(
+                                            conflict,
+                                          )}
+                                      >
+                                        {t("attachments.open")} ({t(
+                                          "transfer.incomingVersion",
+                                        )})
+                                      </button>
+                                      <button
+                                        class="secondary-button"
+                                        type="button"
+                                        disabled={loading}
+                                        aria-label={`${t("attachments.showInFolder")} (${t(
+                                          "transfer.incomingVersion",
+                                        )}): ${importConflictAccessibleLabel(
+                                          conflict,
+                                        )}`}
+                                        on:click={() =>
+                                          void handleRevealIncomingImportConflictAttachment(
+                                            conflict,
+                                          )}
+                                      >
+                                        {t("attachments.showInFolder")} ({t(
+                                          "transfer.incomingVersion",
+                                        )})
+                                      </button>
+                                    {/if}
+                                  </div>
+                                {/if}
+                                {#if isComparingImportConflictAttachments(conflict)}
+                                  <div
+                                    class="attachment-compare"
+                                    id={importConflictComparePreviewId(
+                                      conflict,
+                                    )}
+                                  >
+                                    {#if importConflictAttachmentSummaryKey(conflict)}
+                                      <p
+                                        class="panel-note"
+                                        class:warning-note={summarizeAttachmentConflict(
+                                          conflict,
+                                        ) === "content_changed"}
+                                      >
+                                        {importConflictAttachmentSummaryText(
+                                          conflict,
+                                        )}
+                                      </p>
+                                    {/if}
+                                    {#if conflict.field_diffs.length > 0}
+                                      <div class="attachment-compare-fields">
+                                        {#each conflict.field_diffs as diff}
+                                          <span class="task-chip">
+                                            {formatImportConflictFieldLabel(
+                                              diff,
+                                            )}
+                                          </span>
+                                        {/each}
+                                      </div>
+                                    {/if}
+                                    <div class="attachment-compare-grid">
+                                      <div
+                                        class="attachment-preview conflict-preview"
+                                        id={importConflictLocalPreviewId(
+                                          conflict,
+                                        )}
+                                      >
+                                        {#if conflictLocalPreviewLoadingId === conflict.entity_id}
+                                          <p class="panel-note">
+                                            {t("common.loading")}
+                                          </p>
+                                        {:else if conflictLocalPreviewById[conflict.entity_id]}
+                                          <div
+                                            class="attachment-preview-header"
+                                          >
+                                            <div>
+                                              <strong
+                                                >{conflictLocalPreviewById[
+                                                  conflict.entity_id
+                                                ].display_name}</strong
+                                              >
+                                              <p>
+                                                {t("transfer.localVersion")} ·
+                                                {formatBytes(
+                                                  conflictLocalPreviewById[
+                                                    conflict.entity_id
+                                                  ].byte_size,
+                                                )} ·
+                                                {conflictLocalPreviewById[
+                                                  conflict.entity_id
+                                                ].media_type ??
+                                                  "application/octet-stream"}
+                                              </p>
+                                            </div>
+                                          </div>
+                                          {#if attachmentPreviewReasonLabel(conflictLocalPreviewById[conflict.entity_id])}
+                                            <p
+                                              class="panel-note"
+                                              class:warning-note={conflictLocalPreviewById[
+                                                conflict.entity_id
+                                              ].reason === "binary_text"}
+                                            >
+                                              {attachmentPreviewReasonLabel(
+                                                conflictLocalPreviewById[
+                                                  conflict.entity_id
+                                                ],
+                                              )}
+                                            </p>
+                                          {/if}
+                                          {#if attachmentHasInlinePreview(conflictLocalPreviewById[conflict.entity_id])}
+                                            {#if conflictLocalPreviewById[conflict.entity_id].kind === "image" && conflictLocalPreviewById[conflict.entity_id].data_url}
+                                              <img
+                                                class="attachment-preview-image"
+                                                alt={conflictLocalPreviewById[
+                                                  conflict.entity_id
+                                                ].display_name}
+                                                src={conflictLocalPreviewById[
+                                                  conflict.entity_id
+                                                ].data_url}
+                                              />
+                                            {:else if conflictLocalPreviewById[conflict.entity_id].kind === "pdf" && conflictLocalPreviewById[conflict.entity_id].data_url}
+                                              <iframe
+                                                class="attachment-preview-frame"
+                                                src={conflictLocalPreviewById[
+                                                  conflict.entity_id
+                                                ].data_url}
+                                                title={conflictLocalPreviewById[
+                                                  conflict.entity_id
+                                                ].display_name}
+                                              />
+                                            {:else if conflictLocalPreviewById[conflict.entity_id].kind === "text" && conflictLocalPreviewById[conflict.entity_id].text_content !== null}
+                                              <pre
+                                                class="attachment-preview-text">
+{conflictLocalPreviewById[conflict.entity_id].text_content}</pre>
+                                              {#if conflictLocalPreviewById[conflict.entity_id].truncated}
+                                                <p class="panel-note">
+                                                  {t(
+                                                    "attachments.previewTruncated",
+                                                  )}
+                                                </p>
+                                              {/if}
+                                            {/if}
+                                          {/if}
+                                        {/if}
+                                      </div>
+                                      <div
+                                        class="attachment-preview conflict-preview"
+                                        id={importConflictIncomingPreviewId(
+                                          conflict,
+                                        )}
+                                      >
+                                        {#if conflictIncomingPreviewLoadingId === conflict.entity_id}
+                                          <p class="panel-note">
+                                            {t("common.loading")}
+                                          </p>
+                                        {:else if conflictIncomingPreviewById[conflict.entity_id]}
+                                          <div
+                                            class="attachment-preview-header"
+                                          >
+                                            <div>
+                                              <strong
+                                                >{conflictIncomingPreviewById[
+                                                  conflict.entity_id
+                                                ].display_name}</strong
+                                              >
+                                              <p>
+                                                {t("transfer.incomingVersion")} ·
+                                                {formatBytes(
+                                                  conflictIncomingPreviewById[
+                                                    conflict.entity_id
+                                                  ].byte_size,
+                                                )} ·
+                                                {conflictIncomingPreviewById[
+                                                  conflict.entity_id
+                                                ].media_type ??
+                                                  "application/octet-stream"}
+                                              </p>
+                                            </div>
+                                          </div>
+                                          {#if attachmentPreviewReasonLabel(conflictIncomingPreviewById[conflict.entity_id])}
+                                            <p
+                                              class="panel-note"
+                                              class:warning-note={conflictIncomingPreviewById[
+                                                conflict.entity_id
+                                              ].reason === "binary_text"}
+                                            >
+                                              {attachmentPreviewReasonLabel(
+                                                conflictIncomingPreviewById[
+                                                  conflict.entity_id
+                                                ],
+                                              )}
+                                            </p>
+                                          {/if}
+                                          {#if attachmentHasInlinePreview(conflictIncomingPreviewById[conflict.entity_id])}
+                                            {#if conflictIncomingPreviewById[conflict.entity_id].kind === "image" && conflictIncomingPreviewById[conflict.entity_id].data_url}
+                                              <img
+                                                class="attachment-preview-image"
+                                                alt={conflictIncomingPreviewById[
+                                                  conflict.entity_id
+                                                ].display_name}
+                                                src={conflictIncomingPreviewById[
+                                                  conflict.entity_id
+                                                ].data_url}
+                                              />
+                                            {:else if conflictIncomingPreviewById[conflict.entity_id].kind === "pdf" && conflictIncomingPreviewById[conflict.entity_id].data_url}
+                                              <iframe
+                                                class="attachment-preview-frame"
+                                                src={conflictIncomingPreviewById[
+                                                  conflict.entity_id
+                                                ].data_url}
+                                                title={conflictIncomingPreviewById[
+                                                  conflict.entity_id
+                                                ].display_name}
+                                              />
+                                            {:else if conflictIncomingPreviewById[conflict.entity_id].kind === "text" && conflictIncomingPreviewById[conflict.entity_id].text_content !== null}
+                                              <pre
+                                                class="attachment-preview-text">
+{conflictIncomingPreviewById[conflict.entity_id].text_content}</pre>
+                                              {#if conflictIncomingPreviewById[conflict.entity_id].truncated}
+                                                <p class="panel-note">
+                                                  {t(
+                                                    "attachments.previewTruncated",
+                                                  )}
+                                                </p>
+                                              {/if}
+                                            {/if}
+                                          {/if}
+                                        {/if}
+                                      </div>
                                     </div>
-                                  {/if}
-                                  <div class="attachment-compare-grid">
+                                  </div>
+                                {:else}
+                                  {#if expandedConflictLocalPreviewId === conflict.entity_id}
                                     <div
                                       class="attachment-preview conflict-preview"
+                                      id={importConflictLocalPreviewId(
+                                        conflict,
+                                      )}
                                     >
                                       {#if conflictLocalPreviewLoadingId === conflict.entity_id}
                                         <p class="panel-note">
@@ -5512,19 +6111,27 @@
                                               ].display_name}
                                             />
                                           {:else if conflictLocalPreviewById[conflict.entity_id].kind === "text" && conflictLocalPreviewById[conflict.entity_id].text_content !== null}
-                                            <pre class="attachment-preview-text">
+                                            <pre
+                                              class="attachment-preview-text">
 {conflictLocalPreviewById[conflict.entity_id].text_content}</pre>
                                             {#if conflictLocalPreviewById[conflict.entity_id].truncated}
                                               <p class="panel-note">
-                                                {t("attachments.previewTruncated")}
+                                                {t(
+                                                  "attachments.previewTruncated",
+                                                )}
                                               </p>
                                             {/if}
                                           {/if}
                                         {/if}
                                       {/if}
                                     </div>
+                                  {/if}
+                                  {#if expandedConflictIncomingPreviewId === conflict.entity_id}
                                     <div
                                       class="attachment-preview conflict-preview"
+                                      id={importConflictIncomingPreviewId(
+                                        conflict,
+                                      )}
                                     >
                                       {#if conflictIncomingPreviewLoadingId === conflict.entity_id}
                                         <p class="panel-note">
@@ -5588,184 +6195,29 @@
                                               ].display_name}
                                             />
                                           {:else if conflictIncomingPreviewById[conflict.entity_id].kind === "text" && conflictIncomingPreviewById[conflict.entity_id].text_content !== null}
-                                            <pre class="attachment-preview-text">
+                                            <pre
+                                              class="attachment-preview-text">
 {conflictIncomingPreviewById[conflict.entity_id].text_content}</pre>
                                             {#if conflictIncomingPreviewById[conflict.entity_id].truncated}
                                               <p class="panel-note">
-                                                {t("attachments.previewTruncated")}
+                                                {t(
+                                                  "attachments.previewTruncated",
+                                                )}
                                               </p>
                                             {/if}
                                           {/if}
                                         {/if}
                                       {/if}
                                     </div>
-                                  </div>
-                                </div>
-                              {:else}
-                                {#if expandedConflictLocalPreviewId === conflict.entity_id}
-                                  <div
-                                    class="attachment-preview conflict-preview"
-                                  >
-                                    {#if conflictLocalPreviewLoadingId === conflict.entity_id}
-                                      <p class="panel-note">
-                                        {t("common.loading")}
-                                      </p>
-                                    {:else if conflictLocalPreviewById[conflict.entity_id]}
-                                      <div class="attachment-preview-header">
-                                        <div>
-                                          <strong
-                                            >{conflictLocalPreviewById[
-                                              conflict.entity_id
-                                            ].display_name}</strong
-                                          >
-                                          <p>
-                                            {t("transfer.localVersion")} ·
-                                            {formatBytes(
-                                              conflictLocalPreviewById[
-                                                conflict.entity_id
-                                              ].byte_size,
-                                            )} ·
-                                            {conflictLocalPreviewById[
-                                              conflict.entity_id
-                                            ].media_type ??
-                                              "application/octet-stream"}
-                                          </p>
-                                        </div>
-                                      </div>
-                                      {#if attachmentPreviewReasonLabel(conflictLocalPreviewById[conflict.entity_id])}
-                                        <p
-                                          class="panel-note"
-                                          class:warning-note={conflictLocalPreviewById[
-                                            conflict.entity_id
-                                          ].reason === "binary_text"}
-                                        >
-                                          {attachmentPreviewReasonLabel(
-                                            conflictLocalPreviewById[
-                                              conflict.entity_id
-                                            ],
-                                          )}
-                                        </p>
-                                      {/if}
-                                      {#if attachmentHasInlinePreview(conflictLocalPreviewById[conflict.entity_id])}
-                                        {#if conflictLocalPreviewById[conflict.entity_id].kind === "image" && conflictLocalPreviewById[conflict.entity_id].data_url}
-                                          <img
-                                            class="attachment-preview-image"
-                                            alt={conflictLocalPreviewById[
-                                              conflict.entity_id
-                                            ].display_name}
-                                            src={conflictLocalPreviewById[
-                                              conflict.entity_id
-                                            ].data_url}
-                                          />
-                                        {:else if conflictLocalPreviewById[conflict.entity_id].kind === "pdf" && conflictLocalPreviewById[conflict.entity_id].data_url}
-                                          <iframe
-                                            class="attachment-preview-frame"
-                                            src={conflictLocalPreviewById[
-                                              conflict.entity_id
-                                            ].data_url}
-                                            title={conflictLocalPreviewById[
-                                              conflict.entity_id
-                                            ].display_name}
-                                          />
-                                        {:else if conflictLocalPreviewById[conflict.entity_id].kind === "text" && conflictLocalPreviewById[conflict.entity_id].text_content !== null}
-                                          <pre class="attachment-preview-text">
-{conflictLocalPreviewById[conflict.entity_id].text_content}</pre>
-                                          {#if conflictLocalPreviewById[conflict.entity_id].truncated}
-                                            <p class="panel-note">
-                                              {t("attachments.previewTruncated")}
-                                            </p>
-                                          {/if}
-                                        {/if}
-                                      {/if}
-                                    {/if}
-                                  </div>
+                                  {/if}
                                 {/if}
-                                {#if expandedConflictIncomingPreviewId === conflict.entity_id}
-                                  <div
-                                    class="attachment-preview conflict-preview"
-                                  >
-                                    {#if conflictIncomingPreviewLoadingId === conflict.entity_id}
-                                      <p class="panel-note">
-                                        {t("common.loading")}
-                                      </p>
-                                    {:else if conflictIncomingPreviewById[conflict.entity_id]}
-                                      <div class="attachment-preview-header">
-                                        <div>
-                                          <strong
-                                            >{conflictIncomingPreviewById[
-                                              conflict.entity_id
-                                            ].display_name}</strong
-                                          >
-                                          <p>
-                                            {t("transfer.incomingVersion")} ·
-                                            {formatBytes(
-                                              conflictIncomingPreviewById[
-                                                conflict.entity_id
-                                              ].byte_size,
-                                            )} ·
-                                            {conflictIncomingPreviewById[
-                                              conflict.entity_id
-                                            ].media_type ??
-                                              "application/octet-stream"}
-                                          </p>
-                                        </div>
-                                      </div>
-                                      {#if attachmentPreviewReasonLabel(conflictIncomingPreviewById[conflict.entity_id])}
-                                        <p
-                                          class="panel-note"
-                                          class:warning-note={conflictIncomingPreviewById[
-                                            conflict.entity_id
-                                          ].reason === "binary_text"}
-                                        >
-                                          {attachmentPreviewReasonLabel(
-                                            conflictIncomingPreviewById[
-                                              conflict.entity_id
-                                            ],
-                                          )}
-                                        </p>
-                                      {/if}
-                                      {#if attachmentHasInlinePreview(conflictIncomingPreviewById[conflict.entity_id])}
-                                        {#if conflictIncomingPreviewById[conflict.entity_id].kind === "image" && conflictIncomingPreviewById[conflict.entity_id].data_url}
-                                          <img
-                                            class="attachment-preview-image"
-                                            alt={conflictIncomingPreviewById[
-                                              conflict.entity_id
-                                            ].display_name}
-                                            src={conflictIncomingPreviewById[
-                                              conflict.entity_id
-                                            ].data_url}
-                                          />
-                                        {:else if conflictIncomingPreviewById[conflict.entity_id].kind === "pdf" && conflictIncomingPreviewById[conflict.entity_id].data_url}
-                                          <iframe
-                                            class="attachment-preview-frame"
-                                            src={conflictIncomingPreviewById[
-                                              conflict.entity_id
-                                            ].data_url}
-                                            title={conflictIncomingPreviewById[
-                                              conflict.entity_id
-                                            ].display_name}
-                                          />
-                                        {:else if conflictIncomingPreviewById[conflict.entity_id].kind === "text" && conflictIncomingPreviewById[conflict.entity_id].text_content !== null}
-                                          <pre class="attachment-preview-text">
-{conflictIncomingPreviewById[conflict.entity_id].text_content}</pre>
-                                          {#if conflictIncomingPreviewById[conflict.entity_id].truncated}
-                                            <p class="panel-note">
-                                              {t("attachments.previewTruncated")}
-                                            </p>
-                                          {/if}
-                                        {/if}
-                                      {/if}
-                                    {/if}
-                                  </div>
-                                {/if}
-                              {/if}
-                            </details>
-                          {/if}
-                        </div>
-                      {/each}
-                    </div>
-                  </section>
-                {/each}
+                              </details>
+                            {/if}
+                          </article>
+                        {/each}
+                      </div>
+                    </section>
+                  {/each}
                 </div>
               {/if}
             {/if}

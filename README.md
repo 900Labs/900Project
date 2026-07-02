@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository is in active delivery and has completed the Sprint 38 attachment preview depth and fallback diagnostics slice. Sprint 39 is the next post-v1.1 polish target. The current product slice includes:
+The repository is in active delivery and has completed the Sprint 38 attachment preview depth and fallback diagnostics slice. Sprint 39 is the active post-v1.1 polish target. The current product slice includes:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -67,6 +67,7 @@ The repository is in active delivery and has completed the Sprint 38 attachment 
 50. Strategy summary chips plus per-conflict selected-action badges that make the pending import retry payload auditable at a glance, still derived from the same explicit resolution map and retry payload builder.
 51. Frontend-derived import review focus filters that let maintainers narrow the current review queue by entity type and attachment-specific capabilities without changing the backend conflict contract or retry payload shape.
 52. Maintainer-facing import review handoff copy and backend-written JSON export derived from the same reviewed conflict payload, explicit resolution map, and retry-fingerprint metadata already required by the merge flow.
+53. Keyboard-first import-review semantics with deterministic focus fallback, live queue-status announcements, and explicit accessible labels across queue modes, group actions, conflict actions, and attachment preview controls.
 
 ## Core Decisions Already Locked
 
@@ -153,13 +154,15 @@ The repository is in active delivery and has completed the Sprint 38 attachment 
 - [Sprint 35 implementation notes](docs/sprints/sprint-35-import-review-handoff-export.md)
 - [Sprint 36 implementation notes](docs/sprints/sprint-36-maintainer-verified-notarized-macos-release.md)
 - [Sprint 37 implementation notes](docs/sprints/sprint-37-release-rehearsal-and-recovery-hardening.md)
+- [Sprint 38 implementation notes](docs/sprints/sprint-38-attachment-preview-depth-and-fallback-diagnostics.md)
+- [Sprint 39 implementation notes](docs/sprints/sprint-39-import-review-accessibility-and-keyboard-flow.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
 
 ## Near-Term Milestones
 
-- Post-v1.1 polish now has both an explicit roadmap in [docs/roadmaps/post-v1.1-polish.md](docs/roadmaps/post-v1.1-polish.md) and an execution plan in [docs/roadmaps/post-v1.1-execution-plan.md](docs/roadmaps/post-v1.1-execution-plan.md), covering the completed Sprint 36 notarized-release hardening slice plus the active Sprint 37 through Sprint 48 queue for release operability, diagnostics, accessibility, fixtures, performance gates, supportability, compatibility, security-boundary regression, and open-source maintainer handoff.
+- Post-v1.1 polish now has both an explicit roadmap in [docs/roadmaps/post-v1.1-polish.md](docs/roadmaps/post-v1.1-polish.md) and an execution plan in [docs/roadmaps/post-v1.1-execution-plan.md](docs/roadmaps/post-v1.1-execution-plan.md), covering the completed Sprint 36 through Sprint 38 release and attachment-polish slices plus the active Sprint 39 through Sprint 48 queue for accessibility, fixtures, performance gates, supportability, compatibility, security-boundary regression, and open-source maintainer handoff.
 
 ## Delivery Workflow
 
