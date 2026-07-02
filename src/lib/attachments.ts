@@ -12,6 +12,13 @@ export type AttachmentConflictInsight =
   | "scope_only"
   | "metadata_changed"
   | "content_changed";
+export type AttachmentPreviewMessageKey =
+  | "attachments.previewTooLarge"
+  | "attachments.previewUnsupported"
+  | "attachments.previewBinaryText"
+  | "attachments.previewArchive"
+  | "attachments.previewOfficeDocument"
+  | "attachments.previewMediaFile";
 
 const ATTACHMENT_CONTENT_FIELDS = new Set(["sha256", "byte_size", "media_type"]);
 const ATTACHMENT_METADATA_FIELDS = new Set(["file_name", "task_id"]);
@@ -44,6 +51,29 @@ export function attachmentHasInlinePreview(
     preview.kind === "pdf" ||
     preview.kind === "text"
   );
+}
+
+export function attachmentPreviewMessageKey(
+  preview: AttachmentPreview,
+): AttachmentPreviewMessageKey | null {
+  switch (preview.reason) {
+    case "too_large":
+      return "attachments.previewTooLarge";
+    case "binary_text":
+      return "attachments.previewBinaryText";
+    case "archive_file":
+      return "attachments.previewArchive";
+    case "office_document":
+      return "attachments.previewOfficeDocument";
+    case "media_file":
+      return "attachments.previewMediaFile";
+    case "unsupported_type":
+      return "attachments.previewUnsupported";
+    default:
+      return preview.kind === "unsupported"
+        ? "attachments.previewUnsupported"
+        : null;
+  }
 }
 
 export function conflictHasLocalAttachment(conflict: ConflictSummary): boolean {

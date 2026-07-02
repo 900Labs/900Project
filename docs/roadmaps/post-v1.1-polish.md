@@ -2,6 +2,10 @@
 
 The v1.1 product scope is already broad. Additional scope should now tighten review ergonomics, maintainer operability, and release readiness without reopening architectural decisions that the current product deliberately keeps bounded.
 
+For execution order, sprint gates, and maintainer handoff rules, see [Post-v1.1 execution plan](post-v1.1-execution-plan.md).
+
+Current status: Sprint 38 is complete and Sprint 39 is the next planned slice.
+
 ## Guardrails
 
 - Keep the product offline-first and local-first. New polish work should not introduce network-required runtime behavior.

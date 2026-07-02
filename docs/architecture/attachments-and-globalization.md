@@ -244,6 +244,19 @@ Sprint 11 extends the stable offline-first core in four directions:
 - Attachment conflicts now echo their selected retry strategy directly inside the conflict row, so the selected-only queue no longer depends on highlighted action buttons alone during file-versus-details review.
 - The shared payload summary also counts attachment-only file strategies alongside the generic keep-local and use-incoming paths, making hybrid attachment decisions visible at the same audit layer as every other entity type.
 
+## Sprint 38 Extension: Preview Diagnostics and Text-Like Coverage
+
+- Attachment preview stays intentionally backend-owned and bounded:
+  - inline image and PDF preview still stops at the binary size cap
+  - inline text preview still reads only the first 128 KB
+  - unsupported formats still fall back to reviewed open and reveal actions
+- The backend now recognizes a broader set of safe text-like formats for inline preview, including common config, data, markup, and source-file extensions or MIME types that still render safely inside a `<pre>` block.
+- Unsupported preview now carries clearer maintainer-facing reasons for common non-inline cases:
+  - office documents
+  - archive files
+  - audio or video files
+- The shell maps those reasons to localized guidance without widening the attachment capability surface or introducing any new merge strategy.
+
 ## Known Gaps
 
 - Attachment preview is intentionally bounded to images, PDFs, and text-like files. Other formats still fall back to explicit open and reveal actions.

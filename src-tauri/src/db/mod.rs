@@ -4942,11 +4942,101 @@ fn write_attachment_blob(
 const MAX_TEXT_ATTACHMENT_PREVIEW_BYTES: usize = 128 * 1024;
 const MAX_BINARY_ATTACHMENT_PREVIEW_BYTES: usize = 5 * 1024 * 1024;
 
+const TEXT_LIKE_ATTACHMENT_SUFFIXES: &[&str] = &[
+    ".txt",
+    ".text",
+    ".md",
+    ".markdown",
+    ".csv",
+    ".tsv",
+    ".json",
+    ".jsonl",
+    ".ndjson",
+    ".yaml",
+    ".yml",
+    ".toml",
+    ".xml",
+    ".log",
+    ".ini",
+    ".cfg",
+    ".conf",
+    ".env",
+    ".properties",
+    ".html",
+    ".htm",
+    ".css",
+    ".js",
+    ".mjs",
+    ".cjs",
+    ".jsx",
+    ".tsx",
+    ".sql",
+    ".sh",
+    ".svg",
+];
+const TEXT_LIKE_ATTACHMENT_MEDIA_TYPES: &[&str] = &[
+    "application/json",
+    "application/ld+json",
+    "application/x-ndjson",
+    "application/xml",
+    "application/yaml",
+    "application/x-yaml",
+    "application/toml",
+    "application/javascript",
+    "application/typescript",
+    "application/x-sh",
+];
+const OFFICE_ATTACHMENT_SUFFIXES: &[&str] = &[
+    ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".odt", ".ods", ".odp", ".rtf",
+];
+const OFFICE_ATTACHMENT_MEDIA_TYPES: &[&str] = &[
+    "application/msword",
+    "application/vnd.ms-excel",
+    "application/vnd.ms-powerpoint",
+    "application/rtf",
+];
+const OFFICE_ATTACHMENT_MEDIA_PREFIXES: &[&str] = &[
+    "application/vnd.openxmlformats-officedocument.",
+    "application/vnd.oasis.opendocument.",
+];
+const ARCHIVE_ATTACHMENT_SUFFIXES: &[&str] =
+    &[".zip", ".tar", ".tgz", ".gz", ".bz2", ".xz", ".7z", ".rar"];
+const ARCHIVE_ATTACHMENT_MEDIA_TYPES: &[&str] = &[
+    "application/zip",
+    "application/x-zip-compressed",
+    "application/x-tar",
+    "application/gzip",
+    "application/x-gzip",
+    "application/x-bzip2",
+    "application/x-xz",
+    "application/x-7z-compressed",
+    "application/vnd.rar",
+    "application/x-rar-compressed",
+];
+const MEDIA_ATTACHMENT_SUFFIXES: &[&str] = &[
+    ".mp3", ".wav", ".ogg", ".m4a", ".aac", ".flac", ".mp4", ".m4v", ".mov", ".avi", ".mkv",
+    ".webm",
+];
+
 enum AttachmentPreviewKind {
     Image,
     Pdf,
     Text,
     Unsupported(&'static str),
+}
+
+fn lower_media_type_matches(lower_media_type: Option<&str>, values: &[&str]) -> bool {
+    lower_media_type.is_some_and(|value| values.iter().any(|candidate| value == *candidate))
+}
+
+fn lower_media_type_has_prefix(lower_media_type: Option<&str>, prefixes: &[&str]) -> bool {
+    lower_media_type.is_some_and(|value| prefixes.iter().any(|prefix| value.starts_with(prefix)))
+}
+
+fn lower_file_name_has_suffix(lower_file_name: &str, suffixes: &[&str]) -> bool {
+    suffixes
+        .iter()
+        .any(|suffix| lower_file_name.ends_with(suffix))
 }
 
 fn classify_attachment_preview(file_name: &str, media_type: Option<&str>) -> AttachmentPreviewKind {
@@ -4962,16 +5052,35 @@ fn classify_attachment_preview(file_name: &str, media_type: Option<&str>) -> Att
     if lower_media_type.as_deref() == Some("application/pdf") || lower_file_name.ends_with(".pdf") {
         return AttachmentPreviewKind::Pdf;
     }
-    if lower_media_type
-        .as_deref()
-        .is_some_and(|value| value.starts_with("text/"))
-        || [
-            ".txt", ".md", ".csv", ".json", ".yaml", ".yml", ".xml", ".log", ".svg",
-        ]
-        .iter()
-        .any(|suffix| lower_file_name.ends_with(suffix))
+    if lower_media_type.as_deref().is_some_and(|value| {
+        value.starts_with("text/") || value.ends_with("+json") || value.ends_with("+xml")
+    }) || lower_media_type_matches(
+        lower_media_type.as_deref(),
+        TEXT_LIKE_ATTACHMENT_MEDIA_TYPES,
+    ) || lower_file_name_has_suffix(&lower_file_name, TEXT_LIKE_ATTACHMENT_SUFFIXES)
     {
         return AttachmentPreviewKind::Text;
+    }
+    if lower_media_type_matches(lower_media_type.as_deref(), OFFICE_ATTACHMENT_MEDIA_TYPES)
+        || lower_media_type_has_prefix(
+            lower_media_type.as_deref(),
+            OFFICE_ATTACHMENT_MEDIA_PREFIXES,
+        )
+        || lower_file_name_has_suffix(&lower_file_name, OFFICE_ATTACHMENT_SUFFIXES)
+    {
+        return AttachmentPreviewKind::Unsupported("office_document");
+    }
+    if lower_media_type_matches(lower_media_type.as_deref(), ARCHIVE_ATTACHMENT_MEDIA_TYPES)
+        || lower_file_name_has_suffix(&lower_file_name, ARCHIVE_ATTACHMENT_SUFFIXES)
+    {
+        return AttachmentPreviewKind::Unsupported("archive_file");
+    }
+    if lower_media_type
+        .as_deref()
+        .is_some_and(|value| value.starts_with("audio/") || value.starts_with("video/"))
+        || lower_file_name_has_suffix(&lower_file_name, MEDIA_ATTACHMENT_SUFFIXES)
+    {
+        return AttachmentPreviewKind::Unsupported("media_file");
     }
 
     AttachmentPreviewKind::Unsupported("unsupported_type")
@@ -5355,15 +5464,48 @@ fn infer_media_type(path: &Path) -> Option<String> {
         "gif" => "image/gif",
         "svg" => "image/svg+xml",
         "txt" => "text/plain",
+        "md" | "markdown" => "text/markdown",
         "csv" => "text/csv",
+        "tsv" => "text/tab-separated-values",
         "json" => "application/json",
+        "jsonl" | "ndjson" => "application/x-ndjson",
+        "yaml" | "yml" => "application/yaml",
+        "toml" => "application/toml",
+        "xml" => "application/xml",
+        "log" | "ini" | "cfg" | "conf" | "env" | "properties" => "text/plain",
+        "html" | "htm" => "text/html",
+        "css" => "text/css",
+        "js" | "mjs" | "cjs" => "application/javascript",
+        "jsx" | "tsx" => "text/plain",
+        "sql" => "text/plain",
+        "sh" => "application/x-sh",
         "doc" => "application/msword",
         "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "xls" => "application/vnd.ms-excel",
         "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "ppt" => "application/vnd.ms-powerpoint",
         "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "odt" => "application/vnd.oasis.opendocument.text",
+        "ods" => "application/vnd.oasis.opendocument.spreadsheet",
+        "odp" => "application/vnd.oasis.opendocument.presentation",
+        "rtf" => "application/rtf",
         "zip" => "application/zip",
+        "tar" => "application/x-tar",
+        "tgz" | "gz" => "application/gzip",
+        "bz2" => "application/x-bzip2",
+        "xz" => "application/x-xz",
+        "7z" => "application/x-7z-compressed",
+        "rar" => "application/vnd.rar",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "ogg" => "audio/ogg",
+        "m4a" | "aac" => "audio/aac",
+        "flac" => "audio/flac",
+        "mp4" | "m4v" => "video/mp4",
+        "mov" => "video/quicktime",
+        "avi" => "video/x-msvideo",
+        "mkv" => "video/x-matroska",
+        "webm" => "video/webm",
         _ => return None,
     };
 
@@ -8397,6 +8539,7 @@ impl<T> Pipe for T {}
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::fs;
 
     use chrono::{Days, Local};
@@ -8407,12 +8550,13 @@ mod tests {
     use crate::models::{
         AppLockConfigureRequest, AppSettingUpsertRequest, AttachmentCreateRequest,
         AttachmentRecord, AttachmentUpdateRequest, BudgetAllocationCreateRequest,
-        BudgetCategoryCreateRequest, ExportProjectBundleRequest, ExportProjectPdfRequest,
-        ExportProjectReportCsvRequest, ImportConflictResolution, ImportConflictResolutionStrategy,
-        ImportProjectBundleRequest, LabelCreateRequest, MilestoneCreateRequest,
-        ProjectCreateRequest, ProjectUpdateRequest, RecurringTaskRuleCreateRequest,
-        TaskCreateRequest, TaskDependencyCreateRequest, TaskSearchRequest, TaskUpdateRequest,
-        TeamMemberCreateRequest, TimerStartRequest, TimerStopRequest, WorkspaceBackupRequest,
+        BudgetCategoryCreateRequest, ExportManifest, ExportProjectBundleRequest,
+        ExportProjectPdfRequest, ExportProjectReportCsvRequest, ImportConflictResolution,
+        ImportConflictResolutionStrategy, ImportProjectBundleRequest, LabelCreateRequest,
+        ManifestFileEntry, MilestoneCreateRequest, ProjectCreateRequest, ProjectUpdateRequest,
+        RecurringTaskRuleCreateRequest, TaskCreateRequest, TaskDependencyCreateRequest,
+        TaskSearchRequest, TaskUpdateRequest, TeamMemberCreateRequest, TimerStartRequest,
+        TimerStopRequest, WorkspaceBackupRequest,
     };
 
     fn seed_attachment_conflict_fixture() -> (
@@ -9091,6 +9235,132 @@ mod tests {
             .text_content
             .as_deref()
             .is_some_and(|value| value.contains("offline first")));
+    }
+
+    #[test]
+    fn previews_local_text_attachment_from_allowlisted_media_type_without_display_extension() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("workspace.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Attachments".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+
+        let source_file = temp_dir.path().join("settings.toml");
+        fs::write(&source_file, "mode = \"offline\"\n").expect("write attachment source");
+        let attachment = db
+            .create_attachment(
+                AttachmentCreateRequest {
+                    project_id: project.id,
+                    task_id: None,
+                    source_path: source_file.display().to_string(),
+                    file_name: Some("settings".into()),
+                },
+                "device-test",
+            )
+            .expect("create attachment");
+
+        let preview = db
+            .preview_attachment(&attachment.id)
+            .expect("preview text attachment");
+        assert_eq!(preview.kind, "text");
+        assert_eq!(preview.reason, None);
+        assert!(preview
+            .text_content
+            .as_deref()
+            .is_some_and(|value| value.contains("offline")));
+    }
+
+    #[test]
+    fn classifies_clear_unsupported_preview_reasons() {
+        let office = super::build_attachment_preview("handoff.docx", None, 24, b"office");
+        assert_eq!(office.kind, "unsupported");
+        assert_eq!(office.reason.as_deref(), Some("office_document"));
+
+        let archive = super::build_attachment_preview("backup.zip", None, 24, b"archive");
+        assert_eq!(archive.kind, "unsupported");
+        assert_eq!(archive.reason.as_deref(), Some("archive_file"));
+
+        let media = super::build_attachment_preview("walkthrough.mp4", None, 24, b"media");
+        assert_eq!(media.kind, "unsupported");
+        assert_eq!(media.reason.as_deref(), Some("media_file"));
+
+        let source = super::build_attachment_preview("component.tsx", None, 24, b"export {};");
+        assert_eq!(source.kind, "text");
+        assert_eq!(source.reason, None);
+    }
+
+    #[test]
+    fn previews_bundle_text_attachment_from_allowlisted_media_type_without_display_extension() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let bundle_path = temp_dir.path().join("preview.900proj");
+        let bytes = br#"{"mode":"offline"}"#;
+        let sha256 = super::sha256_hex(bytes);
+        let archive_path = super::attachment_archive_path(&sha256);
+        let manifest = ExportManifest {
+            format_version: 1,
+            schema_version: super::LATEST_SCHEMA_VERSION as u32,
+            project_id: "project-1".into(),
+            project_name: "Preview".into(),
+            exported_at: 0,
+            files: vec![ManifestFileEntry {
+                path: archive_path.clone(),
+                sha256: sha256.clone(),
+                bytes: bytes.len(),
+            }],
+        };
+        let manifest_bytes = serde_json::to_vec_pretty(&manifest).expect("manifest json");
+        let mut bundle_files = BTreeMap::new();
+        bundle_files.insert(archive_path, bytes.to_vec());
+        super::write_bundle_archive(&bundle_path, &manifest_bytes, &bundle_files)
+            .expect("write preview bundle");
+
+        let preview = super::build_bundle_attachment_preview(
+            &bundle_path,
+            &crate::models::AttachmentConflictPreview {
+                file_name: "settings".into(),
+                media_type: Some("application/json".into()),
+                byte_size: bytes.len() as i64,
+                sha256,
+            },
+        )
+        .expect("build bundle preview");
+
+        assert_eq!(preview.kind, "text");
+        assert_eq!(preview.reason, None);
+        assert!(preview
+            .text_content
+            .as_deref()
+            .is_some_and(|value| value.contains("offline")));
+    }
+
+    #[test]
+    fn classifies_bundle_preview_reasons_without_materializing_unsupported_files() {
+        let preview = super::build_bundle_attachment_preview(
+            std::path::Path::new("/path/that/does/not/exist"),
+            &crate::models::AttachmentConflictPreview {
+                file_name: "handoff.docx".into(),
+                media_type: Some(
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                        .into(),
+                ),
+                byte_size: 42,
+                sha256: "a".repeat(64),
+            },
+        )
+        .expect("classify unsupported preview without bundle reads");
+
+        assert_eq!(preview.kind, "unsupported");
+        assert_eq!(preview.reason.as_deref(), Some("office_document"));
     }
 
     #[test]

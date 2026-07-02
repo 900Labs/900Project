@@ -10,6 +10,12 @@ The baseline sprint closeout command is:
 ./scripts/verify-local.sh
 ```
 
+Fresh clones need dependencies installed before this script can work because it calls the local `node_modules/.bin` tools directly. In a new healthy clone, run:
+
+```bash
+npx pnpm install --frozen-lockfile
+```
+
 The script runs frontend tools through local `node_modules/.bin` binaries by default. That keeps local closeout focused on the actual compiler, linter, test runner, and bundler instead of the package-runner layer that can stall in this Codex desktop environment.
 
 The repo contract remains `pnpm` for dependency installation and lockfile policy. If a contributor needs to validate through package scripts, use:

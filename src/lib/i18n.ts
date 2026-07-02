@@ -81,6 +81,9 @@ type MessageKey =
   | "attachments.preview"
   | "attachments.previewTooLarge"
   | "attachments.previewUnsupported"
+  | "attachments.previewArchive"
+  | "attachments.previewOfficeDocument"
+  | "attachments.previewMediaFile"
   | "attachments.previewBinaryText"
   | "attachments.previewTruncated"
   | "exports.pdfTitle"
@@ -277,6 +280,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "Inline preview is unavailable because this file is too large to render locally.",
     "attachments.previewUnsupported":
       "Inline preview is unavailable for this file type.",
+    "attachments.previewArchive":
+      "Inline preview is unavailable for archive files. Use Open or Show in folder for inspection.",
+    "attachments.previewOfficeDocument":
+      "Inline preview is unavailable for office documents. Use Open to inspect the original file.",
+    "attachments.previewMediaFile":
+      "Inline preview is unavailable for audio or video files in this desktop shell.",
     "attachments.previewBinaryText":
       "This text preview includes replacement characters because the file is not valid UTF-8.",
     "attachments.previewTruncated": "Preview truncated to the first 128 KB.",
@@ -490,6 +499,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "L'aperçu integre est indisponible car ce fichier est trop volumineux pour un rendu local.",
     "attachments.previewUnsupported":
       "L'aperçu integre n'est pas disponible pour ce type de fichier.",
+    "attachments.previewArchive":
+      "L'aperçu integre n'est pas disponible pour les archives. Utilisez Ouvrir ou Montrer dans le dossier.",
+    "attachments.previewOfficeDocument":
+      "L'aperçu integre n'est pas disponible pour les documents bureautiques. Utilisez Ouvrir pour voir le fichier d'origine.",
+    "attachments.previewMediaFile":
+      "L'aperçu integre n'est pas disponible pour les fichiers audio ou video dans ce shell desktop.",
     "attachments.previewBinaryText":
       "Cet apercu texte contient des caracteres de remplacement car le fichier n'est pas en UTF-8 valide.",
     "attachments.previewTruncated": "Apercu tronque aux 128 Ko initiaux.",
@@ -705,6 +720,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "La vista previa integrada no esta disponible porque este archivo es demasiado grande para renderizarlo localmente.",
     "attachments.previewUnsupported":
       "La vista previa integrada no esta disponible para este tipo de archivo.",
+    "attachments.previewArchive":
+      "La vista previa integrada no esta disponible para archivos comprimidos. Usa Abrir o Mostrar en carpeta para revisarlos.",
+    "attachments.previewOfficeDocument":
+      "La vista previa integrada no esta disponible para documentos de oficina. Usa Abrir para inspeccionar el archivo original.",
+    "attachments.previewMediaFile":
+      "La vista previa integrada no esta disponible para archivos de audio o video en este shell de escritorio.",
     "attachments.previewBinaryText":
       "Esta vista previa de texto incluye caracteres de reemplazo porque el archivo no es UTF-8 valido.",
     "attachments.previewTruncated":
@@ -921,6 +942,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "المعاينة المضمنة غير متاحة لأن هذا الملف كبير جدا على العرض المحلي.",
     "attachments.previewUnsupported":
       "المعاينة المضمنة غير متاحة لهذا النوع من الملفات.",
+    "attachments.previewArchive":
+      "المعاينة المضمنة غير متاحة لملفات الارشيف. استخدم فتح أو إظهار في المجلد للفحص.",
+    "attachments.previewOfficeDocument":
+      "المعاينة المضمنة غير متاحة لمستندات المكتب. استخدم فتح لمراجعة الملف الاصلي.",
+    "attachments.previewMediaFile":
+      "المعاينة المضمنة غير متاحة لملفات الصوت أو الفيديو في هذا الغلاف المكتبي.",
     "attachments.previewBinaryText":
       "تحتوي معاينة النص هذه على محارف بديلة لأن الملف ليس UTF-8 صالحا.",
     "attachments.previewTruncated": "تم اقتطاع المعاينة إلى أول 128 كيلوبايت.",
@@ -1127,6 +1154,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "Hakiki ya ndani haipatikani kwa sababu faili hili ni kubwa mno kulionyesha ndani ya programu.",
     "attachments.previewUnsupported":
       "Hakiki ya ndani haipatikani kwa aina hii ya faili.",
+    "attachments.previewArchive":
+      "Hakiki ya ndani haipatikani kwa mafaili ya kumbukumbu. Tumia Fungua au Onyesha kwenye folda kuyakagua.",
+    "attachments.previewOfficeDocument":
+      "Hakiki ya ndani haipatikani kwa nyaraka za ofisi. Tumia Fungua kuona faili halisi.",
+    "attachments.previewMediaFile":
+      "Hakiki ya ndani haipatikani kwa mafaili ya sauti au video kwenye shell hii ya eneo-kazi.",
     "attachments.previewBinaryText":
       "Hakiki hii ya maandishi ina herufi mbadala kwa sababu faili si UTF-8 halali.",
     "attachments.previewTruncated": "Hakiki imekatwa hadi KB 128 za kwanza.",
@@ -1343,6 +1376,12 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "इनलाइन पूर्वावलोकन उपलब्ध नहीं है क्योंकि यह फाइल स्थानीय रेंडरिंग के लिए बहुत बड़ी है।",
     "attachments.previewUnsupported":
       "इस फाइल प्रकार के लिए इनलाइन पूर्वावलोकन उपलब्ध नहीं है।",
+    "attachments.previewArchive":
+      "आर्काइव फाइलों के लिए इनलाइन पूर्वावलोकन उपलब्ध नहीं है। जांच के लिए खोलें या फ़ोल्डर में दिखाएं का उपयोग करें।",
+    "attachments.previewOfficeDocument":
+      "ऑफिस दस्तावेज़ों के लिए इनलाइन पूर्वावलोकन उपलब्ध नहीं है। मूल फाइल देखने के लिए खोलें का उपयोग करें।",
+    "attachments.previewMediaFile":
+      "इस डेस्कटॉप शेल में ऑडियो या वीडियो फाइलों के लिए इनलाइन पूर्वावलोकन उपलब्ध नहीं है।",
     "attachments.previewBinaryText":
       "इस टेक्स्ट पूर्वावलोकन में replacement characters हैं क्योंकि फाइल वैध UTF-8 नहीं है।",
     "attachments.previewTruncated": "पूर्वावलोकन पहले 128 KB तक सीमित है।",

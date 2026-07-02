@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   attachmentHasInlinePreview,
+  attachmentPreviewMessageKey,
   attachmentConflictSupportsHybridResolution,
   summarizeAttachmentConflict,
   attachmentNeedsTaskReassignment,
@@ -195,6 +196,56 @@ describe("attachments", () => {
         buildAttachmentPreview({ kind: "unsupported" }),
       ),
     ).toBe(false);
+  });
+
+  it("maps attachment preview reasons to localized message keys", () => {
+    expect(
+      attachmentPreviewMessageKey(
+        buildAttachmentPreview({ kind: "unsupported", reason: "too_large" }),
+      ),
+    ).toBe("attachments.previewTooLarge");
+    expect(
+      attachmentPreviewMessageKey(
+        buildAttachmentPreview({
+          kind: "unsupported",
+          reason: "office_document",
+        }),
+      ),
+    ).toBe("attachments.previewOfficeDocument");
+    expect(
+      attachmentPreviewMessageKey(
+        buildAttachmentPreview({
+          kind: "unsupported",
+          reason: "archive_file",
+        }),
+      ),
+    ).toBe("attachments.previewArchive");
+    expect(
+      attachmentPreviewMessageKey(
+        buildAttachmentPreview({
+          kind: "unsupported",
+          reason: "media_file",
+        }),
+      ),
+    ).toBe("attachments.previewMediaFile");
+    expect(
+      attachmentPreviewMessageKey(
+        buildAttachmentPreview({ kind: "text", reason: "binary_text" }),
+      ),
+    ).toBe("attachments.previewBinaryText");
+    expect(
+      attachmentPreviewMessageKey(
+        buildAttachmentPreview({
+          kind: "unsupported",
+          reason: null,
+        }),
+      ),
+    ).toBe("attachments.previewUnsupported");
+    expect(
+      attachmentPreviewMessageKey(
+        buildAttachmentPreview({ kind: "text", reason: null }),
+      ),
+    ).toBeNull();
   });
 
   it("distinguishes local and incoming conflict-side attachments", () => {
