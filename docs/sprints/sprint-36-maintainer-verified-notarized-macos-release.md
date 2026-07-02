@@ -26,6 +26,17 @@ Prove that the repo-owned release automation can execute a real notarized macOS 
   - Linux completed successfully again
   - macOS failed at the same fast credential gate with `APPLE_CERTIFICATE is required when NOTARIZE_MACOS=true`
   - both Windows variants progressed into the real Tauri bundle step and then failed because `src-tauri/icons/icon.ico` was missing
+- The third branch preflight run after the Windows icon asset fix was:
+  - GitHub Actions run `28619593931`
+  - `release_tag=v0.1.0-sprint36-preflight-3`
+  - `publish_release=false`
+  - `sign_updater=false`
+  - `notarize_macos=true`
+- That third rerun left one blocker only:
+  - Linux completed successfully
+  - Windows online completed successfully
+  - Windows offline completed successfully
+  - macOS still failed immediately because `APPLE_CERTIFICATE` was not configured
 
 ## Changes In Progress
 
@@ -48,13 +59,18 @@ Prove that the repo-owned release automation can execute a real notarized macOS 
   - `Build (macos)`: failure in `Build notarized macOS desktop bundles`
   - `Build (windows-online)`: failure in `Build desktop bundles` because `icons/icon.ico` was missing
   - `Build (windows-offline)`: failure in `Build desktop bundles` because `icons/icon.ico` was missing
+- Observed on GitHub: branch release preflight run `28619593931`
+  - `Build (linux)`: success
+  - `Build (windows-online)`: success
+  - `Build (windows-offline)`: success
+  - `Build (macos)`: failure in `Build notarized macOS desktop bundles` because `APPLE_CERTIFICATE` was not configured
 
 ## Blockers
 
 - External: no Apple signing/notarization secrets were available to the workflow; `APPLE_CERTIFICATE` was empty in the failed macOS preflight step.
-- Repo-side: Windows release builds first needed the shell-backed `.cmd` launch fix, and then exposed the missing `src-tauri/icons/icon.ico` asset once the workflow could finally reach the ordinary Tauri bundle path on GitHub-hosted Windows runners.
+- Repo-side blockers were cleared during Sprint 36: the Windows release helper now launches correctly on GitHub-hosted runners, and the repo now carries the required Windows `.ico` asset for `tauri-build`.
 
 ## Next Step
 
-- Push the Windows icon asset fix to the Sprint 36 branch and rerun the release preflight.
-- If Linux and both Windows variants succeed and macOS still fails only on missing Apple signing inputs, Sprint 36 is conclusively blocked on external credentials rather than repo logic.
+- Merge the repo-side Sprint 36 fixes and documentation to `main`.
+- Treat the remaining notarized macOS failure as an external maintainer-credential dependency, then continue the post-polish lane with Sprint 37 release rehearsal and recovery hardening.
