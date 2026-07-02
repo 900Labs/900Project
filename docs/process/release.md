@@ -33,16 +33,17 @@ Current behavior:
    - `windows-offline` on `windows-2022`
 2. Stages deterministic release artifacts plus a per-variant `release-manifest.json` before upload.
 3. Renames the offline Windows installer artifacts with an `-offline-webview2` suffix so they can coexist with the normal Windows installer in one release.
-4. When `sign_updater=true`, enables Tauri `createUpdaterArtifacts` for Linux, macOS, and Windows online builds only.
-5. When `sign_updater=true`, the release helper also injects the updater runtime config into updater-capable builds:
+4. Uses the repo-owned Windows icon asset set, including `src-tauri/icons/icon.ico`, during Tauri bundle generation. The Windows resource step does not accept a PNG-only icon set.
+5. When `sign_updater=true`, enables Tauri `createUpdaterArtifacts` for Linux, macOS, and Windows online builds only.
+6. When `sign_updater=true`, the release helper also injects the updater runtime config into updater-capable builds:
    - `NINE_HUNDRED_PROJECT_UPDATER_PUBLIC_KEY` from the repo variable `TAURI_UPDATER_PUBLIC_KEY`
    - `NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS` from the environment if set, otherwise a derived `https://github.com/<owner>/<repo>/releases/latest/download/latest.json` URL from `GITHUB_REPOSITORY`
-6. When `notarize_macos=true`, only the notarized macOS build step receives Apple signing and notarization inputs, and the macOS build additionally:
+7. When `notarize_macos=true`, only the notarized macOS build step receives Apple signing and notarization inputs, and the macOS build additionally:
    - requires `APPLE_CERTIFICATE` plus `APPLE_CERTIFICATE_PASSWORD`
    - accepts either Apple ID auth (`APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`) or App Store Connect API-key auth (`APPLE_API_KEY`, `APPLE_API_ISSUER`, plus `APPLE_API_KEY_CONTENT` or `APPLE_API_KEY_PATH`)
    - materializes `APPLE_API_KEY_CONTENT` to a temporary `AuthKey_<key-id>.p8` file and passes the resulting `APPLE_API_KEY_PATH` only to the macOS Tauri build child process
    - prefers `APPLE_API_KEY_CONTENT` over `APPLE_API_KEY_PATH` when both are configured, so GitHub-hosted releases do not accidentally use a stale runner-local path
-7. When `publish_release=true`, downloads the staged artifacts, writes an aggregate `release-index.json`, optionally writes a static updater `latest.json`, verifies the published asset set, and only then creates or updates a draft GitHub release with the assembled assets.
+8. When `publish_release=true`, downloads the staged artifacts, writes an aggregate `release-index.json`, optionally writes a static updater `latest.json`, verifies the published asset set, and only then creates or updates a draft GitHub release with the assembled assets.
 
 ## Workflow Inputs
 
@@ -161,6 +162,6 @@ Recommended GitHub Actions setup:
 ## Known Release Gaps
 
 - The updater client is now wired into the app runtime, but it only becomes active in builds that embed the public key and updater endpoints. Unsigned/dev builds and the offline Windows installer intentionally remain updater-disabled.
-- The workflow now represents the macOS signing/notarization credential contract, but it still depends on maintainer-provided Apple credentials and a real notarized release rehearsal outside CI.
+- The workflow now represents the macOS signing/notarization credential contract, but it still depends on maintainer-provided Apple credentials and a real notarized release rehearsal outside CI. The Sprint 36 branch preflight run `28619593931` confirmed Linux and both Windows variants succeed, while macOS still fails immediately when `APPLE_CERTIFICATE` is not configured.
 - The publish verifier proves structure, checksums, and updater manifest consistency, but it does not replace maintainer-side platform trust checks such as Apple notarization inspection or installer launch smoke tests.
 - The pinned macOS release runner is `macos-15`, which currently produces an arm64 updater target. Universal or Intel-specific macOS release automation would be a separate follow-on slice.

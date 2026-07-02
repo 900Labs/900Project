@@ -14,6 +14,7 @@ import {
   resolveUpdaterBuildEnv,
   stageFileNameForPlan
 } from "./release-artifacts.js";
+import { resolveTauriBuildInvocation, runBuildVariant } from "./build-variant.js";
 
 function withTempDirectory(callback) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "900project-release-"));
@@ -346,4 +347,40 @@ test("createUpdaterReleaseManifest prefers the Windows NSIS updater path", () =>
       url: "https://github.com/900Labs/900Project/releases/download/v0.1.0/900Project_0.1.0_x64-setup.exe"
     });
   });
+});
+
+test("resolveTauriBuildInvocation uses a shell-backed tauri.cmd launch on Windows", () => {
+  const invocation = resolveTauriBuildInvocation({
+    variant: "windows-offline",
+    signUpdater: false,
+    env: {},
+    platform: "win32"
+  });
+
+  assert.equal(invocation.tauriBinary, path.join("node_modules", ".bin", "tauri.cmd"));
+  assert.deepEqual(invocation.args, [
+    "build",
+    "--ci",
+    "--config",
+    "src-tauri/tauri.windows.offline.conf.json"
+  ]);
+  assert.equal(invocation.spawnOptions.shell, true);
+  invocation.prepared.cleanup();
+});
+
+test("runBuildVariant surfaces spawn errors instead of failing silently", () => {
+  assert.throws(
+    () =>
+      runBuildVariant({
+        variant: "windows-online",
+        signUpdater: false,
+        env: {},
+        platform: "win32",
+        spawn: () => ({
+          error: new Error("spawn tauri.cmd ENOENT"),
+          status: null
+        })
+      }),
+    /spawn tauri\.cmd ENOENT/
+  );
 });

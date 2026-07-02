@@ -156,7 +156,7 @@ The repository is in active delivery and has completed the Sprint 35 import revi
 
 ## Near-Term Milestones
 
-- Post-v1.1 polish now has an explicit roadmap in [docs/roadmaps/post-v1.1-polish.md](docs/roadmaps/post-v1.1-polish.md), covering the completed Sprint 35 handoff-export slice plus the active Sprint 36 through Sprint 43 queue for release operability, diagnostics, accessibility, fixtures, performance gates, and open-source maintainer handoff.
+- Post-v1.1 polish now has an explicit roadmap in [docs/roadmaps/post-v1.1-polish.md](docs/roadmaps/post-v1.1-polish.md), covering the completed Sprint 35 handoff-export slice plus the active Sprint 36 through Sprint 48 queue for release operability, diagnostics, accessibility, fixtures, performance gates, supportability, compatibility, security-boundary regression, and open-source maintainer handoff.
 
 ## Delivery Workflow
 
