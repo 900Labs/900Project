@@ -4969,6 +4969,7 @@ const TEXT_LIKE_ATTACHMENT_SUFFIXES: &[&str] = &[
     ".mjs",
     ".cjs",
     ".jsx",
+    ".ts",
     ".tsx",
     ".sql",
     ".sh",
@@ -5476,6 +5477,7 @@ fn infer_media_type(path: &Path) -> Option<String> {
         "html" | "htm" => "text/html",
         "css" => "text/css",
         "js" | "mjs" | "cjs" => "application/javascript",
+        "ts" => "application/typescript",
         "jsx" | "tsx" => "text/plain",
         "sql" => "text/plain",
         "sh" => "application/x-sh",
@@ -9297,6 +9299,63 @@ mod tests {
         let source = super::build_attachment_preview("component.tsx", None, 24, b"export {};");
         assert_eq!(source.kind, "text");
         assert_eq!(source.reason, None);
+    }
+
+    #[test]
+    fn classifies_plain_typescript_as_text_without_media_type() {
+        let preview = super::build_attachment_preview("component.ts", None, 24, b"export {};");
+        assert_eq!(preview.kind, "text");
+        assert_eq!(preview.reason, None);
+    }
+
+    #[test]
+    fn previews_local_typescript_attachment_from_inferred_media_type() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("workspace.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Attachments".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+
+        let source_file = temp_dir.path().join("merge-plan.ts");
+        fs::write(&source_file, "export const mode = 'offline';\n")
+            .expect("write attachment source");
+        let attachment = db
+            .create_attachment(
+                AttachmentCreateRequest {
+                    project_id: project.id,
+                    task_id: None,
+                    source_path: source_file.display().to_string(),
+                    file_name: Some("merge-plan.ts".into()),
+                },
+                "device-test",
+            )
+            .expect("create attachment");
+
+        assert_eq!(
+            attachment.media_type.as_deref(),
+            Some("application/typescript")
+        );
+
+        let preview = db
+            .preview_attachment(&attachment.id)
+            .expect("preview text attachment");
+        assert_eq!(preview.kind, "text");
+        assert_eq!(preview.reason, None);
+        assert_eq!(preview.display_name, "merge-plan.ts");
+        assert!(preview
+            .text_content
+            .as_deref()
+            .is_some_and(|value| value.contains("offline")));
     }
 
     #[test]

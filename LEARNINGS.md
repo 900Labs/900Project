@@ -274,4 +274,5 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 
 - Preview diagnostics should stay backend-authored with a small stable reason-code set, and the shell should map those reasons through one shared helper. Leaving reason handling inline in multiple surfaces makes new backend reasons silently collapse to generic copy.
 - Broaden text-like preview coverage with explicit allowlists, not loose heuristics. Some short extensions are ambiguous across text and binary/media ecosystems, so the safer rule is "small reviewed list" rather than "anything that looks source-like."
+- When expanding source-style preview coverage, test the plain extension as well as the JSX/TSX-style variants. It is easy to prove the broad idea with `.tsx` while still leaving ordinary `.ts` attachments outside the real app path.
 - A healthy clone still needs a frozen dependency install before `./scripts/verify-local.sh` can run, because the validation script now targets local `node_modules/.bin` tools directly.
