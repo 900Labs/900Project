@@ -50,6 +50,10 @@ describe("i18n", () => {
     expect(translate("fr", "transfer.useIncomingFile")).toContain("fichier");
     expect(translate("en", "transfer.bulkHybridAttachmentHint")).toContain("attachment");
     expect(translate("fr", "transfer.bulkHybridAttachmentHint")).toContain("piece jointe");
+    expect(translate("en", "transfer.focusFiltersTitle")).toContain("Focus");
+    expect(translate("fr", "transfer.entityFilterAll")).toContain("entite");
+    expect(translate("es", "transfer.attachmentFilterCompare")).toContain("versiones");
+    expect(translate("ar", "transfer.resetFocusFilters")).toContain("مرشحات");
     expect(translate("en", "transfer.reviewUnresolvedOnly")).toContain("Unresolved");
     expect(translate("en", "transfer.reviewSelectedOnly")).toContain("Selected");
     expect(translate("fr", "transfer.reviewAllConflicts")).toContain("conflits");

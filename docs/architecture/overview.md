@@ -78,3 +78,4 @@ The application follows a three-layer desktop architecture:
 - Sprint 31: reversible import-review selection controls that can clear one conflict, one reason group, or the whole current selection set without closing the review report or changing the backend merge contract.
 - Sprint 32: selected-only import review controls that isolate the already-chosen conflict set so maintainers can audit the pending retry payload without creating backend review sessions or a second resolution shape.
 - Sprint 33: import selection audit summary that adds stable strategy chips and per-conflict selected-action badges, still derived from the same explicit retry payload builder and selection map.
+- Sprint 34: import review focus filters that let maintainers narrow the reviewed queue by entity type and attachment-specific capabilities, still derived entirely from the current conflict payload and local selection state.

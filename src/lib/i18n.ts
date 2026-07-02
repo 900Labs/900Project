@@ -114,6 +114,19 @@ type MessageKey =
   | "transfer.useIncoming"
   | "transfer.useIncomingFile"
   | "transfer.bulkHybridAttachmentHint"
+  | "transfer.focusFiltersTitle"
+  | "transfer.focusFiltersGuidance"
+  | "transfer.entityFilterLabel"
+  | "transfer.entityFilterAll"
+  | "transfer.attachmentFilterLabel"
+  | "transfer.attachmentFilterAll"
+  | "transfer.attachmentFilterAny"
+  | "transfer.attachmentFilterLocal"
+  | "transfer.attachmentFilterIncoming"
+  | "transfer.attachmentFilterCompare"
+  | "transfer.attachmentFilterHybrid"
+  | "transfer.focusFilterEmpty"
+  | "transfer.resetFocusFilters"
   | "transfer.reviewUnresolvedOnly"
   | "transfer.reviewSelectedOnly"
   | "transfer.reviewAllConflicts"
@@ -295,6 +308,23 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.useIncomingFile": "Use incoming file",
     "transfer.bulkHybridAttachmentHint":
       "File-level bulk actions apply only to eligible attachment conflicts in this group.",
+    "transfer.focusFiltersTitle": "Focus filters",
+    "transfer.focusFiltersGuidance":
+      "Narrow the current review queue by entity type or attachment capability without changing the pending retry payload.",
+    "transfer.entityFilterLabel": "Entity type",
+    "transfer.entityFilterAll": "All entity types",
+    "transfer.attachmentFilterLabel": "Attachment capability",
+    "transfer.attachmentFilterAll": "All conflict capabilities",
+    "transfer.attachmentFilterAny": "Any attachment conflict",
+    "transfer.attachmentFilterLocal": "Local attachment actions available",
+    "transfer.attachmentFilterIncoming":
+      "Incoming attachment actions available",
+    "transfer.attachmentFilterCompare":
+      "Both attachment versions available",
+    "transfer.attachmentFilterHybrid": "Hybrid file actions available",
+    "transfer.focusFilterEmpty":
+      "No conflicts match the current focus filters.",
+    "transfer.resetFocusFilters": "Reset focus filters",
     "transfer.reviewUnresolvedOnly": "Unresolved only",
     "transfer.reviewSelectedOnly": "Selected only",
     "transfer.reviewAllConflicts": "All conflicts",
@@ -478,6 +508,25 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.useIncomingFile": "Utiliser le fichier entrant",
     "transfer.bulkHybridAttachmentHint":
       "Les actions de groupe sur le fichier ne s'appliquent qu'aux conflits de piece jointe eligibles dans ce groupe.",
+    "transfer.focusFiltersTitle": "Filtres de focus",
+    "transfer.focusFiltersGuidance":
+      "Reduisez la file de revision par type d'entite ou capacite de piece jointe sans changer la charge utile de relance en attente.",
+    "transfer.entityFilterLabel": "Type d'entite",
+    "transfer.entityFilterAll": "Tous les types d'entite",
+    "transfer.attachmentFilterLabel": "Capacite de piece jointe",
+    "transfer.attachmentFilterAll": "Toutes les capacites de conflit",
+    "transfer.attachmentFilterAny": "Tout conflit de piece jointe",
+    "transfer.attachmentFilterLocal":
+      "Actions de piece jointe locale disponibles",
+    "transfer.attachmentFilterIncoming":
+      "Actions de piece jointe entrante disponibles",
+    "transfer.attachmentFilterCompare":
+      "Deux versions de piece jointe disponibles",
+    "transfer.attachmentFilterHybrid":
+      "Actions hybrides de fichier disponibles",
+    "transfer.focusFilterEmpty":
+      "Aucun conflit ne correspond aux filtres de focus actuels.",
+    "transfer.resetFocusFilters": "Reinitialiser les filtres de focus",
     "transfer.reviewUnresolvedOnly": "Non resolus seulement",
     "transfer.reviewSelectedOnly": "Selectionnes seulement",
     "transfer.reviewAllConflicts": "Tous les conflits",
@@ -663,6 +712,25 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.useIncomingFile": "Usar archivo entrante",
     "transfer.bulkHybridAttachmentHint":
       "Las acciones masivas a nivel de archivo solo se aplican a conflictos de adjuntos elegibles en este grupo.",
+    "transfer.focusFiltersTitle": "Filtros de enfoque",
+    "transfer.focusFiltersGuidance":
+      "Reduzca la cola de revision actual por tipo de entidad o capacidad de adjunto sin cambiar la carga pendiente del reintento.",
+    "transfer.entityFilterLabel": "Tipo de entidad",
+    "transfer.entityFilterAll": "Todos los tipos de entidad",
+    "transfer.attachmentFilterLabel": "Capacidad de adjunto",
+    "transfer.attachmentFilterAll": "Todas las capacidades de conflicto",
+    "transfer.attachmentFilterAny": "Cualquier conflicto de adjunto",
+    "transfer.attachmentFilterLocal":
+      "Acciones de adjunto local disponibles",
+    "transfer.attachmentFilterIncoming":
+      "Acciones de adjunto entrante disponibles",
+    "transfer.attachmentFilterCompare":
+      "Ambas versiones del adjunto disponibles",
+    "transfer.attachmentFilterHybrid":
+      "Acciones hibridas de archivo disponibles",
+    "transfer.focusFilterEmpty":
+      "Ningun conflicto coincide con los filtros de enfoque actuales.",
+    "transfer.resetFocusFilters": "Restablecer filtros de enfoque",
     "transfer.reviewUnresolvedOnly": "Solo sin resolver",
     "transfer.reviewSelectedOnly": "Solo seleccionados",
     "transfer.reviewAllConflicts": "Todos los conflictos",
@@ -844,6 +912,21 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.useIncomingFile": "استخدام الملف الوارد",
     "transfer.bulkHybridAttachmentHint":
       "تنطبق اجراءات الملفات المجمعة فقط على تعارضات المرفقات المؤهلة داخل هذه المجموعة.",
+    "transfer.focusFiltersTitle": "مرشحات التركيز",
+    "transfer.focusFiltersGuidance":
+      "ضيّق قائمة المراجعة الحالية حسب نوع الكيان او قدرات المرفق من دون تغيير حمولة اعادة المحاولة المعلقة.",
+    "transfer.entityFilterLabel": "نوع الكيان",
+    "transfer.entityFilterAll": "كل انواع الكيانات",
+    "transfer.attachmentFilterLabel": "قدرات المرفق",
+    "transfer.attachmentFilterAll": "كل قدرات التعارض",
+    "transfer.attachmentFilterAny": "اي تعارض مرفق",
+    "transfer.attachmentFilterLocal": "تتوفر اجراءات المرفق المحلي",
+    "transfer.attachmentFilterIncoming": "تتوفر اجراءات المرفق الوارد",
+    "transfer.attachmentFilterCompare": "نسختا المرفق متاحتان",
+    "transfer.attachmentFilterHybrid": "تتوفر اجراءات الملف الهجينة",
+    "transfer.focusFilterEmpty":
+      "لا توجد تعارضات تطابق مرشحات التركيز الحالية.",
+    "transfer.resetFocusFilters": "اعادة تعيين مرشحات التركيز",
     "transfer.reviewUnresolvedOnly": "غير المحلول فقط",
     "transfer.reviewSelectedOnly": "المحدد فقط",
     "transfer.reviewAllConflicts": "كل التعارضات",
@@ -1025,6 +1108,25 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.useIncomingFile": "Tumia faili inayoingia",
     "transfer.bulkHybridAttachmentHint":
       "Vitendo vya pamoja vya kiwango cha faili hutumika tu kwa migongano ya viambatisho vinavyostahili ndani ya kundi hili.",
+    "transfer.focusFiltersTitle": "Vichujio vya kuzingatia",
+    "transfer.focusFiltersGuidance":
+      "Punguza foleni ya mapitio ya sasa kwa aina ya rekodi au uwezo wa kiambatisho bila kubadili mzigo wa marudio unaosubiri.",
+    "transfer.entityFilterLabel": "Aina ya rekodi",
+    "transfer.entityFilterAll": "Aina zote za rekodi",
+    "transfer.attachmentFilterLabel": "Uwezo wa kiambatisho",
+    "transfer.attachmentFilterAll": "Uwezo wote wa mgogoro",
+    "transfer.attachmentFilterAny": "Mgogoro wowote wa kiambatisho",
+    "transfer.attachmentFilterLocal":
+      "Hatua za kiambatisho cha ndani zinapatikana",
+    "transfer.attachmentFilterIncoming":
+      "Hatua za kiambatisho kinachoingia zinapatikana",
+    "transfer.attachmentFilterCompare":
+      "Matoleo yote ya kiambatisho yanapatikana",
+    "transfer.attachmentFilterHybrid":
+      "Hatua mseto za faili zinapatikana",
+    "transfer.focusFilterEmpty":
+      "Hakuna migogoro inayolingana na vichujio vya sasa vya kuzingatia.",
+    "transfer.resetFocusFilters": "Weka upya vichujio vya kuzingatia",
     "transfer.reviewUnresolvedOnly": "Ambazo hazijatatuliwa tu",
     "transfer.reviewSelectedOnly": "Zilizochaguliwa tu",
     "transfer.reviewAllConflicts": "Migongano yote",
@@ -1207,6 +1309,25 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.useIncomingFile": "Incoming file लें",
     "transfer.bulkHybridAttachmentHint":
       "File-level bulk actions इस group में सिर्फ eligible attachment conflicts पर लागू होते हैं.",
+    "transfer.focusFiltersTitle": "फोकस फिल्टर",
+    "transfer.focusFiltersGuidance":
+      "Entity type या attachment capability के आधार पर मौजूदा review queue को सीमित करें, बिना pending retry payload बदले.",
+    "transfer.entityFilterLabel": "एंटिटी प्रकार",
+    "transfer.entityFilterAll": "सभी एंटिटी प्रकार",
+    "transfer.attachmentFilterLabel": "अटैचमेंट क्षमता",
+    "transfer.attachmentFilterAll": "सभी conflict capacities",
+    "transfer.attachmentFilterAny": "कोई भी attachment conflict",
+    "transfer.attachmentFilterLocal":
+      "Local attachment actions उपलब्ध",
+    "transfer.attachmentFilterIncoming":
+      "Incoming attachment actions उपलब्ध",
+    "transfer.attachmentFilterCompare":
+      "दोनों attachment versions उपलब्ध",
+    "transfer.attachmentFilterHybrid":
+      "Hybrid file actions उपलब्ध",
+    "transfer.focusFilterEmpty":
+      "मौजूदा focus filters से मेल खाने वाला कोई conflict नहीं है।",
+    "transfer.resetFocusFilters": "फोकस फिल्टर रीसेट करें",
     "transfer.reviewUnresolvedOnly": "सिर्फ unresolved",
     "transfer.reviewSelectedOnly": "सिर्फ selected",
     "transfer.reviewAllConflicts": "सभी conflicts",

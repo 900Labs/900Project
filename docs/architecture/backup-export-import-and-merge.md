@@ -244,6 +244,25 @@ This is the first concrete step from "sync-ready" architecture toward real multi
   - use incoming
 - Selected conflicts also show their chosen action inline, which makes the selected-only queue easier to scan without introducing any backend review session state or a second temporary selection model.
 
+## Sprint 34 Extension: Import Review Focus Filters
+
+- Import review can now narrow the visible queue on two frontend-derived axes in addition to the existing visibility modes:
+  - entity type
+  - attachment-specific review capabilities
+- These filters stay shell-local and are computed entirely from the reviewed conflict payload plus the current `importResolutionSelections` map.
+- The filter layer does not add:
+  - backend review cursors
+  - persisted temporary review state
+  - a second retry payload shape
+- Attachment capability filters are intentionally bounded to capabilities the shell already exposes from the current payload, such as:
+  - attachment-conflict-only review
+  - local attachment actions
+  - incoming attachment actions
+  - compare-ready attachment conflicts
+  - hybrid-file-resolution-eligible attachment conflicts
+- Group counts and selected-resolution audit behavior still derive from the same underlying conflict list.
+- Reason-level apply and clear actions now operate on the current focus-filtered slice of that reason bucket. In `unresolved` mode that still lets a maintainer clear or replace hidden selected records inside the same focus slice, but it no longer mutates records outside the active entity/capability filters.
+
 ## Follow-on Work
 
 - Future sync and bundle work should keep the same local-only table boundary and avoid collapsing temporary local state into portable history.

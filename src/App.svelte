@@ -124,7 +124,13 @@
     type SupportedLocale,
   } from "./lib/i18n";
   import {
+    buildImportConflictAttachmentCapabilityOptions,
+    buildImportConflictEntityTypeOptions,
     buildImportConflictGroups,
+    countVisibleImportConflicts,
+    filterImportConflictsByFocus,
+    type ImportConflictGroup,
+    type ImportConflictAttachmentCapabilityFilter,
     type ImportConflictVisibilityMode,
   } from "./lib/import-conflicts";
   import {
@@ -305,9 +311,16 @@
   let lastImportResult: ImportProjectBundleResult | null = null;
   let importResolutionSelections: ImportResolutionSelections = {};
   let importConflictVisibilityMode: ImportConflictVisibilityMode = "unresolved";
+  let importConflictEntityTypeFilter = "all";
+  let importConflictAttachmentCapabilityFilter: ImportConflictAttachmentCapabilityFilter =
+    "all";
+  let importConflictEntityTypeOptions = buildImportConflictEntityTypeOptions([]);
+  let importConflictAttachmentCapabilityOptions =
+    buildImportConflictAttachmentCapabilityOptions([]);
   let importConflictGroups = buildImportConflictGroups([]);
   let pendingImportResolutions: ImportConflictResolution[] = [];
   let resolvedImportConflictCount = 0;
+  let queuedImportConflictCount = 0;
   let visibleImportConflictCount = 0;
   let selectedImportResolutionStrategies = summarizeSelectedResolutionStrategies(
     [],
@@ -491,6 +504,42 @@
           ?.completed_total ?? 0)
       : 0;
   $: importConflictGroups = buildImportConflictGroups(
+    lastImportResult?.conflicts ?? [],
+    importResolutionSelections,
+    importConflictVisibilityMode,
+    {
+      entityType: importConflictEntityTypeFilter,
+      attachmentCapability: importConflictAttachmentCapabilityFilter,
+    },
+  );
+  $: importConflictEntityTypeOptions = buildImportConflictEntityTypeOptions(
+    lastImportResult?.conflicts ?? [],
+    importResolutionSelections,
+    importConflictVisibilityMode,
+    {
+      entityType: "all",
+      attachmentCapability: importConflictAttachmentCapabilityFilter,
+    },
+  );
+  $: if (
+    importConflictEntityTypeFilter !== "all" &&
+    !importConflictEntityTypeOptions.some(
+      (option) => option.value === importConflictEntityTypeFilter,
+    )
+  ) {
+    importConflictEntityTypeFilter = "all";
+  }
+  $: importConflictAttachmentCapabilityOptions =
+    buildImportConflictAttachmentCapabilityOptions(
+      lastImportResult?.conflicts ?? [],
+      importResolutionSelections,
+      importConflictVisibilityMode,
+      {
+        entityType: importConflictEntityTypeFilter,
+        attachmentCapability: "all",
+      },
+    );
+  $: queuedImportConflictCount = countVisibleImportConflicts(
     lastImportResult?.conflicts ?? [],
     importResolutionSelections,
     importConflictVisibilityMode,
@@ -1660,6 +1709,7 @@
       });
       importResolutionSelections = {};
       importConflictVisibilityMode = "unresolved";
+      handleResetImportFocusFilters();
       resetImportConflictPreviewState();
       await refreshWorkspaceData();
     });
@@ -1687,6 +1737,7 @@
       });
       resetImportConflictPreviewState();
       importConflictVisibilityMode = "unresolved";
+      handleResetImportFocusFilters();
       importResolutionSelections =
         lastImportResult.conflicts.length === 0
           ? {}
@@ -1709,13 +1760,13 @@
   }
 
   function handleApplyResolutionGroup(
-    reason: string,
+    group: ImportConflictGroup,
     strategy: ImportConflictResolutionStrategy,
   ) {
     importResolutionSelections = applyResolutionToReason(
-      lastImportResult?.conflicts ?? [],
+      focusScopedReasonConflicts(group.reason),
       importResolutionSelections,
-      reason,
+      group.reason,
       strategy,
     );
   }
@@ -1727,16 +1778,21 @@
     );
   }
 
-  function handleClearResolutionGroup(reason: string) {
+  function handleClearResolutionGroup(group: ImportConflictGroup) {
     importResolutionSelections = clearResolutionForReason(
-      lastImportResult?.conflicts ?? [],
+      focusScopedReasonConflicts(group.reason),
       importResolutionSelections,
-      reason,
+      group.reason,
     );
   }
 
   function handleResetImportSelections() {
     importResolutionSelections = {};
+  }
+
+  function handleResetImportFocusFilters() {
+    importConflictEntityTypeFilter = "all";
+    importConflictAttachmentCapabilityFilter = "all";
   }
 
   function canFocusImportConflict(conflict: ConflictSummary) {
@@ -1979,6 +2035,7 @@
     lastImportResult = null;
     importResolutionSelections = {};
     importConflictVisibilityMode = "unresolved";
+    handleResetImportFocusFilters();
     resetImportConflictPreviewState();
   }
 
@@ -2249,6 +2306,71 @@
       default:
         return t("transfer.useIncoming");
     }
+  }
+
+  function importConflictEntityTypeFilterLabel(value: string) {
+    if (value === "all") {
+      return t("transfer.entityFilterAll");
+    }
+
+    return translateImportConflictEntityType(currentLocale, value);
+  }
+
+  function importConflictAttachmentCapabilityFilterLabel(
+    value: ImportConflictAttachmentCapabilityFilter,
+  ) {
+    switch (value) {
+      case "attachments_only":
+        return t("transfer.attachmentFilterAny");
+      case "local_attachment_actions":
+        return t("transfer.attachmentFilterLocal");
+      case "incoming_attachment_actions":
+        return t("transfer.attachmentFilterIncoming");
+      case "compare_available":
+        return t("transfer.attachmentFilterCompare");
+      case "hybrid_file_actions":
+        return t("transfer.attachmentFilterHybrid");
+      case "all":
+      default:
+        return t("transfer.attachmentFilterAll");
+    }
+  }
+
+  function hasImportConflictFocusFilters() {
+    return (
+      importConflictEntityTypeFilter !== "all" ||
+      importConflictAttachmentCapabilityFilter !== "all"
+    );
+  }
+
+  function currentImportConflictFocusFilters() {
+    return {
+      entityType: importConflictEntityTypeFilter,
+      attachmentCapability: importConflictAttachmentCapabilityFilter,
+    };
+  }
+
+  function focusScopedReasonConflicts(reason: string) {
+    return filterImportConflictsByFocus(
+      (lastImportResult?.conflicts ?? []).filter(
+        (conflict) => conflict.reason === reason,
+      ),
+      currentImportConflictFocusFilters(),
+    );
+  }
+
+  function focusScopedResolvedGroupCount(group: ImportConflictGroup) {
+    return countResolvedConflicts(
+      focusScopedReasonConflicts(group.reason),
+      importResolutionSelections,
+    );
+  }
+
+  function focusScopedUnresolvedGroupCount(group: ImportConflictGroup) {
+    return (
+      focusScopedReasonConflicts(group.reason).length -
+      focusScopedResolvedGroupCount(group)
+    );
   }
 
   function formatBytes(value: number) {
@@ -4546,7 +4668,81 @@
                   </div>
                 </section>
               {/if}
-              {#if importConflictVisibilityMode !== "all" &&
+              <section class="selection-audit">
+                <div class="report-card-header">
+                  <div>
+                    <strong>{t("transfer.focusFiltersTitle")}</strong>
+                    <p class="panel-note">
+                      {t("transfer.focusFiltersGuidance")}
+                    </p>
+                  </div>
+                  <div class="row-actions">
+                    <span class="task-chip">
+                      {formatLocalizedNumber(
+                        visibleImportConflictCount,
+                      )} / {formatLocalizedNumber(queuedImportConflictCount)}
+                    </span>
+                    <button
+                      class="secondary-button"
+                      type="button"
+                      disabled={!hasImportConflictFocusFilters()}
+                      on:click={handleResetImportFocusFilters}
+                    >
+                      {t("transfer.resetFocusFilters")}
+                    </button>
+                  </div>
+                </div>
+                <div class="two-up">
+                  <label>
+                    {t("transfer.entityFilterLabel")}
+                    <select bind:value={importConflictEntityTypeFilter}>
+                      {#each importConflictEntityTypeOptions as option (option.value)}
+                        <option value={option.value}>
+                          {importConflictEntityTypeFilterLabel(option.value)} ({formatLocalizedNumber(
+                            option.count,
+                          )})
+                        </option>
+                      {/each}
+                    </select>
+                  </label>
+                  <label>
+                    {t("transfer.attachmentFilterLabel")}
+                    <select bind:value={importConflictAttachmentCapabilityFilter}>
+                      {#each importConflictAttachmentCapabilityOptions as option (option.value)}
+                        <option value={option.value}>
+                          {importConflictAttachmentCapabilityFilterLabel(
+                            option.value,
+                          )} ({formatLocalizedNumber(option.count)})
+                        </option>
+                      {/each}
+                    </select>
+                  </label>
+                </div>
+              </section>
+              {#if queuedImportConflictCount > 0 &&
+              visibleImportConflictCount === 0}
+                <section class="conflict-group">
+                  <p class="panel-note">
+                    {t("transfer.focusFilterEmpty")}
+                  </p>
+                  <div class="row-actions">
+                    <button
+                      class="secondary-button"
+                      type="button"
+                      on:click={handleResetImportFocusFilters}
+                    >
+                      {t("transfer.resetFocusFilters")}
+                    </button>
+                    <button
+                      class="secondary-button"
+                      type="button"
+                      on:click={() => (importConflictVisibilityMode = "all")}
+                    >
+                      {t("transfer.reviewAllConflicts")}
+                    </button>
+                  </div>
+                </section>
+              {:else if importConflictVisibilityMode !== "all" &&
               visibleImportConflictCount === 0}
                 <section class="conflict-group">
                   <p class="panel-note">
@@ -4612,11 +4808,21 @@
                           )}
                         </p>
                         <p class="panel-note">
-                          {formatLocalizedNumber(group.unresolvedCount)} {t(
+                          {formatLocalizedNumber(
+                            hasImportConflictFocusFilters()
+                              ? focusScopedUnresolvedGroupCount(group)
+                              : group.unresolvedCount,
+                          )} {t(
                             "transfer.unresolvedInGroup",
                           )}
-                          {#if group.resolvedCount > 0}
-                            · {formatLocalizedNumber(group.resolvedCount)} {t(
+                          {#if (hasImportConflictFocusFilters()
+                            ? focusScopedResolvedGroupCount(group)
+                            : group.resolvedCount) > 0}
+                            · {formatLocalizedNumber(
+                              hasImportConflictFocusFilters()
+                                ? focusScopedResolvedGroupCount(group)
+                                : group.resolvedCount,
+                            )} {t(
                               "transfer.selectedInGroup",
                             )}
                           {/if}
@@ -4641,9 +4847,10 @@
                         <button
                           class="secondary-button"
                           type="button"
-                          disabled={group.resolvedCount === 0 || loading}
-                          on:click={() =>
-                            handleClearResolutionGroup(group.reason)}
+                          disabled={(hasImportConflictFocusFilters()
+                            ? focusScopedResolvedGroupCount(group)
+                            : group.resolvedCount) === 0 || loading}
+                          on:click={() => handleClearResolutionGroup(group)}
                         >
                           {t("transfer.clearGroupSelections")}
                         </button>
@@ -4653,7 +4860,7 @@
                             type="button"
                             on:click={() =>
                               handleApplyResolutionGroup(
-                                group.reason,
+                                group,
                                 "keep_local",
                               )}
                           >
@@ -4665,7 +4872,7 @@
                               type="button"
                               on:click={() =>
                                 handleApplyResolutionGroup(
-                                  group.reason,
+                                  group,
                                   "keep_local_file",
                                 )}
                             >
@@ -4676,7 +4883,7 @@
                               type="button"
                               on:click={() =>
                                 handleApplyResolutionGroup(
-                                  group.reason,
+                                  group,
                                   "use_incoming_file",
                                 )}
                             >
@@ -4684,14 +4891,14 @@
                             </button>
                           {/if}
                           <button
-                            class="secondary-button"
-                            type="button"
-                            on:click={() =>
-                              handleApplyResolutionGroup(
-                                group.reason,
-                                "use_incoming",
-                              )}
-                          >
+                          class="secondary-button"
+                          type="button"
+                          on:click={() =>
+                            handleApplyResolutionGroup(
+                              group,
+                              "use_incoming",
+                            )}
+                        >
                             {t("transfer.useIncoming")}
                           </button>
                         {/if}
