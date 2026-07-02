@@ -238,6 +238,7 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 
 ## Sprint 33 Import Selection Audit Summary
 
-- Once the shell offers a selected-only review queue, the pending retry payload still needs a non-button audit surface. Strategy summary chips and per-conflict selected-action labels make the chosen payload much easier to scan than relying on segmented button state alone.
-- Keep payload audit UI derived from the same `importResolutionSelections` map that builds the backend retry request. If the summary is computed from anything else, the review surface can drift away from what Rust will actually receive.
-- When the primary checkout is damaged by `compressed,dataless` files inside both `.git` and the worktree, a fresh temp clone is a safer sprint vehicle than trying to force in-place repair mid-sprint. Preserve the damaged metadata, document the exception, and keep the actual feature work on the healthy clone.
+- Import audit summaries must be derived from the same `importResolutionSelections` map and `buildImportConflictResolutions(...)` helper that drive the backend retry payload. A second summary-only state model would drift quickly and make the audit view untrustworthy.
+- A fixed strategy audit order makes selected review easier to scan across large conflict sets. The stable order here is `keep_local`, `keep_local_file`, `use_incoming_file`, then `use_incoming`.
+- When the primary checkout's Git metadata is damaged but the working tree content is still readable, continue sprint execution from a healthy temp clone and document the exception instead of forcing risky in-place `.git` repair.
+- `svelte-check` and `vite build` still surface the pre-existing self-closing `<iframe />` warnings in `src/App.svelte`. Treat them as repo baseline warnings unless a sprint is explicitly cleaning up that markup.

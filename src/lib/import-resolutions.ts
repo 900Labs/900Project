@@ -6,12 +6,12 @@ import type {
 } from "./types";
 
 export type ImportResolutionSelections = Record<string, ImportConflictResolutionStrategy>;
-export interface ImportResolutionStrategySummary {
+export interface SelectedResolutionStrategySummary {
   strategy: ImportConflictResolutionStrategy;
   count: number;
 }
 
-const STRATEGY_ORDER: ImportConflictResolutionStrategy[] = [
+const STRATEGY_SUMMARY_ORDER: ImportConflictResolutionStrategy[] = [
   "keep_local",
   "keep_local_file",
   "use_incoming_file",
@@ -59,21 +59,16 @@ export function countResolvedConflicts(
 export function summarizeSelectedResolutionStrategies(
   conflicts: ConflictSummary[],
   selections: ImportResolutionSelections
-): ImportResolutionStrategySummary[] {
+): SelectedResolutionStrategySummary[] {
   const counts = new Map<ImportConflictResolutionStrategy, number>();
 
-  for (const conflict of conflicts) {
-    const strategy = selections[conflictResolutionKey(conflict)];
-    if (!strategy) {
-      continue;
-    }
-
-    counts.set(strategy, (counts.get(strategy) ?? 0) + 1);
+  for (const resolution of buildImportConflictResolutions(conflicts, selections)) {
+    counts.set(resolution.strategy, (counts.get(resolution.strategy) ?? 0) + 1);
   }
 
-  return STRATEGY_ORDER.flatMap((strategy) => {
-    const count = counts.get(strategy);
-    return count ? [{ strategy, count }] : [];
+  return STRATEGY_SUMMARY_ORDER.flatMap((strategy) => {
+    const count = counts.get(strategy) ?? 0;
+    return count > 0 ? [{ strategy, count }] : [];
   });
 }
 

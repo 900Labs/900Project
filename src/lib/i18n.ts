@@ -128,6 +128,8 @@ type MessageKey =
   | "transfer.resolutionProgress"
   | "transfer.resolutionReady"
   | "transfer.resolutionPending"
+  | "transfer.selectionAuditTitle"
+  | "transfer.selectionAuditGuidance"
   | "transfer.localVersion"
   | "transfer.incomingVersion"
   | "transfer.viewDetails"
@@ -311,6 +313,9 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "All conflicts have a selected action. Retry the import to apply them together.",
     "transfer.resolutionPending":
       "Select one action for each conflict before retrying the import.",
+    "transfer.selectionAuditTitle": "Pending retry payload",
+    "transfer.selectionAuditGuidance":
+      "This strategy summary is derived from the same explicit selections that will be sent back with the retry request.",
     "transfer.localVersion": "local",
     "transfer.incomingVersion": "incoming",
     "transfer.viewDetails": "View conflict details",
@@ -491,6 +496,9 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "Tous les conflits ont une action choisie. Relancez l'import pour les appliquer ensemble.",
     "transfer.resolutionPending":
       "Choisissez une action pour chaque conflit avant de relancer l'import.",
+    "transfer.selectionAuditTitle": "Charge utile du nouvel essai",
+    "transfer.selectionAuditGuidance":
+      "Ce resume par strategie est derive des memes choix explicites qui seront renvoyes avec la nouvelle tentative.",
     "transfer.localVersion": "locale",
     "transfer.incomingVersion": "entrante",
     "transfer.viewDetails": "Voir les details du conflit",
@@ -673,6 +681,9 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "Todos los conflictos tienen una accion elegida. Reintenta la importacion para aplicarlas juntas.",
     "transfer.resolutionPending":
       "Elige una accion para cada conflicto antes de reintentar la importacion.",
+    "transfer.selectionAuditTitle": "Carga pendiente del reintento",
+    "transfer.selectionAuditGuidance":
+      "Este resumen por estrategia se deriva de las mismas selecciones explicitas que se enviaran con el reintento.",
     "transfer.localVersion": "local",
     "transfer.incomingVersion": "entrante",
     "transfer.viewDetails": "Ver detalles del conflicto",
@@ -850,6 +861,9 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.resolutionReady":
       "كل التعارضات لها اجراء محدد. اعد الاستيراد لتطبيقها معا.",
     "transfer.resolutionPending": "اختر اجراء لكل تعارض قبل اعادة الاستيراد.",
+    "transfer.selectionAuditTitle": "حمولة اعادة المحاولة المعلقة",
+    "transfer.selectionAuditGuidance":
+      "هذا الملخص حسب الاستراتيجية مشتق من نفس الاختيارات الصريحة التي سترسل مع طلب اعادة المحاولة.",
     "transfer.localVersion": "المحلي",
     "transfer.incomingVersion": "الوارد",
     "transfer.viewDetails": "عرض تفاصيل التعارض",
@@ -1029,6 +1043,9 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "Migongano yote ina hatua iliyochaguliwa. Rudia uingizaji ili kuzitumia pamoja.",
     "transfer.resolutionPending":
       "Chagua hatua moja kwa kila mgongano kabla ya kurudia uingizaji.",
+    "transfer.selectionAuditTitle": "Mzigo wa marudio unaosubiri",
+    "transfer.selectionAuditGuidance":
+      "Muhtasari huu wa mikakati umetokana na chaguo zilezile wazi zitakazotumwa pamoja na ombi la kurudia.",
     "transfer.localVersion": "ya hapa",
     "transfer.incomingVersion": "inayoingia",
     "transfer.viewDetails": "Angalia maelezo ya mgongano",
@@ -1208,6 +1225,9 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "सभी conflicts के लिए action चुन लिया गया है। उन्हें साथ में apply करने के लिए import दोबारा चलाएं।",
     "transfer.resolutionPending":
       "Import दोबारा चलाने से पहले हर conflict के लिए एक action चुनिए।",
+    "transfer.selectionAuditTitle": "Pending retry payload",
+    "transfer.selectionAuditGuidance":
+      "यह strategy summary उन्हीं explicit selections से निकाला गया है जो retry request के साथ भेजे जाएंगे।",
     "transfer.localVersion": "स्थानीय",
     "transfer.incomingVersion": "आगमन",
     "transfer.viewDetails": "संघर्ष विवरण देखें",

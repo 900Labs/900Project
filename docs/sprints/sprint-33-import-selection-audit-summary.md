@@ -2,38 +2,33 @@
 
 ## Goal
 
-Make the pending import retry payload easier to audit by showing selected strategy counts and per-conflict selected-action labels in the shell, without changing the backend merge contract or introducing review-session state.
+Extend the selected-only import review flow so maintainers can audit the pending retry payload faster, without changing the backend merge contract or introducing any review-session state on the Rust side.
 
-## Delivered
+## What Changed
 
-- Extended `src/lib/import-resolutions.ts` with a summary helper that counts selected retry strategies in a stable audit order.
-- Added regression coverage in `src/lib/import-resolutions.test.ts` for the new strategy-summary helper.
+- Added `summarizeSelectedResolutionStrategies(...)` in `src/lib/import-resolutions.ts` so the shell can summarize selected retry actions by strategy from the same helper path that already builds the backend retry payload.
+- Added regression coverage in `src/lib/import-resolutions.test.ts` for the stable strategy summary order.
 - Updated `src/App.svelte` so import review now shows:
-  - a summary chip row for the currently selected retry payload
-  - a per-conflict selected-action chip that stays visible while reviewing the queue
-- Updated README, architecture docs, sprint notes, and `LEARNINGS.md`.
+  - strategy summary chips for the pending retry payload
+  - per-conflict selected-action badges that stay visible while scanning grouped or selected-only queues
+- Updated `src/app.css` with a dedicated audit-summary card style that stays visually aligned with the existing conflict-review surfaces.
+- Added locale coverage and assertions for the audit-summary copy in `src/lib/i18n.ts` and `src/lib/i18n.test.ts`.
+- Added a new post-v1.1 roadmap at `docs/roadmaps/post-v1.1-polish.md` so follow-on polish work is explicit for community maintainers instead of living only in chat history.
 
 ## Validation
 
-- Passed:
-  - `npm exec --yes pnpm@10.6.2 install --frozen-lockfile`
-  - `./node_modules/.bin/vitest run src/lib/import-resolutions.test.ts src/lib/i18n.test.ts`
-  - `./node_modules/.bin/eslint src/lib/import-resolutions.ts src/lib/import-resolutions.test.ts src/lib/i18n.ts src/lib/i18n.test.ts`
-  - `./node_modules/.bin/svelte-check --tsconfig ./tsconfig.json`
-  - `./node_modules/.bin/vite build`
-  - `git diff --check`
-- Baseline repo lint issue, not introduced by this sprint:
-  - `./node_modules/.bin/eslint src/App.svelte src/lib/import-resolutions.ts src/lib/import-resolutions.test.ts src/lib/i18n.ts src/lib/i18n.test.ts`
-  - The run reports the existing repo-wide `svelte/require-each-key` errors in `src/App.svelte`.
+- `npm exec --yes pnpm@10.6.2 install --frozen-lockfile`
+- `./node_modules/.bin/vitest run src/lib/import-resolutions.test.ts src/lib/i18n.test.ts`
+- `./node_modules/.bin/eslint src/lib/import-resolutions.ts src/lib/import-resolutions.test.ts src/lib/i18n.ts src/lib/i18n.test.ts`
+- `CARGO_TARGET_DIR=/tmp/900project-postpolish-cargo ./scripts/verify-local.sh`
+- `git diff --check`
 
-## Validation Notes
+## Notes
 
-- Sprint 33 started after Sprint 32 PR `#31` merged at `2026-06-23T22:27:52Z`.
-- The matching post-merge `main` run `28061362790` had already cleared `Frontend` and `Rust`, while `Tauri Smoke` was still running. The equivalent PR `Tauri Smoke` for Sprint 32 had already passed at `2026-06-23T22:00:53Z`, so this sprint began under the same documented wait-first exception pattern used in earlier sprints.
-- The original local checkout at `/Users/samirusani/Desktop/Codex/900Labs/900Project` could not serve as a working repo because both `.git` metadata and key source files were flagged `compressed,dataless`, including `src/App.svelte`, `src/lib/i18n.ts`, and `src-tauri/src/db/mod.rs`. Feature work for Sprint 33 is therefore being executed from the healthy temp clone at `/tmp/900project-fresh`, with the damaged Git metadata preserved separately for later repair.
-- `svelte-check` completed with `0 errors` and `5 warnings`, all for pre-existing self-closing `<iframe />` warnings in `src/App.svelte`.
+- This sprint was executed from a healthy temp clone because the primary checkout's Git metadata at the original workspace path was not safe to branch from. The working tree content remained usable for reading, but sprint execution moved to the clean clone instead of attempting in-place Git repair.
+- `svelte-check` and `vite build` still emit the existing self-closing `<iframe />` warnings from `src/App.svelte`. They remain non-blocking baseline warnings and were not introduced by Sprint 33.
 
 ## Follow-on Work
 
-- The retry payload is now easier to audit, but the review model still stays entirely frontend-derived. There is still no backend review session, partial-write merge mode, or persisted per-user review cursor.
-- If future post-v1.1 merge work adds richer repair workflows, keep deciding carefully whether they belong in the reviewed resolution payload or should remain explicit post-import fixes.
+- Sprint 34 keeps the same reviewed retry payload model and focuses next on maintainer-side filtering for large import-conflict sets.
+- Future import-review polish should continue to derive summary and filtering behavior from the same explicit selection map instead of introducing temporary backend state.

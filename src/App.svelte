@@ -308,11 +308,11 @@
   let importConflictGroups = buildImportConflictGroups([]);
   let pendingImportResolutions: ImportConflictResolution[] = [];
   let resolvedImportConflictCount = 0;
-  let importResolutionStrategySummaries = summarizeSelectedResolutionStrategies(
+  let visibleImportConflictCount = 0;
+  let selectedImportResolutionStrategies = summarizeSelectedResolutionStrategies(
     [],
     {},
   );
-  let visibleImportConflictCount = 0;
   let expandedConflictLocalPreviewId = "";
   let expandedConflictIncomingPreviewId = "";
   let conflictLocalPreviewLoadingId = "";
@@ -507,7 +507,7 @@
     lastImportResult?.conflicts ?? [],
     importResolutionSelections,
   );
-  $: importResolutionStrategySummaries = summarizeSelectedResolutionStrategies(
+  $: selectedImportResolutionStrategies = summarizeSelectedResolutionStrategies(
     lastImportResult?.conflicts ?? [],
     importResolutionSelections,
   );
@@ -2214,21 +2214,6 @@
     return `${t("transfer.localVersion")} ${localOperation} ${conflict.local_version ?? t("common.none")} / ${t("transfer.incomingVersion")} ${incomingOperation} ${conflict.incoming_version}`;
   }
 
-  function importResolutionStrategyLabel(
-    strategy: ImportConflictResolutionStrategy,
-  ) {
-    if (strategy === "keep_local") {
-      return t("transfer.keepLocal");
-    }
-    if (strategy === "keep_local_file") {
-      return t("transfer.keepLocalFile");
-    }
-    if (strategy === "use_incoming_file") {
-      return t("transfer.useIncomingFile");
-    }
-    return t("transfer.useIncoming");
-  }
-
   function formatImportConflictFieldValue(
     value: string | null,
     operation: string | null,
@@ -2248,6 +2233,22 @@
       diff.field,
       diff.label,
     );
+  }
+
+  function formatImportResolutionStrategyLabel(
+    strategy: ImportConflictResolutionStrategy,
+  ) {
+    switch (strategy) {
+      case "keep_local":
+        return t("transfer.keepLocal");
+      case "keep_local_file":
+        return t("transfer.keepLocalFile");
+      case "use_incoming_file":
+        return t("transfer.useIncomingFile");
+      case "use_incoming":
+      default:
+        return t("transfer.useIncoming");
+    }
   }
 
   function formatBytes(value: number) {
@@ -4473,16 +4474,6 @@
                       {t("transfer.resolutionPending")}
                     {/if}
                   </p>
-                  {#if importResolutionStrategySummaries.length > 0}
-                    <div class="attachment-compare-fields">
-                      {#each importResolutionStrategySummaries as summary}
-                        <span class="task-chip"
-                          >{formatLocalizedNumber(summary.count)}
-                          {importResolutionStrategyLabel(summary.strategy)}</span
-                        >
-                      {/each}
-                    </div>
-                  {/if}
                 </div>
                 <div class="row-actions">
                   <div class="segmented">
@@ -4536,6 +4527,25 @@
                   </button>
                 </div>
               </div>
+              {#if selectedImportResolutionStrategies.length > 0}
+                <section class="selection-audit">
+                  <div>
+                    <strong>{t("transfer.selectionAuditTitle")}</strong>
+                    <p class="panel-note">
+                      {t("transfer.selectionAuditGuidance")}
+                    </p>
+                  </div>
+                  <div class="selection-audit-chips">
+                    {#each selectedImportResolutionStrategies as summary (summary.strategy)}
+                      <span class="task-chip">
+                        {formatLocalizedNumber(summary.count)} {formatImportResolutionStrategyLabel(
+                          summary.strategy,
+                        )}
+                      </span>
+                    {/each}
+                  </div>
+                </section>
+              {/if}
               {#if importConflictVisibilityMode !== "all" &&
               visibleImportConflictCount === 0}
                 <section class="conflict-group">
@@ -4689,9 +4699,10 @@
                     </div>
                     <div class="task-list compact">
                       {#each group.conflicts as conflict}
-                        {@const selectedStrategy = importResolutionSelections[
-                          conflictResolutionKey(conflict)
-                        ]}
+                        {@const selectedStrategy =
+                          importResolutionSelections[
+                            conflictResolutionKey(conflict)
+                          ]}
                         <div class="conflict-item">
                           <div class="task-row">
                             <div class="task-primary">
@@ -4711,11 +4722,11 @@
                               <p>{formatImportConflictVersions(conflict)}</p>
                               {#if selectedStrategy}
                                 <p class="task-meta">
-                                  <span class="task-chip"
-                                    >{importResolutionStrategyLabel(
+                                  <span class="task-chip">
+                                    {formatImportResolutionStrategyLabel(
                                       selectedStrategy,
-                                    )}</span
-                                  >
+                                    )}
+                                  </span>
                                 </p>
                               {/if}
                             </div>

@@ -234,15 +234,18 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 - In selected-only mode, each reason group shows only the conflicts that currently contribute to the pending retry payload, while still surfacing the group's total conflict count for context.
 - Selected-only group toolbars keep clear/reset affordances available, but reason-level bulk apply controls stay out of that audit mode because they operate on the full reason bucket.
 
-## Sprint 33 Extension: Resolution Audit Summary
+## Sprint 33 Extension: Import Selection Audit Summary
 
-- Import review now mirrors the pending retry payload back into the shell in two lightweight ways:
-  - a strategy summary that counts how many selected conflicts will retry as `Keep local`, `Keep local file`, `Use incoming file`, or `Use incoming`
-  - a per-conflict selected-action chip that stays visible even when the user is scanning the selected-only queue quickly
-- These audit cues are still frontend-derived from the same `importResolutionSelections` map used to build the final retry payload. They do not add backend state, partial-write behavior, or another resolution shape.
+- Import review now derives a stable strategy summary from the same explicit per-conflict selections that build the backend retry payload.
+- The audit summary keeps one fixed strategy order:
+  - keep local
+  - keep local file
+  - use incoming file
+  - use incoming
+- Selected conflicts also show their chosen action inline, which makes the selected-only queue easier to scan without introducing any backend review session state or a second temporary selection model.
 
 ## Follow-on Work
 
 - Future sync and bundle work should keep the same local-only table boundary and avoid collapsing temporary local state into portable history.
 - Sprint 18 intentionally resolves the current bundle against the local workspace. It does not yet create a full cross-device merge lineage that would automatically propagate the same decision into future divergent bundles from another device.
-- Attachment-aware merge decisions remain intentionally bounded. Sprint 30 through Sprint 33 improve the review queue around the existing strategies; they do not open arbitrary per-field mixing across entities.
+- Attachment-aware merge decisions remain intentionally bounded. Sprint 30 through Sprint 32 improve the review queue around the existing strategies; they do not open arbitrary per-field mixing across entities.

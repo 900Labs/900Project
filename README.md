@@ -64,7 +64,7 @@ The repository is in active delivery and has completed the Sprint 33 import sele
 47. Unresolved-first import conflict review that can hide already-selected conflicts, collapse fully resolved reason groups, and switch back to the full review queue without changing the explicit per-conflict resolution payload.
 48. Reversible import-review selections that can clear one conflict, one reason group, or the whole reviewed selection set without closing the current report or widening the backend merge contract.
 49. A selected-only import review queue that isolates already-chosen conflicts and reason groups so maintainers can audit the exact retry payload without introducing backend session state or a second resolution contract.
-50. A resolution-audit summary that shows the pending retry payload by selected strategy and mirrors each selected action back onto the conflicted record itself, so review does not depend on button state alone.
+50. Strategy summary chips plus per-conflict selected-action badges that make the pending import retry payload auditable at a glance, still derived from the same explicit resolution map and retry payload builder.
 
 ## Core Decisions Already Locked
 
@@ -110,6 +110,7 @@ The repository is in active delivery and has completed the Sprint 33 import sele
 - [Reporting and calendar architecture](docs/architecture/reporting-and-calendar.md)
 - [Attachments and globalization architecture](docs/architecture/attachments-and-globalization.md)
 - [Repository layout](docs/architecture/repo-layout.md)
+- [Post-v1.1 polish roadmap](docs/roadmaps/post-v1.1-polish.md)
 - [Local validation notes](docs/process/local-validation.md)
 - [Release process](docs/process/release.md)
 - [Sprint workflow](docs/process/sprint-workflow.md)
@@ -151,7 +152,7 @@ The repository is in active delivery and has completed the Sprint 33 import sele
 
 ## Near-Term Milestones
 
-- Post-v1.1 polish: the first maintainer-verified notarized macOS release run on top of the new publish-asset verification layer, plus any future attachment-aware merge decisions beyond the current hybrid file choices, grouped file-level bulk actions, unresolved-first and selected-only review queues, reversible review selections, reviewed compare surface, and any richer post-import repair flows that still avoid widening the reviewed resolution contract prematurely.
+- Post-v1.1 polish now has an explicit roadmap in [docs/roadmaps/post-v1.1-polish.md](docs/roadmaps/post-v1.1-polish.md), starting with import-review audit ergonomics and then moving into release-operability work and bounded attachment-preview polish.
 
 ## Delivery Workflow
 
