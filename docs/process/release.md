@@ -161,6 +161,7 @@ Recommended GitHub Actions setup:
 ## Known Release Gaps
 
 - The updater client is now wired into the app runtime, but it only becomes active in builds that embed the public key and updater endpoints. Unsigned/dev builds and the offline Windows installer intentionally remain updater-disabled.
-- The workflow now represents the macOS signing/notarization credential contract, but it still depends on maintainer-provided Apple credentials and a real notarized release rehearsal outside CI.
+- The workflow now represents the macOS signing/notarization credential contract, but it still depends on maintainer-provided Apple credentials and a real notarized release rehearsal outside CI. The first Sprint 36 preflight run on `main` failed immediately in the macOS notarized build step because `APPLE_CERTIFICATE` was not configured.
 - The publish verifier proves structure, checksums, and updater manifest consistency, but it does not replace maintainer-side platform trust checks such as Apple notarization inspection or installer launch smoke tests.
 - The pinned macOS release runner is `macos-15`, which currently produces an arm64 updater target. Universal or Intel-specific macOS release automation would be a separate follow-on slice.
+- Windows release runners need a shell-backed launch path for `node_modules/.bin/tauri.cmd`. The Sprint 36 preflight exposed that `spawnSync(...)` on the `.cmd` file without `shell: true` fails fast and silently on GitHub-hosted Windows runners unless the release helper surfaces the spawn error explicitly.

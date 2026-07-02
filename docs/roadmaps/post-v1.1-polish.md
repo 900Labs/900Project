@@ -95,6 +95,48 @@ These follow-on sprints extend the same philosophy after Sprint 38: tighten main
 - Sprint 41 and Sprint 42 convert release-readiness and scale claims into maintainable evidence instead of one-off maintainer knowledge.
 - Sprint 43 finishes by packaging the current architecture, workflow, and validation discipline into an explicit community handoff set.
 
+## Additional Scope Extension II
+
+These additional scopes continue the same philosophy after Sprint 43: make support, recovery, compatibility, and security boundaries maintainable by the next contributor without introducing a remote-service dependency or a second architecture.
+
+### Sprint 44: Safe Support Bundle and Diagnostics
+
+- Add a maintainer-facing support-bundle export that captures app version, platform, verification summaries, recent repo-owned error metadata, and release/import evidence pointers without copying workspace content or attachment blobs by default.
+- Keep the bundle local-first and redaction-aware. Diagnostic export is for reproducibility, not for silently widening file-system access or creating a telemetry pipeline.
+- Target use case: contributors can attach a deterministic issue artifact for merge, release, or preview bugs without screen-recording the full app state.
+
+### Sprint 45: Workspace Integrity Audit and Repair Drill
+
+- Add a backend-owned integrity audit for dangling task references, dependency cycles, orphaned attachment blobs, timer/task mismatches, and import/replay residue that should never survive a healthy workspace.
+- Keep repair explicit and scoped. Audits may propose repair actions, but no silent auto-healing should rewrite portable state behind the maintainer's back.
+- Target use case: a maintainer can prove whether a reported workspace is structurally sound before debugging higher-level UI behavior.
+
+### Sprint 46: Schema Evolution and Compatibility Matrix
+
+- Add repo-owned compatibility fixtures and docs for workspace schema versions, `.900proj` manifest versions, and upgrade-path expectations across supported desktop releases.
+- Keep compatibility rules explicit and testable. Future sync/mobile work should inherit a documented local contract instead of reverse-engineering which historical bundles still load.
+- Target use case: contributors can change migrations or export/import logic with an auditable compatibility baseline instead of relying on tribal memory.
+
+### Sprint 47: Capability and Secret-Boundary Regression Pack
+
+- Add repeatable checks for Tauri capability scoping, updater-disabled builds, release-secret confinement, and the absence of generic shell/file-path escapes that the product does not need.
+- Keep the checks repo-owned and automation-friendly. This is a regression pack, not a one-time manual audit.
+- Target use case: maintainers can prove that polish or contributor changes did not quietly widen the local attack surface.
+
+### Sprint 48: Maintainer Rotation Drill and Ops Kit
+
+- Add a maintainer rotation drill that exercises issue intake, fixture selection, validation entrypoints, release evidence lookup, and rollback/support decision trees using only repo docs and scripts.
+- Keep the kit public-release-safe and repo-native. A new maintainer should not need private chat history or one machine's shell notes to take over.
+- Target use case: open-source continuity remains real after the initial handoff pack lands, not just aspirational.
+
+## Extension II Sequencing Rationale
+
+- Sprint 44 comes first because reproducible support artifacts reduce the cost of every later audit, repair, and compatibility investigation.
+- Sprint 45 then turns workspace-health debugging into an explicit product-maintenance path before compatibility fixtures start multiplying.
+- Sprint 46 formalizes version evolution once the repo can already explain and validate workspace health.
+- Sprint 47 locks down capability and secret boundaries after the new support and compatibility tooling exists, so the added operability surface does not widen trust assumptions by accident.
+- Sprint 48 closes the loop by proving a fresh maintainer can operate the whole lane using only repo-owned materials.
+
 ## Execution Checkpoints
 
 These checkpoints turn the remaining polish lane into a repeatable maintainer plan instead of a loose backlog.
@@ -152,3 +194,33 @@ These checkpoints turn the remaining polish lane into a repeatable maintainer pl
 - Consolidate architecture maps, sprint continuity notes, validation entrypoints, release decision trees, and issue-triage guidance into one public handoff pack.
 - Make the pack self-sufficient for a new maintainer who has the repo but not the original chat history.
 - Close the polish lane by updating the roadmap and README so future work clearly branches from a documented handoff baseline.
+
+### Sprint 44: Safe Support Bundle and Diagnostics
+
+- Export a deterministic, redacted support bundle that captures release/import/preview evidence without copying live workspace content or attachment blobs by default.
+- Document exactly what the bundle includes, what it excludes, and which fields are safe to attach to a public issue.
+- Keep support-bundle generation backend-owned so the shell does not gain generic path or archive authority.
+
+### Sprint 45: Workspace Integrity Audit and Repair Drill
+
+- Add a read-only integrity audit entrypoint first, then layer explicit repair actions only for findings that can be fixed deterministically.
+- Cover task trees, dependency graphs, attachments, timers, and import residue with backend tests and a maintainer drill doc.
+- Record which findings are repairable, which are report-only, and which should block export/import or release confidence.
+
+### Sprint 46: Schema Evolution and Compatibility Matrix
+
+- Add fixture-backed compatibility checks for historical workspace migrations and `.900proj` bundle manifests.
+- Document supported upgrade paths, unsupported downgrade cases, and the contract for future manifest/schema version bumps.
+- Keep compatibility evidence in repo-owned tests and docs so later contributors do not infer support policy from old release artifacts.
+
+### Sprint 47: Capability and Secret-Boundary Regression Pack
+
+- Add checks that prove Tauri capabilities, updater states, release-secret scoping, and filesystem boundaries remain intentionally narrow.
+- Make regression output easy to review in CI or local maintainer runs instead of burying it in prose-only checklists.
+- Update architecture and release docs whenever a boundary check becomes part of the maintained contract.
+
+### Sprint 48: Maintainer Rotation Drill and Ops Kit
+
+- Run a repo-only maintainer drill that covers issue triage, fixture selection, validation, release evidence lookup, rollback choice, and support-bundle interpretation.
+- Consolidate the resulting scripts, docs, and decision trees into one operations kit that survives contributor turnover.
+- End the extension by refreshing the roadmap and README so the next work lane clearly starts from a verified maintainer-ops baseline.

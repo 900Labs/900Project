@@ -255,3 +255,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Handoff export should stay derived from the same `importResolutionSelections` map and `buildImportConflictResolutions(...)` helper that drive the backend retry payload. Exporting from the currently visible filtered queue would create a second source of truth and make the artifact untrustworthy.
 - For maintainer handoff, a narrow JSON contract is enough: project identity, summary counts, stable strategy summary, and the exact selected per-conflict resolutions with versions and change-log IDs. Do not widen the artifact into preview blobs, full field diffs, or generic bundle metadata just for convenience.
 - On this repo, the authoritative local lint path is still the script-backed `eslint src/lib ...` command that intentionally excludes `src/App.svelte`. Direct ad hoc ESLint runs against `src/App.svelte` currently trip baseline `svelte/require-each-key` findings that are outside Sprint 35 scope, while `svelte-check` remains the meaningful validation signal for the touched Svelte surface.
+
+## Sprint 36 Maintainer-Verified Notarized macOS Release
+
+- The first notarized release preflight should be run against the actual merged `main` code, not only against a local sprint branch name. GitHub workflow dispatch will reject a ref that exists only locally.
+- On GitHub-hosted Windows runners, launching `node_modules/.bin/tauri.cmd` through `spawnSync(...)` without `shell: true` fails immediately and can look like a silent `exit 1` if the release helper ignores `result.error`.
+- The current external blocker for a real notarized macOS release is missing Apple signing material, starting with `APPLE_CERTIFICATE`. The repo can and should fail fast on that contract, but the sprint cannot reach a successful notarized artifact until those secrets exist.
