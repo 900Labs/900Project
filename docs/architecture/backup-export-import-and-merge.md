@@ -234,6 +234,16 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 - In selected-only mode, each reason group shows only the conflicts that currently contribute to the pending retry payload, while still surfacing the group's total conflict count for context.
 - Selected-only group toolbars keep clear/reset affordances available, but reason-level bulk apply controls stay out of that audit mode because they operate on the full reason bucket.
 
+## Sprint 33 Extension: Import Selection Audit Summary
+
+- Import review now derives a stable strategy summary from the same explicit per-conflict selections that build the backend retry payload.
+- The audit summary keeps one fixed strategy order:
+  - keep local
+  - keep local file
+  - use incoming file
+  - use incoming
+- Selected conflicts also show their chosen action inline, which makes the selected-only queue easier to scan without introducing any backend review session state or a second temporary selection model.
+
 ## Follow-on Work
 
 - Future sync and bundle work should keep the same local-only table boundary and avoid collapsing temporary local state into portable history.

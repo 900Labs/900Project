@@ -235,3 +235,10 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Selected-only review is useful only if group context survives the filter. Keep showing visible-versus-total counts so reviewers can audit the retry payload without losing the original scope of each reason group.
 - Selected-only review must not expose reason-level bulk apply actions unless those actions are scoped to the visible selected subset. Otherwise an audit view can accidentally select hidden unresolved conflicts in the same reason group.
 - When a local `git fetch` hangs but the prior sprint branch tree is proven identical to the merged `main` tree, it is reasonable to branch from that verified tree and document the exception explicitly instead of blocking the sprint on transport state.
+
+## Sprint 33 Import Selection Audit Summary
+
+- Import audit summaries must be derived from the same `importResolutionSelections` map and `buildImportConflictResolutions(...)` helper that drive the backend retry payload. A second summary-only state model would drift quickly and make the audit view untrustworthy.
+- A fixed strategy audit order makes selected review easier to scan across large conflict sets. The stable order here is `keep_local`, `keep_local_file`, `use_incoming_file`, then `use_incoming`.
+- When the primary checkout's Git metadata is damaged but the working tree content is still readable, continue sprint execution from a healthy temp clone and document the exception instead of forcing risky in-place `.git` repair.
+- `svelte-check` and `vite build` still surface the pre-existing self-closing `<iframe />` warnings in `src/App.svelte`. Treat them as repo baseline warnings unless a sprint is explicitly cleaning up that markup.

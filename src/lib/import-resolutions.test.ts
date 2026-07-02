@@ -9,6 +9,7 @@ import {
   conflictResolutionKey,
   countResolvedConflicts,
   retainMatchingResolutionSelections,
+  summarizeSelectedResolutionStrategies,
   type ImportResolutionSelections
 } from "./import-resolutions";
 import type { ConflictSummary, ImportConflictResolutionStrategy } from "./types";
@@ -171,6 +172,25 @@ describe("import resolution helpers", () => {
     ).toEqual({
       "tasks:task-2:delete_vs_edit": "use_incoming"
     });
+  });
+
+  it("summarizes selected strategies in stable audit order", () => {
+    expect(
+      summarizeSelectedResolutionStrategies(conflicts, {
+        [conflictResolutionKey(conflicts[0])]: "use_incoming",
+        [conflictResolutionKey(conflicts[1])]: "keep_local_file",
+        [conflictResolutionKey(conflicts[2])]: "use_incoming"
+      })
+    ).toEqual([
+      {
+        strategy: "keep_local_file",
+        count: 1
+      },
+      {
+        strategy: "use_incoming",
+        count: 2
+      }
+    ]);
   });
 
   it("reports which conflicts can accept a strategy", () => {
