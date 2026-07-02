@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 
 import {
   collectReleaseArtifacts,
@@ -15,6 +16,7 @@ import {
   stageFileNameForPlan
 } from "./release-artifacts.js";
 import { resolveTauriBuildInvocation, runBuildVariant } from "./build-variant.js";
+import { createBundleFixtures } from "./release-test-fixtures.js";
 
 function withTempDirectory(callback) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "900project-release-"));
@@ -383,4 +385,40 @@ test("runBuildVariant surfaces spawn errors instead of failing silently", () => 
       }),
     /spawn tauri\.cmd ENOENT/
   );
+});
+
+test("stage-release-artifacts CLI accepts flag-based inputs", () => {
+  withTempDirectory((root) => {
+    const fixtures = createBundleFixtures(path.join(root, "bundles"), false);
+    const outputDirectory = path.join(root, "release-downloads", "windows-offline");
+
+    execFileSync(
+      process.execPath,
+      [
+        "scripts/release/stage-release-artifacts.js",
+        "--release-tag",
+        "v0.1.0",
+        "--variant",
+        "windows-offline",
+        "--bundle-root",
+        fixtures["windows-offline"],
+        "--output-dir",
+        outputDirectory,
+        "--sign-updater",
+        "false"
+      ],
+      {
+        cwd: process.cwd()
+      }
+    );
+
+    assert.equal(
+      fs.existsSync(path.join(outputDirectory, "release-manifest.json")),
+      true
+    );
+    assert.equal(
+      fs.existsSync(path.join(outputDirectory, "900Project_0.1.0_x64-setup-offline-webview2.exe")),
+      true
+    );
+  });
 });

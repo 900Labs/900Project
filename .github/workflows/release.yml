@@ -150,48 +150,24 @@ jobs:
           pattern: 900project-*-${{ inputs.release_tag }}
           path: release-downloads
 
-      - name: Collect publish assets
-        env:
-          DOWNLOADS_ROOT: release-downloads
-          OUTPUT_DIR: release-publish
-          RELEASE_TAG: ${{ inputs.release_tag }}
-        run: node scripts/release/collect-publish-assets.js
-
-      - name: Build updater latest.json
-        if: ${{ inputs.sign_updater }}
-        env:
-          DOWNLOADS_ROOT: release-downloads
-          ASSET_DIRECTORY: release-publish
-          OUTPUT_PATH: release-publish/latest.json
-          RELEASE_TAG: ${{ inputs.release_tag }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-        run: node scripts/release/build-static-updater-json.js
-
-      - name: Verify published release assets
+      - name: Prepare and verify published release assets
         env:
           DOWNLOADS_ROOT: release-downloads
           ASSET_DIRECTORY: release-publish
           RELEASE_TAG: ${{ inputs.release_tag }}
           SIGN_UPDATER: ${{ inputs.sign_updater }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-        run: node scripts/release/verify-publish-assets.js
+        run: node scripts/release/publish-release-assets.js
 
-      - name: Ensure draft release exists
+      - name: Upload verified release assets
         env:
+          DOWNLOADS_ROOT: release-downloads
+          ASSET_DIRECTORY: release-publish
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
-        run: |
-          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
-            exit 0
-          fi
-
-          gh release create "${RELEASE_TAG}" \
-            --draft \
-            --title "${RELEASE_TAG}" \
-            --notes "Automated draft release for ${RELEASE_TAG}."
-
-      - name: Upload release assets
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
-        run: gh release upload "${RELEASE_TAG}" release-publish/* --clobber
+          SIGN_UPDATER: ${{ inputs.sign_updater }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PUBLISH_RELEASE: true
+          SKIP_COLLECT: true
+          SKIP_UPDATER_MANIFEST: true
+        run: node scripts/release/publish-release-assets.js

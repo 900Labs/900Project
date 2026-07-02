@@ -3,53 +3,81 @@
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { pathToFileURL } from "node:url";
 
 import { ensureEmptyDirectory, listFilesRecursive, loadReleaseManifests } from "./release-artifacts.js";
+import { readOption } from "./cli-options.js";
 
-const downloadsRoot = process.env.DOWNLOADS_ROOT;
-const outputDirectory = process.env.OUTPUT_DIR;
-const releaseTag = process.env.RELEASE_TAG;
-
-if (!downloadsRoot) {
-  console.error("DOWNLOADS_ROOT is required");
-  process.exit(1);
-}
-
-if (!outputDirectory) {
-  console.error("OUTPUT_DIR is required");
-  process.exit(1);
-}
-
-if (!releaseTag) {
-  console.error("RELEASE_TAG is required");
-  process.exit(1);
-}
-
-ensureEmptyDirectory(outputDirectory);
-
-const seenFileNames = new Set();
-for (const absolutePath of listFilesRecursive(downloadsRoot)) {
-  if (path.basename(absolutePath) === "release-manifest.json") {
-    continue;
+export function collectPublishAssets({
+  downloadsRoot,
+  outputDirectory,
+  releaseTag,
+  generatedAt = new Date().toISOString()
+}) {
+  if (!downloadsRoot) {
+    throw new Error("DOWNLOADS_ROOT is required");
   }
 
-  const fileName = path.basename(absolutePath);
-  if (seenFileNames.has(fileName)) {
-    throw new Error(`Duplicate publish artifact file name: ${fileName}`);
+  if (!outputDirectory) {
+    throw new Error("OUTPUT_DIR is required");
   }
 
-  seenFileNames.add(fileName);
-  fs.copyFileSync(absolutePath, path.join(outputDirectory, fileName));
+  if (!releaseTag) {
+    throw new Error("RELEASE_TAG is required");
+  }
+
+  ensureEmptyDirectory(outputDirectory);
+
+  const seenFileNames = new Set();
+  for (const absolutePath of listFilesRecursive(downloadsRoot)) {
+    if (path.basename(absolutePath) === "release-manifest.json") {
+      continue;
+    }
+
+    const fileName = path.basename(absolutePath);
+    if (seenFileNames.has(fileName)) {
+      throw new Error(`Duplicate publish artifact file name: ${fileName}`);
+    }
+
+    seenFileNames.add(fileName);
+    fs.copyFileSync(absolutePath, path.join(outputDirectory, fileName));
+  }
+
+  const manifests = loadReleaseManifests(downloadsRoot);
+  const manifestPayload = {
+    release_tag: releaseTag,
+    generated_at: generatedAt,
+    manifests
+  };
+
+  const releaseIndexPath = path.join(outputDirectory, "release-index.json");
+  fs.writeFileSync(releaseIndexPath, `${JSON.stringify(manifestPayload, null, 2)}\n`);
+
+  return {
+    artifactCount: seenFileNames.size,
+    manifests,
+    outputDirectory,
+    releaseIndexPath
+  };
 }
 
-const manifests = loadReleaseManifests(downloadsRoot);
-const manifestPayload = {
-  release_tag: releaseTag,
-  generated_at: new Date().toISOString(),
-  manifests
-};
+function runCollectPublishAssetsCli({ argv = process.argv, env = process.env } = {}) {
+  const downloadsRoot = readOption("downloads-root", env.DOWNLOADS_ROOT, argv);
+  const outputDirectory = readOption("output-dir", env.OUTPUT_DIR, argv);
+  const releaseTag = readOption("release-tag", env.RELEASE_TAG, argv);
 
-fs.writeFileSync(
-  path.join(outputDirectory, "release-index.json"),
-  `${JSON.stringify(manifestPayload, null, 2)}\n`
-);
+  collectPublishAssets({
+    downloadsRoot,
+    outputDirectory,
+    releaseTag
+  });
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    runCollectPublishAssetsCli();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+}
