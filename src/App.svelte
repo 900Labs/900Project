@@ -28,6 +28,7 @@
     deleteRecurringTaskRule,
     deleteTask,
     deleteTeamMember,
+    exportImportReviewHandoff,
     exportProjectBundle,
     exportProjectPdf,
     exportProjectReportCsv,
@@ -92,6 +93,7 @@
   } from "./lib/calendar";
   import {
     BUNDLE_DIALOG_FILTERS,
+    IMPORT_REVIEW_HANDOFF_DIALOG_FILTERS,
     PDF_DIALOG_FILTERS,
     REPORT_CSV_DIALOG_FILTERS,
     WORKSPACE_DIALOG_FILTERS,
@@ -135,6 +137,7 @@
   } from "./lib/import-conflicts";
   import {
     applyResolutionToReason,
+    buildImportReviewHandoffArtifact,
     buildImportConflictResolutions,
     clearResolutionForConflict,
     clearResolutionForReason,
@@ -175,8 +178,10 @@
     CalendarEventSummary,
     AppSettingEntry,
     ConflictSummary,
+    ExportArtifact,
     ImportConflictResolution,
     ProjectBudgetSnapshot,
+    ImportReviewHandoffArtifact,
     LabelSummary,
     MilestoneSummary,
     ImportConflictResolutionStrategy,
@@ -308,6 +313,7 @@
   let backupOutputPath = "";
   let bundleOutputPath = "";
   let bundleInputPath = "";
+  let importReviewHandoffOutputPath = "";
   let lastImportResult: ImportProjectBundleResult | null = null;
   let importResolutionSelections: ImportResolutionSelections = {};
   let importConflictVisibilityMode: ImportConflictVisibilityMode = "unresolved";
@@ -326,6 +332,13 @@
     [],
     {},
   );
+  let importReviewHandoffArtifact: ImportReviewHandoffArtifact | null = null;
+  let importReviewHandoffSummaryText = "";
+  let importReviewHandoffSummaryRows = 8;
+  let importReviewHandoffSummaryCopied = false;
+  let importReviewHandoffCopyFeedbackKey = "";
+  let lastImportReviewHandoffExport: ExportArtifact | null = null;
+  let importReviewHandoffExportFeedbackKey = "";
   let expandedConflictLocalPreviewId = "";
   let expandedConflictIncomingPreviewId = "";
   let conflictLocalPreviewLoadingId = "";
@@ -347,6 +360,7 @@
   let suggestedReportCsvOutputPath = "";
   let suggestedBackupOutputPath = "";
   let suggestedBundleOutputPath = "";
+  let suggestedImportReviewHandoffOutputPath = "";
 
   let selectedProject: ProjectSummary | null = null;
   let selectedTask: TaskSummary | null = null;
@@ -560,6 +574,37 @@
     lastImportResult?.conflicts ?? [],
     importResolutionSelections,
   );
+  $: importReviewHandoffArtifact =
+    lastImportResult
+      ? buildImportReviewHandoffArtifact({
+          result: lastImportResult,
+          selections: importResolutionSelections,
+        })
+      : null;
+  $: importReviewHandoffSummaryText = importReviewHandoffArtifact
+    ? buildImportReviewHandoffSummary(importReviewHandoffArtifact)
+    : "";
+  $: importReviewHandoffSummaryRows = Math.min(
+    16,
+    Math.max(8, importReviewHandoffSummaryText.split("\n").length),
+  );
+  $: if (importReviewHandoffSummaryText !== importReviewHandoffCopyFeedbackKey) {
+    importReviewHandoffCopyFeedbackKey = importReviewHandoffSummaryText;
+    importReviewHandoffSummaryCopied = false;
+  }
+  $: {
+    const nextImportReviewHandoffExportFeedbackKey = importReviewHandoffArtifact
+      ? JSON.stringify(importReviewHandoffArtifact)
+      : "";
+    if (
+      nextImportReviewHandoffExportFeedbackKey !==
+      importReviewHandoffExportFeedbackKey
+    ) {
+      importReviewHandoffExportFeedbackKey =
+        nextImportReviewHandoffExportFeedbackKey;
+      lastImportReviewHandoffExport = null;
+    }
+  }
   $: if (!selectedTemplateId && projectTemplates.length > 0) {
     selectedTemplateId = projectTemplates[0].id;
   }
@@ -641,6 +686,19 @@
       nextBackupOutputPath,
     );
     suggestedBackupOutputPath = nextBackupOutputPath;
+  }
+  $: if (status?.workspace_path && lastImportResult) {
+    const nextImportReviewHandoffOutputPath =
+      buildImportReviewHandoffOutputPath(
+        status.workspace_path,
+        lastImportResult.project_name,
+      );
+    importReviewHandoffOutputPath = applySuggestedPath(
+      importReviewHandoffOutputPath,
+      suggestedImportReviewHandoffOutputPath,
+      nextImportReviewHandoffOutputPath,
+    );
+    suggestedImportReviewHandoffOutputPath = nextImportReviewHandoffOutputPath;
   }
   $: if (typeof document !== "undefined") {
     document.documentElement.lang = currentLocale;
@@ -1696,6 +1754,60 @@
     });
   }
 
+  async function handleExportImportReviewHandoff() {
+    if (!importReviewHandoffArtifact) {
+      error = "Import review data is required before exporting a handoff.";
+      return;
+    }
+
+    if (!importReviewHandoffOutputPath.trim()) {
+      error = "Import review handoff output path is required.";
+      return;
+    }
+
+    await run(async () => {
+      lastImportReviewHandoffExport = await exportImportReviewHandoff({
+        output_path: importReviewHandoffOutputPath.trim(),
+        artifact: importReviewHandoffArtifact,
+      });
+    });
+  }
+
+  async function handleBrowseImportReviewHandoffOutputPath() {
+    await browse(async () => {
+      const path = await pickSavePath({
+        title: t("dialog.importReviewHandoffSave"),
+        defaultPath:
+          importReviewHandoffOutputPath ||
+          suggestedImportReviewHandoffOutputPath ||
+          undefined,
+        filters: IMPORT_REVIEW_HANDOFF_DIALOG_FILTERS,
+      });
+
+      if (path) {
+        importReviewHandoffOutputPath = path;
+      }
+    });
+  }
+
+  async function handleCopyImportReviewHandoffSummary() {
+    if (!importReviewHandoffSummaryText.trim()) {
+      error = "Import review handoff summary is empty.";
+      return;
+    }
+
+    await browse(async () => {
+      if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) {
+        throw new Error(
+          "Clipboard access is unavailable. Copy the handoff summary manually from the review panel.",
+        );
+      }
+
+      await navigator.clipboard.writeText(importReviewHandoffSummaryText);
+      importReviewHandoffSummaryCopied = true;
+    });
+  }
+
   async function handleImportBundle() {
     if (!bundleInputPath.trim()) {
       error = "Bundle input path is required.";
@@ -2195,6 +2307,18 @@
     return `${workspacePath}.${slug || "project"}.900proj`;
   }
 
+  function buildImportReviewHandoffOutputPath(
+    workspacePath: string,
+    projectName: string,
+  ) {
+    const slug = projectName
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+    return `${workspacePath}.${slug || "project"}.import-review-handoff.json`;
+  }
+
   function applySuggestedPath(
     currentValue: string,
     previousSuggested: string,
@@ -2211,6 +2335,89 @@
     const now = new Date();
     const offsetMs = now.getTimezoneOffset() * 60000;
     return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
+  }
+
+  function buildImportReviewHandoffSummary(
+    artifact: ImportReviewHandoffArtifact,
+  ) {
+    const lines = [
+      `${t("transfer.project")}: ${artifact.project_name} (${artifact.project_id})`,
+      `${t("transfer.appliedEntities")}: ${formatLocalizedNumber(
+        artifact.summary.applied_entity_count,
+      )}`,
+      `${t("transfer.skippedEntities")}: ${formatLocalizedNumber(
+        artifact.summary.skipped_entity_count,
+      )}`,
+      `${t("transfer.importedHistory")}: ${formatLocalizedNumber(
+        artifact.summary.imported_change_log_count,
+      )}`,
+      `${t("transfer.resolvedEntities")}: ${formatLocalizedNumber(
+        artifact.summary.resolved_entity_count,
+      )}`,
+      `${t("transfer.conflictCount")}: ${formatLocalizedNumber(
+        artifact.summary.total_conflict_count,
+      )}`,
+      `${t("transfer.handoffSelectedResolutions")}: ${formatLocalizedNumber(
+        artifact.summary.selected_resolution_count,
+      )}`,
+      `${t("transfer.handoffRemainingConflicts")}: ${formatLocalizedNumber(
+        artifact.summary.unresolved_conflict_count,
+      )}`,
+    ];
+
+    lines.push("", `${t("transfer.selectionAuditTitle")}:`);
+    if (artifact.summary.strategy_summary.length === 0) {
+      lines.push(`- ${t("common.none")}`);
+    } else {
+      for (const summary of artifact.summary.strategy_summary) {
+        lines.push(
+          `- ${formatLocalizedNumber(summary.count)} ${formatImportResolutionStrategyLabel(
+            summary.strategy,
+          )}`,
+        );
+      }
+    }
+
+    lines.push("", `${t("transfer.handoffResolutionList")}:`);
+    if (artifact.resolutions.length === 0) {
+      lines.push(`- ${t("common.none")}`);
+    } else {
+      for (const resolution of artifact.resolutions) {
+        lines.push(
+          `- ${formatImportReviewConflictLabel(resolution)} (${translateImportConflictEntityType(
+            currentLocale,
+            resolution.entity_type,
+          )} · ${resolution.entity_id}) - ${translateImportConflictReason(
+            currentLocale,
+            resolution.reason,
+          )} - ${formatImportResolutionStrategyLabel(
+            resolution.strategy,
+          )} - ${t("transfer.localVersion")} ${resolution.local_version ?? t("common.none")} / ${t("transfer.incomingVersion")} ${resolution.incoming_version}`,
+        );
+      }
+    }
+
+    return lines.filter((line, index, all) => {
+      if (line !== "") {
+        return true;
+      }
+      return all[index - 1] !== "";
+    }).join("\n");
+  }
+
+  function formatImportReviewConflictLabel(
+    conflict: Pick<
+      ImportReviewHandoffArtifact["resolutions"][number],
+      "display_name" | "entity_type" | "entity_id"
+    >,
+  ) {
+    return (
+      conflict.display_name ??
+      `${translateImportConflictEntityType(
+        currentLocale,
+        conflict.entity_type,
+      )} ${conflict.entity_id}`
+    );
   }
 
   function t(key: Parameters<typeof translate>[1]) {
@@ -4574,6 +4781,72 @@
                 >
               </div>
             </div>
+            {#if importReviewHandoffArtifact}
+              <section class="selection-audit">
+                <div class="report-card-header">
+                  <div>
+                    <strong>{t("transfer.handoffTitle")}</strong>
+                    <p class="panel-note">
+                      {t("transfer.handoffGuidance")}
+                    </p>
+                  </div>
+                  <div class="row-actions">
+                    <button
+                      class="secondary-button"
+                      type="button"
+                      disabled={!importReviewHandoffSummaryText.trim()}
+                      on:click={handleCopyImportReviewHandoffSummary}
+                    >
+                      {t("transfer.copyHandoffSummary")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!importReviewHandoffOutputPath.trim() || loading}
+                      on:click={handleExportImportReviewHandoff}
+                    >
+                      {t("transfer.exportHandoffJson")}
+                    </button>
+                  </div>
+                </div>
+                <div class="path-picker">
+                  <label>
+                    {t("transfer.handoffOutputPath")}
+                    <input
+                      bind:value={importReviewHandoffOutputPath}
+                      placeholder={suggestedImportReviewHandoffOutputPath}
+                    />
+                  </label>
+                  <button
+                    class="secondary-button"
+                    type="button"
+                    on:click={handleBrowseImportReviewHandoffOutputPath}
+                  >
+                    {t("common.browse")}
+                  </button>
+                </div>
+                {#if importReviewHandoffSummaryCopied}
+                  <p class="panel-note">
+                    {t("transfer.handoffSummaryCopied")}
+                  </p>
+                {/if}
+                {#if lastImportReviewHandoffExport}
+                  <p class="panel-note">
+                    {lastImportReviewHandoffExport.path} · {formatBytes(
+                      lastImportReviewHandoffExport.bytes_written,
+                    )}
+                  </p>
+                {/if}
+                <label>
+                  {t("transfer.handoffSummaryLabel")}
+                  <textarea
+                    readonly
+                    rows={importReviewHandoffSummaryRows}
+                    aria-label={t("transfer.handoffSummaryLabel")}
+                    bind:value={importReviewHandoffSummaryText}
+                  ></textarea>
+                </label>
+              </section>
+            {/if}
             {#if lastImportResult.conflicts.length === 0}
               <p class="panel-note">{t("transfer.importNoConflicts")}</p>
             {:else}

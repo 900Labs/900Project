@@ -94,3 +94,61 @@ These follow-on sprints extend the same philosophy after Sprint 38: tighten main
 - Sprint 40 turns the import and transfer model into something contributors can reproduce safely in public, which reduces regression risk for Sprint 41 and Sprint 42.
 - Sprint 41 and Sprint 42 convert release-readiness and scale claims into maintainable evidence instead of one-off maintainer knowledge.
 - Sprint 43 finishes by packaging the current architecture, workflow, and validation discipline into an explicit community handoff set.
+
+## Execution Checkpoints
+
+These checkpoints turn the remaining polish lane into a repeatable maintainer plan instead of a loose backlog.
+
+### Sprint 35: Import Review Handoff Export
+
+- Export a deterministic JSON handoff artifact derived from the same reviewed conflict fingerprint and explicit per-conflict selections already used for retry.
+- Provide a maintainer-facing copy path for the human-readable review summary without introducing backend review sessions or a second retry payload shape.
+- Update merge architecture docs and add a sprint note that explains what is included in the handoff artifact and what is intentionally excluded.
+
+### Sprint 36: Maintainer-Verified Notarized macOS Release
+
+- Run one successful notarized macOS release from the repo-owned workflow and capture the exact operator sequence.
+- Record the resulting evidence locations, secret expectations, and failure-recovery notes in release docs.
+- Keep the deliverable focused on reproducibility across maintainer machines, not on one-off local shell history.
+
+### Sprint 37: Release Rehearsal and Recovery Hardening
+
+- Add partial-rerun guidance and script support for one bad staged artifact, one failed updater manifest, or one interrupted draft-release publish.
+- Make the release evidence chain executable through repo scripts and verification commands rather than prose-only instructions.
+- Update `LEARNINGS.md` with the recovery paths that would otherwise be rediscovered during the next release.
+
+### Sprint 38: Attachment Preview Depth and Fallback Diagnostics
+
+- Expand safe preview diagnostics for supported text-like formats while keeping large-file and unsupported-format behavior intentionally bounded.
+- Improve maintainer-facing reasons for unavailable incoming or local preview so conflict-review ambiguity drops without widening attachment merge rules.
+- Capture any preview boundary decisions in the attachments architecture docs to keep later contributors from widening the capability surface casually.
+
+### Sprint 39: Import Review Accessibility and Keyboard Flow
+
+- Add keyboard-first navigation and focus-order clarity across queue modes, filters, bulk actions, and conflict-detail surfaces.
+- Validate the resulting behavior with focused frontend tests and manual keyboard traversal notes in the sprint write-up.
+- Keep all accessibility improvements derived from the current shell state model rather than adding backend review state.
+
+### Sprint 40: Import and Transfer Fixture Library
+
+- Add sanitized public fixtures for bundle import conflicts, attachment inspection, transfer round-trips, and repair flows.
+- Ship maintainer smoke commands that exercise those fixtures end to end without relying on private local archives or chat history.
+- Document fixture provenance and refresh rules so contributors know which cases represent baseline regression coverage.
+
+### Sprint 41: Release Evidence Ledger and Rollback Drill
+
+- Persist structured release evidence for notarization, updater publication, asset verification, and draft-release creation in repo-owned artifacts or docs.
+- Add a rollback drill that proves maintainers can recover from one bad publish step without re-running an entire release from scratch.
+- Keep the evidence ledger public-release-safe and explicit about what still depends on external credentials.
+
+### Sprint 42: Scale and Performance Gates
+
+- Add repeatable fixture-driven checks for large workspaces, large conflict queues, attachment preview responsiveness, and non-freezing export paths.
+- Record baseline commands, thresholds, and acceptable exceptions in repo docs so performance claims are reviewable.
+- Keep the gates lightweight enough to be rerun by contributors on ordinary development machines.
+
+### Sprint 43: Open-Source Maintainer Handoff Pack
+
+- Consolidate architecture maps, sprint continuity notes, validation entrypoints, release decision trees, and issue-triage guidance into one public handoff pack.
+- Make the pack self-sufficient for a new maintainer who has the repo but not the original chat history.
+- Close the polish lane by updating the roadmap and README so future work clearly branches from a documented handoff baseline.

@@ -143,6 +143,16 @@ type MessageKey =
   | "transfer.resolutionPending"
   | "transfer.selectionAuditTitle"
   | "transfer.selectionAuditGuidance"
+  | "transfer.handoffTitle"
+  | "transfer.handoffGuidance"
+  | "transfer.handoffOutputPath"
+  | "transfer.copyHandoffSummary"
+  | "transfer.exportHandoffJson"
+  | "transfer.handoffSummaryLabel"
+  | "transfer.handoffSummaryCopied"
+  | "transfer.handoffSelectedResolutions"
+  | "transfer.handoffRemainingConflicts"
+  | "transfer.handoffResolutionList"
   | "transfer.localVersion"
   | "transfer.incomingVersion"
   | "transfer.viewDetails"
@@ -165,6 +175,7 @@ type MessageKey =
   | "dialog.backupSave"
   | "dialog.bundleExport"
   | "dialog.bundleImport"
+  | "dialog.importReviewHandoffSave"
   | "templates.title"
   | "template.custom"
   | "template.noneSelected";
@@ -346,6 +357,17 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.selectionAuditTitle": "Pending retry payload",
     "transfer.selectionAuditGuidance":
       "This strategy summary is derived from the same explicit selections that will be sent back with the retry request.",
+    "transfer.handoffTitle": "Review handoff",
+    "transfer.handoffGuidance":
+      "Copy a read-only summary or export the same selected resolutions and summary as a backend-written JSON handoff artifact.",
+    "transfer.handoffOutputPath": "Handoff export path",
+    "transfer.copyHandoffSummary": "Copy handoff summary",
+    "transfer.exportHandoffJson": "Export handoff JSON",
+    "transfer.handoffSummaryLabel": "Read-only handoff summary",
+    "transfer.handoffSummaryCopied": "Handoff summary copied to the clipboard.",
+    "transfer.handoffSelectedResolutions": "Selected resolutions",
+    "transfer.handoffRemainingConflicts": "Remaining unresolved conflicts",
+    "transfer.handoffResolutionList": "Reviewed resolutions",
     "transfer.localVersion": "local",
     "transfer.incomingVersion": "incoming",
     "transfer.viewDetails": "View conflict details",
@@ -374,6 +396,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "dialog.backupSave": "Choose a workspace backup path",
     "dialog.bundleExport": "Choose a bundle export path",
     "dialog.bundleImport": "Choose a bundle to import",
+    "dialog.importReviewHandoffSave": "Choose an import review handoff path",
     "templates.title": "Templates",
     "template.custom": "Custom",
     "template.noneSelected": "Not selected",
@@ -548,6 +571,18 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.selectionAuditTitle": "Charge utile du nouvel essai",
     "transfer.selectionAuditGuidance":
       "Ce resume par strategie est derive des memes choix explicites qui seront renvoyes avec la nouvelle tentative.",
+    "transfer.handoffTitle": "Transmission de revue",
+    "transfer.handoffGuidance":
+      "Copiez un resume en lecture seule ou exportez les memes resolutions choisies et leur resume dans un artefact JSON ecrit par le backend.",
+    "transfer.handoffOutputPath": "Chemin d'export de transmission",
+    "transfer.copyHandoffSummary": "Copier le resume de transmission",
+    "transfer.exportHandoffJson": "Exporter le JSON de transmission",
+    "transfer.handoffSummaryLabel": "Resume de transmission en lecture seule",
+    "transfer.handoffSummaryCopied":
+      "Le resume de transmission a ete copie dans le presse-papiers.",
+    "transfer.handoffSelectedResolutions": "Resolutions choisies",
+    "transfer.handoffRemainingConflicts": "Conflits non resolus restants",
+    "transfer.handoffResolutionList": "Resolutions revues",
     "transfer.localVersion": "locale",
     "transfer.incomingVersion": "entrante",
     "transfer.viewDetails": "Voir les details du conflit",
@@ -576,6 +611,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "dialog.backupSave": "Choisir un chemin de sauvegarde",
     "dialog.bundleExport": "Choisir un chemin de bundle",
     "dialog.bundleImport": "Choisir un bundle a importer",
+    "dialog.importReviewHandoffSave": "Choisir un chemin de transmission de revue",
     "templates.title": "Modeles",
     "template.custom": "Personnalise",
     "template.noneSelected": "Aucune selection",
@@ -752,6 +788,18 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.selectionAuditTitle": "Carga pendiente del reintento",
     "transfer.selectionAuditGuidance":
       "Este resumen por estrategia se deriva de las mismas selecciones explicitas que se enviaran con el reintento.",
+    "transfer.handoffTitle": "Entrega de revision",
+    "transfer.handoffGuidance":
+      "Copia un resumen de solo lectura o exporta las mismas resoluciones elegidas y su resumen en un artefacto JSON escrito por el backend.",
+    "transfer.handoffOutputPath": "Ruta de exportacion de entrega",
+    "transfer.copyHandoffSummary": "Copiar resumen de entrega",
+    "transfer.exportHandoffJson": "Exportar JSON de entrega",
+    "transfer.handoffSummaryLabel": "Resumen de entrega solo lectura",
+    "transfer.handoffSummaryCopied":
+      "El resumen de entrega se copio al portapapeles.",
+    "transfer.handoffSelectedResolutions": "Resoluciones seleccionadas",
+    "transfer.handoffRemainingConflicts": "Conflictos sin resolver restantes",
+    "transfer.handoffResolutionList": "Resoluciones revisadas",
     "transfer.localVersion": "local",
     "transfer.incomingVersion": "entrante",
     "transfer.viewDetails": "Ver detalles del conflicto",
@@ -780,6 +828,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "dialog.backupSave": "Elegir una ruta de respaldo",
     "dialog.bundleExport": "Elegir una ruta de bundle",
     "dialog.bundleImport": "Elegir un bundle para importar",
+    "dialog.importReviewHandoffSave": "Elegir una ruta de entrega de revision",
     "templates.title": "Plantillas",
     "template.custom": "Personalizado",
     "template.noneSelected": "No seleccionado",
@@ -947,6 +996,17 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.selectionAuditTitle": "حمولة اعادة المحاولة المعلقة",
     "transfer.selectionAuditGuidance":
       "هذا الملخص حسب الاستراتيجية مشتق من نفس الاختيارات الصريحة التي سترسل مع طلب اعادة المحاولة.",
+    "transfer.handoffTitle": "تسليم المراجعة",
+    "transfer.handoffGuidance":
+      "انسخ ملخصا للقراءة فقط او صدر نفس القرارات المختارة وملخصها في ملف JSON يكتبه الجانب الخلفي.",
+    "transfer.handoffOutputPath": "مسار تصدير التسليم",
+    "transfer.copyHandoffSummary": "انسخ ملخص التسليم",
+    "transfer.exportHandoffJson": "صدر JSON للتسليم",
+    "transfer.handoffSummaryLabel": "ملخص تسليم للقراءة فقط",
+    "transfer.handoffSummaryCopied": "تم نسخ ملخص التسليم الى الحافظة.",
+    "transfer.handoffSelectedResolutions": "القرارات المختارة",
+    "transfer.handoffRemainingConflicts": "التعارضات غير المحلولة المتبقية",
+    "transfer.handoffResolutionList": "القرارات التي تمت مراجعتها",
     "transfer.localVersion": "المحلي",
     "transfer.incomingVersion": "الوارد",
     "transfer.viewDetails": "عرض تفاصيل التعارض",
@@ -974,6 +1034,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "dialog.backupSave": "اختر مسار النسخة الاحتياطية",
     "dialog.bundleExport": "اختر مسار تصدير الحزمة",
     "dialog.bundleImport": "اختر حزمة لاستيرادها",
+    "dialog.importReviewHandoffSave": "اختر مسار تسليم مراجعة الاستيراد",
     "templates.title": "القوالب",
     "template.custom": "مخصص",
     "template.noneSelected": "غير محدد",
@@ -1148,6 +1209,19 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.selectionAuditTitle": "Mzigo wa marudio unaosubiri",
     "transfer.selectionAuditGuidance":
       "Muhtasari huu wa mikakati umetokana na chaguo zilezile wazi zitakazotumwa pamoja na ombi la kurudia.",
+    "transfer.handoffTitle": "Makabidhiano ya uhakiki",
+    "transfer.handoffGuidance":
+      "Nakili muhtasari wa kusoma tu au hamisha maamuzi yale yale yaliyoteuliwa pamoja na muhtasari wake kama faili ya JSON inayoandikwa na backend.",
+    "transfer.handoffOutputPath": "Njia ya export ya makabidhiano",
+    "transfer.copyHandoffSummary": "Nakili muhtasari wa makabidhiano",
+    "transfer.exportHandoffJson": "Hamisha JSON ya makabidhiano",
+    "transfer.handoffSummaryLabel": "Muhtasari wa makabidhiano wa kusoma tu",
+    "transfer.handoffSummaryCopied":
+      "Muhtasari wa makabidhiano umenakiliwa kwenye clipboard.",
+    "transfer.handoffSelectedResolutions": "Maamuzi yaliyochaguliwa",
+    "transfer.handoffRemainingConflicts":
+      "Migongano iliyobaki ambayo haijatatuliwa",
+    "transfer.handoffResolutionList": "Maamuzi yaliyokaguliwa",
     "transfer.localVersion": "ya hapa",
     "transfer.incomingVersion": "inayoingia",
     "transfer.viewDetails": "Angalia maelezo ya mgongano",
@@ -1176,6 +1250,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "dialog.backupSave": "Chagua njia ya backup",
     "dialog.bundleExport": "Chagua njia ya bundle",
     "dialog.bundleImport": "Chagua bundle ya kuingiza",
+    "dialog.importReviewHandoffSave": "Chagua njia ya makabidhiano ya uhakiki",
     "templates.title": "Templeti",
     "template.custom": "Maalum",
     "template.noneSelected": "Haijachaguliwa",
@@ -1349,6 +1424,18 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.selectionAuditTitle": "Pending retry payload",
     "transfer.selectionAuditGuidance":
       "यह strategy summary उन्हीं explicit selections से निकाला गया है जो retry request के साथ भेजे जाएंगे।",
+    "transfer.handoffTitle": "Review handoff",
+    "transfer.handoffGuidance":
+      "Read-only summary copy karein ya wahi selected resolutions aur unka summary backend-written JSON handoff artifact ke roop mein export karein.",
+    "transfer.handoffOutputPath": "Handoff export path",
+    "transfer.copyHandoffSummary": "Handoff summary copy karein",
+    "transfer.exportHandoffJson": "Handoff JSON export karein",
+    "transfer.handoffSummaryLabel": "Read-only handoff summary",
+    "transfer.handoffSummaryCopied":
+      "Handoff summary clipboard par copy ho gaya hai.",
+    "transfer.handoffSelectedResolutions": "Selected resolutions",
+    "transfer.handoffRemainingConflicts": "Remaining unresolved conflicts",
+    "transfer.handoffResolutionList": "Reviewed resolutions",
     "transfer.localVersion": "स्थानीय",
     "transfer.incomingVersion": "आगमन",
     "transfer.viewDetails": "संघर्ष विवरण देखें",
@@ -1377,6 +1464,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "dialog.backupSave": "बैकअप पथ चुनें",
     "dialog.bundleExport": "bundle एक्सपोर्ट पथ चुनें",
     "dialog.bundleImport": "इम्पोर्ट के लिए bundle चुनें",
+    "dialog.importReviewHandoffSave": "Import review handoff path chunen",
     "templates.title": "टेम्पलेट्स",
     "template.custom": "कस्टम",
     "template.noneSelected": "चयनित नहीं",

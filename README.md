@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository is in active delivery and has completed the Sprint 34 import review focus filters slice. The current product slice includes:
+The repository is in active delivery and has completed the Sprint 35 import review handoff export slice. The current product slice includes:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -66,6 +66,7 @@ The repository is in active delivery and has completed the Sprint 34 import revi
 49. A selected-only import review queue that isolates already-chosen conflicts and reason groups so maintainers can audit the exact retry payload without introducing backend session state or a second resolution contract.
 50. Strategy summary chips plus per-conflict selected-action badges that make the pending import retry payload auditable at a glance, still derived from the same explicit resolution map and retry payload builder.
 51. Frontend-derived import review focus filters that let maintainers narrow the current review queue by entity type and attachment-specific capabilities without changing the backend conflict contract or retry payload shape.
+52. Maintainer-facing import review handoff copy and backend-written JSON export derived from the same reviewed conflict payload, explicit resolution map, and retry-fingerprint metadata already required by the merge flow.
 
 ## Core Decisions Already Locked
 
@@ -148,13 +149,14 @@ The repository is in active delivery and has completed the Sprint 34 import revi
 - [Sprint 32 implementation notes](docs/sprints/sprint-32-import-review-selected-filter.md)
 - [Sprint 33 implementation notes](docs/sprints/sprint-33-import-selection-audit-summary.md)
 - [Sprint 34 implementation notes](docs/sprints/sprint-34-import-review-focus-filters.md)
+- [Sprint 35 implementation notes](docs/sprints/sprint-35-import-review-handoff-export.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
 
 ## Near-Term Milestones
 
-- Post-v1.1 polish now has an explicit roadmap in [docs/roadmaps/post-v1.1-polish.md](docs/roadmaps/post-v1.1-polish.md), covering the active Sprint 34 through Sprint 38 queue plus a documented follow-on extension for accessibility, reproducible fixtures, release evidence, performance gates, and open-source maintainer handoff.
+- Post-v1.1 polish now has an explicit roadmap in [docs/roadmaps/post-v1.1-polish.md](docs/roadmaps/post-v1.1-polish.md), covering the completed Sprint 35 handoff-export slice plus the active Sprint 36 through Sprint 43 queue for release operability, diagnostics, accessibility, fixtures, performance gates, and open-source maintainer handoff.
 
 ## Delivery Workflow
 

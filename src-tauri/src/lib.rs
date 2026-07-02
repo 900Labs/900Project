@@ -94,6 +94,7 @@ pub fn run() {
             commands::report_project_csv_export,
             commands::report_project_pdf_export,
             commands::export_project_bundle,
+            commands::export_import_review_handoff,
             commands::import_project_bundle,
         ])
         .run(tauri::generate_context!())

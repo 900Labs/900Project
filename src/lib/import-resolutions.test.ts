@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   applyResolutionToReason,
+  buildImportReviewHandoffArtifact,
   buildImportConflictResolutions,
   canApplyResolutionToConflict,
   clearResolutionForConflict,
@@ -191,6 +192,103 @@ describe("import resolution helpers", () => {
         count: 2
       }
     ]);
+  });
+
+  it("builds a handoff artifact from the reviewed conflict set", () => {
+    expect(
+      buildImportReviewHandoffArtifact({
+        result: {
+          project_id: "project-1",
+          project_name: "Release Ops",
+          applied_entity_count: 4,
+          skipped_entity_count: 1,
+          imported_change_log_count: 7,
+          resolved_entity_count: 2,
+          conflicts
+        },
+        selections: {
+          [conflictResolutionKey(conflicts[1])]: "keep_local_file",
+          [conflictResolutionKey(conflicts[2])]: "use_incoming"
+        }
+      })
+    ).toEqual({
+      project_id: "project-1",
+      project_name: "Release Ops",
+      summary: {
+        applied_entity_count: 4,
+        skipped_entity_count: 1,
+        imported_change_log_count: 7,
+        resolved_entity_count: 2,
+        total_conflict_count: 3,
+        selected_resolution_count: 2,
+        unresolved_conflict_count: 1,
+        strategy_summary: [
+          {
+            strategy: "keep_local_file",
+            count: 1
+          },
+          {
+            strategy: "use_incoming",
+            count: 1
+          }
+        ]
+      },
+      resolutions: [
+        {
+          entity_type: "attachments",
+          entity_id: "attachment-1",
+          display_name: "release-plan.pdf",
+          reason: "edit_vs_edit",
+          local_version: 4,
+          incoming_version: 5,
+          local_change_id: "local-attachment-1-v4",
+          incoming_change_id: "incoming-attachment-1-v5",
+          strategy: "keep_local_file"
+        },
+        {
+          entity_type: "tasks",
+          entity_id: "task-2",
+          display_name: "Launch checklist",
+          reason: "delete_vs_edit",
+          local_version: 1,
+          incoming_version: 2,
+          local_change_id: "local-task-2-v1",
+          incoming_change_id: "incoming-task-2-v2",
+          strategy: "use_incoming"
+        }
+      ]
+    });
+  });
+
+  it("keeps the handoff artifact exportable before every conflict is resolved", () => {
+    expect(
+      buildImportReviewHandoffArtifact({
+        result: {
+          project_id: "project-1",
+          project_name: "Release Ops",
+          applied_entity_count: 4,
+          skipped_entity_count: 1,
+          imported_change_log_count: 7,
+          resolved_entity_count: 2,
+          conflicts
+        },
+        selections: {}
+      })
+    ).toEqual({
+      project_id: "project-1",
+      project_name: "Release Ops",
+      summary: {
+        applied_entity_count: 4,
+        skipped_entity_count: 1,
+        imported_change_log_count: 7,
+        resolved_entity_count: 2,
+        total_conflict_count: 3,
+        selected_resolution_count: 0,
+        unresolved_conflict_count: 3,
+        strategy_summary: []
+      },
+      resolutions: []
+    });
   });
 
   it("reports which conflicts can accept a strategy", () => {
