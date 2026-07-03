@@ -423,3 +423,8 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Public-safe review packs still need git metadata to be optional. If the pack or its tests run against a temp fixture root that is not a git repository, suppress git stderr noise and fall back to `null` branch or commit metadata instead of polluting command output.
 - Copied repo-owned evidence is easier to audit when the pack records both the copied dossier path and the linked `source_workspace_relative_path`. That keeps copied-versus-linked provenance explicit without trusting arbitrary filesystem roots.
 - When the final continuation sprint changes the active lane, update the roadmap set, maintainer routers, and drift guard in the same branch. Otherwise the repo looks like it still has queued work after the committed continuation plan already closed.
+
+## Sprint 60 Post-Polish Lane Reset
+
+- When a continuation sprint merges, advance `README.md`, the roadmap docs, maintainer continuity docs, and the evidence-freshness guard in the very next slice. Otherwise the repo keeps advertising the merged sprint as active even though `main` already moved on.
+- Centralize active-sprint note paths and continuation-status phrases in `scripts/maintainers/evidence-freshness.js` once the repo starts relying on status drift checks. Future additional-scope lanes should update one maintained token block instead of hunting hard-coded sprint numbers across the checker.

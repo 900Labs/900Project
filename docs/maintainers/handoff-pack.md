@@ -106,8 +106,8 @@ Use this when deciding whether to stay in normal validation, enter release rehea
 - Review handoff composition contract: [Review dossier pack](../process/review-dossier-pack.md)
 - Repo-only takeover drill: [Maintainer rotation drill](rotation-drill.md)
 - Contributor validation sandbox: [Contributor validation sandbox](../contributors/validation-sandbox.md)
-- Active continuation sprint note: [Sprint 59](../sprints/sprint-59-public-review-dossier-pack.md)
-- Committed continuation closeout after Sprint 59: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
+- Active continuation sprint note: [Sprint 60](../sprints/sprint-60-post-polish-lane-reset.md)
+- Ordered continuation after Sprint 60: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
 - Previous maintainer baseline: [Sprint 43](../sprints/sprint-43-open-source-maintainer-handoff-pack.md)
 
 ## Operating Rules

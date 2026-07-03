@@ -39,7 +39,16 @@ import {
 } from "./validation-receipts.js";
 
 const PACKAGE_JSON_PATH = "package.json";
-const ACTIVE_SPRINT_NOTE_PATH = "docs/sprints/sprint-59-public-review-dossier-pack.md";
+const CURRENT_CONTINUATION = Object.freeze({
+  completedSprint: 59,
+  activeSprint: 60,
+  remainingOrderedContinuation: "Sprint 61 through Sprint 66",
+  activeSprintNotePath: "docs/sprints/sprint-60-post-polish-lane-reset.md"
+});
+const ACTIVE_SPRINT_NOTE_PATH = CURRENT_CONTINUATION.activeSprintNotePath;
+const ACTIVE_SPRINT_LABEL = `Sprint ${CURRENT_CONTINUATION.activeSprint}`;
+const COMPLETED_SPRINT_LABEL = `Sprint ${CURRENT_CONTINUATION.completedSprint}`;
+const REMAINING_ORDERED_CONTINUATION = CURRENT_CONTINUATION.remainingOrderedContinuation;
 
 const REQUIRED_TEXT_FILES = Object.freeze([
   "README.md",
@@ -211,8 +220,8 @@ const MAINTAINER_EVIDENCE_DOC_TOKENS = Object.freeze({
     "Does the maintainer evidence map still match the repo-owned artifact paths?",
     "npm run maintainer:evidence:freshness",
     "evidence-freshness.md",
-    "Sprint 59",
-    "Committed continuation closeout after Sprint 59",
+    ACTIVE_SPRINT_LABEL,
+    `Ordered continuation after ${ACTIVE_SPRINT_LABEL}`,
     "npm run maintainer:durability:check",
     "npm run maintainer:validation:receipt -- --profile <id> --output-path <path>",
     "npm run maintainer:provenance:ledger",
@@ -228,6 +237,7 @@ const MAINTAINER_EVIDENCE_DOC_TOKENS = Object.freeze({
     "run `npm run maintainer:validation:receipt -- --profile closeout --output-path artifacts/validation-receipts/closeout.json` for Sprint 57",
     "run `npm run maintainer:provenance:ledger` for Sprint 58",
     "run `npm run maintainer:review:dossier -- --validation-receipt <path> --issue-kit-dir <dir> --output-dir <dir>` for Sprint 59",
+    "run `npm run maintainer:evidence:freshness` plus `node --test scripts/maintainers/evidence-freshness.test.js` for Sprint 60",
     "add `--caveat ci-billing-blocked`",
     "focused command contract: `npm run maintainer:durability:check`",
     "focused command contract: `npm run maintainer:validation:receipt -- --profile <id> --output-path <path>`",
@@ -415,41 +425,42 @@ const REVIEW_DOSSIER_SOURCE_TOKENS = Object.freeze([
 
 const CONTINUATION_STATUS_DOC_TOKENS = Object.freeze({
   "README.md": Object.freeze([
-    "Sprint 59 is the active slice.",
-    "active Sprint 59 review-dossier lane",
+    `${ACTIVE_SPRINT_LABEL} is the active slice.`,
+    `active ${ACTIVE_SPRINT_LABEL} lane-reset and additional-scope planning slice`,
     "docs/contributors/validation-sandbox.md",
     "docs/process/durability-stewardship.md",
     "docs/process/fixture-provenance-ledger.md",
     "docs/process/review-dossier-pack.md",
     "docs/process/validation-receipts.md",
     ACTIVE_SPRINT_NOTE_PATH,
-    "The committed continuation lane ends after Sprint 59."
+    `Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`
   ]),
   "docs/roadmaps/post-v1.1-polish.md": Object.freeze([
-    "Current status: Sprint 58 is complete, Sprint 59 is the active final post-v1.1 continuation slice, and no further ordered continuation is committed after it.",
-    "Sprint 59 is active now"
+    `${COMPLETED_SPRINT_LABEL} is complete.`,
+    `Current status: ${COMPLETED_SPRINT_LABEL} is complete. ${ACTIVE_SPRINT_LABEL} is the active first post-polish additional-scope slice. Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`,
+    `${ACTIVE_SPRINT_LABEL} is now the active post-polish additional-scope slice.`
   ]),
   "docs/roadmaps/post-v1.1-execution-plan.md": Object.freeze([
-    "Current entry point: Sprint 59 is the active review-dossier slice.",
-    "Remaining ordered continuation after Sprint 59: none in the committed lane.",
-    "Sprint 59 is now active; no later continuation sprint is committed yet.",
-    "After Sprint 59 lands, treat this continuation lane as complete until a new evidence-first follow-on scope is explicitly planned."
+    `Current entry point: ${ACTIVE_SPRINT_LABEL} is the active lane-reset and additional-scope planning slice.`,
+    `Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`,
+    `${COMPLETED_SPRINT_LABEL} is complete.`,
+    `After ${ACTIVE_SPRINT_LABEL} lands, continue through ${REMAINING_ORDERED_CONTINUATION} before treating this ordered lane as complete.`
   ]),
   "docs/roadmaps/post-v1.1-implementation-map.md": Object.freeze([
-    "Sprint 59 is the active slice.",
-    "Remaining ordered continuation after Sprint 59: none in the committed lane.",
-    "Sprint 59 is now the active lane and closes the current continuation plan."
+    `${ACTIVE_SPRINT_LABEL} is the active slice.`,
+    `Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`,
+    `${COMPLETED_SPRINT_LABEL} is complete. ${ACTIVE_SPRINT_LABEL} now opens the next ordered additional-scope lane.`
   ]),
   "docs/roadmaps/post-v1.1-additional-scope-plan.md": Object.freeze([
-    "Sprint 59 is the active continuation slice.",
-    "Remaining ordered continuation after Sprint 59: none in the committed lane.",
-    "## Final Continuation Slice"
+    `${ACTIVE_SPRINT_LABEL} is the active continuation slice.`,
+    `Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`,
+    "## Post-Sprint-59 Additional Scope Lane"
   ]),
   [ACTIVE_SPRINT_NOTE_PATH]: Object.freeze([
-    "npm run maintainer:review:dossier",
-    "docs/process/review-dossier-pack.md",
-    "scripts/maintainers/review-dossier-pack.js",
-    "committed continuation lane ends after Sprint 59"
+    "docs/roadmaps/post-v1.1-additional-scope-plan.md",
+    "scripts/maintainers/evidence-freshness.js",
+    "node --test scripts/maintainers/evidence-freshness.test.js",
+    `Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}`
   ])
 });
 
