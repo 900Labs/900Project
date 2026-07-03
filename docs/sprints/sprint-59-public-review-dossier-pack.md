@@ -55,17 +55,11 @@ Post-review follow-up:
 PR and CI closeout:
 
 - PR: `#58` (`codex/sprint-59-public-review-dossier-pack`)
-- local branch commits:
-  - `47671c53a331d94ab041cf780df9f9577a84d575` `Sprint 59: add public review dossier pack`
-  - `8c1330a1450e64cfc9a540882014235eaa96d99e` `Document Sprint 59 validation closeout`
-  - `f58b4ab8a6e26b39b9f7665f4c3bf4d8f94ec57f` `Fix Sprint 59 linked source-path accounting`
-  - `9e346fe5e8cc18edc595bb40e60ad8df5701a4a6` `Document Sprint 59 review follow-up`
-- PR run: `28659926832`
-  - superseded by later pushes after closeout documentation and review-follow-up commits
-- latest PR run: `28660376662`
-  - `Rust` failed in about 3 seconds before runner startup
-  - `Frontend` failed in about 4 seconds before runner startup
-  - `Tauri Smoke` was skipped
+- branch history:
+  - the detailed human-readable commit history for this sprint lives on PR `#58`
+- PR CI closeout:
+  - the latest PR CI runs on this branch failed before runner startup for `Rust` and `Frontend`
+  - `Tauri Smoke` was skipped on those runs
   - GitHub annotation on both failed checks: `The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings`
 - closeout interpretation: local validation is the authoritative Sprint 59 proof surface; the PR CI failure is the same external-state billing blocker already seen on earlier continuation sprints, not a repo regression
 
