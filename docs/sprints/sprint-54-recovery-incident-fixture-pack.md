@@ -38,10 +38,30 @@ The command fails loudly when:
 - a scenario root or step artifact named by the report is missing, unless the current explicit prune repair step intentionally deleted the repaired orphan blob
 - a reported path escapes the repo-owned drill root
 - detail strings include absolute filesystem paths
+- the chosen output root overlaps the recovery-drill root
 
 ## Validation
 
-Planned local validation for this slice:
+Validated locally with:
 
 - `node --test scripts/maintainers/recovery-incident-fixtures.test.js`
+- `node --test scripts/maintainers/recovery-incident-fixtures.test.js scripts/maintainers/evidence-freshness.test.js scripts/maintainers/rotation-drill.test.js`
 - `npm run test:maintainers`
+- `npm run maintainer:evidence:freshness`
+- `npm run maintainer:rotation:drill`
+- `npm run maintainer:recovery:drill`
+- `npm run maintainer:recovery:fixtures`
+- `./scripts/verify-local.sh`
+- `git diff --check`
+- `git diff --cached --check`
+
+Reviewer follow-up fixes in this sprint:
+
+- reject overlapping output roots before any managed output cleanup can delete the drill input
+- reject generic absolute-path leaks in scenario and step detail strings
+- keep the documented `missing_after_step` contract aligned with the maintained prune repair boundary
+- extend the maintainer rotation checker so the new issue-triage recovery-fixture route cannot drift silently
+
+External-state note:
+
+- PR #53 GitHub Actions failed before runner startup because of the repository billing/spending-limit blocker; local validation remained green and the failure annotations point to billing rather than repo code.
