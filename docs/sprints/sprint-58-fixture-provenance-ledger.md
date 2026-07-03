@@ -49,6 +49,17 @@ One local environment caveat showed up during closeout:
 
 Add PR and post-merge CI results here before merge closeout, including any external-state exceptions if GitHub blocks jobs before runner startup.
 
+PR and CI closeout:
+
+- PR: `#57` (`codex/sprint-58-fixture-provenance-ledger`)
+- local branch commit: `05b134f853078444846ef23f6c2ed034c8f7e19d`
+- PR run: `28658352791`
+  - `Frontend` failed in about 3 seconds before runner startup
+  - `Rust` failed in about 2 seconds before runner startup
+  - `Tauri Smoke` was skipped
+  - GitHub annotation on both failed checks: `The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings`
+- closeout interpretation: local validation is the authoritative Sprint 58 proof surface; the PR CI failure is the same external-state billing blocker already seen on the previous continuation sprint, not a repo regression
+
 ## Contract Delivered
 
 This sprint stays narrow:
