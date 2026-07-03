@@ -4,9 +4,9 @@ This plan turns the remaining extension lane after Sprint 43 into an execution-r
 
 ## Current Continuation Status
 
-- Sprint 46 is complete.
-- Sprint 47 is the active continuation slice.
-- Remaining continuation lane after Sprint 47 starts: Sprint 47 through Sprint 48.
+- Sprint 47 is complete.
+- Sprint 48 is the active continuation slice.
+- Remaining continuation lane: Sprint 48.
 
 ## Entry Assumptions
 
@@ -99,8 +99,8 @@ Rationale:
 ### Sprint 48: Maintainer Rotation Drill and Ops Kit
 
 - Primary outputs:
-  - repo-only maintainer drill
-  - consolidated issue-intake, fixture-selection, validation, rollback, and support-interpretation kit
+  - repo-only maintainer drill with a repo-owned verification command
+  - consolidated issue-intake, fixture-selection, validation, release-lookup, rollback, and support-interpretation kit
   - refreshed roadmap pointer for the next work lane
 - Required inputs:
   - Sprint 43 handoff pack

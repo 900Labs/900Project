@@ -1,0 +1,82 @@
+# Maintainer Rotation Drill
+
+Sprint 48 adds one repo-only rotation drill so a fresh maintainer can prove they know how to route issues, choose fixtures, verify release evidence, choose rollback paths, interpret support artifacts, and close out a sprint using only repo docs and scripts.
+
+## First Command
+
+Run the repo-owned drill verifier first:
+
+```bash
+npm run maintainer:rotation:drill
+```
+
+That command checks that the current maintainer docs, commands, and scenario routing surface still exist together.
+
+## Drill Sequence
+
+### 1. Baseline Validation Route
+
+1. Start from [Maintainer handoff pack](handoff-pack.md).
+2. Read [Issue triage guide](issue-triage.md).
+3. Run `./scripts/verify-local.sh`.
+4. If the report later becomes sprint work, verify that the closeout path still expects `./scripts/merge-sprint-pr.sh` and post-merge `main` CI.
+
+Evidence to record:
+
+- exact `./scripts/verify-local.sh` outcome
+- whether the result reproduced in PR CI or post-merge `main` CI
+- the first doc consulted
+
+### 2. Fixture And Compatibility Route
+
+1. For import/export behavior, run `npm run fixtures:transfer:smoke`.
+2. For older workspace or bundle claims, run `npm run compatibility:matrix:run`.
+3. Record the owning artifact path:
+   - `artifacts/transfer-fixtures/catalog.json`
+   - `artifacts/compatibility-matrix/report.json`
+
+Stop and route the issue only after you know whether it is a fixture-backed regression, a supported compatibility regression, or an explicitly unsupported case.
+
+### 3. Boundary And Release Route
+
+1. Run `npm run release:boundary` when the report is about capabilities, updater build gating, workflow secret scope, or child-build env scope.
+2. Read [Release process](../process/release.md).
+3. Use `npm run release:verify:publish` when a staged release set needs verification.
+4. Use [Release rollback drill](../process/release-rollback-drill.md) to choose the recovery path before rerunning `npm run release:publish:assets`.
+5. Use `./scripts/merge-sprint-pr.sh` or an equivalent wait-first flow when practicing merge closeout.
+
+Evidence to record:
+
+- the JSON output from `npm run release:boundary`
+- `release-publish/release-evidence-ledger.json`
+- `release-publish/release-index.json`
+- `release-publish/latest.json` when updater publication is in scope
+
+### 4. Support Interpretation Route
+
+1. Export a support bundle when the issue needs a public-safe handoff artifact.
+2. Run the integrity audit before debugging higher-level behavior.
+3. Use the support bundle, integrity audit, compatibility matrix, and fixture catalog together before filing a repo issue.
+
+Support interpretation should always answer:
+
+- does the support bundle point at the right repo-owned evidence?
+- does the integrity audit show a structural blocker?
+- is the report already covered by fixtures, compatibility, or release evidence?
+
+## Success Criteria
+
+The rotation drill is successful only when a maintainer can:
+
+- route an issue without private workspace leakage
+- pick the right fixture or validation path
+- explain which artifact path is the source of truth
+- choose a rollback path without inventing new release steps
+- interpret a support bundle and integrity audit together
+- close out a sprint with PR checks and post-merge `main` CI in mind
+
+## Notes
+
+- `npm run maintainer:rotation:drill` is the repo-owned surface check for this drill.
+- The drill intentionally routes through `./scripts/verify-local.sh`, `npm run fixtures:transfer:smoke`, `npm run compatibility:matrix:run`, `npm run release:boundary`, `npm run release:verify:publish`, and `./scripts/merge-sprint-pr.sh`.
+- Use [Maintainer ops kit](ops-kit.md) as the symptom-first quick reference during the drill.

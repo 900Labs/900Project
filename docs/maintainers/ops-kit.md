@@ -1,0 +1,63 @@
+# Maintainer Ops Kit
+
+Sprint 48 turns the current maintainer surface into one routing document. Use this kit when you need to intake an issue, choose the right fixture or validation path, inspect release evidence, choose a rollback path, interpret support artifacts, or close out a merged sprint without relying on chat history.
+
+## Start Here
+
+1. Read [Maintainer handoff pack](handoff-pack.md).
+2. Use [Issue triage guide](issue-triage.md) to classify the symptom.
+3. Run the narrowest repo-owned command that matches the report.
+4. Record the exact command, artifact path, and doc consulted before widening the investigation.
+
+## Routing Matrix
+
+| Need | First command or entrypoint | Primary docs | Evidence or artifact paths |
+| --- | --- | --- | --- |
+| Baseline repo contract | `./scripts/verify-local.sh` | [Local validation](../process/local-validation.md), [Sprint workflow](../process/sprint-workflow.md) | command output, failing step name, PR CI, post-merge `main` CI |
+| Fixture-backed import/export regression | `npm run fixtures:transfer:smoke` | [Transfer fixtures](../process/transfer-fixtures.md), [Issue triage guide](issue-triage.md) | `artifacts/transfer-fixtures/catalog.json` |
+| Scale-sensitive or export performance regression | `npm run performance:gates:run` | [Performance gates](../process/performance-gates.md), [Issue triage guide](issue-triage.md) | `artifacts/performance-gates/report.json` |
+| Older workspace or bundle compatibility | `npm run compatibility:matrix:run` | [Compatibility matrix](../process/compatibility-matrix.md) | `artifacts/compatibility-matrix/report.json` |
+| Capability, updater, or workflow-secret drift | `npm run release:boundary` | [Release boundary regressions](../process/release-boundary-regressions.md) | JSON report printed to stdout |
+| Release evidence lookup before publish or recovery | `npm run release:ledger`, `npm run release:verify:publish`, `npm run release:publish:assets` | [Release process](../process/release.md) | `release-publish/release-evidence-ledger.json`, `release-publish/release-index.json`, `release-publish/latest.json` |
+| Rollback choice after one bad artifact or interrupted publish | `npm run release:publish:assets`, `./scripts/merge-sprint-pr.sh` | [Release rollback drill](../process/release-rollback-drill.md), [Release process](../process/release.md), [Sprint workflow](../process/sprint-workflow.md) | `release-downloads/`, `release-publish/release-evidence-ledger.json` |
+| Public-safe support interpretation | Export support bundle, then run integrity audit | [Support bundles](../process/support-bundles.md), [Workspace integrity audits](../process/workspace-integrity-audits.md), [Compatibility matrix](../process/compatibility-matrix.md) | support bundle JSON, `artifacts/transfer-fixtures/catalog.json`, `artifacts/performance-gates/report.json`, `artifacts/compatibility-matrix/report.json`, `release-publish/release-evidence-ledger.json` |
+
+## Issue Intake Rules
+
+- Start with `./scripts/verify-local.sh` unless the symptom is clearly narrower.
+- Use `npm run fixtures:transfer:smoke` before inventing a private reproduction for import/export reports.
+- Use `npm run compatibility:matrix:run` when an older workspace or `.900proj` bundle is part of the report.
+- Use `npm run release:boundary` when the question is about capability scope, updater build gating, workflow secret scope, or child-build env scope.
+- Stop and document the external blocker when the issue is missing Apple credentials, GitHub release permissions, or a billing-blocked CI run.
+
+## Release Lookup And Recovery
+
+Use this order:
+
+1. Read [Release process](../process/release.md).
+2. Inspect `release-publish/release-evidence-ledger.json`.
+3. Run `npm run release:verify:publish` before treating a staged release set as valid.
+4. Use `npm run release:ledger` or `npm run release:publish:assets` only when you need to rebuild or verify the evidence path.
+5. Use [Release rollback drill](../process/release-rollback-drill.md) when one artifact or one publish step is wrong.
+6. Use `./scripts/merge-sprint-pr.sh` or an equivalent wait-first flow so merge closeout still checks PR status and post-merge `main` CI.
+
+## Support Interpretation
+
+Treat support artifacts as routing aids, not as a substitute for the owning docs:
+
+- Use the support bundle to confirm whether repo-owned evidence is present and which summaries are already safe to share.
+- Use the integrity audit to decide whether a workspace-health problem blocks further debugging.
+- Use `artifacts/transfer-fixtures/catalog.json`, `artifacts/performance-gates/report.json`, `artifacts/compatibility-matrix/report.json`, and `release-publish/release-evidence-ledger.json` as the repo-owned evidence set behind the support story.
+- If the support bundle points at missing repo-owned evidence, record that explicitly instead of pretending the artifact exists.
+
+## Closeout
+
+- Record the exact commands run.
+- Record the doc path consulted first.
+- Record the artifact path, or state clearly that the artifact is intentionally absent.
+- Confirm whether the result reproduced locally, in PR CI, or in post-merge `main` CI.
+- Update [LEARNINGS.md](../../LEARNINGS.md) and the active sprint note when the maintainer contract changes.
+
+## Next Lane
+
+After Sprint 48, future continuation work should start from [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md), not from new ad hoc maintainer rituals.

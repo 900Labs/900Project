@@ -341,3 +341,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Once Sprint 47 lands, the next continuity boundary is Sprint 48's maintainer rotation drill and ops kit. Update README, handoff, and roadmap pointers in the same branch so the active lane and the next lane do not contradict each other.
 - Secret-boundary checks need to cover publication tokens and child-process materialization paths, not just the obvious signing keys. Otherwise a verifier can pass while `GH_TOKEN` or raw `APPLE_API_KEY_CONTENT` still leaks further than intended.
 - When `verify-local` or a fresh Cargo path fail with `ENOSPC`, separate the product verdict from the machine-state verdict. Capture the exact commands that still passed, note any pre-existing warnings that surfaced before disk exhaustion, and do not rewrite sprint notes as though the full baseline passed locally.
+
+## Sprint 48 Maintainer Rotation Drill and Ops Kit
+
+- A maintainer continuity sprint needs one repo-owned route checker, not just more navigation prose. For Sprint 48 that means `npm run maintainer:rotation:drill` plus docs that point at the same command surface.
+- The drill should validate the routing surface even when generated artifacts are absent. Report artifact availability as evidence, but do not fail the drill merely because a clean clone has not produced `release-publish/` or `artifacts/performance-gates/` yet.
+- The last committed sprint in a lane should refresh the roadmap and README status in the same branch. Otherwise the repo still claims the previous sprint is active after the lane has already moved.

@@ -4,9 +4,9 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 
 ## Current Entry
 
-- Sprint 46 is merged.
-- Sprint 47 is the active slice.
-- Remaining lane after Sprint 47 starts: Sprint 47 through Sprint 48.
+- Sprint 47 is merged.
+- Sprint 48 is the active slice.
+- Remaining committed lane: Sprint 48.
 
 ## Sprint 40: Import and Transfer Fixture Library
 
@@ -104,7 +104,7 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 ## Sprint 48: Maintainer Rotation Drill and Ops Kit
 
 - Primary artifacts:
-  - maintainer rotation drill
+  - maintainer rotation drill plus one repo-owned verification command
   - repo-owned ops kit for issue intake, validation, release lookup, rollback choice, and support interpretation
   - roadmap refresh pointing future work back to the documented maintainer baseline
 - Validation anchor:

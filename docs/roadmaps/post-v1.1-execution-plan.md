@@ -13,8 +13,8 @@ This plan turns the remaining post-v1.1 polish lane into a maintainer-operable s
 - Completed baseline: Sprint 36 through Sprint 42 retired the first notarized-release, release-recovery, attachment-preview diagnostics, import-review accessibility gaps, public transfer-fixture groundwork, release-evidence-ledger groundwork, and scale/performance evidence groundwork.
 - Sprint 43 then consolidated those architecture, validation, release, rollback, and issue-triage entrypoints into the maintainer handoff pack.
 - Sprint 44 then added the public-safe support bundle and diagnostics contract on top of that maintainer baseline.
-- Current entry point: Sprint 47 is the active capability-and-secret-boundary-regression slice.
-- Remaining lane after Sprint 47 starts: Sprint 47 through Sprint 48.
+- Current entry point: Sprint 48 is the active maintainer-rotation-and-ops-kit slice.
+- Remaining committed lane: Sprint 48.
 
 ## Immediate Sprint Plan
 
@@ -59,7 +59,7 @@ After Sprint 43 closes the core polish lane, the remaining additional scopes sho
   - capability and secret-boundary checks should validate the maintenance tooling added in Sprint 44 through Sprint 46, not just the original app shell
 - Sprint 48: maintainer rotation drill and ops kit
   - this should consume the handoff pack, support bundle, integrity audit, compatibility fixtures, and boundary checks as inputs
-  - do not treat Sprint 48 as a doc-only recap; it should prove a fresh maintainer can operate the repo from repo-owned materials alone
+  - do not treat Sprint 48 as a doc-only recap; it should prove a fresh maintainer can operate the repo from repo-owned materials alone, including one repo-owned drill command
 
 For the detailed continuation plan, see [Post-v1.1 additional scope plan](post-v1.1-additional-scope-plan.md).
 

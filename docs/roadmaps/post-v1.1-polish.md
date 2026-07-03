@@ -4,7 +4,7 @@ The v1.1 product scope is already broad. Additional scope should now tighten rev
 
 For execution order, sprint gates, and maintainer handoff rules, see [Post-v1.1 execution plan](post-v1.1-execution-plan.md). For execution-ready deliverables by sprint, see the [Post-v1.1 implementation map](post-v1.1-implementation-map.md).
 
-Current status: Sprint 46 is complete and Sprint 47 is the active post-v1.1 polish slice.
+Current status: Sprint 47 is complete and Sprint 48 is the active post-v1.1 polish slice.
 
 ## Guardrails
 
@@ -130,6 +130,7 @@ These additional scopes continue the same philosophy after Sprint 43: make suppo
 ### Sprint 48: Maintainer Rotation Drill and Ops Kit
 
 - Add a maintainer rotation drill that exercises issue intake, fixture selection, validation entrypoints, release evidence lookup, and rollback/support decision trees using only repo docs and scripts.
+- Leave behind one repo-owned command that verifies the drill surface stays intact, not just the human docs.
 - Keep the kit public-release-safe and repo-native. A new maintainer should not need private chat history or one machine's shell notes to take over.
 - Target use case: open-source continuity remains real after the initial handoff pack lands, not just aspirational.
 
