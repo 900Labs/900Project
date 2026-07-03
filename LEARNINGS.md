@@ -475,3 +475,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - A presentation-ready PDF contract still needs explicit limitations. If the renderer uses built-in PDF base fonts instead of an embedded multilingual font set, document that clearly in the architecture and sprint note rather than quietly implying arbitrary non-Latin text coverage.
 - Base-font PDF output needs an explicit text-normalization strategy, not just careful English copy. Normalize emitted strings to an ASCII-safe fallback in the renderer so generated PDFs remain valid even when user-entered text includes unsupported glyphs.
 - Timeline export should follow the live Gantt scheduling contract exactly for partial date data. Due-date-only tasks still count as scheduled, and milestone-only projects still need timeline pages instead of falling through pagination assumptions.
+
+## Sprint 67 Final Closeout
+
+- When the final product slice is already merged, treat the repo status surface as its own closeout sprint. `README.md`, the roadmap set, maintainer continuity docs, local validation notes, and the drift guard should move to the no-active-continuation state together or not at all.
+- Keep the final closeout wording centralized in `scripts/maintainers/evidence-freshness.js`. If maintainers have to hunt hard-coded sprint numbers across docs and tests after the lane is complete, the status contract will drift again.
+- Docs-only closeout work still needs its own focused validation path. `git ls-files --error-unmatch docs/sprints/sprint-67-final-closeout.md`, `node --test scripts/maintainers/evidence-freshness.test.js`, `npm run maintainer:evidence:freshness`, and `git diff --check` are the narrow source of truth for this lane, not the broader product verifier.

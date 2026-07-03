@@ -18,9 +18,12 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 - Sprint 61 is merged.
 - Sprint 62 is merged.
 - Sprint 63 is merged.
+- Sprint 64 is merged.
 - Sprint 65 is merged.
-- Sprint 66 is the active slice.
-- Remaining ordered continuation after Sprint 66: none.
+- Sprint 66 is merged.
+- Sprint 67 is complete.
+- There is no active continuation slice.
+- Remaining ordered continuation after Sprint 67: none.
 
 ## Sprint 40: Import and Transfer Fixture Library
 
@@ -236,9 +239,9 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
   - private data packaging
   - new runtime authority
 
-## Active Additional-Scope Map
+## Completed Additional-Scope Map
 
-Sprint 59 is complete. Sprint 60 is complete. Sprint 61 is complete. Sprint 62 is complete. Sprint 63 is complete. Sprint 64 is complete. Sprint 65 is complete. Sprint 66 now carries the active print-ready PDF slice in the ordered additional-scope lane.
+Sprint 59 is complete. Sprint 60 is complete. Sprint 61 is complete. Sprint 62 is complete. Sprint 63 is complete. Sprint 64 is complete. Sprint 65 is complete. Sprint 66 is complete as the print-ready PDF slice. Sprint 67 is complete as the closeout-status and drift-guard slice. The ordered additional-scope lane is complete.
 
 ## Sprint 60: Post-Polish Lane Reset And Additional-Scope Planning
 
@@ -332,3 +335,15 @@ Sprint 59 is complete. Sprint 60 is complete. Sprint 61 is complete. Sprint 62 i
 - Out of scope:
   - browser printing
   - network-required export
+
+## Sprint 67: Final Closeout
+
+- Primary artifacts:
+  - completed-lane wording across `README.md`, the roadmap set, maintainer continuity docs, and local validation notes
+  - one final closeout sprint note tied to the merged Sprint 66 state
+  - updated evidence-freshness tokens and focused test coverage for the no-active-continuation contract
+- Validation anchor:
+  - the repo should stop advertising any post-polish sprint as active once Sprint 66 is merged, and the guard should fail if those status surfaces drift back
+- Out of scope:
+  - product runtime changes
+  - reopening the additional-scope lane after it has already been closed

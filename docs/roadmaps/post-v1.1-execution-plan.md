@@ -14,8 +14,7 @@ This plan turns the remaining post-v1.1 polish lane into a maintainer-operable s
 - Sprint 43 then consolidated those architecture, validation, release, rollback, and issue-triage entrypoints into the maintainer handoff pack.
 - Sprint 44 then added the public-safe support bundle and diagnostics contract on top of that maintainer baseline.
 - Sprint 53 then locked the maintainer evidence map, artifact names, and active-sprint status together.
-- Current entry point: Sprint 66 is the active print-ready PDF-layout slice.
-- Remaining ordered continuation after Sprint 66: none.
+- Current closeout state: Sprint 66 is complete as the final print-ready PDF-layout slice. Sprint 67 is complete as the final closeout-status and drift-guard slice. There is no active continuation slice. Remaining ordered continuation after Sprint 67: none.
 
 ## Immediate Sprint Plan
 
@@ -97,13 +96,13 @@ After Sprint 43 closes the core polish lane, the remaining additional scopes sho
 
 For the detailed continuation plan, see [Post-v1.1 additional scope plan](post-v1.1-additional-scope-plan.md).
 
-## Active Post-Polish Additional Scope Lane
+## Completed Post-Polish Additional Scope Lane
 
-Sprint 59 is complete. The evidence-first continuation wave from Sprint 53 through Sprint 59 is now complete. Sprint 65 is complete. Sprint 66 now carries the final ordered lane with three goals:
+Sprint 59 is complete. The evidence-first continuation wave from Sprint 53 through Sprint 59 is now complete. Sprint 60 through Sprint 66 are complete as the committed additional-scope lane, and Sprint 67 is complete as the final closeout-status and drift-guard slice. This ordered lane is complete and no active continuation slice remains.
 
-- land one shared Rust print-layout engine for report-only and full project PDF export
-- derive printed list, board, and timeline pages from the existing persisted project/task/dependency/milestone contracts instead of inventing a print-only payload
-- close roadmap continuity, maintainer docs, and validation notes with no remaining ordered continuation after Sprint 66
+- Sprint 66 delivered one shared Rust print-layout engine for report-only and full project PDF export.
+- Sprint 66 derived printed list, board, and timeline pages from the existing persisted project/task/dependency/milestone contracts instead of inventing a print-only payload.
+- Sprint 67 closed roadmap continuity, maintainer docs, and validation notes with no remaining ordered continuation after Sprint 67.
 
 The committed additional-scope lane now runs as:
 
@@ -111,13 +110,17 @@ The committed additional-scope lane now runs as:
 - Sprint 61: maintainer-surface frontend regression coverage
 - Sprint 62: macOS release variant expansion
 - Sprint 63: work calendars and capacity profiles
+- Sprint 64: budget actuals and expense tracking
+- Sprint 65: pointer drag/drop and dependency visuals
 - Sprint 66: print-ready PDF layout system
+- Sprint 67: final closeout
 
-After Sprint 66 lands, this ordered lane is complete.
+After Sprint 67 closed the status surface, this ordered lane is complete.
 
-The carry-forward dependency plan for the remaining lane is:
+The carry-forward dependency plan that governed the now-complete lane was:
 
 - Sprint 66 should consume the stabilized schedule, budget-actual, timeline, and report payloads from Sprint 63 through Sprint 65 and turn them into the final print-ready offline PDF system.
+- Sprint 67 should retire the active-slice wording, move the status note to a final closeout note, and leave no active continuation marker behind.
 
 ## Execution Waves
 
