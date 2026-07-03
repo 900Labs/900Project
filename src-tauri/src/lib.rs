@@ -61,6 +61,8 @@ pub fn run() {
             commands::project_budget_category_delete,
             commands::project_budget_allocation_create,
             commands::project_budget_allocation_delete,
+            commands::project_budget_expense_create,
+            commands::project_budget_expense_delete,
             commands::task_list,
             commands::task_tree,
             commands::task_search,

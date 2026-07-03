@@ -5,6 +5,7 @@ import {
   localizeTemplateName,
   normalizeLocale,
   translate,
+  translateImportConflictEntityType,
   translateImportConflictFieldLabel,
   translateImportConflictOperation,
   translateImportConflictReason,
@@ -128,8 +129,14 @@ describe("i18n", () => {
     expect(translate("ar", "transfer.deletedState")).toContain("محذوف");
     expect(translateImportConflictOperation("en", "delete")).toBe("delete");
     expect(
+      translateImportConflictEntityType("en", "budget_expense_entries"),
+    ).toContain("Budget");
+    expect(
       translateImportConflictFieldLabel("fr", "file_name", "File name"),
     ).toContain("fichier");
+    expect(
+      translateImportConflictFieldLabel("fr", "spent_on", "Spent on"),
+    ).toContain("depense");
     expect(
       translateImportConflictFieldLabel("es", "project_id", "Project scope"),
     ).toContain("Alcance");

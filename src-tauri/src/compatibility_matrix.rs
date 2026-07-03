@@ -16,8 +16,9 @@ use crate::{
     error::AppError,
     models::{
         AttachmentCreateRequest, BudgetAllocationCreateRequest, BudgetCategoryCreateRequest,
-        ExportManifest, ExportProjectBundleRequest, ImportProjectBundleRequest,
-        ProjectCreateRequest, TaskCreateRequest, TimerStartRequest, TimerStopRequest,
+        BudgetExpenseEntryCreateRequest, ExportManifest, ExportProjectBundleRequest,
+        ImportProjectBundleRequest, ProjectCreateRequest, TaskCreateRequest, TimerStartRequest,
+        TimerStopRequest,
     },
 };
 
@@ -25,6 +26,7 @@ const MIGRATION_0001: &str = include_str!("../migrations/0001_initial.sql");
 const MIGRATION_0002: &str = include_str!("../migrations/0002_recurrence_budgets.sql");
 const MIGRATION_0003: &str = include_str!("../migrations/0003_attachments.sql");
 const MIGRATION_0004: &str = include_str!("../migrations/0004_work_calendars.sql");
+const MIGRATION_0005: &str = include_str!("../migrations/0005_budget_actuals.sql");
 const COMPATIBILITY_MATRIX_VERSION: u32 = 1;
 const DEFAULT_COMPATIBILITY_MATRIX_ROOT: &str = "artifacts/compatibility-matrix";
 const LEGACY_RECURRING_RULE_ERROR: &str =
@@ -81,6 +83,7 @@ struct WorkspaceSnapshot {
     recurring_rule_count: i64,
     budget_category_count: i64,
     budget_allocation_count: i64,
+    budget_expense_entry_count: i64,
     attachment_count: i64,
 }
 
@@ -94,18 +97,17 @@ pub fn run_compatibility_matrix(
 ) -> Result<CompatibilityMatrixReport, AppError> {
     prepare_root(root, force)?;
 
-    let supported_workspace_cases = vec![
-        run_supported_workspace_case(root, 1)?,
-        run_supported_workspace_case(root, 2)?,
-        run_supported_workspace_case(root, 3)?,
-        run_supported_workspace_case(root, LATEST_SCHEMA_VERSION as u32)?,
-    ];
-    let supported_bundle_cases = vec![
-        run_supported_bundle_case(root, 1)?,
-        run_supported_bundle_case(root, 2)?,
-        run_supported_bundle_case(root, 3)?,
-        run_supported_bundle_case(root, LATEST_SCHEMA_VERSION as u32)?,
-    ];
+    let supported_schema_versions = (1..=LATEST_SCHEMA_VERSION as u32).collect::<Vec<_>>();
+    let supported_workspace_cases = supported_schema_versions
+        .iter()
+        .copied()
+        .map(|schema_version| run_supported_workspace_case(root, schema_version))
+        .collect::<Result<Vec<_>, _>>()?;
+    let supported_bundle_cases = supported_schema_versions
+        .iter()
+        .copied()
+        .map(|schema_version| run_supported_bundle_case(root, schema_version))
+        .collect::<Result<Vec<_>, _>>()?;
     let unsupported_cases = vec![run_unsupported_legacy_recurring_rule_case(root)?];
 
     let report = CompatibilityMatrixReport {
@@ -113,14 +115,20 @@ pub fn run_compatibility_matrix(
         root: root.display().to_string(),
         latest_workspace_schema_version: LATEST_SCHEMA_VERSION as u32,
         project_bundle_format_version: PROJECT_BUNDLE_FORMAT_VERSION,
-        supported_workspace_schema_versions: vec![1, 2, 3, LATEST_SCHEMA_VERSION as u32],
-        supported_bundle_schema_versions: vec![1, 2, 3, LATEST_SCHEMA_VERSION as u32],
+        supported_workspace_schema_versions: supported_schema_versions.clone(),
+        supported_bundle_schema_versions: supported_schema_versions,
         supported_workspace_cases,
         supported_bundle_cases,
         unsupported_cases,
         unsupported_downgrade_notes: vec![
-            "Workspace compatibility is forward-load only. Sprint 46 validates that the current app can open schema 1 through 4 workspaces; it does not promise that a newer workspace can be opened by an older app build.".into(),
-            "Bundle compatibility is forward-import only for manifest format 1. The current app accepts bundle schema 1 through 4 when the bundle targets this manifest format, but it does not emit older bundle payload shapes for downgrade support.".into(),
+            format!(
+                "Workspace compatibility is forward-load only. Sprint 46 validates that the current app can open schema 1 through {} workspaces; it does not promise that a newer workspace can be opened by an older app build.",
+                LATEST_SCHEMA_VERSION
+            ),
+            format!(
+                "Bundle compatibility is forward-import only for manifest format 1. The current app accepts bundle schema 1 through {} when the bundle targets this manifest format, but it does not emit older bundle payload shapes for downgrade support.",
+                LATEST_SCHEMA_VERSION
+            ),
         ],
     };
 
@@ -163,6 +171,11 @@ fn run_supported_workspace_case(
             "workspace compatibility case v{schema_version} lost recurrence or budget rows"
         )));
     }
+    if schema_version >= 5 && snapshot.budget_expense_entry_count != 1 {
+        return Err(AppError::State(format!(
+            "workspace compatibility case v{schema_version} lost budget expense rows"
+        )));
+    }
 
     Ok(CompatibilityWorkspaceCaseReport {
         id: format!("workspace-schema-v{schema_version}"),
@@ -179,6 +192,10 @@ fn run_supported_workspace_case(
             format!(
                 "budget_allocation_count={}",
                 snapshot.budget_allocation_count
+            ),
+            format!(
+                "budget_expense_entry_count={}",
+                snapshot.budget_expense_entry_count
             ),
         ],
     })
@@ -242,16 +259,31 @@ fn run_supported_bundle_case(
             },
             "compatibility-source",
         )?;
+        let category_id = category.id.clone();
         source.create_budget_allocation(
             BudgetAllocationCreateRequest {
                 project_id: project.id.clone(),
-                category_id: category.id,
+                category_id: category_id.clone(),
                 donor_name: "Matrix Donor".into(),
                 amount_minor: 100_000,
                 notes: Some("Compatibility matrix sample allocation".into()),
             },
             "compatibility-source",
         )?;
+        if schema_version >= 5 {
+            source.create_budget_expense_entry(
+                BudgetExpenseEntryCreateRequest {
+                    project_id: project.id.clone(),
+                    category_id,
+                    donor_name: Some("Matrix Donor".into()),
+                    description: "Compatibility matrix budget actual".into(),
+                    amount_minor: 45_000,
+                    spent_on: "2026-07-03".into(),
+                    notes: Some("Portable actual sample".into()),
+                },
+                "compatibility-source",
+            )?;
+        }
     }
 
     if schema_version >= 3 {
@@ -300,6 +332,11 @@ fn run_supported_bundle_case(
             "bundle compatibility case v{schema_version} lost budget rows"
         )));
     }
+    if schema_version >= 5 && snapshot.budget_expense_entry_count != 1 {
+        return Err(AppError::State(format!(
+            "bundle compatibility case v{schema_version} lost budget expense rows"
+        )));
+    }
     if schema_version < 3 && snapshot.attachment_count != 0 {
         return Err(AppError::State(format!(
             "bundle compatibility case v{schema_version} should not import attachments"
@@ -327,6 +364,10 @@ fn run_supported_bundle_case(
             format!(
                 "budget_allocation_count={}",
                 snapshot.budget_allocation_count
+            ),
+            format!(
+                "budget_expense_entry_count={}",
+                snapshot.budget_expense_entry_count
             ),
             format!("attachment_count={}", snapshot.attachment_count),
         ],
@@ -414,6 +455,13 @@ fn materialize_supported_workspace_fixture(
             connection.execute_batch(MIGRATION_0003)?;
             connection.execute_batch(MIGRATION_0004)?;
         }
+        5 => {
+            connection.execute_batch(MIGRATION_0001)?;
+            connection.execute_batch(MIGRATION_0002)?;
+            connection.execute_batch(MIGRATION_0003)?;
+            connection.execute_batch(MIGRATION_0004)?;
+            connection.execute_batch(MIGRATION_0005)?;
+        }
         _ => {
             return Err(AppError::InvalidInput(format!(
                 "unsupported compatibility schema version: {schema_version}"
@@ -456,7 +504,7 @@ fn materialize_supported_workspace_fixture(
                 ],
             )?;
         }
-        2..=4 => {
+        2..=5 => {
             connection.execute(
                 "INSERT INTO tasks (
                     id, project_id, parent_id, title, description, status, priority, position, assignee_id,
@@ -553,6 +601,24 @@ fn materialize_supported_workspace_fixture(
         )?;
     }
 
+    if schema_version >= 5 {
+        connection.execute(
+            "INSERT INTO budget_expense_entries (
+                id, project_id, category_id, donor_name, description, amount_minor, spent_on,
+                notes, device_id, version, deleted_at, created_by, updated_by, created_at,
+                updated_at
+             ) VALUES (?1, ?2, ?3, 'Compatibility donor', ?4, 125000, '2026-07-03', NULL, ?5, 1, NULL, NULL, NULL, ?6, ?6)",
+            params![
+                format!("workspace-budget-expense-v{schema_version}"),
+                project_id,
+                format!("workspace-budget-category-v{schema_version}"),
+                "Historical workspace budget expense",
+                format!("workspace-device-v{schema_version}"),
+                now + 8
+            ],
+        )?;
+    }
+
     connection.pragma_update(None, "user_version", i64::from(schema_version))?;
     Ok(())
 }
@@ -593,6 +659,9 @@ fn downgrade_payload_for_schema(payload: &mut Value, schema_version: u32) -> Res
     if schema_version < 4 {
         object.remove("project_work_calendars");
         object.remove("project_capacity_profiles");
+    }
+    if schema_version < 5 {
+        object.remove("budget_expense_entries");
     }
     if schema_version < 2 {
         object.remove("budget_categories");
@@ -678,6 +747,10 @@ fn snapshot_workspace(workspace_path: &Path) -> Result<WorkspaceSnapshot, AppErr
         recurring_rule_count: count_active_recurring_rules(&connection)?,
         budget_category_count: count_optional_live_rows(&connection, "budget_categories")?,
         budget_allocation_count: count_optional_live_rows(&connection, "budget_allocations")?,
+        budget_expense_entry_count: count_optional_live_rows(
+            &connection,
+            "budget_expense_entries",
+        )?,
         attachment_count: count_optional_live_rows(&connection, "attachments")?,
     })
 }
@@ -775,7 +848,7 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), AppError> {
 mod tests {
     use tempfile::TempDir;
 
-    use super::run_compatibility_matrix;
+    use super::{run_compatibility_matrix, LATEST_SCHEMA_VERSION};
 
     #[test]
     fn builds_compatibility_matrix_report() {
@@ -784,8 +857,14 @@ mod tests {
 
         let report = run_compatibility_matrix(&root, true).expect("run compatibility matrix");
 
-        assert_eq!(report.supported_workspace_cases.len(), 4);
-        assert_eq!(report.supported_bundle_cases.len(), 4);
+        assert_eq!(
+            report.supported_workspace_cases.len(),
+            LATEST_SCHEMA_VERSION as usize
+        );
+        assert_eq!(
+            report.supported_bundle_cases.len(),
+            LATEST_SCHEMA_VERSION as usize
+        );
         assert_eq!(report.unsupported_cases.len(), 1);
         assert!(root.join("report.json").exists());
         assert!(report

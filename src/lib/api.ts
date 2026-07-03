@@ -15,6 +15,8 @@ import type {
   BudgetAllocationSummary,
   BudgetCategoryCreateRequest,
   BudgetCategorySummary,
+  BudgetExpenseEntryCreateRequest,
+  BudgetExpenseEntrySummary,
   ExportImportReviewHandoffRequest,
   ExportProjectBundleRequest,
   ExportArtifact,
@@ -193,6 +195,18 @@ export async function deleteBudgetAllocation(
   allocationId: string,
 ): Promise<void> {
   return invoke("project_budget_allocation_delete", { allocationId });
+}
+
+export async function createBudgetExpenseEntry(
+  request: BudgetExpenseEntryCreateRequest,
+): Promise<BudgetExpenseEntrySummary> {
+  return invoke("project_budget_expense_create", { request });
+}
+
+export async function deleteBudgetExpenseEntry(
+  expenseId: string,
+): Promise<void> {
+  return invoke("project_budget_expense_delete", { expenseId });
 }
 
 export async function listTasks(projectId: string): Promise<TaskSummary[]> {

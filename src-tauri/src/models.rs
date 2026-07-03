@@ -86,6 +86,9 @@ pub struct BudgetCategorySummary {
     pub sort_order: i64,
     pub allocated_minor: i64,
     pub remaining_minor: i64,
+    pub actual_minor: i64,
+    pub variance_minor: i64,
+    pub expense_count: i64,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -121,15 +124,47 @@ pub struct BudgetAllocationCreateRequest {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct BudgetExpenseEntrySummary {
+    pub id: String,
+    pub project_id: String,
+    pub category_id: String,
+    pub category_name: String,
+    pub donor_name: Option<String>,
+    pub description: String,
+    pub amount_minor: i64,
+    pub spent_on: String,
+    pub notes: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct BudgetExpenseEntryCreateRequest {
+    pub project_id: String,
+    pub category_id: String,
+    pub donor_name: Option<String>,
+    pub description: String,
+    pub amount_minor: i64,
+    pub spent_on: String,
+    pub notes: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct ProjectBudgetSnapshot {
     pub project_id: String,
     pub budget_amount: Option<i64>,
     pub budget_currency: Option<String>,
     pub category_total_minor: i64,
     pub allocation_total_minor: i64,
+    pub actual_total_minor: i64,
+    pub donor_linked_actual_total_minor: i64,
+    pub unlinked_actual_total_minor: i64,
     pub unassigned_minor: Option<i64>,
+    pub budget_variance_minor: Option<i64>,
+    pub funding_variance_minor: i64,
     pub categories: Vec<BudgetCategorySummary>,
     pub allocations: Vec<BudgetAllocationSummary>,
+    pub expenses: Vec<BudgetExpenseEntrySummary>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -220,6 +255,10 @@ pub struct ProjectReportSnapshot {
     pub budget_amount: Option<i64>,
     pub budget_currency: Option<String>,
     pub funded_minor: i64,
+    pub actual_minor: i64,
+    pub budget_variance_minor: Option<i64>,
+    pub funding_variance_minor: i64,
+    pub budget: ProjectBudgetSnapshot,
     pub burndown: Vec<BurndownPoint>,
     pub burnup: Vec<BurnupPoint>,
     pub velocity: Vec<VelocityBucket>,
@@ -916,6 +955,25 @@ pub struct BudgetAllocationRecord {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BudgetExpenseEntryRecord {
+    pub id: String,
+    pub project_id: String,
+    pub category_id: String,
+    pub donor_name: Option<String>,
+    pub description: String,
+    pub amount_minor: i64,
+    pub spent_on: String,
+    pub notes: Option<String>,
+    pub device_id: String,
+    pub version: i64,
+    pub deleted_at: Option<i64>,
+    pub created_by: Option<String>,
+    pub updated_by: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProjectWorkCalendarRecord {
     pub id: String,
     pub project_id: String,
@@ -1066,6 +1124,8 @@ pub struct ProjectBundlePayload {
     pub budget_categories: Vec<BudgetCategoryRecord>,
     #[serde(default)]
     pub budget_allocations: Vec<BudgetAllocationRecord>,
+    #[serde(default)]
+    pub budget_expense_entries: Vec<BudgetExpenseEntryRecord>,
     pub task_dependencies: Vec<TaskDependencyRecord>,
     pub milestones: Vec<MilestoneRecord>,
     pub labels: Vec<LabelRecord>,

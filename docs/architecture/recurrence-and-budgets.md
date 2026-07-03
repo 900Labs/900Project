@@ -14,8 +14,11 @@ Both slices are intentionally conservative. They extend the current local-first 
 - Project-level budget totals continue to live on `projects` as `budget_amount` and `budget_currency`.
 - `budget_categories` hold planned line items in minor units and participate in `change_log`.
 - `budget_allocations` link donor commitments to a category and also participate in `change_log`.
+- Sprint 64 extends that model with `budget_expense_entries`, which record local actual spend against one category plus an optional donor link.
+- Imported or merged budget expense entries must pass the same non-negative amount, ISO `YYYY-MM-DD`, and same-project category validation as locally created expense entries.
 - Budget math is integer-only. No floating-point storage is used for any persisted money field.
 - Category deletion cascades into soft-deletion of live donor allocations in the same transaction so bundle history stays coherent.
+- Category deletion now also cascades into soft-deletion of live expense entries so plan-versus-actual history stays reviewable through one entity graph.
 
 ## Recurrence Model
 
@@ -46,7 +49,7 @@ Both slices are intentionally conservative. They extend the current local-first 
 
 - The rule definitions remain local-only by design.
 - Generated recurring tasks are portable because they are ordinary task records with ordinary `change_log` history.
-- Budget categories and donor allocations are portable and merge-aware because they are sync-participating tables.
+- Budget categories, donor allocations, and budget expense entries are portable and merge-aware because they are sync-participating tables, and expense deletion tombstones remain part of the exported bundle history.
 
 ## Command Surface Added In Sprint 9
 
@@ -59,8 +62,14 @@ Both slices are intentionally conservative. They extend the current local-first 
 - `task_recurrence_create`
 - `task_recurrence_delete`
 
+## Command Surface Added In Sprint 64
+
+- `project_budget_expense_create`
+- `project_budget_expense_delete`
+
 ## Follow-on Work
 
 - Recurrence is still anchored to simple daily/weekly/monthly rules, not full RRULE-style patterns.
 - Budget editing is create/delete oriented in this sprint; richer reallocation and donor reporting workflows belong to later reporting work.
-- Donor allocations are informative funding links, not accounting ledgers. Actual expense tracking is still future work.
+- Donor allocations and donor-linked expense entries remain informative local planning artifacts, not full accounting ledgers or external-finance integrations.
+- Donor-linked actual totals are allocation-backed: an expense only counts as donor-linked when its donor name matches a live allocation donor in the same project. Unmatched donor strings remain visible on the expense row but contribute to unlinked actuals.

@@ -265,7 +265,7 @@ This drill proves:
 
 - the required maintainer docs and shell/package entrypoints still exist together
 - issue intake, fixture selection, validation entrypoints, release lookup, rollback choice, and support interpretation still route through repo-owned docs and commands
-- the current maintainer surface still points at the active Sprint 63 post-polish continuation lane instead of private handoff context
+- the current maintainer surface still points at the active Sprint 64 post-polish continuation lane instead of private handoff context
 
 ## Issue Reproduction Kit Validation
 
@@ -601,6 +601,29 @@ The broader validation path is:
 - shell typecheck: `./node_modules/.bin/svelte-check --tsconfig ./tsconfig.json`
 - baseline repo verifier: `./scripts/verify-local.sh`
 
+## Budget Actuals And Expense Tracking Validation
+
+Sprint 64 extends the portable budget model with expense entries, actual-versus-plan report fields, and bundle-portable budget actuals:
+
+```bash
+CARGO_TARGET_DIR=/tmp/900project-sprint64-cargo cargo test --manifest-path src-tauri/Cargo.toml --lib --bins --tests
+./node_modules/.bin/vitest run src/lib/budget.test.ts
+./node_modules/.bin/svelte-check --tsconfig ./tsconfig.json
+```
+
+Focused coverage now proves:
+
+- expense entries persist through the backend schema, command surface, and change-log-aware bundle contract
+- project, category, and donor-linked budget actuals stay integer-exact in report snapshots and export artifacts
+- the shell keeps budget planning and expense-entry UX aligned with the same portable budget snapshot
+
+The broader validation path is:
+
+- focused Rust contract: `CARGO_TARGET_DIR=/tmp/900project-sprint64-cargo cargo test --manifest-path src-tauri/Cargo.toml --lib --bins --tests`
+- focused frontend coverage: `./node_modules/.bin/vitest run src/lib/budget.test.ts`
+- shell typecheck: `./node_modules/.bin/svelte-check --tsconfig ./tsconfig.json`
+- baseline repo verifier: `./scripts/verify-local.sh`
+
 ## Rust Validation Notes
 
 - Rust validation can block on stale Cargo build-directory locks in this environment.
@@ -655,7 +678,7 @@ find node_modules -flags +dataless -print0 | xargs -0 brctl download
 Before merging a sprint branch:
 
 1. Run the baseline verification script.
-2. Run any sprint-specific checks introduced by the sprint, such as `pnpm run fixtures:transfer:smoke` for Sprint 40, `pnpm run release:ledger ...` for Sprint 41 release drill work, `npm run performance:gates:refresh` plus `npm run performance:gates:run` for Sprint 42, `CARGO_TARGET_DIR=/tmp/900project-sprint44-cargo cargo test --manifest-path src-tauri/Cargo.toml support_bundle -- --nocapture` for Sprint 44, `CARGO_TARGET_DIR=/tmp/900project-sprint45-cargo cargo test --manifest-path src-tauri/Cargo.toml audits_ -- --nocapture` for Sprint 45, `npm run compatibility:matrix:run` for Sprint 46, `npm run release:boundary` for Sprint 47, `npm run maintainer:rotation:drill` for Sprint 48, `npm run maintainer:issue-kit -- --support-bundle <path> --output-dir <dir>` for Sprint 49, `npm run release:witness -- --ledger-path <path> --output-dir <dir>` for Sprint 50, `npm run maintainer:recovery:drill` for Sprint 51, `npm run contributor:starter:check` for Sprint 52, `npm run maintainer:evidence:freshness` for Sprint 53, `npm run maintainer:recovery:fixtures` for Sprint 54, `npm run maintainer:validation:receipt -- --profile closeout --output-path artifacts/validation-receipts/closeout.json` for Sprint 57, `npm run maintainer:provenance:ledger` for Sprint 58, `npm run maintainer:review:dossier -- --validation-receipt <path> --issue-kit-dir <dir> --output-dir <dir>` for Sprint 59, `npm run maintainer:evidence:freshness` plus `node --test scripts/maintainers/evidence-freshness.test.js` for Sprint 60, `./node_modules/.bin/vitest run src/lib/maintainer-panel.test.ts src/lib/file-dialog.test.ts` for Sprint 61, `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js scripts/release/release-witness-pack.test.js` plus `npm run release:boundary` for Sprint 62, and `CARGO_TARGET_DIR=/tmp/900project-sprint63-cargo cargo test --manifest-path src-tauri/Cargo.toml --lib --bins --tests` plus `./node_modules/.bin/vitest run src/lib/schedule.test.ts src/lib/calendar.test.ts` for Sprint 63.
+2. Run any sprint-specific checks introduced by the sprint, such as `pnpm run fixtures:transfer:smoke` for Sprint 40, `pnpm run release:ledger ...` for Sprint 41 release drill work, `npm run performance:gates:refresh` plus `npm run performance:gates:run` for Sprint 42, `CARGO_TARGET_DIR=/tmp/900project-sprint44-cargo cargo test --manifest-path src-tauri/Cargo.toml support_bundle -- --nocapture` for Sprint 44, `CARGO_TARGET_DIR=/tmp/900project-sprint45-cargo cargo test --manifest-path src-tauri/Cargo.toml audits_ -- --nocapture` for Sprint 45, `npm run compatibility:matrix:run` for Sprint 46, `npm run release:boundary` for Sprint 47, `npm run maintainer:rotation:drill` for Sprint 48, `npm run maintainer:issue-kit -- --support-bundle <path> --output-dir <dir>` for Sprint 49, `npm run release:witness -- --ledger-path <path> --output-dir <dir>` for Sprint 50, `npm run maintainer:recovery:drill` for Sprint 51, `npm run contributor:starter:check` for Sprint 52, `npm run maintainer:evidence:freshness` for Sprint 53, `npm run maintainer:recovery:fixtures` for Sprint 54, `npm run maintainer:validation:receipt -- --profile closeout --output-path artifacts/validation-receipts/closeout.json` for Sprint 57, `npm run maintainer:provenance:ledger` for Sprint 58, `npm run maintainer:review:dossier -- --validation-receipt <path> --issue-kit-dir <dir> --output-dir <dir>` for Sprint 59, `npm run maintainer:evidence:freshness` plus `node --test scripts/maintainers/evidence-freshness.test.js` for Sprint 60, `./node_modules/.bin/vitest run src/lib/maintainer-panel.test.ts src/lib/file-dialog.test.ts` for Sprint 61, `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js scripts/release/release-witness-pack.test.js` plus `npm run release:boundary` for Sprint 62, `CARGO_TARGET_DIR=/tmp/900project-sprint63-cargo cargo test --manifest-path src-tauri/Cargo.toml --lib --bins --tests` plus `./node_modules/.bin/vitest run src/lib/schedule.test.ts src/lib/calendar.test.ts` for Sprint 63, and `CARGO_TARGET_DIR=/tmp/900project-sprint64-cargo cargo test --manifest-path src-tauri/Cargo.toml --lib --bins --tests` plus `./node_modules/.bin/vitest run src/lib/budget.test.ts` plus `./node_modules/.bin/svelte-check --tsconfig ./tsconfig.json` for Sprint 64.
 3. Keep the newest merge-closeout additions explicit in the checklist:
    - run `npm run contributor:validation:sandbox` for Sprint 55
    - run `npm run maintainer:durability:check` for Sprint 56
@@ -666,6 +689,7 @@ Before merging a sprint branch:
    - run `./node_modules/.bin/vitest run src/lib/maintainer-panel.test.ts src/lib/file-dialog.test.ts` for Sprint 61
    - run `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js scripts/release/release-witness-pack.test.js` plus `npm run release:boundary` for Sprint 62
    - run `CARGO_TARGET_DIR=/tmp/900project-sprint63-cargo cargo test --manifest-path src-tauri/Cargo.toml --lib --bins --tests` plus `./node_modules/.bin/vitest run src/lib/schedule.test.ts src/lib/calendar.test.ts` for Sprint 63
+   - run `CARGO_TARGET_DIR=/tmp/900project-sprint64-cargo cargo test --manifest-path src-tauri/Cargo.toml --lib --bins --tests` plus `./node_modules/.bin/vitest run src/lib/budget.test.ts` plus `./node_modules/.bin/svelte-check --tsconfig ./tsconfig.json` for Sprint 64
    - add `--caveat ci-billing-blocked` when GitHub Actions failed before runner startup for billing reasons and local closeout proof surfaces carry the merge handoff
 4. Update the relevant docs.
 5. Add new learnings to `LEARNINGS.md`.

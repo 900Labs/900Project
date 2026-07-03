@@ -18,6 +18,7 @@ The initial migration defines these relevant sync-participating tables:
 - `tasks`
 - `budget_categories`
 - `budget_allocations`
+- `budget_expense_entries`
 - `team_members`
 - `labels`
 - `milestones`
@@ -54,6 +55,8 @@ The current Tauri command families available to the frontend are:
 - `project_budget_category_delete`
 - `project_budget_allocation_create`
 - `project_budget_allocation_delete`
+- `project_budget_expense_create`
+- `project_budget_expense_delete`
 - `task_list`
 - `task_tree`
 - `task_search`

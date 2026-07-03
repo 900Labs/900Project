@@ -447,3 +447,12 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Utilization reports need to explain the capacity basis even when tracked time is absent. Keep zero-tracked capacity overrides in the report output so reviewers can see which member rules were modeled, not just who logged time.
 - When a new portable schedule model lands, update the roadmap and drift checker in the same sprint. Otherwise the repo keeps advertising the old fixed-capacity reporting assumptions after the data contract has already changed.
 - When a Svelte helper gains a new persisted input, update both the reactive recomputation path and the initial model construction. Sprint 63 initially wired the work calendar into the reactive `calendarModel` rebuild but left the first `buildCalendarMonth(...)` call on the old `null` path, which made the reviewer catch a real first-render contract drift.
+
+## Sprint 64 Budget Actuals And Expense Tracking
+
+- Planned, funded, actual, and variance values should travel as one shared budget snapshot. If report, CSV, PDF, or share formatting recomputes one of those fields independently, drift shows up first in maintainer handoff artifacts rather than CRUD screens.
+- Portable expense data needs the same change-log and bundle discipline as the original budget-planning tables. Treat expense entries as first-class project records so import, conflict review, and compatibility tooling do not become budget-only exceptions later.
+- Import upsert paths must reuse the same field validation as local create flows. If bundle replay can bypass ISO-date, non-negative-amount, or same-project-category checks, the first visible failure often shows up in report rendering instead of at import time.
+- Donor-linked actuals should be derived from live allocation-backed donor names, not from any non-empty donor string. Free-text donor labels can remain on expense rows, but unmatched names must stay in the unlinked total so donor variance math is honest.
+- Portable delete semantics need tombstones in both payload rows and the exported change-log slice. If bundle export rebuilds its entity ID set from live rows only, delete operations disappear from the portable history even though the local delete path looks correct.
+- When a schema version advances, update every compatibility fixture branch and downgrade rule in the same sprint. Leaving one fixture path on the old latest-version assumption is an easy way to hide schema drift until bundle or workspace matrix checks hit the missing branch.

@@ -40,6 +40,7 @@ This is the first concrete step from "sync-ready" architecture toward real multi
   - tasks
   - budget categories
   - budget allocations
+  - budget expense entries
   - task dependencies
   - milestones
   - labels
@@ -73,6 +74,8 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 
 - Manifest and checksum validation happen before import writes.
 - Manifest validation includes the bundle format version and schema version. Newer schema bundles are rejected instead of being partially interpreted by an older app build.
+- Imported budget expense entries are normalized and validated before write using the same rules as local expense creation, so malformed dates, negative amounts, or cross-project category references are rejected at import time.
+- Portable budget expense history includes deleted tombstones as well as live rows, so deleting an expense on one workspace remains replayable on another workspace that already imported the earlier live record.
 - If any conflicts are detected, the current import returns a conflict report and does not commit partial writes.
 - If no conflicts are detected, import upserts the bundle records and inserts any missing `change_log` entries.
 - Before commit, import validates that the resulting task parent graph is acyclic and that the resulting task dependency graph is a project-local DAG.

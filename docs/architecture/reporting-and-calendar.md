@@ -16,7 +16,7 @@ The implementation deliberately avoids adding a second reporting database or bac
 - The frontend requests `report_project_snapshot` from Rust.
 - The backend derives one `ProjectReportSnapshot` payload containing:
   - dashboard totals
-  - budget totals relevant to reporting
+  - budget totals relevant to reporting, including actual spend and variance
   - burndown points
   - burnup points
   - weekly velocity buckets
@@ -84,6 +84,9 @@ Using discrete dated events instead of span rendering keeps the month grid under
 
 - `report_project_csv_export` writes a local CSV file containing multiple sections:
   - summary
+  - budget categories
+  - budget allocations
+  - budget expenses
   - schedule
   - capacity profiles
   - burndown
@@ -108,8 +111,22 @@ Using discrete dated events instead of span rendering keeps the month grid under
 - `project_capacity_profile_upsert`
 - `project_capacity_profile_delete`
 
+## Sprint 64 Extension: Budget Actuals
+
+- Sprint 64 keeps budget reporting on the same on-demand report snapshot instead of creating a second ledger or export-only budget model.
+- `ProjectBudgetSnapshot` now carries:
+  - project-level actual spend
+  - donor-linked versus unlinked actual totals
+  - budget and funding variance values
+  - per-category actuals, variance, and expense counts
+  - the exported expense-entry list itself
+- The WhatsApp summary, CSV output, and Rust-rendered PDF report all consume that same snapshot so budget actual evidence stays portable and reviewable offline.
+- Donor-linked actual totals are computed from allocation-backed donor names. Expense rows with unmatched donor strings still render as expenses, but they remain part of the unlinked actual total.
+- Report exports still surface funded-versus-spent and funding variance data even when a project has no top-level `budget_amount` or `budget_currency` configured.
+
 ## Known Limits
 
 - Sprint boundaries are still inferred from existing task history; there is no dedicated sprint entity yet.
 - Work calendars are project-wide. Sprint 63 does not add per-day member exceptions or multiple named calendars inside one project.
 - The calendar is month-based and local-only. External calendar sync is not part of this product slice.
+- Budget actuals remain local planning evidence. Sprint 64 does not introduce invoices, currency conversion, reconciliation, or third-party accounting sync.

@@ -24,8 +24,9 @@ use crate::{
         AppSettingUpsertRequest, AttachmentConflictPreview, AttachmentCreateRequest,
         AttachmentPreview, AttachmentRecord, AttachmentSummary, AttachmentUpdateRequest,
         BudgetAllocationCreateRequest, BudgetAllocationRecord, BudgetAllocationSummary,
-        BudgetCategoryCreateRequest, BudgetCategoryRecord, BudgetCategorySummary, BurndownPoint,
-        BurnupPoint, CalendarEventSummary, ChangeLogEntryRecord, ConflictFieldDiff,
+        BudgetCategoryCreateRequest, BudgetCategoryRecord, BudgetCategorySummary,
+        BudgetExpenseEntryCreateRequest, BudgetExpenseEntryRecord, BudgetExpenseEntrySummary,
+        BurndownPoint, BurnupPoint, CalendarEventSummary, ChangeLogEntryRecord, ConflictFieldDiff,
         ConflictSummary, ExportArtifact, ExportManifest, ExportProjectBundleRequest,
         ExportProjectPdfRequest, ExportProjectReportCsvRequest, ImportConflictResolution,
         ImportConflictResolutionStrategy, ImportProjectBundleRequest, ImportProjectBundleResult,
@@ -34,8 +35,8 @@ use crate::{
         ProjectCapacityProfileDeleteRequest, ProjectCapacityProfileRecord,
         ProjectCapacityProfileSummary, ProjectCapacityProfileUpsertRequest, ProjectCreateRequest,
         ProjectDashboard, ProjectRecord, ProjectReportSnapshot, ProjectScheduleSummary,
-        ProjectSummary, ProjectTemplateSummary, ProjectUpdateRequest,
-        ProjectWorkCalendarRecord, ProjectWorkCalendarSummary, ProjectWorkCalendarUpsertRequest,
+        ProjectSummary, ProjectTemplateSummary, ProjectUpdateRequest, ProjectWorkCalendarRecord,
+        ProjectWorkCalendarSummary, ProjectWorkCalendarUpsertRequest,
         RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary, TaskCreateRequest,
         TaskDependencyCreateRequest, TaskDependencyRecord, TaskDependencySummary, TaskLabelRecord,
         TaskRecord, TaskSearchRequest, TaskSummary, TaskTreeNode, TaskUpdateRequest,
@@ -50,8 +51,9 @@ const MIGRATION_0001: &str = include_str!("../../migrations/0001_initial.sql");
 const MIGRATION_0002: &str = include_str!("../../migrations/0002_recurrence_budgets.sql");
 const MIGRATION_0003: &str = include_str!("../../migrations/0003_attachments.sql");
 const MIGRATION_0004: &str = include_str!("../../migrations/0004_work_calendars.sql");
+const MIGRATION_0005: &str = include_str!("../../migrations/0005_budget_actuals.sql");
 pub(crate) const PROJECT_BUNDLE_FORMAT_VERSION: u32 = 1;
-pub(crate) const LATEST_SCHEMA_VERSION: i64 = 4;
+pub(crate) const LATEST_SCHEMA_VERSION: i64 = 5;
 
 pub struct WorkspaceDatabase {
     path: PathBuf,
@@ -1678,10 +1680,15 @@ impl WorkspaceDatabase {
         let project = fetch_project_record(&connection, project_id)?;
         let category_records = list_budget_category_records(&connection, project_id)?;
         let allocation_records = list_budget_allocation_records(&connection, project_id)?;
+        let expense_records = list_budget_expense_entry_records(&connection, project_id)?;
         let category_names = category_records
             .iter()
             .map(|category| (category.id.clone(), category.name.clone()))
             .collect::<HashMap<_, _>>();
+        let linked_donor_names = allocation_records
+            .iter()
+            .map(|allocation| allocation.donor_name.clone())
+            .collect::<HashSet<_>>();
 
         let mut allocated_by_category = HashMap::<String, i64>::new();
         let mut allocation_total_minor = 0_i64;
@@ -1710,12 +1717,61 @@ impl WorkspaceDatabase {
             })
             .collect::<Vec<_>>();
 
+        let mut actual_by_category = HashMap::<String, i64>::new();
+        let mut expense_count_by_category = HashMap::<String, i64>::new();
+        let mut actual_total_minor = 0_i64;
+        let mut donor_linked_actual_total_minor = 0_i64;
+        let expenses = expense_records
+            .into_iter()
+            .map(|expense| {
+                actual_total_minor += expense.amount_minor;
+                *actual_by_category
+                    .entry(expense.category_id.clone())
+                    .or_insert(0) += expense.amount_minor;
+                *expense_count_by_category
+                    .entry(expense.category_id.clone())
+                    .or_insert(0) += 1;
+                if expense
+                    .donor_name
+                    .as_ref()
+                    .is_some_and(|donor_name| linked_donor_names.contains(donor_name))
+                {
+                    donor_linked_actual_total_minor += expense.amount_minor;
+                }
+
+                BudgetExpenseEntrySummary {
+                    id: expense.id,
+                    project_id: expense.project_id,
+                    category_id: expense.category_id.clone(),
+                    category_name: category_names
+                        .get(&expense.category_id)
+                        .cloned()
+                        .unwrap_or_else(|| "Unlinked category".into()),
+                    donor_name: expense.donor_name,
+                    description: expense.description,
+                    amount_minor: expense.amount_minor,
+                    spent_on: expense.spent_on,
+                    notes: expense.notes,
+                    created_at: expense.created_at,
+                    updated_at: expense.updated_at,
+                }
+            })
+            .collect::<Vec<_>>();
+
         let mut category_total_minor = 0_i64;
         let categories = category_records
             .into_iter()
             .map(|category| {
                 category_total_minor += category.amount_minor;
                 let allocated_minor = allocated_by_category
+                    .get(&category.id)
+                    .copied()
+                    .unwrap_or_default();
+                let actual_minor = actual_by_category
+                    .get(&category.id)
+                    .copied()
+                    .unwrap_or_default();
+                let expense_count = expense_count_by_category
                     .get(&category.id)
                     .copied()
                     .unwrap_or_default();
@@ -1729,6 +1785,9 @@ impl WorkspaceDatabase {
                     sort_order: category.sort_order,
                     allocated_minor,
                     remaining_minor: category.amount_minor - allocated_minor,
+                    actual_minor,
+                    variance_minor: category.amount_minor - actual_minor,
+                    expense_count,
                     created_at: category.created_at,
                     updated_at: category.updated_at,
                 }
@@ -1741,11 +1800,19 @@ impl WorkspaceDatabase {
             budget_currency: project.budget_currency,
             category_total_minor,
             allocation_total_minor,
+            actual_total_minor,
+            donor_linked_actual_total_minor,
+            unlinked_actual_total_minor: actual_total_minor - donor_linked_actual_total_minor,
             unassigned_minor: project
                 .budget_amount
                 .map(|budget_amount| budget_amount - category_total_minor),
+            budget_variance_minor: project
+                .budget_amount
+                .map(|budget_amount| budget_amount - actual_total_minor),
+            funding_variance_minor: allocation_total_minor - actual_total_minor,
             categories,
             allocations,
+            expenses,
         })
     }
 
@@ -1781,7 +1848,10 @@ impl WorkspaceDatabase {
                 .as_ref()
                 .map(|record| record.id.clone())
                 .unwrap_or_else(|| format!("project-calendar:{}", request.project_id));
-            let version = existing.as_ref().map(|record| record.version + 1).unwrap_or(1);
+            let version = existing
+                .as_ref()
+                .map(|record| record.version + 1)
+                .unwrap_or(1);
             let created_at = existing
                 .as_ref()
                 .map(|record| record.created_at)
@@ -1808,7 +1878,11 @@ impl WorkspaceDatabase {
                 &transaction,
                 "project_work_calendars",
                 &id,
-                if existing.is_some() { "update" } else { "insert" },
+                if existing.is_some() {
+                    "update"
+                } else {
+                    "insert"
+                },
                 Some(&serde_json::json!({
                     "name": record.name,
                     "working_weekdays": working_weekdays,
@@ -1844,8 +1918,11 @@ impl WorkspaceDatabase {
             let transaction = connection.transaction()?;
             ensure_project_exists(&transaction, &request.project_id)?;
             ensure_team_member_exists(&transaction, &request.member_id)?;
-            let existing =
-                fetch_project_capacity_profile_record(&transaction, &request.project_id, &request.member_id)?;
+            let existing = fetch_project_capacity_profile_record(
+                &transaction,
+                &request.project_id,
+                &request.member_id,
+            )?;
             let id = existing
                 .as_ref()
                 .map(|record| record.id.clone())
@@ -1855,7 +1932,10 @@ impl WorkspaceDatabase {
                         request.project_id, request.member_id
                     )
                 });
-            let version = existing.as_ref().map(|record| record.version + 1).unwrap_or(1);
+            let version = existing
+                .as_ref()
+                .map(|record| record.version + 1)
+                .unwrap_or(1);
             let created_at = existing
                 .as_ref()
                 .map(|record| record.created_at)
@@ -1879,7 +1959,11 @@ impl WorkspaceDatabase {
                 &transaction,
                 "project_capacity_profiles",
                 &id,
-                if existing.is_some() { "update" } else { "insert" },
+                if existing.is_some() {
+                    "update"
+                } else {
+                    "insert"
+                },
                 Some(&serde_json::json!({
                     "member_id": record.member_id,
                     "daily_capacity_minutes": record.daily_capacity_minutes,
@@ -1907,14 +1991,17 @@ impl WorkspaceDatabase {
                 .map_err(|_| AppError::State("database mutex poisoned".into()))?;
             let transaction = connection.transaction()?;
             ensure_project_exists(&transaction, &request.project_id)?;
-            let existing =
-                fetch_project_capacity_profile_record(&transaction, &request.project_id, &request.member_id)?
-                    .ok_or_else(|| {
-                        AppError::InvalidInput(format!(
-                            "project capacity profile does not exist for project {} and member {}",
-                            request.project_id, request.member_id
-                        ))
-                    })?;
+            let existing = fetch_project_capacity_profile_record(
+                &transaction,
+                &request.project_id,
+                &request.member_id,
+            )?
+            .ok_or_else(|| {
+                AppError::InvalidInput(format!(
+                    "project capacity profile does not exist for project {} and member {}",
+                    request.project_id, request.member_id
+                ))
+            })?;
             let version = existing.version + 1;
             transaction.execute(
                 "UPDATE project_capacity_profiles
@@ -2011,8 +2098,36 @@ impl WorkspaceDatabase {
             .lock()
             .map_err(|_| AppError::State("database mutex poisoned".into()))?;
         let transaction = connection.transaction()?;
+        let expense_ids =
+            list_live_budget_expense_entry_ids_for_category(&transaction, category_id)?;
         let allocation_ids =
             list_live_budget_allocation_ids_for_category(&transaction, category_id)?;
+
+        for expense_id in expense_ids {
+            let version = current_version(&transaction, "budget_expense_entries", &expense_id)? + 1;
+            ensure_update_applied(
+                transaction.execute(
+                    "UPDATE budget_expense_entries
+                     SET deleted_at = ?1,
+                         device_id = ?2,
+                         version = ?3,
+                         updated_at = ?4
+                     WHERE id = ?5 AND deleted_at IS NULL",
+                    params![now, device_id, version, now, expense_id.as_str()],
+                )?,
+                "budget expense entry",
+                &expense_id,
+            )?;
+            append_change_log(
+                &transaction,
+                "budget_expense_entries",
+                &expense_id,
+                "delete",
+                Some(&serde_json::json!({ "deleted_at": now })),
+                device_id,
+                version,
+            )?;
+        }
 
         for allocation_id in allocation_ids {
             let version = current_version(&transaction, "budget_allocations", &allocation_id)? + 1;
@@ -2171,6 +2286,121 @@ impl WorkspaceDatabase {
         Ok(())
     }
 
+    pub fn create_budget_expense_entry(
+        &self,
+        request: BudgetExpenseEntryCreateRequest,
+        device_id: &str,
+    ) -> Result<BudgetExpenseEntrySummary, AppError> {
+        let BudgetExpenseEntryCreateRequest {
+            project_id,
+            category_id,
+            donor_name,
+            description,
+            amount_minor,
+            spent_on,
+            notes,
+        } = request;
+        let id = Uuid::new_v4().to_string();
+        let now = now_ms();
+
+        {
+            let mut connection = self
+                .writer
+                .lock()
+                .map_err(|_| AppError::State("database mutex poisoned".into()))?;
+            let transaction = connection.transaction()?;
+            let normalized = normalize_budget_expense_entry_fields(
+                &transaction,
+                &project_id,
+                &category_id,
+                donor_name,
+                description,
+                amount_minor,
+                spent_on,
+                notes,
+                false,
+            )?;
+
+            transaction.execute(
+                "INSERT INTO budget_expense_entries (
+                    id, project_id, category_id, donor_name, description, amount_minor, spent_on,
+                    notes, device_id, version, deleted_at, created_by, updated_by, created_at,
+                    updated_at
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 1, NULL, NULL, NULL, ?10, ?10)",
+                params![
+                    id,
+                    project_id.as_str(),
+                    category_id.as_str(),
+                    normalized.donor_name.as_deref(),
+                    normalized.description.as_str(),
+                    amount_minor,
+                    normalized.spent_on.as_str(),
+                    normalized.notes.as_deref(),
+                    device_id,
+                    now,
+                ],
+            )?;
+            append_change_log(
+                &transaction,
+                "budget_expense_entries",
+                &id,
+                "insert",
+                Some(&serde_json::json!({
+                    "project_id": project_id,
+                    "category_id": category_id,
+                    "donor_name": normalized.donor_name,
+                    "description": normalized.description,
+                    "amount_minor": amount_minor,
+                    "spent_on": normalized.spent_on,
+                    "notes": normalized.notes,
+                })),
+                device_id,
+                1,
+            )?;
+            transaction.commit()?;
+        }
+
+        self.fetch_budget_expense_entry(&id)
+    }
+
+    pub fn delete_budget_expense_entry(
+        &self,
+        expense_id: &str,
+        device_id: &str,
+    ) -> Result<(), AppError> {
+        let mut connection = self
+            .writer
+            .lock()
+            .map_err(|_| AppError::State("database mutex poisoned".into()))?;
+        let transaction = connection.transaction()?;
+        let version = current_version(&transaction, "budget_expense_entries", expense_id)? + 1;
+        let now = now_ms();
+        ensure_update_applied(
+            transaction.execute(
+                "UPDATE budget_expense_entries
+                 SET deleted_at = ?1,
+                     device_id = ?2,
+                     version = ?3,
+                     updated_at = ?4
+                 WHERE id = ?5 AND deleted_at IS NULL",
+                params![now, device_id, version, now, expense_id],
+            )?,
+            "budget expense entry",
+            expense_id,
+        )?;
+        append_change_log(
+            &transaction,
+            "budget_expense_entries",
+            expense_id,
+            "delete",
+            Some(&serde_json::json!({ "deleted_at": now })),
+            device_id,
+            version,
+        )?;
+        transaction.commit()?;
+        Ok(())
+    }
+
     fn build_project_report_snapshot(
         &self,
         connection: &Connection,
@@ -2197,18 +2427,18 @@ impl WorkspaceDatabase {
             .collect::<HashSet<_>>();
         let task_history = list_change_log_records_for_entities(connection, "tasks", &task_ids)?;
         let progress = build_project_progress_report(&task_history)?;
-        let schedule = self.build_project_schedule_context(connection, project_id, &member_lookup)?;
+        let schedule =
+            self.build_project_schedule_context(connection, project_id, &member_lookup)?;
         let utilization = build_project_utilization_report(&time_entries, &schedule);
         let calendar_events = build_project_calendar_events(&tasks, &milestones, &member_lookup);
         let whatsapp_share_text = format_project_whatsapp_share(
             &project,
             &dashboard,
-            budget.budget_amount,
-            budget.budget_currency.clone(),
-            budget.allocation_total_minor,
+            &budget,
             &calendar_events,
             &utilization,
         );
+        let budget_currency = budget.budget_currency.clone();
 
         Ok(ProjectReportSnapshot {
             project_id: project.id,
@@ -2217,8 +2447,12 @@ impl WorkspaceDatabase {
             generated_at: now_ms(),
             dashboard,
             budget_amount: budget.budget_amount,
-            budget_currency: budget.budget_currency,
+            budget_currency,
             funded_minor: budget.allocation_total_minor,
+            actual_minor: budget.actual_total_minor,
+            budget_variance_minor: budget.budget_variance_minor,
+            funding_variance_minor: budget.funding_variance_minor,
+            budget,
             burndown: progress.burndown,
             burnup: progress.burnup,
             velocity: progress.velocity,
@@ -2243,52 +2477,51 @@ impl WorkspaceDatabase {
             .unwrap_or(window_end);
         let calendar_record = fetch_project_work_calendar_record(connection, project_id)?;
 
-        let (work_calendar, holiday_dates, window_holiday_dates) = if let Some(record) =
-            calendar_record
-        {
-            let working_weekdays = parse_work_calendar_weekdays(&record.working_weekdays_json)?;
-            let holiday_dates = parse_holiday_dates(&record.holiday_dates_json)?;
-            let window_holiday_dates = holiday_dates
-                .iter()
-                .filter_map(|date| {
-                    parse_iso_date(date)
-                        .ok()
-                        .filter(|value| *value >= window_start && *value <= window_end)
-                        .map(|_| date.clone())
-                })
-                .collect::<Vec<_>>();
-            (
-                ProjectWorkCalendarSummary {
-                    id: Some(record.id),
-                    project_id: record.project_id,
-                    name: record.name,
-                    working_weekdays,
-                    holiday_dates: holiday_dates.clone(),
-                    default_daily_capacity_minutes: record.default_daily_capacity_minutes,
-                    is_default: false,
-                    created_at: Some(record.created_at),
-                    updated_at: Some(record.updated_at),
-                },
-                holiday_dates,
-                window_holiday_dates,
-            )
-        } else {
-            (
-                ProjectWorkCalendarSummary {
-                    id: None,
-                    project_id: project_id.to_string(),
-                    name: "Default work week".into(),
-                    working_weekdays: default_work_calendar_weekdays(),
-                    holiday_dates: Vec::new(),
-                    default_daily_capacity_minutes: 8 * 60,
-                    is_default: true,
-                    created_at: None,
-                    updated_at: None,
-                },
-                Vec::new(),
-                Vec::new(),
-            )
-        };
+        let (work_calendar, holiday_dates, window_holiday_dates) =
+            if let Some(record) = calendar_record {
+                let working_weekdays = parse_work_calendar_weekdays(&record.working_weekdays_json)?;
+                let holiday_dates = parse_holiday_dates(&record.holiday_dates_json)?;
+                let window_holiday_dates = holiday_dates
+                    .iter()
+                    .filter_map(|date| {
+                        parse_iso_date(date)
+                            .ok()
+                            .filter(|value| *value >= window_start && *value <= window_end)
+                            .map(|_| date.clone())
+                    })
+                    .collect::<Vec<_>>();
+                (
+                    ProjectWorkCalendarSummary {
+                        id: Some(record.id),
+                        project_id: record.project_id,
+                        name: record.name,
+                        working_weekdays,
+                        holiday_dates: holiday_dates.clone(),
+                        default_daily_capacity_minutes: record.default_daily_capacity_minutes,
+                        is_default: false,
+                        created_at: Some(record.created_at),
+                        updated_at: Some(record.updated_at),
+                    },
+                    holiday_dates,
+                    window_holiday_dates,
+                )
+            } else {
+                (
+                    ProjectWorkCalendarSummary {
+                        id: None,
+                        project_id: project_id.to_string(),
+                        name: "Default work week".into(),
+                        working_weekdays: default_work_calendar_weekdays(),
+                        holiday_dates: Vec::new(),
+                        default_daily_capacity_minutes: 8 * 60,
+                        is_default: true,
+                        created_at: None,
+                        updated_at: None,
+                    },
+                    Vec::new(),
+                    Vec::new(),
+                )
+            };
 
         let holiday_set = holiday_dates
             .iter()
@@ -3080,10 +3313,17 @@ impl WorkspaceDatabase {
             .iter()
             .map(|allocation| allocation.id.clone())
             .collect::<HashSet<_>>();
+        let budget_expense_entries =
+            list_budget_expense_entry_records_any(&connection, project_id)?;
+        let budget_expense_entry_ids = budget_expense_entries
+            .iter()
+            .map(|expense| expense.id.clone())
+            .collect::<HashSet<_>>();
         let team_members = list_live_team_member_records(&connection)?
             .into_iter()
             .filter(|member| {
-                task_assignee_ids.contains(&member.id) || capacity_profile_member_ids.contains(&member.id)
+                task_assignee_ids.contains(&member.id)
+                    || capacity_profile_member_ids.contains(&member.id)
             })
             .collect::<Vec<_>>();
         let member_ids = team_members
@@ -3125,6 +3365,7 @@ impl WorkspaceDatabase {
             &project_capacity_profile_ids,
             &budget_category_ids,
             &budget_allocation_ids,
+            &budget_expense_entry_ids,
             &label_ids,
             &milestone_ids,
             &dependency_ids,
@@ -3140,6 +3381,7 @@ impl WorkspaceDatabase {
             project_capacity_profiles,
             budget_categories,
             budget_allocations,
+            budget_expense_entries,
             task_dependencies,
             milestones,
             labels,
@@ -3259,6 +3501,23 @@ impl WorkspaceDatabase {
             merge_budget_allocation_record(
                 &transaction,
                 allocation,
+                incoming_history.get(&resolution_key),
+                resolution_map.get(&resolution_key),
+                &mut used_resolutions,
+                device_id,
+                &mut conflicts,
+                &mut applied_entity_count,
+                &mut skipped_entity_count,
+                &mut imported_change_log_count,
+                &mut resolved_entity_count,
+            )?;
+        }
+
+        for expense in &payload.budget_expense_entries {
+            let resolution_key = history_key("budget_expense_entries", &expense.id);
+            merge_budget_expense_entry_record(
+                &transaction,
+                expense,
                 incoming_history.get(&resolution_key),
                 resolution_map.get(&resolution_key),
                 &mut used_resolutions,
@@ -3529,19 +3788,34 @@ impl WorkspaceDatabase {
         connection
             .query_row(
                 "SELECT bc.id, bc.project_id, bc.name, bc.amount_minor, bc.notes, bc.sort_order,
-                        COALESCE(SUM(ba.amount_minor), 0), bc.created_at, bc.updated_at
+                        (
+                            SELECT COALESCE(SUM(ba.amount_minor), 0)
+                            FROM budget_allocations ba
+                            WHERE ba.category_id = bc.id
+                              AND ba.deleted_at IS NULL
+                        ),
+                        (
+                            SELECT COALESCE(SUM(bee.amount_minor), 0)
+                            FROM budget_expense_entries bee
+                            WHERE bee.category_id = bc.id
+                              AND bee.deleted_at IS NULL
+                        ),
+                        (
+                            SELECT COUNT(*)
+                            FROM budget_expense_entries bee
+                            WHERE bee.category_id = bc.id
+                              AND bee.deleted_at IS NULL
+                        ),
+                        bc.created_at, bc.updated_at
                  FROM budget_categories bc
-                 LEFT JOIN budget_allocations ba
-                   ON ba.category_id = bc.id
-                  AND ba.deleted_at IS NULL
                  WHERE bc.id = ?1
-                   AND bc.deleted_at IS NULL
-                 GROUP BY bc.id, bc.project_id, bc.name, bc.amount_minor, bc.notes, bc.sort_order,
-                          bc.created_at, bc.updated_at",
+                   AND bc.deleted_at IS NULL",
                 [category_id],
                 |row| {
                     let amount_minor = row.get::<_, i64>(3)?;
                     let allocated_minor = row.get::<_, i64>(6)?;
+                    let actual_minor = row.get::<_, i64>(7)?;
+                    let expense_count = row.get::<_, i64>(8)?;
 
                     Ok(BudgetCategorySummary {
                         id: row.get(0)?,
@@ -3552,8 +3826,11 @@ impl WorkspaceDatabase {
                         sort_order: row.get(5)?,
                         allocated_minor,
                         remaining_minor: amount_minor - allocated_minor,
-                        created_at: row.get(7)?,
-                        updated_at: row.get(8)?,
+                        actual_minor,
+                        variance_minor: amount_minor - actual_minor,
+                        expense_count,
+                        created_at: row.get(9)?,
+                        updated_at: row.get(10)?,
                     })
                 },
             )
@@ -3592,6 +3869,43 @@ impl WorkspaceDatabase {
                 },
             )
             .map_err(|_| AppError::InvalidInput(format!("budget allocation does not exist: {allocation_id}")))
+    }
+
+    fn fetch_budget_expense_entry(
+        &self,
+        expense_id: &str,
+    ) -> Result<BudgetExpenseEntrySummary, AppError> {
+        let connection = self.open_read_connection()?;
+        connection
+            .query_row(
+                "SELECT bee.id, bee.project_id, bee.category_id, bc.name, bee.donor_name,
+                        bee.description, bee.amount_minor, bee.spent_on, bee.notes,
+                        bee.created_at, bee.updated_at
+                 FROM budget_expense_entries bee
+                 INNER JOIN budget_categories bc ON bc.id = bee.category_id
+                 WHERE bee.id = ?1
+                   AND bee.deleted_at IS NULL
+                   AND bc.deleted_at IS NULL",
+                [expense_id],
+                |row| {
+                    Ok(BudgetExpenseEntrySummary {
+                        id: row.get(0)?,
+                        project_id: row.get(1)?,
+                        category_id: row.get(2)?,
+                        category_name: row.get(3)?,
+                        donor_name: row.get(4)?,
+                        description: row.get(5)?,
+                        amount_minor: row.get(6)?,
+                        spent_on: row.get(7)?,
+                        notes: row.get(8)?,
+                        created_at: row.get(9)?,
+                        updated_at: row.get(10)?,
+                    })
+                },
+            )
+            .map_err(|_| {
+                AppError::InvalidInput(format!("budget expense entry does not exist: {expense_id}"))
+            })
     }
 
     fn fetch_recurring_task_rule(
@@ -4308,6 +4622,36 @@ fn preview_budget_allocation_record(
     })
 }
 
+fn preview_budget_expense_entry_record(
+    connection: &Connection,
+    expense: &BudgetExpenseEntryRecord,
+) -> Result<ConflictRecordPreview, AppError> {
+    let category_name = lookup_budget_category_name(connection, &expense.category_id)
+        .unwrap_or_else(|| expense.category_id.clone());
+    Ok(ConflictRecordPreview {
+        display_name: Some(expense.description.clone()),
+        project_id: Some(expense.project_id.clone()),
+        related_task_id: None,
+        incoming_attachment: None,
+        fields: vec![
+            conflict_field("category_id", "Category", Some(category_name)),
+            conflict_field("donor_name", "Donor", expense.donor_name.clone()),
+            conflict_field(
+                "description",
+                "Description",
+                Some(expense.description.clone()),
+            ),
+            conflict_field(
+                "amount_minor",
+                "Amount (minor units)",
+                Some(expense.amount_minor.to_string()),
+            ),
+            conflict_field("spent_on", "Spent on", Some(expense.spent_on.clone())),
+            conflict_field("notes", "Notes", expense.notes.clone()),
+        ],
+    })
+}
+
 fn preview_project_work_calendar_record(
     _connection: &Connection,
     calendar: &ProjectWorkCalendarRecord,
@@ -4542,6 +4886,18 @@ fn lookup_task_project_id(
         )
         .optional()
         .map_err(AppError::from)
+}
+
+fn lookup_budget_category_name(connection: &Connection, category_id: &str) -> Option<String> {
+    connection
+        .query_row(
+            "SELECT name FROM budget_categories WHERE id = ?1",
+            [category_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .ok()
+        .flatten()
 }
 
 fn merge_entity<T, ApplyRecord, FetchLocalRecord, PrepareResolvedRecord, BuildConflictPreview>(
@@ -4936,6 +5292,50 @@ fn merge_budget_allocation_record(
         },
         upsert_budget_allocation_record,
         preview_budget_allocation_record,
+        resolution,
+        used_resolutions,
+        device_id,
+        conflicts,
+        applied_entity_count,
+        skipped_entity_count,
+        imported_change_log_count,
+        resolved_entity_count,
+    )
+}
+
+fn merge_budget_expense_entry_record(
+    connection: &Connection,
+    expense: &BudgetExpenseEntryRecord,
+    incoming_history: Option<&Vec<ChangeLogEntryRecord>>,
+    resolution: Option<&ImportConflictResolution>,
+    used_resolutions: &mut HashSet<String>,
+    device_id: &str,
+    conflicts: &mut Vec<ConflictSummary>,
+    applied_entity_count: &mut usize,
+    skipped_entity_count: &mut usize,
+    imported_change_log_count: &mut usize,
+    resolved_entity_count: &mut usize,
+) -> Result<(), AppError> {
+    let local_version = existing_entity_version(connection, "budget_expense_entries", &expense.id)?;
+    merge_entity(
+        connection,
+        "budget_expense_entries",
+        &expense.id,
+        expense.version,
+        incoming_history,
+        local_version.is_some(),
+        local_version,
+        expense,
+        |connection| fetch_budget_expense_entry_record(connection, &expense.id),
+        |record, version, local_device_id, now| BudgetExpenseEntryRecord {
+            device_id: local_device_id.to_string(),
+            version,
+            updated_by: None,
+            updated_at: now,
+            ..record
+        },
+        upsert_budget_expense_entry_record,
+        preview_budget_expense_entry_record,
         resolution,
         used_resolutions,
         device_id,
@@ -6816,6 +7216,7 @@ fn list_change_log_records(
     project_capacity_profile_ids: &HashSet<String>,
     budget_category_ids: &HashSet<String>,
     budget_allocation_ids: &HashSet<String>,
+    budget_expense_entry_ids: &HashSet<String>,
     label_ids: &HashSet<String>,
     milestone_ids: &HashSet<String>,
     dependency_ids: &HashSet<String>,
@@ -6843,6 +7244,8 @@ fn list_change_log_records(
                     && budget_category_ids.contains(&entry.entity_id))
                 || (entry.entity_type == "budget_allocations"
                     && budget_allocation_ids.contains(&entry.entity_id))
+                || (entry.entity_type == "budget_expense_entries"
+                    && budget_expense_entry_ids.contains(&entry.entity_id))
                 || (entry.entity_type == "labels" && label_ids.contains(&entry.entity_id))
                 || (entry.entity_type == "milestones"
                     && milestone_ids.contains(&entry.entity_id))
@@ -7013,6 +7416,62 @@ fn upsert_budget_allocation_record(
             record.donor_name,
             record.amount_minor,
             record.notes,
+            record.device_id,
+            record.version,
+            record.deleted_at,
+            record.created_by,
+            record.updated_by,
+            record.created_at,
+            record.updated_at
+        ],
+    )?;
+    Ok(())
+}
+
+fn upsert_budget_expense_entry_record(
+    connection: &Connection,
+    record: &BudgetExpenseEntryRecord,
+) -> Result<(), AppError> {
+    let normalized = normalize_budget_expense_entry_fields(
+        connection,
+        &record.project_id,
+        &record.category_id,
+        record.donor_name.clone(),
+        record.description.clone(),
+        record.amount_minor,
+        record.spent_on.clone(),
+        record.notes.clone(),
+        record.deleted_at.is_some(),
+    )?;
+    connection.execute(
+        "INSERT INTO budget_expense_entries (
+            id, project_id, category_id, donor_name, description, amount_minor, spent_on, notes,
+            device_id, version, deleted_at, created_by, updated_by, created_at, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+         ON CONFLICT(id) DO UPDATE SET
+            project_id = excluded.project_id,
+            category_id = excluded.category_id,
+            donor_name = excluded.donor_name,
+            description = excluded.description,
+            amount_minor = excluded.amount_minor,
+            spent_on = excluded.spent_on,
+            notes = excluded.notes,
+            device_id = excluded.device_id,
+            version = excluded.version,
+            deleted_at = excluded.deleted_at,
+            created_by = excluded.created_by,
+            updated_by = excluded.updated_by,
+            created_at = excluded.created_at,
+            updated_at = excluded.updated_at",
+        params![
+            record.id,
+            record.project_id,
+            record.category_id,
+            normalized.donor_name,
+            normalized.description,
+            record.amount_minor,
+            normalized.spent_on,
+            normalized.notes,
             record.device_id,
             record.version,
             record.deleted_at,
@@ -7856,6 +8315,10 @@ fn run_migrations(connection: &Connection) -> Result<(), AppError> {
     }
     if current_version < 4 {
         connection.execute_batch(MIGRATION_0004)?;
+        connection.pragma_update(None, "user_version", 4_i64)?;
+    }
+    if current_version < 5 {
+        connection.execute_batch(MIGRATION_0005)?;
         connection.pragma_update(None, "user_version", LATEST_SCHEMA_VERSION)?;
     }
     seed_project_templates(connection)?;
@@ -8278,6 +8741,74 @@ fn list_budget_allocation_records(
     rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
 }
 
+fn list_budget_expense_entry_records(
+    connection: &Connection,
+    project_id: &str,
+) -> Result<Vec<BudgetExpenseEntryRecord>, AppError> {
+    let mut statement = connection.prepare(
+        "SELECT id, project_id, category_id, donor_name, description, amount_minor, spent_on,
+                notes, device_id, version, deleted_at, created_by, updated_by, created_at,
+                updated_at
+         FROM budget_expense_entries
+         WHERE project_id = ?1 AND deleted_at IS NULL
+         ORDER BY spent_on DESC, created_at DESC",
+    )?;
+    let rows = statement.query_map([project_id], |row| {
+        Ok(BudgetExpenseEntryRecord {
+            id: row.get(0)?,
+            project_id: row.get(1)?,
+            category_id: row.get(2)?,
+            donor_name: row.get(3)?,
+            description: row.get(4)?,
+            amount_minor: row.get(5)?,
+            spent_on: row.get(6)?,
+            notes: row.get(7)?,
+            device_id: row.get(8)?,
+            version: row.get(9)?,
+            deleted_at: row.get(10)?,
+            created_by: row.get(11)?,
+            updated_by: row.get(12)?,
+            created_at: row.get(13)?,
+            updated_at: row.get(14)?,
+        })
+    })?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+}
+
+fn list_budget_expense_entry_records_any(
+    connection: &Connection,
+    project_id: &str,
+) -> Result<Vec<BudgetExpenseEntryRecord>, AppError> {
+    let mut statement = connection.prepare(
+        "SELECT id, project_id, category_id, donor_name, description, amount_minor, spent_on,
+                notes, device_id, version, deleted_at, created_by, updated_by, created_at,
+                updated_at
+         FROM budget_expense_entries
+         WHERE project_id = ?1
+         ORDER BY spent_on DESC, created_at DESC",
+    )?;
+    let rows = statement.query_map([project_id], |row| {
+        Ok(BudgetExpenseEntryRecord {
+            id: row.get(0)?,
+            project_id: row.get(1)?,
+            category_id: row.get(2)?,
+            donor_name: row.get(3)?,
+            description: row.get(4)?,
+            amount_minor: row.get(5)?,
+            spent_on: row.get(6)?,
+            notes: row.get(7)?,
+            device_id: row.get(8)?,
+            version: row.get(9)?,
+            deleted_at: row.get(10)?,
+            created_by: row.get(11)?,
+            updated_by: row.get(12)?,
+            created_at: row.get(13)?,
+            updated_at: row.get(14)?,
+        })
+    })?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+}
+
 fn list_live_budget_allocation_ids_for_category(
     connection: &Connection,
     category_id: &str,
@@ -8287,6 +8818,20 @@ fn list_live_budget_allocation_ids_for_category(
          FROM budget_allocations
          WHERE category_id = ?1 AND deleted_at IS NULL
          ORDER BY created_at ASC",
+    )?;
+    let rows = statement.query_map([category_id], |row| row.get(0))?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+}
+
+fn list_live_budget_expense_entry_ids_for_category(
+    connection: &Connection,
+    category_id: &str,
+) -> Result<Vec<String>, AppError> {
+    let mut statement = connection.prepare(
+        "SELECT id
+         FROM budget_expense_entries
+         WHERE category_id = ?1 AND deleted_at IS NULL
+         ORDER BY spent_on DESC, created_at DESC",
     )?;
     let rows = statement.query_map([category_id], |row| row.get(0))?;
     rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
@@ -8389,8 +8934,45 @@ fn fetch_budget_allocation_record(
                 })
             },
         )
-        .map_err(|_| {
+            .map_err(|_| {
             AppError::InvalidInput(format!("budget allocation does not exist: {allocation_id}"))
+        })
+}
+
+fn fetch_budget_expense_entry_record(
+    connection: &Connection,
+    expense_id: &str,
+) -> Result<BudgetExpenseEntryRecord, AppError> {
+    connection
+        .query_row(
+            "SELECT id, project_id, category_id, donor_name, description, amount_minor, spent_on,
+                    notes, device_id, version, deleted_at, created_by, updated_by, created_at,
+                    updated_at
+             FROM budget_expense_entries
+             WHERE id = ?1",
+            [expense_id],
+            |row| {
+                Ok(BudgetExpenseEntryRecord {
+                    id: row.get(0)?,
+                    project_id: row.get(1)?,
+                    category_id: row.get(2)?,
+                    donor_name: row.get(3)?,
+                    description: row.get(4)?,
+                    amount_minor: row.get(5)?,
+                    spent_on: row.get(6)?,
+                    notes: row.get(7)?,
+                    device_id: row.get(8)?,
+                    version: row.get(9)?,
+                    deleted_at: row.get(10)?,
+                    created_by: row.get(11)?,
+                    updated_by: row.get(12)?,
+                    created_at: row.get(13)?,
+                    updated_at: row.get(14)?,
+                })
+            },
+        )
+        .map_err(|_| {
+            AppError::InvalidInput(format!("budget expense entry does not exist: {expense_id}"))
         })
 }
 
@@ -8810,12 +9392,15 @@ fn build_project_utilization_report(
     time_entries: &[TimeEntrySummary],
     schedule: &ProjectScheduleContext,
 ) -> Vec<UtilizationSummary> {
-    let window_start =
-        parse_iso_date(&schedule.summary.utilization_window_start).unwrap_or_else(|_| today_utc_date());
+    let window_start = parse_iso_date(&schedule.summary.utilization_window_start)
+        .unwrap_or_else(|_| today_utc_date());
     let window_end =
         parse_iso_date(&schedule.summary.utilization_window_end).unwrap_or(window_start);
     let default_available_minutes = schedule.summary.working_day_count
-        * schedule.summary.work_calendar.default_daily_capacity_minutes;
+        * schedule
+            .summary
+            .work_calendar
+            .default_daily_capacity_minutes;
     let mut totals = HashMap::<String, UtilizationSummary>::new();
     let profile_name_lookup = schedule
         .summary
@@ -8833,16 +9418,19 @@ fn build_project_utilization_report(
         .collect::<HashMap<_, _>>();
 
     for profile in &schedule.summary.capacity_profiles {
-        totals.entry(profile.member_id.clone()).or_insert_with(|| UtilizationSummary {
-            member_id: Some(profile.member_id.clone()),
-            member_name: profile
-                .member_name
-                .clone()
-                .unwrap_or_else(|| profile.member_id.clone()),
-            tracked_minutes: 0,
-            available_minutes: schedule.summary.working_day_count * profile.daily_capacity_minutes,
-            utilization_ratio: 0.0,
-        });
+        totals
+            .entry(profile.member_id.clone())
+            .or_insert_with(|| UtilizationSummary {
+                member_id: Some(profile.member_id.clone()),
+                member_name: profile
+                    .member_name
+                    .clone()
+                    .unwrap_or_else(|| profile.member_id.clone()),
+                tracked_minutes: 0,
+                available_minutes: schedule.summary.working_day_count
+                    * profile.daily_capacity_minutes,
+                utilization_ratio: 0.0,
+            });
     }
 
     for entry in time_entries {
@@ -8853,7 +9441,10 @@ fn build_project_utilization_report(
             continue;
         }
 
-        let key = entry.member_id.clone().unwrap_or_else(|| "unassigned".into());
+        let key = entry
+            .member_id
+            .clone()
+            .unwrap_or_else(|| "unassigned".into());
         let member_name = entry.member_name.clone().unwrap_or_else(|| {
             entry
                 .member_id
@@ -8967,9 +9558,7 @@ fn build_project_calendar_events(
 fn format_project_whatsapp_share(
     project: &ProjectRecord,
     dashboard: &ProjectDashboard,
-    budget_amount: Option<i64>,
-    budget_currency: Option<String>,
-    funded_minor: i64,
+    budget: &ProjectBudgetSnapshot,
     calendar_events: &[CalendarEventSummary],
     utilization: &[UtilizationSummary],
 ) -> String {
@@ -9006,10 +9595,27 @@ fn format_project_whatsapp_share(
         ),
     ];
 
-    if let (Some(amount), Some(currency)) = (budget_amount, budget_currency) {
+    if let (Some(amount), Some(currency)) = (budget.budget_amount, budget.budget_currency.clone()) {
         lines.push(format!(
-            "Budget: {} {} planned, {} funded",
-            amount, currency, funded_minor
+            "Budget: {} {} planned, {} funded, {} spent",
+            amount, currency, budget.allocation_total_minor, budget.actual_total_minor
+        ));
+        lines.push(format!(
+            "Variance: {} budget, {} funding",
+            budget.budget_variance_minor.unwrap_or_default(),
+            budget.funding_variance_minor
+        ));
+    } else if budget.actual_total_minor > 0 || budget.allocation_total_minor > 0 {
+        lines.push(format!(
+            "Budget: {} funded, {} spent",
+            budget.allocation_total_minor, budget.actual_total_minor
+        ));
+    }
+
+    if budget.actual_total_minor > 0 {
+        lines.push(format!(
+            "Actual mix: {} donor-linked, {} unlinked",
+            budget.donor_linked_actual_total_minor, budget.unlinked_actual_total_minor
         ));
     }
 
@@ -9062,15 +9668,70 @@ fn render_project_report_lines(snapshot: &ProjectReportSnapshot) -> Vec<String> 
         (snapshot.budget_amount, snapshot.budget_currency.clone())
     {
         lines.push(format!(
-            "Budget: {} {} planned, {} funded",
-            amount, currency, snapshot.funded_minor
+            "Budget: {} {} planned, {} funded, {} spent",
+            amount, currency, snapshot.funded_minor, snapshot.actual_minor
         ));
+        lines.push(format!(
+            "Budget variance: {} | Funding variance: {}",
+            snapshot.budget_variance_minor.unwrap_or_default(),
+            snapshot.funding_variance_minor
+        ));
+    } else if snapshot.actual_minor > 0 || snapshot.funded_minor > 0 {
+        lines.push(format!(
+            "Budget: {} funded, {} spent",
+            snapshot.funded_minor, snapshot.actual_minor
+        ));
+        lines.push(format!(
+            "Funding variance: {}",
+            snapshot.funding_variance_minor
+        ));
+    }
+    if snapshot.actual_minor > 0 {
+        lines.push(format!(
+            "Actual mix: {} donor-linked, {} unlinked",
+            snapshot.budget.donor_linked_actual_total_minor,
+            snapshot.budget.unlinked_actual_total_minor
+        ));
+    }
+
+    if !snapshot.budget.categories.is_empty() {
+        lines.push("Budget categories:".into());
+        for category in snapshot.budget.categories.iter().take(6) {
+            lines.push(format!(
+                "- {}: planned {}, funded {}, spent {}, variance {}, expenses {}",
+                category.name,
+                category.amount_minor,
+                category.allocated_minor,
+                category.actual_minor,
+                category.variance_minor,
+                category.expense_count
+            ));
+        }
+    }
+
+    if !snapshot.budget.expenses.is_empty() {
+        lines.push("Recent expenses:".into());
+        for expense in snapshot.budget.expenses.iter().take(6) {
+            lines.push(format!(
+                "- {} {} {} ({})",
+                expense.spent_on,
+                expense.amount_minor,
+                expense.description,
+                expense
+                    .donor_name
+                    .clone()
+                    .unwrap_or_else(|| expense.category_name.clone())
+            ));
+        }
     }
 
     lines.push(format!(
         "Capacity basis: {} working days, {} default minutes/day, weekdays {}",
         snapshot.schedule.working_day_count,
-        snapshot.schedule.work_calendar.default_daily_capacity_minutes,
+        snapshot
+            .schedule
+            .work_calendar
+            .default_daily_capacity_minutes,
         format_working_weekday_labels(&snapshot.schedule.work_calendar.working_weekdays)
     ));
     if !snapshot.schedule.window_holiday_dates.is_empty() {
@@ -9153,6 +9814,14 @@ fn render_project_report_lines(snapshot: &ProjectReportSnapshot) -> Vec<String> 
 
 fn render_project_report_csv(snapshot: &ProjectReportSnapshot) -> String {
     let mut output = String::new();
+    let budget_amount = snapshot
+        .budget_amount
+        .map(|value| value.to_string())
+        .unwrap_or_default();
+    let budget_variance_minor = snapshot
+        .budget_variance_minor
+        .map(|value| value.to_string())
+        .unwrap_or_default();
 
     output.push_str("Summary\n");
     push_csv_row(&mut output, &["metric", "value"]);
@@ -9193,13 +9862,7 @@ fn render_project_report_csv(snapshot: &ProjectReportSnapshot) -> String {
             &snapshot.dashboard.tracked_duration_ms.to_string(),
         ],
     );
-    push_csv_row(
-        &mut output,
-        &[
-            "budget_amount",
-            &snapshot.budget_amount.unwrap_or_default().to_string(),
-        ],
-    );
+    push_csv_row(&mut output, &["budget_amount", &budget_amount]);
     push_csv_row(
         &mut output,
         &[
@@ -9211,13 +9874,121 @@ fn render_project_report_csv(snapshot: &ProjectReportSnapshot) -> String {
         &mut output,
         &["funded_minor", &snapshot.funded_minor.to_string()],
     );
+    push_csv_row(
+        &mut output,
+        &["actual_minor", &snapshot.actual_minor.to_string()],
+    );
+    push_csv_row(
+        &mut output,
+        &["budget_variance_minor", &budget_variance_minor],
+    );
+    push_csv_row(
+        &mut output,
+        &[
+            "funding_variance_minor",
+            &snapshot.funding_variance_minor.to_string(),
+        ],
+    );
+    push_csv_row(
+        &mut output,
+        &[
+            "donor_linked_actual_total_minor",
+            &snapshot.budget.donor_linked_actual_total_minor.to_string(),
+        ],
+    );
+    push_csv_row(
+        &mut output,
+        &[
+            "unlinked_actual_total_minor",
+            &snapshot.budget.unlinked_actual_total_minor.to_string(),
+        ],
+    );
+    output.push('\n');
+
+    output.push_str("Budget categories\n");
+    push_csv_row(
+        &mut output,
+        &[
+            "name",
+            "planned_minor",
+            "funded_minor",
+            "remaining_minor",
+            "actual_minor",
+            "variance_minor",
+            "expense_count",
+            "notes",
+        ],
+    );
+    for category in &snapshot.budget.categories {
+        push_csv_row(
+            &mut output,
+            &[
+                category.name.as_str(),
+                &category.amount_minor.to_string(),
+                &category.allocated_minor.to_string(),
+                &category.remaining_minor.to_string(),
+                &category.actual_minor.to_string(),
+                &category.variance_minor.to_string(),
+                &category.expense_count.to_string(),
+                category.notes.as_deref().unwrap_or(""),
+            ],
+        );
+    }
+    output.push('\n');
+
+    output.push_str("Budget allocations\n");
+    push_csv_row(
+        &mut output,
+        &["donor_name", "category_name", "amount_minor", "notes"],
+    );
+    for allocation in &snapshot.budget.allocations {
+        push_csv_row(
+            &mut output,
+            &[
+                allocation.donor_name.as_str(),
+                allocation.category_name.as_str(),
+                &allocation.amount_minor.to_string(),
+                allocation.notes.as_deref().unwrap_or(""),
+            ],
+        );
+    }
+    output.push('\n');
+
+    output.push_str("Budget expenses\n");
+    push_csv_row(
+        &mut output,
+        &[
+            "spent_on",
+            "category_name",
+            "donor_name",
+            "description",
+            "amount_minor",
+            "notes",
+        ],
+    );
+    for expense in &snapshot.budget.expenses {
+        push_csv_row(
+            &mut output,
+            &[
+                expense.spent_on.as_str(),
+                expense.category_name.as_str(),
+                expense.donor_name.as_deref().unwrap_or(""),
+                expense.description.as_str(),
+                &expense.amount_minor.to_string(),
+                expense.notes.as_deref().unwrap_or(""),
+            ],
+        );
+    }
     output.push('\n');
 
     output.push_str("Schedule\n");
     push_csv_row(&mut output, &["metric", "value"]);
     push_csv_row(
         &mut output,
-        &["calendar_name", snapshot.schedule.work_calendar.name.as_str()],
+        &[
+            "calendar_name",
+            snapshot.schedule.work_calendar.name.as_str(),
+        ],
     );
     push_csv_row(
         &mut output,
@@ -9270,7 +10041,12 @@ fn render_project_report_csv(snapshot: &ProjectReportSnapshot) -> String {
     output.push_str("Capacity profiles\n");
     push_csv_row(
         &mut output,
-        &["member_name", "member_id", "daily_capacity_minutes", "notes"],
+        &[
+            "member_name",
+            "member_id",
+            "daily_capacity_minutes",
+            "notes",
+        ],
     );
     for profile in &snapshot.schedule.capacity_profiles {
         push_csv_row(
@@ -9560,6 +10336,58 @@ fn normalize_optional_text(value: Option<String>) -> Option<String> {
     value.and_then(|value| {
         let trimmed = value.trim();
         (!trimmed.is_empty()).then(|| trimmed.to_string())
+    })
+}
+
+struct NormalizedBudgetExpenseEntryFields {
+    donor_name: Option<String>,
+    description: String,
+    spent_on: String,
+    notes: Option<String>,
+}
+
+fn normalize_budget_expense_entry_fields(
+    connection: &Connection,
+    project_id: &str,
+    category_id: &str,
+    donor_name: Option<String>,
+    description: String,
+    amount_minor: i64,
+    spent_on: String,
+    notes: Option<String>,
+    allow_deleted_category: bool,
+) -> Result<NormalizedBudgetExpenseEntryFields, AppError> {
+    let description = description.trim().to_string();
+    if description.is_empty() {
+        return Err(AppError::InvalidInput(
+            "budget expense description is required".into(),
+        ));
+    }
+    if amount_minor < 0 {
+        return Err(AppError::InvalidInput(
+            "budget expense amount must be zero or greater".into(),
+        ));
+    }
+
+    let spent_on = parse_iso_date(spent_on.trim())
+        .map(format_iso_date)
+        .map_err(|_| AppError::InvalidInput("budget expense date must use YYYY-MM-DD".into()))?;
+    let category = if allow_deleted_category {
+        fetch_budget_category_record_any(connection, category_id)?
+    } else {
+        fetch_budget_category_record(connection, category_id)?
+    };
+    if category.project_id != project_id {
+        return Err(AppError::InvalidInput(
+            "budget expense entries must stay within the same project".into(),
+        ));
+    }
+
+    Ok(NormalizedBudgetExpenseEntryFields {
+        donor_name: normalize_optional_text(donor_name),
+        description,
+        spent_on,
+        notes: normalize_optional_text(notes),
     })
 }
 
@@ -10227,14 +11055,14 @@ mod tests {
     use crate::models::{
         AppLockConfigureRequest, AppSettingUpsertRequest, AttachmentCreateRequest,
         AttachmentRecord, AttachmentUpdateRequest, BudgetAllocationCreateRequest,
-        BudgetCategoryCreateRequest, ExportManifest, ExportProjectBundleRequest,
-        ExportProjectPdfRequest, ExportProjectReportCsvRequest, ImportConflictResolution,
-        ImportConflictResolutionStrategy, ImportProjectBundleRequest, LabelCreateRequest,
-        ManifestFileEntry, MilestoneCreateRequest, ProjectCapacityProfileUpsertRequest,
-        ProjectCreateRequest, ProjectUpdateRequest, ProjectWorkCalendarUpsertRequest,
-        RecurringTaskRuleCreateRequest, TaskCreateRequest, TaskDependencyCreateRequest,
-        TaskSearchRequest, TaskUpdateRequest, TeamMemberCreateRequest, TimerStartRequest,
-        TimerStopRequest, WorkspaceBackupRequest,
+        BudgetCategoryCreateRequest, BudgetExpenseEntryCreateRequest, BudgetExpenseEntryRecord,
+        ExportManifest, ExportProjectBundleRequest, ExportProjectPdfRequest,
+        ExportProjectReportCsvRequest, ImportConflictResolution, ImportConflictResolutionStrategy,
+        ImportProjectBundleRequest, LabelCreateRequest, ManifestFileEntry, MilestoneCreateRequest,
+        ProjectCapacityProfileUpsertRequest, ProjectCreateRequest, ProjectUpdateRequest,
+        ProjectWorkCalendarUpsertRequest, RecurringTaskRuleCreateRequest, TaskCreateRequest,
+        TaskDependencyCreateRequest, TaskSearchRequest, TaskUpdateRequest, TeamMemberCreateRequest,
+        TimerStartRequest, TimerStopRequest, WorkspaceBackupRequest,
     };
 
     fn seed_attachment_conflict_fixture() -> (
@@ -11745,12 +12573,54 @@ mod tests {
             "device-test",
         )
         .expect("stop timer");
+        let budget_category = db
+            .create_budget_category(
+                BudgetCategoryCreateRequest {
+                    project_id: project.id.clone(),
+                    name: "Reporting".into(),
+                    amount_minor: 40_000,
+                    notes: Some("Budgeted reporting work".into()),
+                },
+                "device-test",
+            )
+            .expect("create report budget category");
+        db.create_budget_allocation(
+            BudgetAllocationCreateRequest {
+                project_id: project.id.clone(),
+                category_id: budget_category.id.clone(),
+                donor_name: "Acme Foundation".into(),
+                amount_minor: 30_000,
+                notes: Some("Restricted reporting support".into()),
+            },
+            "device-test",
+        )
+        .expect("create report donor allocation");
+        db.create_budget_expense_entry(
+            BudgetExpenseEntryCreateRequest {
+                project_id: project.id.clone(),
+                category_id: budget_category.id.clone(),
+                donor_name: Some("Acme Foundation".into()),
+                description: "Field report printing".into(),
+                amount_minor: 12_000,
+                spent_on: format_iso_date(today),
+                notes: Some("Budget actual sample".into()),
+            },
+            "device-test",
+        )
+        .expect("create report expense");
 
         let snapshot = db
             .project_report_snapshot(&project.id)
             .expect("project report snapshot");
+        let report_lines = super::render_project_report_lines(&snapshot).join("\n");
         assert_eq!(snapshot.project_name, "Reporting");
         assert_eq!(snapshot.dashboard.total_tasks, 2);
+        assert_eq!(snapshot.actual_minor, 12_000);
+        assert_eq!(snapshot.funded_minor, 30_000);
+        assert_eq!(snapshot.budget.categories.len(), 1);
+        assert_eq!(snapshot.budget.expenses.len(), 1);
+        assert!(report_lines.contains("Budget: 50000 KES planned, 30000 funded, 12000 spent"));
+        assert!(report_lines.contains("Budget variance: 38000 | Funding variance: 18000"));
         assert!(!snapshot.burnup.is_empty());
         assert_eq!(snapshot.velocity.len(), 8);
         assert!(snapshot
@@ -11771,6 +12641,7 @@ mod tests {
         assert!(artifact.bytes_written > 0);
 
         let csv = fs::read_to_string(csv_path).expect("read project report csv");
+        assert!(csv.contains("Budget expenses"));
         assert!(csv.contains("Burndown"));
         assert!(csv.contains("WhatsApp share"));
         assert!(csv.contains(&completed.title));
@@ -11908,13 +12779,31 @@ mod tests {
                 "device-a",
             )
             .expect("create donor allocation");
+        source
+            .create_budget_expense_entry(
+                BudgetExpenseEntryCreateRequest {
+                    project_id: project.id.clone(),
+                    category_id: field_category.id.clone(),
+                    donor_name: Some("Acme Foundation".into()),
+                    description: "Vehicle fuel".into(),
+                    amount_minor: 18_000,
+                    spent_on: "2026-07-03".into(),
+                    notes: Some("Exact round-trip expense".into()),
+                },
+                "device-a",
+            )
+            .expect("create expense entry");
 
         let source_snapshot = source
             .project_budget_snapshot(&project.id)
             .expect("source budget snapshot");
         assert_eq!(source_snapshot.category_total_minor, 85_000);
         assert_eq!(source_snapshot.allocation_total_minor, 30_000);
+        assert_eq!(source_snapshot.actual_total_minor, 18_000);
+        assert_eq!(source_snapshot.donor_linked_actual_total_minor, 18_000);
         assert_eq!(source_snapshot.unassigned_minor, Some(40_000));
+        assert_eq!(source_snapshot.categories[0].actual_minor, 18_000);
+        assert_eq!(source_snapshot.expenses.len(), 1);
 
         let bundle_path = temp_dir.path().join("budget-transfer.900proj");
         source
@@ -11938,13 +12827,273 @@ mod tests {
             .expect("imported budget snapshot");
         assert_eq!(imported_snapshot.category_total_minor, 85_000);
         assert_eq!(imported_snapshot.allocation_total_minor, 30_000);
+        assert_eq!(imported_snapshot.actual_total_minor, 18_000);
         assert_eq!(imported_snapshot.unassigned_minor, Some(40_000));
         assert_eq!(imported_snapshot.categories.len(), 2);
         assert_eq!(imported_snapshot.allocations.len(), 1);
+        assert_eq!(imported_snapshot.expenses.len(), 1);
         assert_eq!(
             imported_snapshot.allocations[0].donor_name,
             "Acme Foundation"
         );
+        assert_eq!(imported_snapshot.expenses[0].description, "Vehicle fuel");
+
+        let deleted_expense_id = imported_snapshot.expenses[0].id.clone();
+        source
+            .delete_budget_expense_entry(&deleted_expense_id, "device-a")
+            .expect("delete source expense");
+
+        let delete_bundle_path = temp_dir.path().join("budget-transfer-delete.900proj");
+        source
+            .export_project_bundle(ExportProjectBundleRequest {
+                project_id: project.id.clone(),
+                output_path: delete_bundle_path.display().to_string(),
+            })
+            .expect("export delete bundle");
+        target
+            .import_project_bundle(
+                ImportProjectBundleRequest {
+                    input_path: delete_bundle_path.display().to_string(),
+                    resolutions: Vec::new(),
+                },
+                "device-target",
+            )
+            .expect("import delete bundle");
+
+        let deleted_snapshot = target
+            .project_budget_snapshot(&project.id)
+            .expect("budget snapshot after delete import");
+        assert_eq!(deleted_snapshot.actual_total_minor, 0);
+        assert!(deleted_snapshot.expenses.is_empty());
+    }
+
+    #[test]
+    fn treats_unmatched_budget_expense_donors_as_unlinked() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("workspace.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Donor classification".into(),
+                    description: Some("Only allocation-backed donors count as linked.".into()),
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+        let category = db
+            .create_budget_category(
+                BudgetCategoryCreateRequest {
+                    project_id: project.id.clone(),
+                    name: "Field costs".into(),
+                    amount_minor: 25_000,
+                    notes: None,
+                },
+                "device-test",
+            )
+            .expect("create budget category");
+        db.create_budget_allocation(
+            BudgetAllocationCreateRequest {
+                project_id: project.id.clone(),
+                category_id: category.id.clone(),
+                donor_name: "Acme Foundation".into(),
+                amount_minor: 20_000,
+                notes: None,
+            },
+            "device-test",
+        )
+        .expect("create donor allocation");
+        db.create_budget_expense_entry(
+            BudgetExpenseEntryCreateRequest {
+                project_id: project.id.clone(),
+                category_id: category.id.clone(),
+                donor_name: Some("Acme Foundation".into()),
+                description: "Linked spend".into(),
+                amount_minor: 12_000,
+                spent_on: "2026-07-03".into(),
+                notes: None,
+            },
+            "device-test",
+        )
+        .expect("create linked expense");
+        db.create_budget_expense_entry(
+            BudgetExpenseEntryCreateRequest {
+                project_id: project.id.clone(),
+                category_id: category.id.clone(),
+                donor_name: Some("Acme Foundatoin".into()),
+                description: "Typo donor".into(),
+                amount_minor: 4_000,
+                spent_on: "2026-07-04".into(),
+                notes: None,
+            },
+            "device-test",
+        )
+        .expect("create unmatched expense");
+
+        let snapshot = db
+            .project_budget_snapshot(&project.id)
+            .expect("project budget snapshot");
+        assert_eq!(snapshot.actual_total_minor, 16_000);
+        assert_eq!(snapshot.donor_linked_actual_total_minor, 12_000);
+        assert_eq!(snapshot.unlinked_actual_total_minor, 4_000);
+    }
+
+    #[test]
+    fn renders_report_budget_summary_without_top_level_budget_metadata() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("workspace.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Expense-only reporting".into(),
+                    description: Some("Budget metadata intentionally unset.".into()),
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+        let category = db
+            .create_budget_category(
+                BudgetCategoryCreateRequest {
+                    project_id: project.id.clone(),
+                    name: "Operations".into(),
+                    amount_minor: 15_000,
+                    notes: None,
+                },
+                "device-test",
+            )
+            .expect("create budget category");
+        db.create_budget_allocation(
+            BudgetAllocationCreateRequest {
+                project_id: project.id.clone(),
+                category_id: category.id.clone(),
+                donor_name: "Acme Foundation".into(),
+                amount_minor: 10_000,
+                notes: None,
+            },
+            "device-test",
+        )
+        .expect("create donor allocation");
+        db.create_budget_expense_entry(
+            BudgetExpenseEntryCreateRequest {
+                project_id: project.id.clone(),
+                category_id: category.id.clone(),
+                donor_name: Some("Acme Foundation".into()),
+                description: "Printer paper".into(),
+                amount_minor: 6_000,
+                spent_on: "2026-07-03".into(),
+                notes: None,
+            },
+            "device-test",
+        )
+        .expect("create expense");
+
+        let snapshot = db
+            .project_report_snapshot(&project.id)
+            .expect("project report snapshot");
+        let report_lines = super::render_project_report_lines(&snapshot).join("\n");
+        assert!(report_lines.contains("Budget: 10000 funded, 6000 spent"));
+        assert!(report_lines.contains("Funding variance: 4000"));
+
+        let csv_path = temp_dir
+            .path()
+            .join("reports")
+            .join("expense-only-project-report.csv");
+        db.export_project_report_csv(ExportProjectReportCsvRequest {
+            project_id: project.id.clone(),
+            output_path: csv_path.display().to_string(),
+        })
+        .expect("export expense-only project report csv");
+        let csv = fs::read_to_string(csv_path).expect("read expense-only project report csv");
+        assert!(csv.contains("budget_amount,\n"));
+        assert!(csv.contains("budget_variance_minor,\n"));
+    }
+
+    #[test]
+    fn rejects_invalid_imported_budget_expense_records() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("workspace.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Import validation".into(),
+                    description: Some("Reject malformed incoming expense records.".into()),
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+        let category = db
+            .create_budget_category(
+                BudgetCategoryCreateRequest {
+                    project_id: project.id.clone(),
+                    name: "Operations".into(),
+                    amount_minor: 10_000,
+                    notes: None,
+                },
+                "device-test",
+            )
+            .expect("create budget category");
+
+        let invalid_date = BudgetExpenseEntryRecord {
+            id: "expense-invalid-date".into(),
+            project_id: project.id.clone(),
+            category_id: category.id.clone(),
+            donor_name: None,
+            description: "Imported bad date".into(),
+            amount_minor: 1_000,
+            spent_on: "2026-13-40".into(),
+            notes: None,
+            device_id: "device-import".into(),
+            version: 1,
+            deleted_at: None,
+            created_by: None,
+            updated_by: None,
+            created_at: 1,
+            updated_at: 1,
+        };
+        let invalid_amount = BudgetExpenseEntryRecord {
+            id: "expense-invalid-amount".into(),
+            project_id: project.id.clone(),
+            category_id: category.id.clone(),
+            donor_name: None,
+            description: "Imported bad amount".into(),
+            amount_minor: -1,
+            spent_on: "2026-07-03".into(),
+            notes: None,
+            device_id: "device-import".into(),
+            version: 1,
+            deleted_at: None,
+            created_by: None,
+            updated_by: None,
+            created_at: 1,
+            updated_at: 1,
+        };
+
+        let connection = db.writer.lock().expect("writer lock");
+        let date_error = super::upsert_budget_expense_entry_record(&connection, &invalid_date)
+            .expect_err("reject invalid imported date");
+        assert!(date_error
+            .to_string()
+            .contains("budget expense date must use YYYY-MM-DD"));
+
+        let amount_error = super::upsert_budget_expense_entry_record(&connection, &invalid_amount)
+            .expect_err("reject invalid imported amount");
+        assert!(amount_error
+            .to_string()
+            .contains("budget expense amount must be zero or greater"));
     }
 
     #[test]
@@ -13490,7 +14639,10 @@ mod tests {
         let expected_calendar_id = format!("project-calendar:{}", project.id);
 
         assert_eq!(snapshot.schedule.work_calendar.name, "Field schedule");
-        assert_eq!(snapshot.schedule.work_calendar.id, Some(expected_calendar_id));
+        assert_eq!(
+            snapshot.schedule.work_calendar.id,
+            Some(expected_calendar_id)
+        );
         assert!(snapshot
             .schedule
             .window_holiday_dates
@@ -13583,7 +14735,10 @@ mod tests {
             .project_schedule_summary(&project.id)
             .expect("project schedule summary");
         assert_eq!(schedule.work_calendar.name, "Dry season");
-        assert_eq!(schedule.work_calendar.working_weekdays, vec![0, 1, 2, 3, 4, 5]);
+        assert_eq!(
+            schedule.work_calendar.working_weekdays,
+            vec![0, 1, 2, 3, 4, 5]
+        );
         assert_eq!(
             schedule.work_calendar.holiday_dates,
             vec!["2026-08-12".to_string(), "2026-08-28".to_string()]

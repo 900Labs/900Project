@@ -9,4 +9,8 @@ describe("formatNumber", () => {
   it("formats iso dates", () => {
     expect(formatDate("2026-06-20")).not.toBe("Not available");
   });
+
+  it("returns the original value for invalid dates", () => {
+    expect(formatDate("not-a-date")).toBe("not-a-date");
+  });
 });
