@@ -1,0 +1,64 @@
+# Maintainer Handoff Pack
+
+This pack is the repo-native starting point for a fresh maintainer. Use it to orient yourself, choose the right validation path, decide whether a release or recovery action is appropriate, and find the continuity docs for the next sprint without relying on chat history.
+
+## First Read Order
+
+1. [Repository layout](../architecture/repo-layout.md)
+2. [Architecture overview](../architecture/overview.md)
+3. [Sprint workflow](../process/sprint-workflow.md)
+4. [Local validation](../process/local-validation.md)
+5. [Issue triage guide](issue-triage.md)
+
+## Architecture Map
+
+Use these docs as the system map instead of trying to infer ownership from file names alone.
+
+| Need | Primary doc | Why it matters |
+| --- | --- | --- |
+| Repo shape and ownership boundaries | [Repository layout](../architecture/repo-layout.md) | Maps `src/`, `src-tauri/`, `docs/`, `scripts/`, and `tests/` to their expected owners. |
+| Product contract and layer boundaries | [Architecture overview](../architecture/overview.md) | Explains the Svelte shell, Tauri IPC boundary, Rust backend, offline-first constraints, and sprint-by-sprint system growth. |
+| Import/export, merge, fixtures, and attachment-review history | [Backup, export, import, and merge](../architecture/backup-export-import-and-merge.md) | Covers the import-review lane, transfer semantics, public fixture strategy, and maintainer-facing handoff/export surfaces. |
+| Attachment preview and localized shell behavior | [Attachments and globalization](../architecture/attachments-and-globalization.md) | Useful when a report involves preview behavior, fallback reasons, locale regressions, or attachment-open/reveal flows. |
+| Release and hardening architecture | [MVP hardening and release](../architecture/mvp-hardening-and-release.md) | Connects the release workflow, updater/notarization constraints, evidence ledger, and maintainer-side release discipline. |
+| Scale evidence and backend-owned performance scope | [Performance gates](../process/performance-gates.md) | Defines the current scale harness, artifact outputs, and what the performance claims do and do not prove. |
+
+## Validation Entrypoints
+
+Start with the narrowest command that can answer the question.
+
+| Question | First command or doc | Follow-up evidence |
+| --- | --- | --- |
+| "Did this sprint break the normal repo contract?" | `./scripts/verify-local.sh` | See [Local validation](../process/local-validation.md) for runner fallbacks, Cargo target isolation, and known Codex-local Node stalls. |
+| "Did import/export or attachment-review behavior regress?" | `pnpm run fixtures:transfer:smoke` | Inspect [Transfer fixtures](../process/transfer-fixtures.md) and `artifacts/transfer-fixtures/catalog.json`. |
+| "Did a scale-sensitive backend path regress?" | `npm run performance:gates:run` | Inspect [Performance gates](../process/performance-gates.md) and `artifacts/performance-gates/report.json`. |
+| "Did release artifact structure or updater manifests drift?" | `npm run release:verify:publish -- ...` | Use [Release process](../process/release.md) and `release-publish/release-evidence-ledger.json`. |
+| "Do I need the full release or rollback operator path?" | [Release process](../process/release.md) | Use [Release rollback drill](../process/release-rollback-drill.md) for recovery or rehearsal. |
+| "What sprint context explains this behavior?" | `docs/sprints/` | Start with [Sprint 42](../sprints/sprint-42-scale-performance-gates.md), [Sprint 41](../sprints/sprint-41-release-evidence-ledger-and-rollback-drill.md), [Sprint 40](../sprints/sprint-40-import-and-transfer-fixture-library.md), and [Sprint 35](../sprints/sprint-35-import-review-handoff-export.md). |
+
+## Release Decision Tree
+
+Use this when deciding whether to stay in normal validation, enter release rehearsal, or stop and recover.
+
+1. If the change is ordinary product or maintainer work, run `./scripts/verify-local.sh` first.
+2. If the touched area includes import/export or attachment-review behavior, run `pnpm run fixtures:transfer:smoke`.
+3. If the touched area includes large-workspace, preview, export, or conflict-generation performance claims, run `npm run performance:gates:run`.
+4. If the work is release-bound, read [Release process](../process/release.md) before touching workflow inputs or publish assets.
+5. If you only need to verify a staged release set, use `npm run release:verify:publish -- ...` rather than improvising manual checksum checks.
+6. If a draft release or one artifact is wrong, stop and switch to [Release rollback drill](../process/release-rollback-drill.md).
+7. If the issue depends on Apple credentials, signing secrets, or GitHub release permissions that are not available, stop and document the missing external dependency rather than widening local scripts or hard-coding maintainer-specific paths.
+
+## Continuity Map
+
+- Current continuation lane: [Post-v1.1 execution plan](../roadmaps/post-v1.1-execution-plan.md)
+- Sprint-by-sprint deliverables: [Post-v1.1 implementation map](../roadmaps/post-v1.1-implementation-map.md)
+- Next-scope boundary after this pack: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
+- This sprint's handoff note: [Sprint 43](../sprints/sprint-43-open-source-maintainer-handoff-pack.md)
+
+## Operating Rules
+
+- Prefer repo-owned scripts, fixtures, and generated evidence over maintainer memory.
+- Keep diagnostics public-release-safe. Do not copy workspace data, attachments, secrets, or local absolute paths into issues by default.
+- Treat Codex-desktop, dataless-placeholder, or one-machine `node_modules` recovery notes in [Local validation](../process/local-validation.md) as environment-specific troubleshooting, not as the default maintainer contract.
+- When the environment itself is suspect, record the exact command, runner path, and symptom instead of claiming the repo is broken from a stalled local session alone.
+- When a problem crosses validation, release, or fixture boundaries, collect the smallest reproducible evidence set first and then use [Issue triage guide](issue-triage.md).

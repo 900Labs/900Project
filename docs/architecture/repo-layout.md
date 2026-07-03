@@ -16,6 +16,8 @@ This repo uses a single-application layout rather than a monorepo.
   - Architecture decision records that lock important choices early.
 - `docs/process/`
   - Delivery workflow, sprint policy, and other contributor handoff guides.
+- `docs/maintainers/`
+  - Consolidated maintainer-facing entrypoints, triage guides, and takeover docs.
 - `docs/sprints/`
   - Sprint-specific implementation notes, validation exceptions, and handoff context.
 - `.github/workflows/`

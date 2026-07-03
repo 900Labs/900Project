@@ -305,3 +305,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Be precise about what is being measured. The Sprint 42 harness currently proves backend-owned workspace, import-conflict, preview, and export paths; it does not claim to measure full renderer paint or interaction smoothness.
 - If local disk pressure makes Cargo rebuilds fail during performance-gate or verifier runs, rerun with a reused `CARGO_TARGET_DIR` instead of treating the harness as broken. On this machine the package script passed cleanly once it reused the populated Sprint 42 target directory.
 - GitHub Actions can fail a job before any step starts for account-level billing or spending-limit reasons. When that happens, record the exact workflow run ID, check-run ID, and annotation text in the sprint note before treating the blocked job as an external-state merge exception.
+
+## Sprint 43 Open-Source Maintainer Handoff Pack
+
+- A maintainer handoff pack should route to the existing source-of-truth docs, not duplicate them. Its value is explicit entrypoints, sequencing, and scope boundaries for a fresh maintainer.
+- Issue triage guidance is more durable when it is symptom-first: start from the narrowest repo-owned command or fixture, collect the minimum reproducible evidence, and stop once the problem is routed.
+- Once the active sprint changes, update the README and roadmap status markers in the same branch as the new handoff docs. Stale "active sprint" copy makes the repo look contradictory even when the underlying work is coherent.
