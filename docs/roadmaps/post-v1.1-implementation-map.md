@@ -10,8 +10,9 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 - Sprint 53 is merged.
 - Sprint 54 is merged.
 - Sprint 55 is merged.
-- Sprint 56 is the active slice.
-- Committed active lane ends with Sprint 56.
+- Sprint 56 is merged.
+- Sprint 57 is the active slice.
+- Remaining ordered continuation after Sprint 57: Sprint 58 through Sprint 59.
 
 ## Sprint 40: Import and Transfer Fixture Library
 
@@ -178,7 +179,7 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 
 ## Active Continuation Map
 
-Sprint 56 is now the active lane. Sprint 57 through Sprint 59 remain the ordered candidate continuation after it.
+Sprint 57 is now the active lane. Sprint 58 through Sprint 59 remain the ordered candidate continuation after it.
 
 ## Sprint 54: Recovery Incident Fixture Pack
 
@@ -213,7 +214,7 @@ Sprint 56 is now the active lane. Sprint 57 through Sprint 59 remain the ordered
   - cloud backup features
   - speculative sync architecture
 
-## Candidate Continuation Map After Sprint 56
+## Candidate Continuation Map After Sprint 57
 
 ### Sprint 57: Validation Profiles And Evidence Receipts
 
@@ -231,6 +232,15 @@ Sprint 56 is now the active lane. Sprint 57 through Sprint 59 remain the ordered
 - Primary artifacts:
   - one repo-owned ledger for public fixtures and generated evidence
   - provenance, owner-command, and refresh-cadence notes for the maintained artifact surface
+- First artifact families to register:
+  - transfer fixtures
+  - performance gates
+  - compatibility matrix
+  - recovery drill and nested compatibility evidence
+  - recovery incident fixtures
+  - release evidence ledger
+  - release witness pack
+  - validation receipts
 - Validation anchor:
   - contributors should be able to tell which fixture is authoritative and how to refresh it from repo docs alone
 - Out of scope:
@@ -242,6 +252,11 @@ Sprint 56 is now the active lane. Sprint 57 through Sprint 59 remain the ordered
 - Primary artifacts:
   - one repo-owned public-safe dossier command or pack format for multi-surface reviewer handoff
   - explicit copied-versus-missing evidence reporting across issue-kit, recovery, release, compatibility, and performance inputs
+- Required composed inputs:
+  - validation receipt
+  - fixture or issue-kit context
+  - compatibility and performance evidence
+  - recovery or release evidence when the reviewed change touches those surfaces
 - Validation anchor:
   - one cross-surface bug or change should be handoff-ready without private workspace content or ad hoc copying
 - Out of scope:

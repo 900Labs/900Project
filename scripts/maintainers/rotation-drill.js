@@ -23,10 +23,12 @@ const REQUIRED_PACKAGE_SCRIPTS = Object.freeze([
   "contributor:starter:check",
   "contributor:validation:sandbox",
   "maintainer:durability:check",
+  "maintainer:evidence:freshness",
   "maintainer:issue-kit",
   "maintainer:recovery:drill",
   "maintainer:recovery:fixtures",
   "maintainer:rotation:drill",
+  "maintainer:validation:receipt",
   "fixtures:transfer:refresh",
   "fixtures:transfer:smoke",
   "compatibility:matrix:run",
@@ -47,6 +49,7 @@ const REQUIRED_DOC_FILES = Object.freeze([
   "docs/maintainers/ops-kit.md",
   "docs/maintainers/rotation-drill.md",
   "docs/process/durability-stewardship.md",
+  "docs/process/validation-receipts.md",
   "docs/process/release-witness-pack.md",
   "docs/process/recovery-durability-drill.md",
   "docs/process/recovery-incident-fixtures.md",
@@ -55,6 +58,7 @@ const REQUIRED_DOC_FILES = Object.freeze([
   "docs/sprints/sprint-51-recovery-and-durability-drill.md",
   "docs/sprints/sprint-54-recovery-incident-fixture-pack.md",
   "docs/sprints/sprint-55-contributor-validation-sandbox.md",
+  "docs/sprints/sprint-57-validation-profiles-and-evidence-receipts.md",
   "docs/sprints/sprint-48-maintainer-rotation-drill-and-ops-kit.md",
   "docs/process/local-validation.md",
   "docs/process/transfer-fixtures.md",
@@ -76,6 +80,7 @@ const OPS_KIT_REQUIRED_TOKENS = Object.freeze([
   "npm run maintainer:issue-kit",
   "npm run maintainer:recovery:drill",
   "npm run maintainer:durability:check",
+  "npm run maintainer:validation:receipt -- --profile <id> --output-path <path>",
   "npm run maintainer:recovery:fixtures",
   "npm run fixtures:transfer:smoke",
   "npm run performance:gates:run",
@@ -90,6 +95,7 @@ const OPS_KIT_REQUIRED_TOKENS = Object.freeze([
   "Workspace integrity audits",
   "Recovery and durability drill",
   "Durability stewardship guide",
+  "Validation receipts",
   "Recovery incident fixtures",
   "release-publish/release-evidence-ledger.json",
   "release-witness/release-witness.json",
@@ -105,6 +111,7 @@ const ROTATION_DRILL_REQUIRED_TOKENS = Object.freeze([
   "npm run maintainer:issue-kit",
   "npm run maintainer:recovery:drill",
   "npm run maintainer:durability:check",
+  "npm run maintainer:validation:receipt",
   "npm run maintainer:recovery:fixtures",
   "./scripts/verify-local.sh",
   "npm run fixtures:transfer:smoke",
@@ -116,6 +123,7 @@ const ROTATION_DRILL_REQUIRED_TOKENS = Object.freeze([
   "post-merge `main` CI",
   "contributor validation sandbox",
   "long-lived-workspace durability questions",
+  "machine-readable validation handoff",
   "support bundle",
   "integrity audit",
   "artifacts/recovery-drill/report.json",
@@ -127,6 +135,8 @@ const ISSUE_TRIAGE_REQUIRED_TOKENS = Object.freeze([
   "Need long-lived-workspace backup, restore, or retention guidance",
   "npm run maintainer:durability:check",
   "portable state or one machine",
+  "Need one machine-readable record of what validation profile, commands, artifacts, and caveats were actually used",
+  "npm run maintainer:validation:receipt -- --profile <id> --output-path <path>",
   "Recovery incident fixtures",
   "npm run maintainer:recovery:fixtures",
   "artifacts/recovery-incident-fixtures/report.json",
@@ -222,6 +232,18 @@ const ROTATION_SCENARIOS = Object.freeze([
       "artifacts/recovery-drill/report.json",
       "artifacts/compatibility-matrix/report.json"
     ]
+  },
+  {
+    id: "validation-receipt-handoff",
+    title: "Machine-readable validation handoff",
+    docs: [
+      "docs/process/validation-receipts.md",
+      "docs/contributors/validation-sandbox.md",
+      "docs/maintainers/ops-kit.md",
+      "docs/maintainers/handoff-pack.md"
+    ],
+    commands: [{ kind: "package", value: "maintainer:validation:receipt" }],
+    artifactPaths: []
   },
   {
     id: "recovery-incident-replay",
@@ -476,7 +498,8 @@ export function verifyMaintainerDocs(inputs) {
     "ops-kit.md",
     "issue-reproduction-kits.md",
     "rotation-drill.md",
-    "durability-stewardship.md"
+    "durability-stewardship.md",
+    "validation-receipts.md"
   ]) {
     assertTextIncludes(
       inputs.handoffPackText,
@@ -510,7 +533,8 @@ export function verifyMaintainerDocs(inputs) {
       "ops-kit.md",
       "issue-reproduction-kits.md",
       "rotation-drill.md",
-      "durability-stewardship.md"
+      "durability-stewardship.md",
+      "validation-receipts.md"
     ],
     opsKitTokens: OPS_KIT_REQUIRED_TOKENS,
     rotationDrillTokens: ROTATION_DRILL_REQUIRED_TOKENS,

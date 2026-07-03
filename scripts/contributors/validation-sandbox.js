@@ -5,6 +5,8 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { CONTRIBUTOR_VALIDATION_PROFILES } from "../validation-profiles.js";
+
 const REQUIRED_SHELL_SCRIPTS = Object.freeze(["scripts/verify-local.sh"]);
 
 const REQUIRED_PACKAGE_SCRIPTS = Object.freeze([
@@ -48,59 +50,6 @@ const VERIFY_LOCAL_VALIDATION_SANDBOX_REQUIREMENT = Object.freeze({
     "scripts/contributors/validation-sandbox.test.js"
   ])
 });
-
-const VALIDATION_PROFILES = Object.freeze([
-  {
-    id: "docs-and-command-surface",
-    title: "Docs and command-surface drift",
-    commands: Object.freeze([
-      "npm run contributor:validation:sandbox",
-      "npm run contributor:starter:check"
-    ]),
-    evidencePaths: Object.freeze(["JSON printed to stdout"]),
-    stopAndAsk: Object.freeze([
-      "Do not widen maintainer-only command scope just to make docs easier."
-    ])
-  },
-  {
-    id: "fixture-refresh",
-    title: "Public fixture refresh and smoke",
-    commands: Object.freeze([
-      "npm run fixtures:transfer:refresh",
-      "npm run fixtures:transfer:smoke"
-    ]),
-    evidencePaths: Object.freeze(["artifacts/transfer-fixtures/catalog.json"]),
-    stopAndAsk: Object.freeze([
-      "Stop if the change needs a private workspace, bundle, or attachment blob."
-    ])
-  },
-  {
-    id: "evidence-rerun",
-    title: "Public-safe evidence reruns",
-    commands: Object.freeze([
-      "npm run compatibility:matrix:run",
-      "npm run performance:gates:run",
-      "npm run maintainer:recovery:fixtures"
-    ]),
-    evidencePaths: Object.freeze([
-      "artifacts/compatibility-matrix/report.json",
-      "artifacts/performance-gates/report.json",
-      "artifacts/recovery-incident-fixtures/report.json"
-    ]),
-    stopAndAsk: Object.freeze([
-      "Stop before recovery drill, release, signing, notarization, or publish-state tooling."
-    ])
-  },
-  {
-    id: "closeout",
-    title: "Baseline repo closeout",
-    commands: Object.freeze(["./scripts/verify-local.sh"]),
-    evidencePaths: Object.freeze(["command output", "failing step name, if any"]),
-    stopAndAsk: Object.freeze([
-      "Do not bypass the baseline verifier for broad changes without maintainer agreement."
-    ])
-  }
-]);
 
 const PRIMARY_DOC_REQUIREMENTS = Object.freeze([
   {
@@ -174,7 +123,10 @@ const LINKED_DOC_REQUIREMENTS = Object.freeze([
       "focused command contract: `npm run contributor:validation:sandbox`",
       "focused test coverage: `node --test scripts/contributors/validation-sandbox.test.js`",
       "baseline repo verifier: `./scripts/verify-local.sh`",
-      "`npm run contributor:validation:sandbox` for Sprint 55"
+      "`npm run contributor:validation:sandbox` for Sprint 55",
+      "`npm run maintainer:durability:check` for Sprint 56",
+      "`npm run maintainer:validation:receipt -- --profile closeout --output-path artifacts/validation-receipts/closeout.json` for Sprint 57",
+      "`--caveat ci-billing-blocked`"
     ])
   }
 ]);
@@ -301,7 +253,7 @@ export function verifyContributorValidationCommandSurface(inputs) {
       command,
       manifestCommand: inputs.packageManifest.scripts[name]
     })),
-    validationProfiles: VALIDATION_PROFILES
+    validationProfiles: CONTRIBUTOR_VALIDATION_PROFILES
   };
 }
 

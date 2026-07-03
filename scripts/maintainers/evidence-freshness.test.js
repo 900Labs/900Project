@@ -30,6 +30,7 @@ test("evidence freshness guard passes on the current repo", () => {
       "release-witness-artifact-map",
       "recovery-drill-artifact-map",
       "durability-stewardship-surface",
+      "validation-receipt-surface",
       "recovery-incident-fixture-artifact-map",
       "continuation-status-surface"
     ]
@@ -40,8 +41,10 @@ test("evidence freshness guard passes on the current repo", () => {
   assert.ok(result.checkedFiles.includes("docs/maintainers/evidence-freshness.md"));
   assert.ok(result.checkedFiles.includes("docs/maintainers/ops-kit.md"));
   assert.ok(result.checkedFiles.includes("docs/process/durability-stewardship.md"));
+  assert.ok(result.checkedFiles.includes("docs/process/validation-receipts.md"));
   assert.ok(result.checkedFiles.includes("docs/process/recovery-incident-fixtures.md"));
   assert.ok(result.checkedFiles.includes("scripts/maintainers/durability-stewardship.js"));
+  assert.ok(result.checkedFiles.includes("scripts/maintainers/validation-receipts.js"));
   assert.ok(result.checkedFiles.includes("scripts/maintainers/recovery-incident-fixtures.js"));
   assert.ok(result.checkedFiles.includes("scripts/release/release-witness-pack.js"));
   assert.ok(result.checkedFiles.includes("src-tauri/src/recovery_drill.rs"));
@@ -147,8 +150,8 @@ test("guard fails when the recovery incident fixture package script drifts", () 
 test("guard fails when README keeps the old active sprint status", () => {
   const inputs = cloneInputs(loadEvidenceFreshnessInputs({ repoRoot: process.cwd() }));
   inputs.fileTextByPath["README.md"] = inputs.fileTextByPath["README.md"].replace(
-    "Sprint 56 is the active slice.",
-    "Sprint 55 is the active slice."
+    "Sprint 57 is the active slice.",
+    "Sprint 56 is the active slice."
   );
 
   const result = runEvidenceFreshnessGuard({ inputs });
@@ -159,7 +162,51 @@ test("guard fails when README keeps the old active sprint status", () => {
       (check) =>
         check.id === "continuation-status-surface" &&
         check.status === "failed" &&
-        /Sprint 56 is the active slice/.test(check.message)
+        /Sprint 57 is the active slice/.test(check.message)
+    )
+  );
+});
+
+test("guard fails when the execution plan reverts the continuation wording to after Sprint 56", () => {
+  const inputs = cloneInputs(loadEvidenceFreshnessInputs({ repoRoot: process.cwd() }));
+  inputs.fileTextByPath["docs/roadmaps/post-v1.1-execution-plan.md"] = inputs.fileTextByPath[
+    "docs/roadmaps/post-v1.1-execution-plan.md"
+  ].replace(
+    "If the repo needs more post-polish continuity work after Sprint 57, keep it in this order:",
+    "If the repo needs more post-polish continuity work after Sprint 56, keep it in this order:"
+  );
+
+  const result = runEvidenceFreshnessGuard({ inputs });
+
+  assert.equal(result.status, "failed");
+  assert.ok(
+    result.checks.some(
+      (check) =>
+        check.id === "continuation-status-surface" &&
+        check.status === "failed" &&
+        /after Sprint 57/.test(check.message)
+    )
+  );
+});
+
+test("guard fails when local validation loses the Sprint 57 closeout receipt line", () => {
+  const inputs = cloneInputs(loadEvidenceFreshnessInputs({ repoRoot: process.cwd() }));
+  inputs.fileTextByPath["docs/process/local-validation.md"] = inputs.fileTextByPath[
+    "docs/process/local-validation.md"
+  ].replace(
+    "run `npm run maintainer:validation:receipt -- --profile closeout --output-path artifacts/validation-receipts/closeout.json` for Sprint 57",
+    "run `npm run maintainer:validation:missing` for Sprint 57"
+  );
+
+  const result = runEvidenceFreshnessGuard({ inputs });
+
+  assert.equal(result.status, "failed");
+  assert.ok(
+    result.checks.some(
+      (check) =>
+        check.id === "maintainer-evidence-guide-surface" &&
+        check.status === "failed" &&
+        /validation-receipt/.test(check.message)
     )
   );
 });
@@ -203,6 +250,25 @@ test("guard fails when the durability guide loses the public-safe retention boun
         /Do not retain live workspace databases, attachment blobs, or `.900proj` bundles/.test(
           check.message
         )
+    )
+  );
+});
+
+test("guard fails when the validation receipt guide loses the output-path contract", () => {
+  const inputs = cloneInputs(loadEvidenceFreshnessInputs({ repoRoot: process.cwd() }));
+  inputs.fileTextByPath["docs/process/validation-receipts.md"] = inputs.fileTextByPath[
+    "docs/process/validation-receipts.md"
+  ].replace("--output-path artifacts/validation-receipts/maintainer-durability.json", "");
+
+  const result = runEvidenceFreshnessGuard({ inputs });
+
+  assert.equal(result.status, "failed");
+  assert.ok(
+    result.checks.some(
+      (check) =>
+        check.id === "validation-receipt-surface" &&
+        check.status === "failed" &&
+        /artifacts\/validation-receipts\/maintainer-durability\.json/.test(check.message)
     )
   );
 });
