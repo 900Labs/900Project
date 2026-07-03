@@ -35,7 +35,15 @@ Known baseline warning state during the full verifier:
 
 - `svelte-check` and `vite build` still report the existing five self-closing `<iframe />` warnings in `src/App.svelte`. Sprint 56 did not widen or reduce that baseline; the verifier otherwise passed end to end.
 
-Add PR and post-merge CI results here before merge closeout, including any external-state exceptions if GitHub blocks jobs before runner startup.
+PR CI external-state exception:
+
+- PR run `28653463523` failed before any runner steps started.
+- `gh pr checks 55` reported `Frontend` and `Rust` as failed in about four seconds and `Tauri Smoke` as skipped.
+- `gh run view 28653463523 --json status,conclusion,name,headSha,event,jobs` showed empty `steps` arrays for `Frontend` and `Rust`, which is consistent with the jobs never actually starting.
+- `gh api repos/900Labs/900Project/check-runs/84976814554/annotations` and `gh api repos/900Labs/900Project/check-runs/84976814575/annotations` both returned the same GitHub-side billing blocker:
+  - `The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings`
+
+Add post-merge `main` CI results here before merge closeout if the branch merges under the same external-state exception.
 
 ## Contract Delivered
 
