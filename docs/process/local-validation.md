@@ -53,7 +53,7 @@ The default script path runs:
 - `./node_modules/.bin/svelte-check --tsconfig ./tsconfig.json`
 - `./node_modules/.bin/eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js scripts/release/*.js`
 - `./node_modules/.bin/vitest run`
-- `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js`
+- `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js`
 - `./node_modules/.bin/vite build`
 - `cargo fmt --check --manifest-path src-tauri/Cargo.toml`
 - `cargo check --manifest-path src-tauri/Cargo.toml`
@@ -71,7 +71,7 @@ With `VERIFY_FRONTEND_RUNNER=npm-exec`, the frontend half uses:
 - `npm exec -- svelte-check --tsconfig ./tsconfig.json`
 - `npm exec -- eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js scripts/release/*.js`
 - `npm exec -- vitest run`
-- `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js`
+- `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js`
 - `npm exec -- vite build`
 
 ## Transfer Fixture Validation
@@ -200,6 +200,45 @@ The command writes ignored artifacts under `artifacts/compatibility-matrix/`:
 
 Sprint 46 also adds focused Rust coverage under the `compatibility_matrix` test target, but the maintainer-facing command is the source of truth for the compatibility report artifact.
 
+## Release Boundary Regression Validation
+
+Sprint 47 adds a repo-owned boundary regression command:
+
+```bash
+npm run release:boundary
+```
+
+Focused command-level coverage lives in:
+
+```bash
+node --test scripts/release/release-boundary-regressions.test.js
+```
+
+The broader validation path is:
+
+- focused command contract: `node --test scripts/release/release-boundary-regressions.test.js`
+- release-script suite: `npm run test:release`
+- baseline repo verifier: `./scripts/verify-local.sh`
+
+The command prints one machine-readable JSON report to stdout on both success and failure. Maintainer tooling and review notes should treat that JSON plus the process exit status as the source of truth for Sprint 47 boundary status rather than paraphrasing the command from memory.
+
+This boundary pack proves:
+
+- the capability baseline across `src-tauri/capabilities/default.json`, `src-tauri/tauri.conf.json`, `src-tauri/src/lib.rs`, and the reviewed Tauri dependency surface
+- updater build gating for unsigned/dev-style builds, signed builds with no endpoint source, and the `windows-offline` variant through the real build invocation path
+- workflow-step and child-build env scoping for updater signing/runtime env and Apple notarization inputs
+- the continued absence of generic Tauri shell/filesystem/process/opener/store/CLI plugin surfaces the repo does not need
+
+Runtime-side updater disabled reasons are still covered by the Rust updater tests and the broader baseline verifier. The Sprint 47 command itself is the build-path and release-boundary check.
+
+Expected fail conditions include:
+
+- capability permissions widening past `core:default` plus `dialog:default`
+- generic Tauri shell/filesystem/process/open/reveal style plugins being added
+- updater signing env leaking into standard or offline child builds
+- Apple signing env leaking into non-notarized workflow steps or child builds
+- signed updater builds no longer failing when neither explicit endpoints nor `GITHUB_REPOSITORY` is configured
+
 ## Rust Validation Notes
 
 - Rust validation can block on stale Cargo build-directory locks in this environment.
@@ -254,7 +293,7 @@ find node_modules -flags +dataless -print0 | xargs -0 brctl download
 Before merging a sprint branch:
 
 1. Run the baseline verification script.
-2. Run any sprint-specific checks introduced by the sprint, such as `pnpm run fixtures:transfer:smoke` for Sprint 40, `pnpm run release:ledger ...` for Sprint 41 release drill work, `npm run performance:gates:refresh` plus `npm run performance:gates:run` for Sprint 42, `CARGO_TARGET_DIR=/tmp/900project-sprint44-cargo cargo test --manifest-path src-tauri/Cargo.toml support_bundle -- --nocapture` for Sprint 44, `CARGO_TARGET_DIR=/tmp/900project-sprint45-cargo cargo test --manifest-path src-tauri/Cargo.toml audits_ -- --nocapture` for Sprint 45, or `npm run compatibility:matrix:run` for Sprint 46.
+2. Run any sprint-specific checks introduced by the sprint, such as `pnpm run fixtures:transfer:smoke` for Sprint 40, `pnpm run release:ledger ...` for Sprint 41 release drill work, `npm run performance:gates:refresh` plus `npm run performance:gates:run` for Sprint 42, `CARGO_TARGET_DIR=/tmp/900project-sprint44-cargo cargo test --manifest-path src-tauri/Cargo.toml support_bundle -- --nocapture` for Sprint 44, `CARGO_TARGET_DIR=/tmp/900project-sprint45-cargo cargo test --manifest-path src-tauri/Cargo.toml audits_ -- --nocapture` for Sprint 45, `npm run compatibility:matrix:run` for Sprint 46, or `npm run release:boundary` for Sprint 47.
 3. Update the relevant docs.
 4. Add new learnings to `LEARNINGS.md`.
 5. Record any validation exceptions explicitly in the sprint notes.

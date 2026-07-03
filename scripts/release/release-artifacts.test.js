@@ -50,12 +50,33 @@ test("resolveUpdaterBuildEnv strips updater config from non-updater builds", () 
   const plan = getReleaseVariantPlan("windows-offline", { signUpdater: true });
   const resolved = resolveUpdaterBuildEnv(plan, {
     TAURI_SIGNING_PRIVATE_KEY: "private-key",
+    TAURI_SIGNING_PRIVATE_KEY_PASSWORD: "password",
     NINE_HUNDRED_PROJECT_UPDATER_PUBLIC_KEY: "public-key",
     NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS: "https://updates.example.com/latest.json"
   });
 
+  assert.equal(resolved.TAURI_SIGNING_PRIVATE_KEY, undefined);
+  assert.equal(resolved.TAURI_SIGNING_PRIVATE_KEY_PASSWORD, undefined);
   assert.equal(resolved.NINE_HUNDRED_PROJECT_UPDATER_PUBLIC_KEY, undefined);
   assert.equal(resolved.NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS, undefined);
+});
+
+test("resolveUpdaterBuildEnv preserves signing env for updater-enabled builds", () => {
+  const plan = getReleaseVariantPlan("linux", { signUpdater: true });
+  const resolved = resolveUpdaterBuildEnv(plan, {
+    TAURI_SIGNING_PRIVATE_KEY: "private-key",
+    TAURI_SIGNING_PRIVATE_KEY_PASSWORD: "password",
+    NINE_HUNDRED_PROJECT_UPDATER_PUBLIC_KEY: "public-key",
+    GITHUB_REPOSITORY: "900Labs/900Project"
+  });
+
+  assert.equal(resolved.TAURI_SIGNING_PRIVATE_KEY, "private-key");
+  assert.equal(resolved.TAURI_SIGNING_PRIVATE_KEY_PASSWORD, "password");
+  assert.equal(resolved.NINE_HUNDRED_PROJECT_UPDATER_PUBLIC_KEY, "public-key");
+  assert.equal(
+    resolved.NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS,
+    "https://github.com/900Labs/900Project/releases/latest/download/latest.json"
+  );
 });
 
 test("resolveUpdaterBuildEnv requires updater public key when signing is enabled", () => {
@@ -82,6 +103,22 @@ test("resolveUpdaterBuildEnv derives latest.json endpoint from github repository
   assert.equal(
     resolved.NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS,
     "https://github.com/900Labs/900Project/releases/latest/download/latest.json"
+  );
+});
+
+test("resolveTauriBuildInvocation fails when a signed updater build has no endpoint source", () => {
+  assert.throws(
+    () =>
+      resolveTauriBuildInvocation({
+        variant: "linux",
+        signUpdater: true,
+        env: {
+          TAURI_SIGNING_PRIVATE_KEY: "private-key",
+          NINE_HUNDRED_PROJECT_UPDATER_PUBLIC_KEY: "public-key"
+        },
+        platform: "linux"
+      }),
+    /GITHUB_REPOSITORY|NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS/
   );
 });
 

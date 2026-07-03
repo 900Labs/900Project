@@ -1,0 +1,84 @@
+# Release Boundary Regressions
+
+Sprint 47 adds one repo-owned boundary regression command:
+
+```bash
+npm run release:boundary
+```
+
+The command always prints one machine-readable JSON report to stdout. The process exits non-zero when a maintained capability or secret boundary drifts.
+
+The report is repo-owned machine-readable evidence, not decorative console copy. The focused command test parses the CLI output as JSON, and maintainer follow-up should preserve that contract.
+
+## Exact Validation Path
+
+Run the boundary pack directly when the question is specifically about Sprint 47 trust boundaries:
+
+```bash
+npm run release:boundary
+```
+
+Use the focused test when you are changing the command itself or tightening the maintained contract:
+
+```bash
+node --test scripts/release/release-boundary-regressions.test.js
+```
+
+The broader validation paths also carry this contract:
+
+- `npm run test:release`
+- `./scripts/verify-local.sh`
+
+The expected CLI shape is one JSON object on stdout on both success and failure with:
+
+- top-level `status`
+- per-check entries under `checks`
+- the audited repo surface under `checkedFiles`
+
+## What It Proves
+
+- The default Tauri capability remains intentionally narrow:
+  - `src-tauri/capabilities/default.json` still grants only `core:default` and `dialog:default`
+  - `src-tauri/tauri.conf.json` still binds the shell to the single `default` capability
+  - `src-tauri/src/lib.rs` still initializes only the reviewed dialog and updater plugins
+  - frontend and Rust dependency surfaces still avoid generic filesystem, shell, process, opener, CLI, or store plugins
+- Updater-disabled build gating stays explicit through the real build path:
+  - unsigned or dev-style builds do not load updater config or child-process signing env
+  - signed builds without an endpoint source fail before spawning Tauri
+  - `windows-offline` stays updater-disabled even when `sign_updater=true`
+- Runtime-side updater disabled reasons remain covered by the Rust updater tests and the broader `./scripts/verify-local.sh` path; the Sprint 47 command is specifically the build-path boundary check.
+- Release secrets stay scoped intentionally:
+  - Apple signing and notarization inputs remain confined to the notarized macOS workflow steps
+  - updater signing/runtime env stays confined to updater-enabled workflow steps
+  - the GitHub release publish token stays confined to the final upload step
+  - child-process env passed to Tauri strips secrets and updater config from unrelated build variants
+  - notarized macOS child builds materialize `APPLE_API_KEY_CONTENT` into a temp `APPLE_API_KEY_PATH` and never pass the raw key content through to Tauri
+- The repo still avoids generic Tauri shell/filesystem/process/opener/store/CLI plugin surfaces it does not need.
+
+## Expected Fail Conditions
+
+The command should fail when any of these drift:
+
+- a new Tauri capability permission such as `fs:*`, `shell:*`, `process:*`, or `opener:*`
+- a new generic Tauri plugin package or runtime init in the app shell
+- the standard or offline release workflow steps gain updater signing env
+- a non-notarized workflow step gains Apple signing or notarization env
+- a non-upload publish step gains `GH_TOKEN`
+- a non-updater child build still receives `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, updater public key, or updater endpoints
+- a notarized child build starts passing raw `APPLE_API_KEY_CONTENT` instead of a temp `APPLE_API_KEY_PATH`
+- a signed updater build no longer fails when both `NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS` and `GITHUB_REPOSITORY` are absent
+- the offline Windows variant starts loading updater config or stops using the offline WebView2 config
+
+## Focused Test Coverage
+
+Run the dedicated boundary-pack tests with:
+
+```bash
+node --test scripts/release/release-boundary-regressions.test.js
+```
+
+The release-script suite also carries these tests through:
+
+```bash
+npm run test:release
+```
