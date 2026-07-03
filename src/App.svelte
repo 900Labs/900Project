@@ -174,8 +174,11 @@
     buildVisibleTaskTree,
     getTaskStatusLabel,
     matchesTaskFilters,
+    planTaskPointerDrop,
     planTaskMove,
+    sortTasksByPosition,
     TASK_STATUS_ORDER,
+    type TaskBoardDropTarget,
     type TaskFilters,
     type TaskMoveDirection,
   } from "./lib/task-board";
@@ -339,6 +342,7 @@
   let dependencySuccessorId = "";
   let dependencyType = "finish_to_start";
   let dependencyLagMinutes = "0";
+  let selectedDependencyId = "";
   let recurrenceTitle = "";
   let recurrenceDescription = "";
   let recurrenceStatus = "backlog";
@@ -411,6 +415,12 @@
     originX: number;
   } | null = null;
   let ganttDragUnits = 0;
+  let boardPointerDragEnabled = true;
+  let boardDragState: {
+    taskId: string;
+    target: TaskBoardDropTarget | null;
+  } | null = null;
+  let hoveredDependencyId = "";
   let suggestedPdfOutputPath = "";
   let suggestedReportCsvOutputPath = "";
   let suggestedBackupOutputPath = "";
@@ -431,8 +441,10 @@
   let visibleMilestones: MilestoneSummary[] = [];
   let visibleLabels: LabelSummary[] = [];
   let filteredTasks: TaskSummary[] = [];
+  let dependencyFormTasks: TaskSummary[] = [];
   let matchingTaskCount = 0;
   let ganttPreviewTasks: TaskSummary[] = [];
+  let selectedDependency: TaskDependencySummary | null = null;
   let taskStatusOptions = TASK_STATUS_ORDER.map((status) => ({
     value: status,
     label: getTaskStatusLabel(status, currentLocale),
@@ -517,7 +529,15 @@
   $: filteredTasks = tasks.filter((task) =>
     matchesTaskFilters(task, taskFilters),
   );
+  $: dependencyFormTasks = sortTasksByPosition(tasks);
   $: matchingTaskCount = filteredTasks.length;
+  $: boardPointerDragEnabled =
+    taskFilters.assigneeId === "all" &&
+    taskFilters.status === "all" &&
+    taskFilters.searchIds === null;
+  $: if (!boardPointerDragEnabled && boardDragState) {
+    boardDragState = null;
+  }
   $: ganttPreviewTasks = ganttDragState
     ? tasks.map((task) =>
         task.id === ganttDragState?.taskId
@@ -530,6 +550,16 @@
           : task,
       )
     : tasks;
+  $: selectedDependency = selectedDependencyId
+    ? (taskDependencies.find((dependency) => dependency.id === selectedDependencyId) ??
+        null)
+    : null;
+  $: if (
+    selectedDependencyId &&
+    !taskDependencies.some((dependency) => dependency.id === selectedDependencyId)
+  ) {
+    selectedDependencyId = "";
+  }
   $: ganttModel = buildGanttModel(
     ganttPreviewTasks,
     visibleMilestones,
@@ -1641,43 +1671,8 @@
   }
 
   async function handleTaskMove(taskId: string, direction: TaskMoveDirection) {
-    if (!selectedProjectId) {
-      return;
-    }
-
     const patches = planTaskMove(tasks, taskId, direction);
-
-    if (patches.length === 0) {
-      return;
-    }
-
-    await run(async () => {
-      for (const patch of patches) {
-        const task = taskLookup.get(patch.id);
-
-        if (!task) {
-          continue;
-        }
-
-        await updateTask({
-          id: task.id,
-          project_id: task.project_id,
-          parent_id: task.parent_id,
-          title: task.title,
-          description: task.description,
-          status: patch.status,
-          priority: task.priority,
-          position: patch.position,
-          assignee_id: task.assignee_id,
-          start_date: task.start_date,
-          due_date: task.due_date,
-          estimated_minutes: task.estimated_minutes,
-        });
-      }
-
-      await refreshProjectData(selectedProjectId);
-      await refreshStatus();
-    });
+    await applyTaskMovePatches(patches);
   }
 
   async function handleDeleteTask(taskId: string) {
@@ -1720,7 +1715,46 @@
 
     await run(async () => {
       await deleteTaskDependency(dependencyId);
+      if (selectedDependencyId === dependencyId) {
+        selectedDependencyId = "";
+      }
       await refreshProjectData(selectedProjectId);
+    });
+  }
+
+  async function applyTaskMovePatches(
+    patches: Array<{ id: string; status: string; position: number }>,
+  ) {
+    if (!selectedProjectId || patches.length === 0) {
+      return;
+    }
+
+    await run(async () => {
+      for (const patch of patches) {
+        const task = taskLookup.get(patch.id);
+
+        if (!task) {
+          continue;
+        }
+
+        await updateTask({
+          id: task.id,
+          project_id: task.project_id,
+          parent_id: task.parent_id,
+          title: task.title,
+          description: task.description,
+          status: patch.status,
+          priority: task.priority,
+          position: patch.position,
+          assignee_id: task.assignee_id,
+          start_date: task.start_date,
+          due_date: task.due_date,
+          estimated_minutes: task.estimated_minutes,
+        });
+      }
+
+      await refreshProjectData(selectedProjectId);
+      await refreshStatus();
     });
   }
 
@@ -2776,6 +2810,59 @@
     ganttDragUnits = 0;
   }
 
+  function startBoardPointerDrag(taskId: string, event: PointerEvent) {
+    if (!boardPointerDragEnabled || loading) {
+      return;
+    }
+
+    event.preventDefault();
+    selectedTaskId = taskId;
+    boardDragState = { taskId, target: null };
+    updateBoardPointerTarget(event);
+  }
+
+  function updateBoardPointerTarget(event: PointerEvent) {
+    if (!boardDragState) {
+      return;
+    }
+
+    const element = document.elementFromPoint(event.clientX, event.clientY);
+
+    if (!(element instanceof HTMLElement)) {
+      boardDragState = { ...boardDragState, target: null };
+      return;
+    }
+
+    const taskElement = element.closest<HTMLElement>("[data-board-task-id]");
+    if (taskElement?.dataset.boardTaskId) {
+      const rect = taskElement.getBoundingClientRect();
+      boardDragState = {
+        ...boardDragState,
+        target: {
+          kind: "task",
+          taskId: taskElement.dataset.boardTaskId,
+          placement:
+            event.clientY < rect.top + rect.height / 2 ? "before" : "after",
+        },
+      };
+      return;
+    }
+
+    const laneElement = element.closest<HTMLElement>("[data-board-status]");
+    if (laneElement?.dataset.boardStatus) {
+      boardDragState = {
+        ...boardDragState,
+        target: {
+          kind: "lane",
+          status: laneElement.dataset.boardStatus,
+        },
+      };
+      return;
+    }
+
+    boardDragState = { ...boardDragState, target: null };
+  }
+
   async function finalizeGanttDrag() {
     if (!ganttDragState || !selectedProjectId) {
       ganttDragState = null;
@@ -2817,6 +2904,22 @@
     });
   }
 
+  async function finalizeBoardPointerDrag() {
+    if (!boardDragState || !selectedProjectId) {
+      boardDragState = null;
+      return;
+    }
+
+    const { taskId, target } = boardDragState;
+    boardDragState = null;
+
+    if (!target) {
+      return;
+    }
+
+    await applyTaskMovePatches(planTaskPointerDrop(tasks, taskId, target));
+  }
+
   function zoomToFitGantt() {
     ganttZoom = chooseZoomToFit(filteredTasks);
   }
@@ -2841,6 +2944,94 @@
 
   function canMoveTask(task: TaskSummary, direction: TaskMoveDirection) {
     return planTaskMove(tasks, task.id, direction).length > 0;
+  }
+
+  function handleSelectDependency(dependencyId: string) {
+    if (selectedDependencyId === dependencyId) {
+      selectedDependencyId = "";
+      return;
+    }
+
+    const dependency = taskDependencies.find(
+      (candidate) => candidate.id === dependencyId,
+    );
+
+    if (!dependency) {
+      return;
+    }
+
+    selectedDependencyId = dependencyId;
+    selectedTaskId = dependency.successor_id;
+    dependencyPredecessorId = dependency.predecessor_id;
+    dependencySuccessorId = dependency.successor_id;
+    dependencyType = dependency.dependency_type;
+    dependencyLagMinutes = String(dependency.lag_minutes);
+  }
+
+  function formatDependencyTypeLabel(type: string) {
+    switch (type) {
+      case "start_to_start":
+        return "Start to start";
+      case "finish_to_finish":
+        return "Finish to finish";
+      case "start_to_finish":
+        return "Start to finish";
+      default:
+        return "Finish to start";
+    }
+  }
+
+  function formatDependencyLagLabel(lagMinutes: number) {
+    if (lagMinutes === 0) {
+      return "No lag";
+    }
+
+    const absoluteMinutes = Math.abs(lagMinutes);
+    const wholeDays = absoluteMinutes / 1440;
+    const wholeHours = absoluteMinutes / 60;
+    const value =
+      Number.isInteger(wholeDays) && wholeDays >= 1
+        ? `${wholeDays}d`
+        : Number.isInteger(wholeHours) && wholeHours >= 1
+          ? `${wholeHours}h`
+          : `${absoluteMinutes}m`;
+
+    return lagMinutes > 0 ? `Lag ${value}` : `Lead ${value}`;
+  }
+
+  function dependencyCueText(
+    dependency: (typeof ganttModel.dependencies)[number],
+  ) {
+    return dependency.lagMinutes === 0
+      ? dependency.dependencyTypeCode
+      : `${dependency.dependencyTypeCode} ${dependency.lagLabel}`;
+  }
+
+  function dependencyCueWidth(
+    dependency: (typeof ganttModel.dependencies)[number],
+  ) {
+    return dependencyCueText(dependency).length * 7 + 18;
+  }
+
+  function dependencyCuePosition(
+    dependency: (typeof ganttModel.dependencies)[number],
+  ) {
+    return {
+      x: dependency.startX + (dependency.endX - dependency.startX) / 2,
+      y: dependency.startY + (dependency.endY - dependency.startY) / 2,
+    };
+  }
+
+  function dependencyAccessibleLabel(
+    dependency: (typeof ganttModel.dependencies)[number],
+  ) {
+    return `Select dependency ${dependency.predecessorTitle} to ${dependency.successorTitle}, ${dependency.dependencyTypeLabel}, ${dependency.lagLabel}`;
+  }
+
+  function cancelPointerInteractions() {
+    ganttDragState = null;
+    ganttDragUnits = 0;
+    boardDragState = null;
   }
 
   function templateName(templateId: string | null) {
@@ -3223,25 +3414,32 @@
   onMount(() => {
     const handlePointerMove = (event: PointerEvent) => {
       if (!ganttDragState) {
-        return;
+        updateBoardPointerTarget(event);
+      } else {
+        ganttDragUnits = Math.round(
+          (event.clientX - ganttDragState.originX) / ganttModel.unitWidth,
+        );
       }
-
-      ganttDragUnits = Math.round(
-        (event.clientX - ganttDragState.originX) / ganttModel.unitWidth,
-      );
     };
 
     const handlePointerUp = () => {
       void finalizeGanttDrag();
+      void finalizeBoardPointerDrag();
+    };
+
+    const handlePointerCancel = () => {
+      cancelPointerInteractions();
     };
 
     window.addEventListener("pointermove", handlePointerMove);
     window.addEventListener("pointerup", handlePointerUp);
+    window.addEventListener("pointercancel", handlePointerCancel);
     void run(refreshWorkspaceData);
 
     return () => {
       window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerup", handlePointerUp);
+      window.removeEventListener("pointercancel", handlePointerCancel);
     };
   });
 </script>
@@ -3841,12 +4039,75 @@
                       {/if}
 
                       {#each ganttModel.dependencies as dependency}
-                        <path
-                          class="gantt-dependency"
-                          class:critical={dependency.isCritical}
-                          d={dependency.path}
-                          marker-end="url(#ganttArrow)"
-                        />
+                        {@const dependencyPosition = dependencyCuePosition(
+                          dependency,
+                        )}
+                        <g>
+                          <title>
+                            {dependency.predecessorTitle} to {dependency.successorTitle} · {dependency.dependencyTypeLabel} · {dependency.lagLabel}
+                          </title>
+                          <path
+                            aria-label={dependencyAccessibleLabel(dependency)}
+                            class="gantt-dependency-hitbox"
+                            d={dependency.path}
+                            on:click={() => handleSelectDependency(dependency.id)}
+                            on:keydown={(event) => {
+                              if (event.key === "Enter" || event.key === " ") {
+                                event.preventDefault();
+                                handleSelectDependency(dependency.id);
+                              }
+                            }}
+                            on:mouseenter={() =>
+                              (hoveredDependencyId = dependency.id)}
+                            on:mouseleave={() => {
+                              if (hoveredDependencyId === dependency.id) {
+                                hoveredDependencyId = "";
+                              }
+                            }}
+                            role="button"
+                            tabindex="0"
+                          />
+                          <path
+                            class="gantt-dependency"
+                            class:critical={dependency.isCritical}
+                            class:selected={selectedDependencyId ===
+                              dependency.id}
+                            class:hovered={hoveredDependencyId ===
+                              dependency.id}
+                            d={dependency.path}
+                            marker-end="url(#ganttArrow)"
+                            stroke-dasharray={dependency.strokeDasharray ??
+                              undefined}
+                          />
+                          {#if dependencyPosition &&
+                            (selectedDependencyId === dependency.id ||
+                              hoveredDependencyId === dependency.id ||
+                              dependency.dependencyType !== "finish_to_start" ||
+                              dependency.lagMinutes !== 0)}
+                            <g class="gantt-dependency-badge">
+                              <rect
+                                class="gantt-dependency-badge-fill"
+                                fill={selectedDependencyId === dependency.id
+                                  ? "rgba(126, 207, 190, 0.94)"
+                                  : "rgba(244, 247, 247, 0.92)"}
+                                height="20"
+                                rx="10"
+                                width={dependencyCueWidth(dependency)}
+                                x={dependencyPosition.x -
+                                  dependencyCueWidth(dependency) / 2}
+                                y={dependencyPosition.y - 13}
+                              />
+                              <text
+                                class="gantt-dependency-badge-text"
+                                text-anchor="middle"
+                                x={dependencyPosition.x}
+                                y={dependencyPosition.y + 1}
+                              >
+                                {dependencyCueText(dependency)}
+                              </text>
+                            </g>
+                          {/if}
+                        </g>
                       {/each}
 
                       {#each ganttModel.rows as row, index}
@@ -4071,9 +4332,23 @@
             </div>
           {:else}
             <div class="task-scroll">
+              <p class="kanban-hint">
+                {#if boardPointerDragEnabled}
+                  Drag from a card handle to drop before, after, or at the end of
+                  a lane. The move buttons remain the keyboard-first fallback.
+                {:else}
+                  Clear search and board filters to enable pointer drag. Persisted
+                  board order stays guarded against partial visible subsets.
+                {/if}
+              </p>
               <div class="kanban-board">
                 {#each boardColumns as column}
-                  <section class="kanban-column">
+                  <section
+                    class="kanban-column"
+                    class:drag-target-lane={boardDragState?.target?.kind ===
+                      "lane" && boardDragState.target.status === column.status}
+                    data-board-status={column.status}
+                  >
                     <header class="kanban-column-header">
                       <div>
                         <p class="eyebrow">{column.label}</p>
@@ -4091,6 +4366,16 @@
                           <article
                             class="kanban-card"
                             class:selected={selectedTaskId === task.id}
+                            class:drag-source={boardDragState?.taskId === task.id}
+                            class:drop-before={boardDragState?.target?.kind ===
+                              "task" &&
+                              boardDragState.target.taskId === task.id &&
+                              boardDragState.target.placement === "before"}
+                            class:drop-after={boardDragState?.target?.kind ===
+                              "task" &&
+                              boardDragState.target.taskId === task.id &&
+                              boardDragState.target.placement === "after"}
+                            data-board-task-id={task.id}
                           >
                             <div class="card-top">
                               <div>
@@ -4099,12 +4384,22 @@
                                   {task.description ?? "No description yet."}
                                 </p>
                               </div>
-                              <button
-                                class="secondary-button"
-                                on:click={() => (selectedTaskId = task.id)}
-                              >
-                                Select
-                              </button>
+                              <div class="card-top-actions">
+                                <button
+                                  class="secondary-button"
+                                  on:click={() => (selectedTaskId = task.id)}
+                                >
+                                  Select
+                                </button>
+                                <button
+                                  class="secondary-button drag-handle"
+                                  disabled={!boardPointerDragEnabled}
+                                  on:pointerdown={(event) =>
+                                    startBoardPointerDrag(task.id, event)}
+                                >
+                                  Drag
+                                </button>
+                              </div>
                             </div>
                             <div class="task-meta">
                               <span class="task-chip">{task.priority}</span>
@@ -4317,7 +4612,7 @@
                   Predecessor
                   <select bind:value={dependencyPredecessorId}>
                     <option value="">Select task</option>
-                    {#each filteredTasks as task}
+                    {#each dependencyFormTasks as task}
                       <option value={task.id}>{task.title}</option>
                     {/each}
                   </select>
@@ -4326,7 +4621,7 @@
                   Successor
                   <select bind:value={dependencySuccessorId}>
                     <option value="">Select task</option>
-                    {#each filteredTasks as task}
+                    {#each dependencyFormTasks as task}
                       <option value={task.id}>{task.title}</option>
                     {/each}
                   </select>
@@ -4351,6 +4646,27 @@
               >
                 Add dependency
               </button>
+              {#if selectedDependency}
+                {@const selectedVisibleDependency = ganttModel.dependencies.find(
+                  (dependency) => dependency.id === selectedDependency.id,
+                )}
+                <div class="selection-audit">
+                  <strong
+                    >{selectedDependency.predecessor_title} -> {selectedDependency.successor_title}</strong
+                  >
+                  <p>
+                    {selectedVisibleDependency?.dependencyTypeLabel ??
+                      formatDependencyTypeLabel(
+                        selectedDependency.dependency_type,
+                      )} ·
+                    {selectedVisibleDependency?.lagLabel ??
+                      formatDependencyLagLabel(selectedDependency.lag_minutes)}
+                    {#if selectedVisibleDependency?.isCritical}
+                      · Critical path
+                    {/if}
+                  </p>
+                </div>
+              {/if}
               {#if taskDependencies.length === 0}
                 <p class="empty">
                   Dependencies appear here after the first linked task pair.
@@ -4358,19 +4674,33 @@
               {:else}
                 <div class="task-list compact">
                   {#each taskDependencies as dependency}
-                    <div class="task-row">
+                    <div
+                      class="task-row"
+                      class:selected={selectedDependencyId === dependency.id}
+                    >
                       <div>
                         <strong
                           >{dependency.predecessor_title} -> {dependency.successor_title}</strong
                         >
                         <p>
-                          {dependency.dependency_type} · lag {dependency.lag_minutes}m
+                          {formatDependencyTypeLabel(dependency.dependency_type)} ·
+                          {formatDependencyLagLabel(dependency.lag_minutes)}
                         </p>
                       </div>
-                      <button
-                        on:click={() => handleDeleteDependency(dependency.id)}
-                        >Delete</button
-                      >
+                      <div class="row-actions">
+                        <button
+                          class="secondary-button"
+                          on:click={() => handleSelectDependency(dependency.id)}
+                        >
+                          {selectedDependencyId === dependency.id
+                            ? "Selected"
+                            : "Select"}
+                        </button>
+                        <button
+                          on:click={() => handleDeleteDependency(dependency.id)}
+                          >Delete</button
+                        >
+                      </div>
                     </div>
                   {/each}
                 </div>

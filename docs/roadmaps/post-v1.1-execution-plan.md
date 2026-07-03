@@ -14,8 +14,8 @@ This plan turns the remaining post-v1.1 polish lane into a maintainer-operable s
 - Sprint 43 then consolidated those architecture, validation, release, rollback, and issue-triage entrypoints into the maintainer handoff pack.
 - Sprint 44 then added the public-safe support bundle and diagnostics contract on top of that maintainer baseline.
 - Sprint 53 then locked the maintainer evidence map, artifact names, and active-sprint status together.
-- Current entry point: Sprint 64 is the active budget-actuals and expense-tracking slice.
-- Remaining ordered continuation after Sprint 64: Sprint 65 through Sprint 66.
+- Current entry point: Sprint 65 is the active pointer drag/drop and dependency-visuals slice.
+- Remaining ordered continuation after Sprint 65: Sprint 66.
 
 ## Immediate Sprint Plan
 
@@ -99,11 +99,11 @@ For the detailed continuation plan, see [Post-v1.1 additional scope plan](post-v
 
 ## Active Post-Polish Additional Scope Lane
 
-Sprint 59 is complete. The evidence-first continuation wave from Sprint 53 through Sprint 59 is now complete. Sprint 63 is complete. Sprint 64 now carries the next ordered lane with three goals:
+Sprint 59 is complete. The evidence-first continuation wave from Sprint 53 through Sprint 59 is now complete. Sprint 64 is complete. Sprint 65 now carries the next ordered lane with three goals:
 
-- persist one portable expense-entry contract that stays inside the existing budget and change-log model
-- expose project, category, and donor-linked actual-versus-plan outputs on the shared report snapshot, CSV, PDF, and bundle-transfer surfaces
-- update roadmap continuity and validation notes so later additional scopes inherit one stable schedule-plus-budget payload instead of reopening money semantics
+- add pointer-driven Kanban movement on top of the existing deterministic `task_update` patch model without introducing a second reorder API
+- improve Gantt dependency readability and interaction cues from the current dependency metadata, critical-path logic, and SVG geometry
+- update roadmap continuity, maintainer docs, and validation notes so Sprint 66 inherits one stable board-and-timeline presentation contract
 
 The committed additional-scope lane now runs as:
 
@@ -111,15 +111,13 @@ The committed additional-scope lane now runs as:
 - Sprint 61: maintainer-surface frontend regression coverage
 - Sprint 62: macOS release variant expansion
 - Sprint 63: work calendars and capacity profiles
-- Sprint 64: budget actuals and expense tracking
 - Sprint 65: pointer drag/drop and dependency visuals
 - Sprint 66: print-ready PDF layout system
 
-After Sprint 64 lands, continue through Sprint 65 and Sprint 66 before treating this ordered lane as complete.
+After Sprint 65 lands, continue through Sprint 66 before treating this ordered lane as complete.
 
 The carry-forward dependency plan for the remaining lane is:
 
-- Sprint 64 should add actual-versus-plan budget evidence on top of the schedule-aware report and bundle surfaces that Sprint 63 already made portable.
 - Sprint 65 should stay inside the current deterministic ordering and dependency model while adding pointer ergonomics and clearer Gantt dependency cues.
 - Sprint 66 should consume the stabilized schedule, budget-actual, timeline, and report payloads from Sprint 63 through Sprint 65 and turn them into the final print-ready offline PDF system.
 

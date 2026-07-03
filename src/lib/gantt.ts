@@ -43,9 +43,21 @@ export interface GanttMilestoneMarker {
 export interface GanttDependencyLine {
   id: string;
   predecessor_id: string;
+  predecessorTitle: string;
   successor_id: string;
+  successorTitle: string;
   path: string;
   isCritical: boolean;
+  startX: number;
+  startY: number;
+  endX: number;
+  endY: number;
+  dependencyType: string;
+  dependencyTypeCode: string;
+  dependencyTypeLabel: string;
+  lagMinutes: number;
+  lagLabel: string;
+  strokeDasharray: string | null;
 }
 
 export interface GanttModel {
@@ -66,6 +78,34 @@ interface ScheduledTask {
   task: TaskSummary;
   start: Date;
   end: Date;
+}
+
+function dependencyAnchorPoints(
+  dependency: TaskDependencySummary,
+  predecessor: GanttTaskBar,
+  successor: GanttTaskBar
+): { startX: number; startY: number; endX: number; endY: number } {
+  const normalizedType = dependency.dependency_type || "finish_to_start";
+  const predecessorStartX = predecessor.x;
+  const predecessorFinishX = predecessor.x + predecessor.width;
+  const successorStartX = successor.x;
+  const successorFinishX = successor.x + successor.width;
+
+  const startX =
+    normalizedType === "start_to_start" || normalizedType === "start_to_finish"
+      ? predecessorStartX
+      : predecessorFinishX;
+  const endX =
+    normalizedType === "finish_to_finish" || normalizedType === "start_to_finish"
+      ? successorFinishX
+      : successorStartX;
+
+  return {
+    startX,
+    startY: predecessor.y + 14,
+    endX,
+    endY: successor.y + 14
+  };
 }
 
 export function buildGanttModel(
@@ -144,21 +184,29 @@ export function buildGanttModel(
       return [];
     }
 
-    const startX = predecessor.x + predecessor.width;
-    const startY = predecessor.y + 14;
-    const endX = successor.x;
-    const endY = successor.y + 14;
+    const { startX, startY, endX, endY } = dependencyAnchorPoints(
+      dependency,
+      predecessor,
+      successor
+    );
     const controlOffset = Math.max(24, Math.abs(endX - startX) / 2);
 
     return [
       {
         id: dependency.id,
         predecessor_id: dependency.predecessor_id,
+        predecessorTitle: dependency.predecessor_title,
         successor_id: dependency.successor_id,
+        successorTitle: dependency.successor_title,
         path: `M ${startX} ${startY} C ${startX + controlOffset} ${startY}, ${endX - controlOffset} ${endY}, ${endX} ${endY}`,
         isCritical:
           criticalTaskIds.has(dependency.predecessor_id) &&
-          criticalTaskIds.has(dependency.successor_id)
+          criticalTaskIds.has(dependency.successor_id),
+        startX,
+        startY,
+        endX,
+        endY,
+        ...buildDependencyVisualMetadata(dependency)
       }
     ];
   });
@@ -487,6 +535,85 @@ function formatHeaderLabel(date: Date, zoom: GanttZoom, locale: SupportedLocale)
 
 function parseIsoDate(value: string): Date {
   return new Date(`${value}T00:00:00Z`);
+}
+
+function buildDependencyVisualMetadata(
+  dependency: TaskDependencySummary
+): Omit<
+  GanttDependencyLine,
+  | "id"
+  | "predecessor_id"
+  | "predecessorTitle"
+  | "successor_id"
+  | "successorTitle"
+  | "path"
+  | "isCritical"
+  | "startX"
+  | "startY"
+  | "endX"
+  | "endY"
+> {
+  const normalizedType = dependency.dependency_type || "finish_to_start";
+
+  if (normalizedType === "start_to_start") {
+    return {
+      dependencyType: normalizedType,
+      dependencyTypeCode: "SS",
+      dependencyTypeLabel: "Start to start",
+      lagMinutes: dependency.lag_minutes,
+      lagLabel: formatLagLabel(dependency.lag_minutes),
+      strokeDasharray: "8 4"
+    };
+  }
+
+  if (normalizedType === "finish_to_finish") {
+    return {
+      dependencyType: normalizedType,
+      dependencyTypeCode: "FF",
+      dependencyTypeLabel: "Finish to finish",
+      lagMinutes: dependency.lag_minutes,
+      lagLabel: formatLagLabel(dependency.lag_minutes),
+      strokeDasharray: "3 3"
+    };
+  }
+
+  if (normalizedType === "start_to_finish") {
+    return {
+      dependencyType: normalizedType,
+      dependencyTypeCode: "SF",
+      dependencyTypeLabel: "Start to finish",
+      lagMinutes: dependency.lag_minutes,
+      lagLabel: formatLagLabel(dependency.lag_minutes),
+      strokeDasharray: "10 4 2 4"
+    };
+  }
+
+  return {
+    dependencyType: normalizedType,
+    dependencyTypeCode: "FS",
+    dependencyTypeLabel: "Finish to start",
+    lagMinutes: dependency.lag_minutes,
+    lagLabel: formatLagLabel(dependency.lag_minutes),
+    strokeDasharray: null
+  };
+}
+
+function formatLagLabel(lagMinutes: number): string {
+  if (lagMinutes === 0) {
+    return "No lag";
+  }
+
+  const absoluteMinutes = Math.abs(lagMinutes);
+  const wholeDays = absoluteMinutes / 1440;
+  const wholeHours = absoluteMinutes / 60;
+  const value =
+    Number.isInteger(wholeDays) && wholeDays >= 1
+      ? `${wholeDays}d`
+      : Number.isInteger(wholeHours) && wholeHours >= 1
+        ? `${wholeHours}h`
+        : `${absoluteMinutes}m`;
+
+  return lagMinutes > 0 ? `Lag ${value}` : `Lead ${value}`;
 }
 
 function toIsoDate(date: Date): string {

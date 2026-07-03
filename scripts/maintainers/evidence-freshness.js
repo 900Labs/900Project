@@ -40,12 +40,12 @@ import {
 
 const PACKAGE_JSON_PATH = "package.json";
 const CURRENT_CONTINUATION = Object.freeze({
-  completedSprint: 63,
-  activeSprint: 64,
-  remainingOrderedContinuation: "Sprint 65 through Sprint 66",
-  remainingOrderedContinuationSentence: "Sprint 65 and Sprint 66",
+  completedSprint: 64,
+  activeSprint: 65,
+  remainingOrderedContinuation: "Sprint 66",
+  remainingOrderedContinuationSentence: "Sprint 66",
   activeSprintNotePath:
-    "docs/sprints/sprint-64-budget-actuals-and-expense-tracking.md"
+    "docs/sprints/sprint-65-pointer-drag-drop-and-dependency-visuals.md"
 });
 const ACTIVE_SPRINT_NOTE_PATH = CURRENT_CONTINUATION.activeSprintNotePath;
 const ACTIVE_SPRINT_LABEL = `Sprint ${CURRENT_CONTINUATION.activeSprint}`;
@@ -243,7 +243,7 @@ const MAINTAINER_EVIDENCE_DOC_TOKENS = Object.freeze({
     "run `npm run maintainer:review:dossier -- --validation-receipt <path> --issue-kit-dir <dir> --output-dir <dir>` for Sprint 59",
     "run `./node_modules/.bin/vitest run src/lib/maintainer-panel.test.ts src/lib/file-dialog.test.ts` for Sprint 61",
     "run `CARGO_TARGET_DIR=/tmp/900project-sprint63-cargo cargo test --manifest-path src-tauri/Cargo.toml --lib --bins --tests` plus `./node_modules/.bin/vitest run src/lib/schedule.test.ts src/lib/calendar.test.ts` for Sprint 63",
-    "run `CARGO_TARGET_DIR=/tmp/900project-sprint64-cargo cargo test --manifest-path src-tauri/Cargo.toml --lib --bins --tests` plus `./node_modules/.bin/vitest run src/lib/budget.test.ts` plus `./node_modules/.bin/svelte-check --tsconfig ./tsconfig.json` for Sprint 64",
+    "run `./node_modules/.bin/vitest run src/App.test.ts src/lib/task-board.test.ts src/lib/gantt.test.ts` plus `./node_modules/.bin/svelte-check --tsconfig ./tsconfig.json` plus `npm run maintainer:evidence:freshness` plus `node --test scripts/maintainers/evidence-freshness.test.js` for Sprint 65",
     "add `--caveat ci-billing-blocked`",
     "focused command contract: `npm run maintainer:durability:check`",
     "focused command contract: `npm run maintainer:validation:receipt -- --profile <id> --output-path <path>`",
@@ -432,7 +432,7 @@ const REVIEW_DOSSIER_SOURCE_TOKENS = Object.freeze([
 const CONTINUATION_STATUS_DOC_TOKENS = Object.freeze({
   "README.md": Object.freeze([
     `${ACTIVE_SPRINT_LABEL} is the active slice.`,
-    `active ${ACTIVE_SPRINT_LABEL} budget-actuals and expense-tracking slice`,
+    `active ${ACTIVE_SPRINT_LABEL} pointer drag/drop and dependency-visuals slice`,
     "docs/contributors/validation-sandbox.md",
     "docs/process/durability-stewardship.md",
     "docs/process/fixture-provenance-ledger.md",
@@ -443,11 +443,11 @@ const CONTINUATION_STATUS_DOC_TOKENS = Object.freeze({
   ]),
   "docs/roadmaps/post-v1.1-polish.md": Object.freeze([
     `${COMPLETED_SPRINT_LABEL} is complete.`,
-    `Current status: ${COMPLETED_SPRINT_LABEL} is complete. ${ACTIVE_SPRINT_LABEL} is the active budget-actuals and expense-tracking slice. Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`,
-    `${ACTIVE_SPRINT_LABEL} is now the active post-polish budget-actuals and expense-tracking slice.`
+    `Current status: ${COMPLETED_SPRINT_LABEL} is complete. ${ACTIVE_SPRINT_LABEL} is the active pointer drag/drop and dependency-visuals slice. Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`,
+    `${ACTIVE_SPRINT_LABEL} is now the active post-polish pointer drag/drop and dependency-visuals slice.`
   ]),
   "docs/roadmaps/post-v1.1-execution-plan.md": Object.freeze([
-    `Current entry point: ${ACTIVE_SPRINT_LABEL} is the active budget-actuals and expense-tracking slice.`,
+    `Current entry point: ${ACTIVE_SPRINT_LABEL} is the active pointer drag/drop and dependency-visuals slice.`,
     `Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`,
     `${COMPLETED_SPRINT_LABEL} is complete.`,
     `After ${ACTIVE_SPRINT_LABEL} lands, continue through ${REMAINING_ORDERED_CONTINUATION_SENTENCE} before treating this ordered lane as complete.`
@@ -455,7 +455,7 @@ const CONTINUATION_STATUS_DOC_TOKENS = Object.freeze({
   "docs/roadmaps/post-v1.1-implementation-map.md": Object.freeze([
     `${ACTIVE_SPRINT_LABEL} is the active slice.`,
     `Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`,
-    `${COMPLETED_SPRINT_LABEL} is complete. ${ACTIVE_SPRINT_LABEL} now carries the active budget-actual slice in the ordered additional-scope lane.`
+    `${COMPLETED_SPRINT_LABEL} is complete. ${ACTIVE_SPRINT_LABEL} now carries the active pointer-and-dependency slice in the ordered additional-scope lane.`
   ]),
   "docs/roadmaps/post-v1.1-additional-scope-plan.md": Object.freeze([
     `${ACTIVE_SPRINT_LABEL} is the active continuation slice.`,
@@ -463,9 +463,11 @@ const CONTINUATION_STATUS_DOC_TOKENS = Object.freeze({
     "## Post-Sprint-59 Additional Scope Lane"
   ]),
   [ACTIVE_SPRINT_NOTE_PATH]: Object.freeze([
-    "docs/architecture/reporting-and-calendar.md",
-    "src-tauri/migrations/0005_budget_actuals.sql",
-    "CARGO_TARGET_DIR=/tmp/900project-sprint64-cargo cargo test --manifest-path src-tauri/Cargo.toml --lib --bins --tests",
+    "docs/architecture/task-list-and-kanban.md",
+    "docs/architecture/interactive-gantt-and-dependencies.md",
+    "src/lib/task-board.ts",
+    "src/lib/gantt.ts",
+    "./node_modules/.bin/vitest run src/App.test.ts src/lib/task-board.test.ts src/lib/gantt.test.ts",
     `Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}`
   ])
 });

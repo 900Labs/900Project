@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository has completed the ordered Sprint 36 through Sprint 59 post-v1.1 polish and continuation baseline, and is now in the Sprint 60 through Sprint 66 post-polish additional-scope lane. Sprint 63 is complete. Sprint 64 is the active slice. Remaining ordered continuation after Sprint 64: Sprint 65 through Sprint 66. The current product and maintainer surface includes the completed Sprint 36 through Sprint 63 baseline plus the active Sprint 64 budget-actuals and expense-tracking slice:
+The repository has completed the ordered Sprint 36 through Sprint 59 post-v1.1 polish and continuation baseline, and is now in the Sprint 60 through Sprint 66 post-polish additional-scope lane. Sprint 64 is complete. Sprint 65 is the active slice. Remaining ordered continuation after Sprint 65: Sprint 66. The current product and maintainer surface includes the completed Sprint 36 through Sprint 64 baseline plus the active Sprint 65 pointer drag/drop and dependency-visuals slice:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -225,13 +225,14 @@ The repository has completed the ordered Sprint 36 through Sprint 59 post-v1.1 p
 - [Sprint 62 implementation notes](docs/sprints/sprint-62-macos-release-variant-expansion.md)
 - [Sprint 63 implementation notes](docs/sprints/sprint-63-work-calendars-and-capacity-profiles.md)
 - [Sprint 64 implementation notes](docs/sprints/sprint-64-budget-actuals-and-expense-tracking.md)
+- [Sprint 65 implementation notes](docs/sprints/sprint-65-pointer-drag-drop-and-dependency-visuals.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
 
 ## Near-Term Milestones
 
-- Post-v1.1 polish now has an explicit roadmap, execution plan, implementation map, and additional-scope continuation plan in `docs/roadmaps/`, covering the completed Sprint 36 through Sprint 63 release, attachment, accessibility, transfer-fixture, release-evidence, performance-gate, maintainer-handoff, support-bundle, workspace-health, compatibility, maintainer-ops, issue-kit, release-witness, recovery-drill, contributor-starter, evidence-freshness, recovery-incident, contributor-validation, durability, validation-receipt, fixture-provenance, review-dossier, continuity-lane-reset, maintainer-frontend-coverage, macOS release-variant, and work-calendar slices, plus the active Sprint 64 budget-actuals and expense-tracking slice. Remaining ordered continuation after Sprint 64: Sprint 65 through Sprint 66.
+- Post-v1.1 polish now has an explicit roadmap, execution plan, implementation map, and additional-scope continuation plan in `docs/roadmaps/`, covering the completed Sprint 36 through Sprint 64 release, attachment, accessibility, transfer-fixture, release-evidence, performance-gate, maintainer-handoff, support-bundle, workspace-health, compatibility, maintainer-ops, issue-kit, release-witness, recovery-drill, contributor-starter, evidence-freshness, recovery-incident, contributor-validation, durability, validation-receipt, fixture-provenance, review-dossier, continuity-lane-reset, maintainer-frontend-coverage, macOS release-variant, work-calendar, and budget-actual slices, plus the active Sprint 65 pointer drag/drop and dependency-visuals slice. Remaining ordered continuation after Sprint 65: Sprint 66.
 
 ## Delivery Workflow
 

@@ -652,6 +652,11 @@ small,
   align-items: start;
 }
 
+.kanban-hint {
+  margin: 0 0 0.9rem;
+  color: #a5bdc2;
+}
+
 .kanban-column {
   display: grid;
   gap: 0.9rem;
@@ -660,6 +665,11 @@ small,
   border-radius: 1.2rem;
   background: rgba(8, 21, 27, 0.88);
   border: 1px solid rgba(125, 161, 170, 0.15);
+}
+
+.kanban-column.drag-target-lane {
+  border-color: rgba(126, 207, 190, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(126, 207, 190, 0.18);
 }
 
 .kanban-column-header {
@@ -687,8 +697,39 @@ small,
   align-items: start;
 }
 
+.card-top-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  justify-content: end;
+}
+
 .card-top > div {
   min-width: 0;
+}
+
+.drag-handle {
+  cursor: grab;
+  touch-action: none;
+}
+
+.drag-handle:active {
+  cursor: grabbing;
+}
+
+.kanban-card.drag-source {
+  opacity: 0.58;
+  border-style: dashed;
+}
+
+.kanban-card.drop-before {
+  border-color: rgba(126, 207, 190, 0.48);
+  box-shadow: inset 0 3px 0 rgba(126, 207, 190, 0.9);
+}
+
+.kanban-card.drop-after {
+  border-color: rgba(126, 207, 190, 0.48);
+  box-shadow: inset 0 -3px 0 rgba(126, 207, 190, 0.9);
 }
 
 .board-actions button,
@@ -805,10 +846,34 @@ small,
   fill: none;
   stroke: rgba(135, 180, 188, 0.78);
   stroke-width: 2;
+  transition:
+    opacity 120ms ease,
+    stroke 120ms ease,
+    stroke-width 120ms ease;
 }
 
 .gantt-dependency.critical {
   stroke: rgba(244, 199, 108, 0.95);
+}
+
+.gantt-dependency.hovered,
+.gantt-dependency.selected {
+  opacity: 1;
+  stroke-width: 3;
+}
+
+.gantt-dependency-hitbox {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  cursor: pointer;
+}
+
+.gantt-dependency-badge-text {
+  fill: #062029;
+  font-family: inherit;
+  font-size: 0.68rem;
+  font-weight: 700;
 }
 
 .gantt-handle {

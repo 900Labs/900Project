@@ -62,7 +62,8 @@ The timeline helper in `src/lib/gantt.ts` now owns:
 
 - zoom width selection
 - zoom-to-fit recommendation
-- dependency line geometry
+- dependency line geometry, including start/start and finish/finish anchor selection from the stored dependency type
+- dependency visual metadata such as type codes, lag labels, and dash patterns
 - drag date adjustments
 - critical-path derivation
 
@@ -70,11 +71,12 @@ The Svelte layer remains responsible for:
 
 - pointer event wiring
 - project/task selection
-- dependency form controls
+- dependency form controls, including keeping selected dependency endpoints editable even when task filters hide one side of the selected link
+- dependency selection cues, accessible labels, and summary display
 - persisting changed tasks and dependency rows
 
 ## Known Limits
 
 - Dependency authoring is form-based; there is no direct line-drawing interaction yet.
-- The current dependency renderer draws all dependency types with the same visual path shape.
+- Dependency cue labels are still shell-local English copy. The visual semantics now differ by dependency type and lag, but localized cue text remains follow-on work.
 - Critical-path analysis is intentionally local to the visible schedule and does not yet account for milestones or budget/resource constraints.
