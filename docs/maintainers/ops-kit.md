@@ -1,6 +1,6 @@
 # Maintainer Ops Kit
 
-Sprint 48 introduced this routing document, Sprint 49 added the issue reproduction kit command, Sprint 50 added the release witness pack, and Sprint 51 adds the recovery and durability drill on top of that baseline. Use this kit when you need to intake an issue, choose the right fixture or validation path, inspect release evidence, classify recovery paths, build a release-provenance handoff, choose a rollback path, interpret support artifacts, or close out a merged sprint without relying on chat history.
+Sprint 48 introduced this routing document, Sprint 49 added the issue reproduction kit command, Sprint 50 added the release witness pack, Sprint 51 added the recovery and durability drill, and Sprint 52 closes the lane with a contributor-safe starter path on top of that baseline. Use this kit when you need to intake an issue, choose the right fixture or validation path, inspect release evidence, classify recovery paths, build a release-provenance handoff, choose a rollback path, interpret support artifacts, or close out a merged sprint without relying on chat history.
 
 ## Start Here
 
@@ -14,6 +14,7 @@ Sprint 48 introduced this routing document, Sprint 49 added the issue reproducti
 | Need | First command or entrypoint | Primary docs | Evidence or artifact paths |
 | --- | --- | --- | --- |
 | Baseline repo contract | `./scripts/verify-local.sh` | [Local validation](../process/local-validation.md), [Sprint workflow](../process/sprint-workflow.md) | command output, failing step name, PR CI, post-merge `main` CI |
+| Contributor-safe first-change lane drift | `npm run contributor:starter:check` | [Community contributor starter kit](../contributors/starter-kit.md), [Local validation](../process/local-validation.md) | JSON report printed to stdout |
 | Fixture-backed import/export regression | `npm run fixtures:transfer:smoke` | [Transfer fixtures](../process/transfer-fixtures.md), [Issue triage guide](issue-triage.md) | `artifacts/transfer-fixtures/catalog.json` |
 | Scale-sensitive or export performance regression | `npm run performance:gates:run` | [Performance gates](../process/performance-gates.md), [Issue triage guide](issue-triage.md) | `artifacts/performance-gates/report.json` |
 | Older workspace or bundle compatibility | `npm run compatibility:matrix:run` | [Compatibility matrix](../process/compatibility-matrix.md) | `artifacts/compatibility-matrix/report.json` |
@@ -66,4 +67,4 @@ Treat support artifacts as routing aids, not as a substitute for the owning docs
 
 ## Next Lane
 
-After Sprint 51, future continuation work should keep following [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md), not new ad hoc maintainer rituals.
+After Sprint 52, future continuation work should keep following [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md), not new ad hoc maintainer rituals.

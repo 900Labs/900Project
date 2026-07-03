@@ -44,6 +44,7 @@ Start with the narrowest command that can answer the question.
 | Question | First command or doc | Follow-up evidence |
 | --- | --- | --- |
 | "Did this sprint break the normal repo contract?" | `./scripts/verify-local.sh` | See [Local validation](../process/local-validation.md) for runner fallbacks, Cargo target isolation, and known Codex-local Node stalls. |
+| "Does the contributor-safe first-change lane still match the docs?" | `npm run contributor:starter:check` | Inspect [Community contributor starter kit](../contributors/starter-kit.md), [Local validation](../process/local-validation.md), and the JSON report printed by the command. |
 | "Does the full maintainer route still hang together?" | `npm run maintainer:rotation:drill` | Inspect [Maintainer rotation drill](rotation-drill.md), [Maintainer ops kit](ops-kit.md), and the JSON report printed by the command. |
 | "Did import/export or attachment-review behavior regress?" | `pnpm run fixtures:transfer:smoke` | Inspect [Transfer fixtures](../process/transfer-fixtures.md) and `artifacts/transfer-fixtures/catalog.json`. |
 | "Did a scale-sensitive backend path regress?" | `npm run performance:gates:run` | Inspect [Performance gates](../process/performance-gates.md) and `artifacts/performance-gates/report.json`. |
@@ -56,7 +57,7 @@ Start with the narrowest command that can answer the question.
 | "Is this workspace structurally healthy before I debug anything else?" | [Workspace integrity audits](../process/workspace-integrity-audits.md) | Run the in-app integrity audit and collect the finding codes, evidence counts, and any explicit repair action you used. |
 | "Which recovery path is still safe, deterministic, and repo-owned?" | `npm run maintainer:recovery:drill` | Inspect [Recovery and durability drill](../process/recovery-durability-drill.md), then attach `artifacts/recovery-drill/report.json` and the scenario artifacts referenced by that report. |
 | "Do I need the full release or rollback operator path?" | [Release process](../process/release.md) | Use [Release rollback drill](../process/release-rollback-drill.md) for recovery or rehearsal. |
-| "What sprint context explains this behavior?" | `docs/sprints/` | Start with [Sprint 51](../sprints/sprint-51-recovery-and-durability-drill.md), [Sprint 50](../sprints/sprint-50-release-witness-and-provenance-pack.md), [Sprint 49](../sprints/sprint-49-issue-reproduction-kits.md), and [Sprint 48](../sprints/sprint-48-maintainer-rotation-drill-and-ops-kit.md). |
+| "What sprint context explains this behavior?" | `docs/sprints/` | Start with [Sprint 52](../sprints/sprint-52-community-contributor-starter-kit.md), [Sprint 51](../sprints/sprint-51-recovery-and-durability-drill.md), [Sprint 50](../sprints/sprint-50-release-witness-and-provenance-pack.md), and [Sprint 49](../sprints/sprint-49-issue-reproduction-kits.md). |
 
 ## Release Decision Tree
 
@@ -81,8 +82,8 @@ Use this when deciding whether to stay in normal validation, enter release rehea
 - Release provenance handoff: [Release witness pack](../process/release-witness-pack.md)
 - Recovery classification drill: [Recovery and durability drill](../process/recovery-durability-drill.md)
 - Repo-only takeover drill: [Maintainer rotation drill](rotation-drill.md)
-- Active continuation sprint note: [Sprint 51](../sprints/sprint-51-recovery-and-durability-drill.md)
-- Remaining continuation lane after Sprint 51: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
+- Active continuation sprint note: [Sprint 52](../sprints/sprint-52-community-contributor-starter-kit.md)
+- Candidate continuation after Sprint 52: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
 - Previous maintainer baseline: [Sprint 43](../sprints/sprint-43-open-source-maintainer-handoff-pack.md)
 
 ## Operating Rules

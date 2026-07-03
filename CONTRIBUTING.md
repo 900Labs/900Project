@@ -13,11 +13,12 @@
 ## Workflow
 
 1. Start with `docs/maintainers/handoff-pack.md`, then read the relevant docs in `docs/architecture/` and `docs/adr/`.
-2. Read `LEARNINGS.md` before starting work on a sprint.
-3. Make small, coherent changes with tests where practical.
-4. Keep behavior-level and contributor-facing documentation aligned with code changes.
-5. Prefer explicit migration steps for schema changes.
-6. Avoid adding product behavior that conflicts with the architectural addendum.
+2. If you are making a first public-safe contribution, read `docs/contributors/starter-kit.md` before choosing commands.
+3. Read `LEARNINGS.md` before starting work on a sprint.
+4. Make small, coherent changes with tests where practical.
+5. Keep behavior-level and contributor-facing documentation aligned with code changes.
+6. Prefer explicit migration steps for schema changes.
+7. Avoid adding product behavior that conflicts with the architectural addendum.
 
 ## Sprint Branch Policy
 
@@ -46,6 +47,7 @@ The project should always be understandable to incoming community maintainers wi
 - Issue triage guide: `docs/maintainers/issue-triage.md`
 - Local validation notes: `docs/process/local-validation.md`
 - Release workflow notes: `docs/process/release.md`
+- Community contributor lane: `docs/contributors/starter-kit.md`
 
 ## Architectural Guardrails
 
@@ -79,6 +81,18 @@ When filing or fixing an issue, note whether it affects:
 - Localization or RTL support
 
 Start issue routing from `docs/maintainers/issue-triage.md` so evidence collection stays aligned with repo-owned fixtures, scripts, and release artifacts.
+
+## Stop And Ask First
+
+Contributors should stop and ask a maintainer before touching:
+
+- signing, notarization, publish, or release-secret workflows
+- generic filesystem or shell authority beyond repo-owned commands
+- private user workspaces, private `.900proj` bundles, or attachment blobs
+- runtime capability scope, updater gating, or workflow secret boundaries
+- new repair actions or recovery powers that widen the local trust surface
+
+Use `docs/contributors/starter-kit.md` as the contributor-safe boundary before assuming a broader path is acceptable.
 
 ## Current Maintenance Note
 

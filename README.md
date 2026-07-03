@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository is in active delivery and has completed the Sprint 50 release-witness slice. Sprint 51 is the active post-v1.1 polish target. The current product slice includes:
+The repository is in active delivery across the committed Sprint 36 through Sprint 52 post-v1.1 polish lane. Sprint 52 is the active slice. The current product slice includes the completed Sprint 36 through Sprint 51 baseline plus the active Sprint 52 contributor-starter lane:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -78,6 +78,7 @@ The repository is in active delivery and has completed the Sprint 50 release-wit
 61. A repo-owned issue reproduction kit command that packages one public-safe support bundle, copied public-safe repo evidence, and explicit missing-evidence notes into issue-ready JSON and Markdown artifacts.
 62. A repo-owned release witness pack command that packages the release evidence ledger, staged manifests, publish-manifest deltas, updater provenance, a derived boundary report, and optional supplied GitHub release state into one auditable folder.
 63. A repo-owned recovery and durability drill command that reruns compatibility validation and then records recoverable, blocked, and manual-intervention recovery outcomes, including the explicit orphan-blob repair-bounded path, in `artifacts/recovery-drill/report.json`.
+64. A contributor-safe starter lane that routes first contributions through repo-owned fixture, validation, and public-safe issue-handoff paths while making maintainer-only trust boundaries explicit.
 
 ## Core Decisions Already Locked
 
@@ -110,6 +111,7 @@ The repository is in active delivery and has completed the Sprint 50 release-wit
 ## Documentation Index
 
 - [Contribution guide](CONTRIBUTING.md)
+- [Community contributor starter kit](docs/contributors/starter-kit.md)
 - [Learnings log](LEARNINGS.md)
 - [Architecture overview](docs/architecture/overview.md)
 - [Core entities and search architecture](docs/architecture/core-entities-and-search.md)
@@ -191,13 +193,14 @@ The repository is in active delivery and has completed the Sprint 50 release-wit
 - [Sprint 49 implementation notes](docs/sprints/sprint-49-issue-reproduction-kits.md)
 - [Sprint 50 implementation notes](docs/sprints/sprint-50-release-witness-and-provenance-pack.md)
 - [Sprint 51 implementation notes](docs/sprints/sprint-51-recovery-and-durability-drill.md)
+- [Sprint 52 implementation notes](docs/sprints/sprint-52-community-contributor-starter-kit.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
 
 ## Near-Term Milestones
 
-- Post-v1.1 polish now has an explicit roadmap, execution plan, implementation map, and additional-scope continuation plan in `docs/roadmaps/`, covering the completed Sprint 36 through Sprint 50 release, attachment, accessibility, transfer-fixture, release-evidence, performance-gate, maintainer-handoff, support-bundle, workspace-health, compatibility, maintainer-ops, issue-kit, and release-witness slices plus the active Sprint 51 recovery-and-durability lane, the committed Sprint 52 contributor-starter lane, and the candidate Sprint 53 through Sprint 56 continuation lane.
+- Post-v1.1 polish now has an explicit roadmap, execution plan, implementation map, and additional-scope continuation plan in `docs/roadmaps/`, covering the completed Sprint 36 through Sprint 51 release, attachment, accessibility, transfer-fixture, release-evidence, performance-gate, maintainer-handoff, support-bundle, workspace-health, compatibility, maintainer-ops, issue-kit, release-witness, and recovery-drill slices, plus the active Sprint 52 contributor-starter slice. After Sprint 52, the next work is the candidate Sprint 53 through Sprint 56 continuation lane.
 
 ## Delivery Workflow
 
