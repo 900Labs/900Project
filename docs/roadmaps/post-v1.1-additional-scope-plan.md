@@ -4,9 +4,9 @@ This plan turns the remaining extension lane after Sprint 43 into an execution-r
 
 ## Current Continuation Status
 
-- Sprint 47 is complete.
-- Sprint 48 is the active continuation slice.
-- Remaining continuation lane: Sprint 48.
+- Sprint 48 is complete.
+- Sprint 49 is the active continuation slice.
+- Remaining active lane: Sprint 49, followed by candidate Sprints 50 through 52.
 
 ## Entry Assumptions
 
@@ -44,6 +44,14 @@ Rationale:
 Rationale:
 
 - The rotation drill is only meaningful after the repo has public support artifacts, health checks, compatibility evidence, and boundary regression commands.
+
+### Wave D: Issue-Ready Handoff
+
+- Sprint 49: issue reproduction kits
+
+Rationale:
+
+- The issue kit is only meaningful after the repo already has a public-safe support bundle, compatible fixture/report evidence, and a maintainer ops baseline that points contributors at the right artifacts.
 
 ## Sprint Cards
 
@@ -108,6 +116,21 @@ Rationale:
 - Review gate:
   - a fresh maintainer can complete the drill using only repo docs, scripts, and public fixtures
 
+### Sprint 49: Issue Reproduction Kits
+
+- Primary outputs:
+  - repo-owned issue-kit command that consumes one support bundle plus current-checkout repo evidence
+  - issue-template guidance and maintainer issue-kit docs
+  - explicit copied-versus-missing evidence reporting in machine-readable and human-readable outputs
+- Required inputs:
+  - Sprint 44 support-bundle contract
+  - Sprint 40 transfer-fixture catalog
+  - Sprint 41 release evidence ledger
+  - Sprint 42 performance report
+  - Sprint 46 compatibility matrix report
+- Review gate:
+  - a maintainer can produce one public-safe issue handoff folder without copying private workspace content or trusting arbitrary bundle paths
+
 ## Cross-Scope Rules
 
 - Keep new diagnostic or repair power backend-owned. Do not widen the shell into a generic filesystem tool just because maintainers want convenience.
@@ -123,14 +146,13 @@ The continuation lane is complete only when a new maintainer can:
 - assess workspace integrity,
 - verify historical compatibility,
 - confirm security and release boundaries, and
+- assemble one issue-ready public-safe handoff kit, and
 - take over routine operations without private chat history.
 
 ## Post-Polish Follow-On Lane
 
-Once Sprint 48 proves the maintainer-ops baseline, the likely next additional-scope lane should stay narrow and evidence-first:
+Once Sprint 49 lands, the likely next additional-scope lane should stay narrow and evidence-first:
 
-- Candidate Sprint 49: issue reproduction kits
-  - combine support bundle, transfer fixtures, and compatibility evidence into a public-safe issue handoff path
 - Candidate Sprint 50: release witness and provenance pack
   - collect signed-release witness artifacts and verified publish deltas without widening the app shell
 - Candidate Sprint 51: recovery and durability drill
@@ -138,4 +160,43 @@ Once Sprint 48 proves the maintainer-ops baseline, the likely next additional-sc
 - Candidate Sprint 52: community contributor starter kit
   - package fixture-authoring and validation rules into a contributor takeover lane
 
-These candidates are intentionally downstream of Sprint 48. They should start only after the maintainer rotation drill proves that the current repo-owned operations baseline is coherent.
+These candidates are intentionally downstream of Sprint 49. They should start only after the current issue-kit lane proves that the repo-owned operations baseline and public-safe evidence path compose cleanly.
+
+### Candidate Sprint 50: Release Witness And Provenance Pack
+
+- Primary outputs:
+  - one repo-owned witness pack that captures signed-release facts, publish-manifest deltas, and updater provenance in one machine-readable folder
+  - maintainer docs that explain which witness artifacts are derived locally versus fetched from GitHub release state
+  - explicit public-safe boundaries for release witness material so secret-bearing environment state never becomes part of the pack
+- Required inputs:
+  - Sprint 41 release evidence ledger
+  - Sprint 47 release-boundary regression pack
+  - Sprint 49 issue-kit discipline for copied versus missing evidence
+- Review gate:
+  - a maintainer can prove what was published, what changed, and which updater metadata was signed without reconstructing the answer from workflow logs or oral history
+
+### Candidate Sprint 51: Recovery And Durability Drill
+
+- Primary outputs:
+  - one repo-owned drill that chains backup, import, integrity audit, compatibility validation, and repair boundaries together
+  - explicit drill artifacts that show which recovery step passed, which step blocked, and which repair actions were actually allowed
+  - maintainer docs that separate deterministic recovery from report-only corruption cases
+- Required inputs:
+  - Sprint 45 workspace integrity audit and repair boundary
+  - Sprint 46 compatibility matrix
+  - Sprint 49 issue-kit and support-bundle handoff path
+- Review gate:
+  - a maintainer can run one documented recovery flow end to end and tell whether the workspace is recoverable, blocked, or requires manual data intervention without inventing new authority
+
+### Candidate Sprint 52: Community Contributor Starter Kit
+
+- Primary outputs:
+  - one contributor-facing starter lane for fixture authoring, maintainer validation entrypoints, and safe issue handoff rules
+  - a first-contribution checklist grounded in repo-owned scripts, docs, and public-safe artifacts
+  - explicit guardrails that tell contributors when to stop and ask for maintainer review instead of widening local authority
+- Required inputs:
+  - Sprint 40 transfer fixtures
+  - Sprint 48 maintainer handoff and rotation drill
+  - Sprint 49 issue reproduction kits
+- Review gate:
+  - a new contributor can add or update one public fixture or maintainer-safe validation path using repo docs alone, without relying on private chat history or maintainer-specific machine state

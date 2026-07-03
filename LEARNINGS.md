@@ -347,3 +347,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - A maintainer continuity sprint needs one repo-owned route checker, not just more navigation prose. For Sprint 48 that means `npm run maintainer:rotation:drill` plus docs that point at the same command surface.
 - The drill should validate the routing surface even when generated artifacts are absent. Report artifact availability as evidence, but do not fail the drill merely because a clean clone has not produced `release-publish/` or `artifacts/performance-gates/` yet.
 - The last committed sprint in a lane should refresh the roadmap and README status in the same branch. Otherwise the repo still claims the previous sprint is active after the lane has already moved.
+
+## Sprint 49 Issue Reproduction Kits
+
+- Support-bundle-derived issue kits must use a hard allowlist of repo-owned evidence paths. Do not trust arbitrary bundle pointers or widen the shell into a generic file-packaging tool for convenience.
+- Issue-ready public-safe artifacts should record copied, missing, and mismatched evidence explicitly, and they should never leak absolute local paths into the generated JSON or Markdown outputs.
+- When a candidate sprint becomes active, update the README, roadmap files, handoff pack, ops kit, issue template, and sprint note in the same branch so contributors are not left with contradictory maintainer guidance.

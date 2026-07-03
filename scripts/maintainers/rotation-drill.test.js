@@ -34,6 +34,7 @@ test("maintainer rotation drill CLI prints a machine-readable ok report", () => 
   assert.equal(parsed.status, "ok");
   assert.ok(Array.isArray(parsed.checkedFiles));
   assert.ok(parsed.checkedFiles.includes("docs/maintainers/ops-kit.md"));
+  assert.ok(parsed.checkedFiles.includes("docs/maintainers/issue-reproduction-kits.md"));
 });
 
 test("verifyMaintainerDocs fails when the handoff pack loses the ops-kit link", () => {

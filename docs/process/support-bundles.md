@@ -89,9 +89,19 @@ This means a packaged build or a clone without generated artifacts can still emi
 Default workflow:
 
 1. Export the support bundle from the app.
-2. Attach the resulting `.support-bundle.json` file to the issue.
-3. Add manual reproduction steps and the exact app build or branch.
-4. Only attach a workspace, `.900proj`, or private file separately if the issue cannot be reproduced from public fixtures or the redacted bundle.
+2. Run `npm run maintainer:issue-kit -- --support-bundle /path/to/exported.support-bundle.json --output-dir /path/to/issue-kit`.
+3. Attach `issue-summary.md`, `issue-reproduction-kit.json`, the copied support bundle, and any copied repo-owned evidence under `evidence/`.
+4. Add manual reproduction steps and the exact app build or branch.
+5. Only attach a workspace, `.900proj`, or private file separately if the issue cannot be reproduced from public fixtures or the redacted bundle.
+
+Sprint 49 keeps the support-bundle JSON contract unchanged. The repo-owned issue kit command packages that bundle with one public-safe allowlist of repo evidence from the current checkout:
+
+- `release-publish/release-evidence-ledger.json`
+- `artifacts/transfer-fixtures/catalog.json`
+- `artifacts/performance-gates/report.json`
+- `artifacts/compatibility-matrix/report.json`
+
+If one of those repo-owned files is missing, the issue kit records the gap explicitly instead of silently skipping it.
 
 Do not paste private workspace content into the issue just because the support bundle is available. The bundle is intentionally narrow.
 

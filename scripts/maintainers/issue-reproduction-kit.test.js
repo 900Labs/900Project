@@ -1,0 +1,285 @@
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import process from "node:process";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+import {
+  buildIssueReproductionKit,
+  runIssueReproductionKitCommand
+} from "./issue-reproduction-kit.js";
+
+const ISSUE_REPRODUCTION_KIT_SCRIPT_PATH = fileURLToPath(
+  new URL("./issue-reproduction-kit.js", import.meta.url)
+);
+
+function sha256Text(text) {
+  return crypto.createHash("sha256").update(text).digest("hex");
+}
+
+function writeJson(filePath, payload) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, `${JSON.stringify(payload, null, 2)}\n`);
+}
+
+function createFixtureRepo() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "issue-reproduction-kit-"));
+  const releaseLedgerPath = path.join(root, "release-publish", "release-evidence-ledger.json");
+  const transferCatalogPath = path.join(root, "artifacts", "transfer-fixtures", "catalog.json");
+  const compatibilityReportPath = path.join(
+    root,
+    "artifacts",
+    "compatibility-matrix",
+    "report.json"
+  );
+  const supportBundlePath = path.join(root, "fixtures", "sample.support-bundle.json");
+
+  const releaseLedger = {
+    release_tag: "v0.1.0",
+    variants: ["linux", "macos"]
+  };
+  const transferCatalog = {
+    generated_at: "2026-07-03T00:00:00.000Z",
+    scenarios: [{ id: "round-trip" }, { id: "attachment-conflict" }]
+  };
+  const compatibilityReport = {
+    status: "ok",
+    supported_workspace_schema_versions: [1, 2, 3]
+  };
+
+  writeJson(releaseLedgerPath, releaseLedger);
+  writeJson(transferCatalogPath, transferCatalog);
+  writeJson(compatibilityReportPath, compatibilityReport);
+
+  const releaseLedgerText = fs.readFileSync(releaseLedgerPath, "utf8");
+  const transferCatalogText = fs.readFileSync(transferCatalogPath, "utf8");
+
+  const supportBundle = {
+    format_version: 1,
+    app: {
+      version: "0.1.0",
+      platform: "darwin",
+      arch: "aarch64",
+      updater: {
+        enabled: false,
+        current_version: "0.1.0",
+        platform: "darwin-aarch64",
+        disabled_reason: null
+      }
+    },
+    workspace: {
+      encrypted: true,
+      lock_enabled: true,
+      lock_session_locked: false,
+      total_projects: 3,
+      active_projects: 2,
+      total_tasks: 14,
+      overdue_tasks: 1
+    },
+    settings: {
+      total_settings: 2,
+      included_settings: [{ key: "locale", value: "en" }],
+      redacted_keys: ["app_lock.pin_hash"]
+    },
+    repo_evidence: {
+      release_evidence_ledger: {
+        available: true,
+        workspace_relative_path: "release-publish/release-evidence-ledger.json",
+        size_bytes: Buffer.byteLength(releaseLedgerText),
+        sha256: sha256Text(releaseLedgerText),
+        facts: [{ key: "release_tag", value: "v0.1.0" }]
+      },
+      transfer_fixture_catalog: {
+        available: true,
+        workspace_relative_path: "artifacts/transfer-fixtures/catalog.json",
+        size_bytes: Buffer.byteLength(transferCatalogText),
+        sha256: sha256Text(transferCatalogText),
+        facts: [{ key: "scenario_count", value: "2" }]
+      },
+      performance_report: {
+        available: false,
+        workspace_relative_path: "artifacts/performance-gates/report.json",
+        size_bytes: null,
+        sha256: null,
+        facts: [{ key: "status", value: "missing" }]
+      }
+    },
+    diagnostics: [
+      {
+        source: "performance_report",
+        level: "warning",
+        code: "missing",
+        message: "Repo-owned support evidence is not available at artifacts/performance-gates/report.json."
+      }
+    ],
+    redactions: [
+      "absolute_workspace_paths",
+      "workspace_rows",
+      "attachment_blobs",
+      "pin_hashes"
+    ]
+  };
+
+  writeJson(supportBundlePath, supportBundle);
+
+  return {
+    root,
+    outputDir: path.join(root, "issue-kit-output"),
+    supportBundlePath
+  };
+}
+
+test("buildIssueReproductionKit writes a public-safe kit and summary", () => {
+  const fixture = createFixtureRepo();
+  const result = buildIssueReproductionKit({
+    repoRoot: fixture.root,
+    supportBundlePath: fixture.supportBundlePath,
+    outputDir: fixture.outputDir,
+    includeCategories: [
+      "transfer-fixtures",
+      "compatibility",
+      "performance",
+      "release-evidence"
+    ]
+  });
+
+  assert.equal(result.status, "ok");
+  assert.deepEqual(result.requested_repo_evidence_categories, [
+    "transfer-fixtures",
+    "compatibility",
+    "performance",
+    "release-evidence"
+  ]);
+  assert.equal(result.copied_repo_evidence_count, 3);
+  assert.equal(result.missing_repo_evidence_count, 1);
+  assert.equal(result.skipped_repo_evidence_count, 0);
+
+  const kit = JSON.parse(
+    fs.readFileSync(path.join(fixture.outputDir, "issue-reproduction-kit.json"), "utf8")
+  );
+  const summary = fs.readFileSync(path.join(fixture.outputDir, "issue-summary.md"), "utf8");
+
+  assert.equal(kit.format_version, 1);
+  assert.equal(kit.support_bundle.app.version, "0.1.0");
+  assert.equal(
+    kit.support_bundle.copied_output_relative_path,
+    "evidence/support-bundle/support-bundle.json"
+  );
+  assert.ok(
+    kit.repo_evidence.some(
+      (record) =>
+        record.id === "compatibility_report" &&
+        record.category === "compatibility" &&
+        record.status === "copied" &&
+        record.copied_output_relative_path ===
+          "evidence/artifacts/compatibility-matrix/report.json"
+    )
+  );
+  assert.ok(
+    kit.repo_evidence.some(
+      (record) =>
+        record.id === "performance_report" &&
+        record.status === "missing" &&
+        /marked this evidence unavailable/.test(record.missing_reason)
+    )
+  );
+  assert.match(summary, /Machine-readable issue kit: `issue-reproduction-kit\.json`/);
+  assert.match(summary, /Requested Repo Evidence Categories/);
+  assert.match(summary, /`transfer-fixtures`/);
+  assert.match(summary, /artifacts\/compatibility-matrix\/report\.json/);
+  assert.match(summary, /artifacts\/performance-gates\/report\.json/);
+  assert.match(summary, /not a backup, not an import\/export artifact/);
+  assert.ok(!summary.includes(fixture.root));
+  assert.ok(!JSON.stringify(kit).includes(fixture.root));
+});
+
+test("buildIssueReproductionKit defaults to transfer-fixture and compatibility evidence only", () => {
+  const fixture = createFixtureRepo();
+  const result = buildIssueReproductionKit({
+    repoRoot: fixture.root,
+    supportBundlePath: fixture.supportBundlePath,
+    outputDir: fixture.outputDir
+  });
+
+  assert.deepEqual(result.requested_repo_evidence_categories, [
+    "transfer-fixtures",
+    "compatibility"
+  ]);
+  assert.equal(result.copied_repo_evidence_count, 2);
+  assert.equal(result.missing_repo_evidence_count, 0);
+  assert.equal(result.skipped_repo_evidence_count, 2);
+  assert.ok(
+    result.skipped_repo_evidence.some(
+      (record) =>
+        record.id === "release_evidence_ledger" &&
+        record.category === "release-evidence"
+    )
+  );
+  assert.ok(
+    result.skipped_repo_evidence.some(
+      (record) =>
+        record.id === "performance_report" && record.category === "performance"
+    )
+  );
+});
+
+test("issue reproduction kit CLI prints a machine-readable ok report", () => {
+  const fixture = createFixtureRepo();
+  const output = execFileSync(
+    process.execPath,
+    [
+      ISSUE_REPRODUCTION_KIT_SCRIPT_PATH,
+      "--support-bundle",
+      fixture.supportBundlePath,
+      "--output-dir",
+      fixture.outputDir,
+      "--include",
+      "release-evidence,transfer-fixtures"
+    ],
+    {
+      cwd: fixture.root,
+      encoding: "utf8"
+    }
+  );
+  const parsed = JSON.parse(output);
+
+  assert.equal(parsed.status, "ok");
+  assert.deepEqual(parsed.requested_repo_evidence_categories, [
+    "transfer-fixtures",
+    "release-evidence"
+  ]);
+  assert.equal(parsed.output_files.issue_reproduction_kit, "issue-reproduction-kit.json");
+  assert.ok(
+    parsed.copied_repo_evidence.some((record) => record.id === "release_evidence_ledger")
+  );
+  assert.equal(parsed.skipped_repo_evidence_count, 2);
+});
+
+test("runIssueReproductionKitCommand returns a machine-readable failure report", () => {
+  const fixture = createFixtureRepo();
+  const result = runIssueReproductionKitCommand({
+    repoRoot: fixture.root,
+    supportBundlePath: path.join(fixture.root, "missing.support-bundle.json"),
+    outputDir: fixture.outputDir
+  });
+
+  assert.equal(result.status, "failed");
+  assert.match(result.message, /Support bundle not found/);
+});
+
+test("runIssueReproductionKitCommand rejects unsupported evidence categories", () => {
+  const fixture = createFixtureRepo();
+  const result = runIssueReproductionKitCommand({
+    repoRoot: fixture.root,
+    supportBundlePath: fixture.supportBundlePath,
+    outputDir: fixture.outputDir,
+    includeCategories: "release-evidence,secrets"
+  });
+
+  assert.equal(result.status, "failed");
+  assert.match(result.message, /Unsupported evidence categories/);
+});

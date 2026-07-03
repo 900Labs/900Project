@@ -13,8 +13,8 @@ This plan turns the remaining post-v1.1 polish lane into a maintainer-operable s
 - Completed baseline: Sprint 36 through Sprint 42 retired the first notarized-release, release-recovery, attachment-preview diagnostics, import-review accessibility gaps, public transfer-fixture groundwork, release-evidence-ledger groundwork, and scale/performance evidence groundwork.
 - Sprint 43 then consolidated those architecture, validation, release, rollback, and issue-triage entrypoints into the maintainer handoff pack.
 - Sprint 44 then added the public-safe support bundle and diagnostics contract on top of that maintainer baseline.
-- Current entry point: Sprint 48 is the active maintainer-rotation-and-ops-kit slice.
-- Remaining committed lane: Sprint 48.
+- Current entry point: Sprint 49 is the active issue-reproduction-kit slice.
+- Remaining committed lane: Sprint 49.
 
 ## Immediate Sprint Plan
 
@@ -37,15 +37,20 @@ This plan turns the remaining post-v1.1 polish lane into a maintainer-operable s
   - added a read-only integrity audit entrypoint and shell surface
   - classified blocking versus repairable findings
   - kept repair narrow to deterministic orphan-blob cleanup instead of drifting into silent auto-heal
-- Sprint 46 should now formalize compatibility policy:
-  - add a repo-owned compatibility matrix command and report
-  - validate supported workspace schema versions and `.900proj` schema versions with real generated fixtures
-  - make unsupported legacy migration cases fail explicitly instead of disappearing inside destructive schema changes
-- Deferred from Sprint 46 on purpose:
-  - downgrade export support for older app builds
-  - speculative sync/mobile protocol work
-  - generic archive or filesystem browsing powers
-  - automatic salvage for unsupported local-only legacy rows
+- Sprint 46 formalized compatibility policy with:
+  - a repo-owned compatibility matrix command and report
+  - supported workspace schema and `.900proj` schema validation through generated fixtures
+  - one explicit unsupported legacy migration case instead of silent destructive fallback
+- Sprint 47 then locked the maintainer trust boundary with:
+  - repo-owned capability and secret-boundary regression checks
+  - one machine-readable boundary report tied to docs and release notes
+- Sprint 48 turned continuity into a maintained surface with:
+  - a repo-owned maintainer rotation drill command
+  - one symptom-first ops kit and handoff route that does not depend on chat history
+- Sprint 49 now packages issue-ready public-safe evidence with:
+  - one repo-owned command that takes a support bundle path plus output directory
+  - a machine-readable issue kit, a human-readable issue summary, and copied public-safe repo evidence when present
+  - explicit missing-evidence and mismatch reporting instead of silent omissions
 
 ## Additional Scope Continuation
 
@@ -60,10 +65,13 @@ After Sprint 43 closes the core polish lane, the remaining additional scopes sho
 - Sprint 48: maintainer rotation drill and ops kit
   - this should consume the handoff pack, support bundle, integrity audit, compatibility fixtures, and boundary checks as inputs
   - do not treat Sprint 48 as a doc-only recap; it should prove a fresh maintainer can operate the repo from repo-owned materials alone, including one repo-owned drill command
+- Sprint 49: issue reproduction kits
+  - this should consume the support-bundle contract plus the repo-owned evidence set from transfer fixtures, performance gates, release evidence, and compatibility reports
+  - keep the output public-safe and evidence-first instead of turning the maintainer lane into a generic file-packaging flow
 
 For the detailed continuation plan, see [Post-v1.1 additional scope plan](post-v1.1-additional-scope-plan.md).
 
-After Sprint 48 closes the current lane, the next uncommitted candidate wave is issue reproduction kits, release provenance witness packs, recovery/durability drills, and a community contributor starter kit. Those candidates are documented in the additional-scope plan and should only be promoted into sprint work after the maintainer rotation drill lands cleanly.
+After Sprint 49 closes the current lane, the next uncommitted candidate wave is release provenance witness packs, recovery/durability drills, and a community contributor starter kit. Those candidates are documented in the additional-scope plan and should only be promoted into sprint work after the issue-kit lane lands cleanly.
 
 ## Execution Waves
 
@@ -105,6 +113,13 @@ After Sprint 48 closes the current lane, the next uncommitted candidate wave is 
   - the repo can prove its local security and release boundaries repeatedly,
   - a fresh maintainer can triage, validate, release, and recover using repo-owned materials alone.
 
+### Wave 5: Issue-Ready Handoff
+
+- Sprint 49: issue reproduction kits.
+- Exit condition:
+  - a maintainer can turn one support bundle plus repo-owned safe evidence into one public-safe issue handoff folder,
+  - missing evidence is explicit instead of implicit.
+
 ## Sprint Definition of Done
 
 Every remaining post-v1.1 sprint should close only when all of the following are true:
@@ -144,3 +159,4 @@ Every remaining post-v1.1 sprint should close only when all of the following are
 - Sprint 46 should leave behind compatibility fixtures, version policy docs, and regression coverage.
 - Sprint 47 should leave behind repeatable boundary checks in CI or local maintainer scripts.
 - Sprint 48 should leave behind a maintainer rotation drill and an operations kit that points future work back to a documented baseline.
+- Sprint 49 should leave behind one repo-owned issue handoff command, issue-template guidance, and explicit public-safe evidence packaging rules.
