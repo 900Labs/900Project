@@ -28,6 +28,7 @@ Turn workspace and `.900proj` compatibility into one repo-owned maintainer contr
 - The Sprint 46 source of truth is the generated compatibility report under `artifacts/compatibility-matrix/report.json`.
 - The matrix currently proves forward-load compatibility only. It does not claim downgrade support for older app builds.
 - The unsupported schema-1 recurring-rule case is intentional and expected. The report should keep surfacing it as `expected_failure` until the product deliberately chooses a different legacy-data policy.
+- PR #45 GitHub Actions run `28637227332` failed before any job steps started. Check-run annotations on `Frontend` (`84926002641`) and `Rust` (`84926002637`) report the same external GitHub billing or spending-limit blocker already seen in Sprint 44 and Sprint 45, so Sprint 46 relies on local validation evidence until repository billing is restored.
 
 ## Next Boundary
 
