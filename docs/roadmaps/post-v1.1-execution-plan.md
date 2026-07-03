@@ -11,8 +11,25 @@ This plan turns the remaining post-v1.1 polish lane into a maintainer-operable s
 ## Current Lane
 
 - Completed baseline: Sprint 36 through Sprint 38 retired the first notarized-release, release-recovery, and attachment-preview diagnostics gaps.
-- Current entry point: Sprint 39 starts the import-review accessibility and keyboard-flow slice.
+- Current entry point: Sprint 39 is the active import-review accessibility and keyboard-flow slice.
 - Remaining lane after Sprint 39 starts: Sprint 39 through Sprint 48.
+
+## Immediate Sprint Plan
+
+- Sprint 39 stays frontend-local and closes the current import-review usability gap with:
+  - explicit queue, group, conflict, and detail-surface semantics
+  - deterministic focus fallback when the active row disappears after select, clear, or reset actions
+  - a polite live-status announcement derived from the existing visibility mode, focus filters, and explicit resolution map
+- Sprint 40 should build on Sprint 39 by turning the reviewed import and transfer paths into sanitized public fixtures plus maintainer smoke commands. The keyboard-traversal notes from Sprint 39 become part of that fixture contract.
+- Sprint 41 through Sprint 43 should treat Sprint 40's public fixtures as evidence inputs:
+  - release evidence and rollback drills should reference the same reproducible transfer cases
+  - scale/performance gates should include large conflict queues and attachment-review responsiveness
+  - the maintainer handoff pack should point back to the fixture library and accessibility notes instead of private chat history
+- Deferred from Sprint 39 on purpose:
+  - global hotkeys
+  - backend review cursors or sessions
+  - alternate retry payload shapes
+  - arbitrary focus jumps outside the current import-review surface
 
 ## Execution Waves
 

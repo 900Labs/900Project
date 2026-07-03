@@ -292,6 +292,25 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 - Focus filters and queue mode are maintainability aids, not a second source of truth. The exported handoff data is derived from the full reviewed conflict set and the explicit selected resolutions, not from whichever subset is currently visible in the queue.
 - Filesystem ownership stays backend-side. The shell still chooses the destination path through the existing desktop dialog layer, but Rust owns the final JSON write and returns the standard `ExportArtifact` response.
 
+## Sprint 39 Extension: Import Review Accessibility and Keyboard Flow
+
+- Import review accessibility stays shell-local and derived from the existing conflict payload plus `importResolutionSelections`. Sprint 39 does not add:
+  - backend review sessions
+  - alternate retry payloads
+  - persisted temporary accessibility state
+- Queue modes now expose explicit selection state through one review-mode control group. Reason groups, per-conflict action clusters, and detail actions all carry accessible names derived from the same human-facing conflict labels already shown in the shell.
+- Focus retention is deterministic and local:
+  - if a conflict row stays visible after a selection change, focus returns to the relevant row action
+  - if a row disappears in `unresolved` or `selected` review, focus falls forward through the current visible queue and then back to stable mode or reset controls
+  - no hidden cursor or backend-owned review position is introduced
+- Preview and compare controls now expose their expanded state and controlled regions explicitly, so local-preview, incoming-preview, and side-by-side compare surfaces remain understandable to assistive technology without changing the preview contract itself.
+- Live status announcements are derived from the same existing review state:
+  - total versus selected conflict count
+  - current review mode
+  - whether focus filters are active
+  - current empty-state message when the visible queue is exhausted
+- The accessibility layer is intentionally scoped to the import-review surface. Global hotkeys, broader shell focus jumps, or new navigation models remain deferred until a later sprint proves they are necessary.
+
 ## Follow-on Work
 
 - Future sync and bundle work should keep the same local-only table boundary and avoid collapsing temporary local state into portable history.

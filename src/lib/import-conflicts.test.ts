@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildImportConflictFallbackFocusActions,
+  buildImportConflictFallbackFocusKeys,
   buildImportConflictAttachmentCapabilityOptions,
   buildImportConflictEntityTypeOptions,
   buildImportConflictGroups,
+  listVisibleImportConflictKeys,
   shortId,
   summarizeConflictIds,
 } from "./import-conflicts";
@@ -23,7 +26,7 @@ const conflicts: ConflictSummary[] = [
     display_name: "Draft rollout plan",
     project_id: "project-333333333333",
     related_task_id: "task-222222222222",
-    field_diffs: []
+    field_diffs: [],
   },
   {
     entity_type: "attachments",
@@ -42,22 +45,22 @@ const conflicts: ConflictSummary[] = [
       file_name: "field-notes-v2.pdf",
       media_type: "application/pdf",
       byte_size: 2048,
-      sha256: "sha-incoming"
+      sha256: "sha-incoming",
     },
     field_diffs: [
       {
         field: "file_name",
         label: "Name",
         local_value: "field-notes.pdf",
-        incoming_value: "field-notes-v2.pdf"
+        incoming_value: "field-notes-v2.pdf",
       },
       {
         field: "sha256",
         label: "Checksum",
         local_value: "sha-local",
-        incoming_value: "sha-incoming"
-      }
-    ]
+        incoming_value: "sha-incoming",
+      },
+    ],
   },
   {
     entity_type: "projects",
@@ -72,8 +75,8 @@ const conflicts: ConflictSummary[] = [
     display_name: "Northern region rollout",
     project_id: "project-333333333333",
     related_task_id: null,
-    field_diffs: []
-  }
+    field_diffs: [],
+  },
 ];
 
 const focusFilterConflicts: ConflictSummary[] = [
@@ -95,16 +98,16 @@ const focusFilterConflicts: ConflictSummary[] = [
       file_name: "incoming-only.png",
       media_type: "image/png",
       byte_size: 1024,
-      sha256: "sha-incoming-444"
+      sha256: "sha-incoming-444",
     },
     field_diffs: [
       {
         field: "file_name",
         label: "Name",
         local_value: null,
-        incoming_value: "incoming-only.png"
-      }
-    ]
+        incoming_value: "incoming-only.png",
+      },
+    ],
   },
   {
     entity_type: "attachments",
@@ -124,10 +127,10 @@ const focusFilterConflicts: ConflictSummary[] = [
         field: "sha256",
         label: "Checksum",
         local_value: "sha-local-555",
-        incoming_value: null
-      }
-    ]
-  }
+        incoming_value: null,
+      },
+    ],
+  },
 ];
 
 describe("import conflict helpers", () => {
@@ -140,10 +143,7 @@ describe("import conflict helpers", () => {
         resolvedCount: 0,
         unresolvedCount: 2,
         hybridAttachmentCount: 1,
-        conflicts: [
-          conflicts[1],
-          conflicts[2]
-        ]
+        conflicts: [conflicts[1], conflicts[2]],
       },
       {
         reason: "delete_vs_edit",
@@ -152,8 +152,8 @@ describe("import conflict helpers", () => {
         resolvedCount: 0,
         unresolvedCount: 1,
         hybridAttachmentCount: 0,
-        conflicts: [conflicts[0]]
-      }
+        conflicts: [conflicts[0]],
+      },
     ]);
   });
 
@@ -163,10 +163,10 @@ describe("import conflict helpers", () => {
         conflicts,
         {
           "projects:project-333333333333:edit_vs_edit": "keep_local",
-          "tasks:task-222222222222:delete_vs_edit": "use_incoming"
+          "tasks:task-222222222222:delete_vs_edit": "use_incoming",
         },
-        "unresolved"
-      )
+        "unresolved",
+      ),
     ).toEqual([
       {
         reason: "edit_vs_edit",
@@ -175,8 +175,8 @@ describe("import conflict helpers", () => {
         resolvedCount: 1,
         unresolvedCount: 1,
         hybridAttachmentCount: 1,
-        conflicts: [conflicts[1]]
-      }
+        conflicts: [conflicts[1]],
+      },
     ]);
   });
 
@@ -186,10 +186,10 @@ describe("import conflict helpers", () => {
         conflicts,
         {
           "attachments:attachment-111111111111:edit_vs_edit": "keep_local_file",
-          "tasks:task-222222222222:delete_vs_edit": "use_incoming"
+          "tasks:task-222222222222:delete_vs_edit": "use_incoming",
         },
-        "selected"
-      )
+        "selected",
+      ),
     ).toEqual([
       {
         reason: "edit_vs_edit",
@@ -198,7 +198,7 @@ describe("import conflict helpers", () => {
         resolvedCount: 1,
         unresolvedCount: 1,
         hybridAttachmentCount: 1,
-        conflicts: [conflicts[1]]
+        conflicts: [conflicts[1]],
       },
       {
         reason: "delete_vs_edit",
@@ -207,8 +207,103 @@ describe("import conflict helpers", () => {
         resolvedCount: 1,
         unresolvedCount: 0,
         hybridAttachmentCount: 0,
-        conflicts: [conflicts[0]]
-      }
+        conflicts: [conflicts[0]],
+      },
+    ]);
+  });
+
+  it("lists visible conflict keys in grouped queue order", () => {
+    const groups = buildImportConflictGroups(conflicts);
+
+    expect(listVisibleImportConflictKeys(groups)).toEqual([
+      "attachments:attachment-111111111111:edit_vs_edit",
+      "projects:project-333333333333:edit_vs_edit",
+      "tasks:task-222222222222:delete_vs_edit",
+    ]);
+  });
+
+  it("builds fallback focus keys after the active conflict", () => {
+    const groups = buildImportConflictGroups(conflicts);
+
+    expect(
+      buildImportConflictFallbackFocusKeys(
+        groups,
+        "projects:project-333333333333:edit_vs_edit",
+      ),
+    ).toEqual([
+      "tasks:task-222222222222:delete_vs_edit",
+      "attachments:attachment-111111111111:edit_vs_edit",
+    ]);
+  });
+
+  it("prefers the next conflict's current selected action and clear button", () => {
+    const selections = {
+      "attachments:attachment-111111111111:edit_vs_edit": "keep_local_file",
+      "projects:project-333333333333:edit_vs_edit": "use_incoming",
+      "tasks:task-222222222222:delete_vs_edit": "keep_local",
+    } as const;
+    const groups = buildImportConflictGroups(conflicts, selections, "selected");
+
+    expect(
+      buildImportConflictFallbackFocusActions(
+        groups,
+        "attachments:attachment-111111111111:edit_vs_edit",
+        {
+          "projects:project-333333333333:edit_vs_edit": "use_incoming",
+          "tasks:task-222222222222:delete_vs_edit": "keep_local",
+        },
+      ),
+    ).toEqual([
+      {
+        kind: "selected",
+        conflictKey: "projects:project-333333333333:edit_vs_edit",
+        strategy: "use_incoming",
+      },
+      {
+        kind: "clear",
+        conflictKey: "projects:project-333333333333:edit_vs_edit",
+      },
+      {
+        kind: "selected",
+        conflictKey: "tasks:task-222222222222:delete_vs_edit",
+        strategy: "keep_local",
+      },
+      {
+        kind: "clear",
+        conflictKey: "tasks:task-222222222222:delete_vs_edit",
+      },
+    ]);
+  });
+
+  it("falls back to primary actions for unresolved conflicts", () => {
+    const groups = buildImportConflictGroups(conflicts);
+
+    expect(
+      buildImportConflictFallbackFocusActions(
+        groups,
+        "attachments:attachment-111111111111:edit_vs_edit",
+      ),
+    ).toEqual([
+      {
+        kind: "primary",
+        conflictKey: "projects:project-333333333333:edit_vs_edit",
+      },
+      {
+        kind: "primary",
+        conflictKey: "tasks:task-222222222222:delete_vs_edit",
+      },
+    ]);
+  });
+
+  it("returns the full visible queue when the active key is missing", () => {
+    const groups = buildImportConflictGroups(conflicts);
+
+    expect(
+      buildImportConflictFallbackFocusKeys(groups, "missing:conflict:key"),
+    ).toEqual([
+      "attachments:attachment-111111111111:edit_vs_edit",
+      "projects:project-333333333333:edit_vs_edit",
+      "tasks:task-222222222222:delete_vs_edit",
     ]);
   });
 
@@ -220,7 +315,7 @@ describe("import conflict helpers", () => {
     expect(summarizeConflictIds(conflicts)).toEqual([
       "tasks:task-2222222",
       "attachments:attachment-1",
-      "projects:project-3333"
+      "projects:project-3333",
     ]);
   });
 
@@ -229,7 +324,7 @@ describe("import conflict helpers", () => {
       { value: "all", count: 5 },
       { value: "attachments", count: 3 },
       { value: "projects", count: 1 },
-      { value: "tasks", count: 1 }
+      { value: "tasks", count: 1 },
     ]);
   });
 
@@ -242,14 +337,14 @@ describe("import conflict helpers", () => {
       { value: "local_attachment_actions", count: 2 },
       { value: "incoming_attachment_actions", count: 2 },
       { value: "compare_available", count: 1 },
-      { value: "hybrid_file_actions", count: 1 }
+      { value: "hybrid_file_actions", count: 1 },
     ]);
   });
 
   it("keeps focus-filter option counts aligned with the selected-only queue", () => {
     const selections = {
       "attachments:attachment-555555555555:delete_vs_edit": "keep_local",
-      "tasks:task-222222222222:delete_vs_edit": "use_incoming"
+      "tasks:task-222222222222:delete_vs_edit": "use_incoming",
     } as const;
 
     expect(
@@ -261,7 +356,7 @@ describe("import conflict helpers", () => {
     ).toEqual([
       { value: "all", count: 2 },
       { value: "attachments", count: 1 },
-      { value: "tasks", count: 1 }
+      { value: "tasks", count: 1 },
     ]);
     expect(
       buildImportConflictAttachmentCapabilityOptions(
@@ -275,24 +370,19 @@ describe("import conflict helpers", () => {
       { value: "local_attachment_actions", count: 1 },
       { value: "incoming_attachment_actions", count: 0 },
       { value: "compare_available", count: 0 },
-      { value: "hybrid_file_actions", count: 0 }
+      { value: "hybrid_file_actions", count: 0 },
     ]);
   });
 
   it("facets option counts against the other active focus filter", () => {
     expect(
-      buildImportConflictEntityTypeOptions(
-        focusFilterConflicts,
-        {},
-        "all",
-        {
-          entityType: "all",
-          attachmentCapability: "local_attachment_actions"
-        },
-      ),
+      buildImportConflictEntityTypeOptions(focusFilterConflicts, {}, "all", {
+        entityType: "all",
+        attachmentCapability: "local_attachment_actions",
+      }),
     ).toEqual([
       { value: "all", count: 2 },
-      { value: "attachments", count: 2 }
+      { value: "attachments", count: 2 },
     ]);
 
     expect(
@@ -302,7 +392,7 @@ describe("import conflict helpers", () => {
         "all",
         {
           entityType: "projects",
-          attachmentCapability: "all"
+          attachmentCapability: "all",
         },
       ),
     ).toEqual([
@@ -311,21 +401,16 @@ describe("import conflict helpers", () => {
       { value: "local_attachment_actions", count: 0 },
       { value: "incoming_attachment_actions", count: 0 },
       { value: "compare_available", count: 0 },
-      { value: "hybrid_file_actions", count: 0 }
+      { value: "hybrid_file_actions", count: 0 },
     ]);
   });
 
   it("applies entity-type and attachment-capability focus filters inside reason groups", () => {
     expect(
-      buildImportConflictGroups(
-        focusFilterConflicts,
-        {},
-        "all",
-        {
-          entityType: "attachments",
-          attachmentCapability: "compare_available"
-        },
-      ),
+      buildImportConflictGroups(focusFilterConflicts, {}, "all", {
+        entityType: "attachments",
+        attachmentCapability: "compare_available",
+      }),
     ).toEqual([
       {
         reason: "edit_vs_edit",
@@ -334,8 +419,8 @@ describe("import conflict helpers", () => {
         resolvedCount: 0,
         unresolvedCount: 2,
         hybridAttachmentCount: 1,
-        conflicts: [focusFilterConflicts[1]]
-      }
+        conflicts: [focusFilterConflicts[1]],
+      },
     ]);
   });
 });
