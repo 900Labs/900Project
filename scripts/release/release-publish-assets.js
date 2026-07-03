@@ -10,6 +10,7 @@ import { listFilesRecursive } from "./release-artifacts.js";
 import { buildStaticUpdaterManifest } from "./build-static-updater-json.js";
 import { readBooleanOption, readOption } from "./cli-options.js";
 import { collectPublishAssets } from "./collect-publish-assets.js";
+import { writeReleaseEvidenceLedger } from "./release-evidence-ledger.js";
 import { verifyPublishedRelease } from "./release-verification.js";
 
 function requireExistingDirectory(directoryPath) {
@@ -35,7 +36,11 @@ export function prepareReleasePublishDirectory({
   notes = "",
   skipCollect = false,
   skipUpdaterManifest = false,
-  generatedAt = new Date().toISOString()
+  generatedAt = new Date().toISOString(),
+  workflowRunUrl = "",
+  workflowRunId = "",
+  workflowName = "",
+  transferFixtureCatalogPath = "artifacts/transfer-fixtures/catalog.json"
 }) {
   if (!assetDirectory) {
     throw new Error("ASSET_DIRECTORY is required");
@@ -72,11 +77,25 @@ export function prepareReleasePublishDirectory({
     signUpdater,
     notes
   });
+  const evidenceLedger = writeReleaseEvidenceLedger({
+    downloadsRoot,
+    assetDirectory,
+    releaseTag,
+    repo,
+    signUpdater,
+    notes,
+    generatedAt,
+    workflowRunUrl,
+    workflowRunId,
+    workflowName,
+    transferFixtureCatalogPath
+  });
 
   return {
     ...verification,
     assetDirectory,
-    releaseTag
+    releaseTag,
+    releaseEvidenceLedgerPath: evidenceLedger.outputPath
   };
 }
 
@@ -199,6 +218,14 @@ function runPublishReleaseAssetsCli({ argv = process.argv, env = process.env } =
     env.SKIP_UPDATER_MANIFEST ?? false,
     argv
   );
+  const workflowRunUrl = readOption("workflow-run-url", env.WORKFLOW_RUN_URL || "", argv);
+  const workflowRunId = readOption("workflow-run-id", env.GITHUB_RUN_ID || "", argv);
+  const workflowName = readOption("workflow-name", env.GITHUB_WORKFLOW || "", argv);
+  const transferFixtureCatalogPath = readOption(
+    "transfer-fixture-catalog",
+    env.TRANSFER_FIXTURE_CATALOG || "artifacts/transfer-fixtures/catalog.json",
+    argv
+  );
 
   const result = publishReleaseAssets({
     downloadsRoot,
@@ -209,13 +236,18 @@ function runPublishReleaseAssetsCli({ argv = process.argv, env = process.env } =
     signUpdater,
     publish,
     skipCollect,
-    skipUpdaterManifest
+    skipUpdaterManifest,
+    workflowRunUrl,
+    workflowRunId,
+    workflowName,
+    transferFixtureCatalogPath
   });
 
   const action = publish ? "Published" : "Prepared";
   console.log(
     `${action} release assets for ${releaseTag}: ${result.variantCount} variants, ${result.artifactCount} artifacts, ${formatUpdaterSummary(result)}.`
   );
+  console.log(`Release evidence ledger: ${result.releaseEvidenceLedgerPath}`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

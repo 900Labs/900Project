@@ -4,9 +4,9 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 
 ## Current Entry
 
-- Sprint 39 is merged.
-- Sprint 40 is the active slice.
-- Remaining lane after Sprint 40 starts: Sprint 40 through Sprint 48.
+- Sprint 40 is merged.
+- Sprint 41 is the active slice.
+- Remaining lane after Sprint 41 starts: Sprint 41 through Sprint 48.
 
 ## Sprint 40: Import and Transfer Fixture Library
 

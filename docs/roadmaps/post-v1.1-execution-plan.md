@@ -10,25 +10,23 @@ This plan turns the remaining post-v1.1 polish lane into a maintainer-operable s
 
 ## Current Lane
 
-- Completed baseline: Sprint 36 through Sprint 39 retired the first notarized-release, release-recovery, attachment-preview diagnostics, and import-review accessibility gaps.
-- Current entry point: Sprint 40 is the active import-and-transfer fixture-library slice.
-- Remaining lane after Sprint 40 starts: Sprint 40 through Sprint 48.
+- Completed baseline: Sprint 36 through Sprint 40 retired the first notarized-release, release-recovery, attachment-preview diagnostics, import-review accessibility gaps, and public transfer-fixture groundwork.
+- Current entry point: Sprint 41 is the active release-evidence-ledger and rollback-drill slice.
+- Remaining lane after Sprint 41 starts: Sprint 41 through Sprint 48.
 
 ## Immediate Sprint Plan
 
-- Sprint 40 turns the reviewed import and transfer paths into maintained public reproduction assets with:
-  - a Rust-owned fixture generator
-  - a smoke command for round-trip, attachment-conflict, and repair flows
-  - provenance and refresh docs for community contributors
-- Sprint 41 through Sprint 43 should treat Sprint 40's public fixtures as evidence inputs:
-  - release evidence and rollback drills should reference the same reproducible transfer cases
-  - scale/performance gates should include large conflict queues and attachment-review responsiveness
-  - the maintainer handoff pack should point back to the fixture library and accessibility notes instead of private chat history
-- Deferred from Sprint 40 on purpose:
-  - checked-in opaque SQLite or ZIP fixture blobs as the primary source of truth
-  - new runtime merge behavior
-  - backend review cursors or sessions
-  - generic shell/file-path convenience APIs
+- Sprint 41 turns the release and recovery path into explicit evidence with:
+  - a repo-owned `release-evidence-ledger.json` written from the verified publish directory
+  - a rollback drill doc that points at the exact staged and published artifacts maintainers should inspect
+  - explicit mapping between staged manifests, flattened publish assets, and upload steps
+- Sprint 42 through Sprint 43 should build on Sprint 41's evidence contract:
+  - scale/performance gates should record their thresholds with the same evidence-first posture
+  - the maintainer handoff pack should link to the release ledger and rollback drill instead of private release memory
+- Deferred from Sprint 41 on purpose:
+  - new signing models
+  - new release distribution channels
+  - opaque external release notes or operator logs that are not reproducible from repo-owned artifacts
 
 ## Execution Waves
 
@@ -101,7 +99,7 @@ Every remaining post-v1.1 sprint should close only when all of the following are
 - Sprint 38 should leave behind clearer preview boundary docs plus focused preview classification tests.
 - Sprint 39 should leave behind keyboard traversal notes and focused accessibility regression coverage.
 - Sprint 40 should leave behind sanitized fixtures plus a maintainer smoke script entrypoint.
-- Sprint 41 should leave behind a structured release evidence ledger and rollback drill doc.
+- Sprint 41 should leave behind a structured release evidence ledger, rollback drill doc, and evidence pointers linked to verified publish assets.
 - Sprint 42 should leave behind repeatable scale fixtures, thresholds, and validation commands.
 - Sprint 43 should leave behind a consolidated maintainer handoff pack linked from `README.md`.
 - Sprint 44 should leave behind a documented redacted support-bundle contract and sample output.

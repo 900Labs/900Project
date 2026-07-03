@@ -31,6 +31,7 @@ test("prepareReleasePublishDirectory rebuilds the publish directory from staged 
     assert.equal(result.updaterEnabled, true);
     assert.equal(fs.existsSync(path.join(assetDirectory, "release-index.json")), true);
     assert.equal(fs.existsSync(path.join(assetDirectory, "latest.json")), true);
+    assert.equal(fs.existsSync(path.join(assetDirectory, "release-evidence-ledger.json")), true);
   });
 });
 
@@ -108,6 +109,10 @@ test("publishReleaseAssets creates a missing draft release and uploads verified 
     assert.equal(calls[2][1][1], "upload");
     assert.equal(calls[2][1][2], fixture.releaseTag);
     assert.equal(calls[2][1].includes(path.join(assetDirectory, "release-index.json")), true);
+    assert.equal(
+      calls[2][1].includes(path.join(assetDirectory, "release-evidence-ledger.json")),
+      true
+    );
   });
 });
 

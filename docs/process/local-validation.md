@@ -53,7 +53,7 @@ The default script path runs:
 - `./node_modules/.bin/svelte-check --tsconfig ./tsconfig.json`
 - `./node_modules/.bin/eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js scripts/release/*.js`
 - `./node_modules/.bin/vitest run`
-- `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-publish-assets.test.js`
+- `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js`
 - `./node_modules/.bin/vite build`
 - `cargo fmt --check --manifest-path src-tauri/Cargo.toml`
 - `cargo check --manifest-path src-tauri/Cargo.toml`
@@ -71,7 +71,7 @@ With `VERIFY_FRONTEND_RUNNER=npm-exec`, the frontend half uses:
 - `npm exec -- svelte-check --tsconfig ./tsconfig.json`
 - `npm exec -- eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js scripts/release/*.js`
 - `npm exec -- vitest run`
-- `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-publish-assets.test.js`
+- `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js`
 - `npm exec -- vite build`
 
 ## Transfer Fixture Validation
@@ -91,6 +91,21 @@ cargo run --manifest-path src-tauri/Cargo.toml --bin transfer-fixtures -- smoke
 ```
 
 The generated artifacts land in `artifacts/transfer-fixtures/` and are intentionally not committed.
+
+## Release Evidence Validation
+
+Sprint 41 adds a repo-owned release evidence ledger:
+
+```bash
+pnpm run release:ledger -- \
+  --downloads-root release-downloads \
+  --asset-directory release-publish \
+  --release-tag v0.1.0 \
+  --repo 900Labs/900Project \
+  --sign-updater true
+```
+
+In normal release recovery flows, `pnpm run release:publish:assets ...` rewrites the same `release-publish/release-evidence-ledger.json` automatically after verification.
 
 ## Rust Validation Notes
 
@@ -146,7 +161,7 @@ find node_modules -flags +dataless -print0 | xargs -0 brctl download
 Before merging a sprint branch:
 
 1. Run the baseline verification script.
-2. Run any sprint-specific checks introduced by the sprint, such as `pnpm run fixtures:transfer:smoke` for Sprint 40.
+2. Run any sprint-specific checks introduced by the sprint, such as `pnpm run fixtures:transfer:smoke` for Sprint 40 or `pnpm run release:ledger ...` for Sprint 41 release drill work.
 3. Update the relevant docs.
 4. Add new learnings to `LEARNINGS.md`.
 5. Record any validation exceptions explicitly in the sprint notes.
