@@ -14,8 +14,8 @@ This plan turns the remaining post-v1.1 polish lane into a maintainer-operable s
 - Sprint 43 then consolidated those architecture, validation, release, rollback, and issue-triage entrypoints into the maintainer handoff pack.
 - Sprint 44 then added the public-safe support bundle and diagnostics contract on top of that maintainer baseline.
 - Sprint 53 then locked the maintainer evidence map, artifact names, and active-sprint status together.
-- Current entry point: Sprint 59 is the active review-dossier slice.
-- Remaining ordered continuation after Sprint 59: none in the committed lane.
+- Current entry point: Sprint 60 is the active lane-reset and additional-scope planning slice.
+- Remaining ordered continuation after Sprint 60: Sprint 61 through Sprint 66.
 
 ## Immediate Sprint Plan
 
@@ -70,6 +70,10 @@ This plan turns the remaining post-v1.1 polish lane into a maintainer-operable s
 - Sprint 55 now continues that wave with:
   - one repo-owned contributor validation sandbox that maps public-safe proof commands onto exact evidence paths and maintainer-only stop boundaries
   - explicit provenance notes for synthetic damage cases so contributors know which evidence is generated and which evidence is copied from the drill
+- Sprint 56 through Sprint 59 then closed the prior continuation wave with:
+  - long-lived-workspace stewardship guidance
+  - machine-readable validation receipts and fixture provenance ownership
+  - one public-safe review dossier for cross-surface maintainer handoff
 
 ## Additional Scope Continuation
 
@@ -93,26 +97,25 @@ After Sprint 43 closes the core polish lane, the remaining additional scopes sho
 
 For the detailed continuation plan, see [Post-v1.1 additional scope plan](post-v1.1-additional-scope-plan.md).
 
-## Active Continuation After Sprint 53
+## Active Post-Polish Additional Scope Lane
 
-The active continuation lane now stays focused on contributor-safe validation boundaries and durability stewardship on top of the now-stable recovery replay surface:
+Sprint 59 is complete. The evidence-first continuation wave from Sprint 53 through Sprint 59 is now complete. Sprint 60 opens the next ordered lane with three goals:
 
-- Sprint 55: contributor validation sandbox
-  - keep a smallest-useful public contribution lane separate from maintainer-only release work
-- Sprint 56: durability stewardship guide
-  - turn recovery drill outputs into long-lived-workspace retention and restore-verification guidance
+- close stale active-sprint status markers immediately after a committed continuation sprint merges
+- add direct regression coverage for maintainer-facing shell surfaces before treating them as stable public contracts
+- reopen only the explicit product and platform gaps that the architecture docs already name as bounded follow-on work
 
-Sprint 59 is now active; no later continuation sprint is committed yet.
+The committed additional-scope lane now runs as:
 
-## Final Continuation Slice
+- Sprint 60: post-polish lane reset and additional-scope planning
+- Sprint 61: maintainer-surface frontend regression coverage
+- Sprint 62: macOS release variant expansion
+- Sprint 63: work calendars and capacity profiles
+- Sprint 64: budget actuals and expense tracking
+- Sprint 65: pointer drag/drop and dependency visuals
+- Sprint 66: print-ready PDF layout system
 
-After Sprint 59 lands, treat this continuation lane as complete until a new evidence-first follow-on scope is explicitly planned.
-
-Rationale:
-
-- validation receipts already landed first so later fixture or dossier work can point at one machine-readable record of what was run
-- fixture provenance landed before dossier composition so the larger handoff pack now reuses a documented artifact ownership map
-- the dossier pack should stay last because it depends on the narrower issue-kit, recovery, release-witness, compatibility, and performance evidence contracts already being stable
+After Sprint 60 lands, continue through Sprint 61 through Sprint 66 before treating this ordered lane as complete.
 
 ## Execution Waves
 

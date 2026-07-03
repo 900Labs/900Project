@@ -11,8 +11,11 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 - Sprint 54 is merged.
 - Sprint 55 is merged.
 - Sprint 56 is merged.
-- Sprint 59 is the active slice.
-- Remaining ordered continuation after Sprint 59: none in the committed lane.
+- Sprint 57 is merged.
+- Sprint 58 is merged.
+- Sprint 59 is merged.
+- Sprint 60 is the active slice.
+- Remaining ordered continuation after Sprint 60: Sprint 61 through Sprint 66.
 
 ## Sprint 40: Import and Transfer Fixture Library
 
@@ -166,7 +169,9 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
   - maintainer-only credentialed release work
   - contributor workflows that depend on private chat history
 
-## Sprint 53: Evidence Freshness Guard
+## Historical Continuation Reference
+
+### Sprint 53: Evidence Freshness Guard
 
 - Primary artifacts:
   - one repo-owned drift checker for maintainer docs and expected artifact paths
@@ -177,11 +182,7 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
   - generic doc-site generation
   - network-backed artifact discovery
 
-## Active Continuation Map
-
-Sprint 59 is now the active lane and closes the current continuation plan.
-
-## Sprint 54: Recovery Incident Fixture Pack
+### Sprint 54: Recovery Incident Fixture Pack
 
 - Primary artifacts:
   - sanitized recovery-state fixtures for recoverable, blocked, and manual-intervention cases
@@ -192,7 +193,7 @@ Sprint 59 is now the active lane and closes the current continuation plan.
   - private user workspace snapshots
   - new repair actions
 
-## Sprint 55: Contributor Validation Sandbox
+### Sprint 55: Contributor Validation Sandbox
 
 - Primary artifacts:
   - one smallest-useful contributor validation lane for fixtures, evidence refreshes, and docs
@@ -203,7 +204,7 @@ Sprint 59 is now the active lane and closes the current continuation plan.
   - signing, notarization, or publish-state workflows
   - hidden maintainer rituals
 
-## Sprint 56: Durability Stewardship Guide
+### Sprint 56: Durability Stewardship Guide
 
 - Primary artifacts:
   - backup rotation and restore-verification guidance grounded in repo-owned recovery evidence
@@ -213,8 +214,6 @@ Sprint 59 is now the active lane and closes the current continuation plan.
 - Out of scope:
   - cloud backup features
   - speculative sync architecture
-
-## Final Continuation Slice
 
 ### Sprint 59: Public Review Dossier Pack
 
@@ -231,3 +230,91 @@ Sprint 59 is now the active lane and closes the current continuation plan.
 - Out of scope:
   - private data packaging
   - new runtime authority
+
+## Active Additional-Scope Map
+
+Sprint 59 is complete. Sprint 60 now opens the next ordered additional-scope lane.
+
+## Sprint 60: Post-Polish Lane Reset And Additional-Scope Planning
+
+- Primary artifacts:
+  - refreshed roadmap status markers and maintainer continuity docs
+  - centralized active-sprint continuity tokens in the evidence-freshness guard
+  - a committed Sprint 61 through Sprint 66 lane in the additional-scope plan
+- Validation anchor:
+  - the evidence-freshness guard should fail if docs drift back to Sprint 59 as the active slice or lose the ordered continuation after Sprint 60
+- Out of scope:
+  - new runtime product behavior
+  - ad hoc future-scope notes that are not tied back to the ordered lane
+
+## Sprint 61: Maintainer-Surface Frontend Regression Coverage
+
+- Primary artifacts:
+  - dedicated frontend tests for support-bundle, integrity-audit, and maintainer handoff surfaces
+  - minimal helper extraction needed to keep those flows testable
+  - validation docs that name the focused coverage instead of relying only on broad shell smoke
+- Validation anchor:
+  - maintainer-facing shell surfaces should have targeted regression coverage, not only general `svelte-check` and build coverage
+- Out of scope:
+  - full browser automation for every maintainer route
+  - backend authority changes
+
+## Sprint 62: macOS Release Variant Expansion
+
+- Primary artifacts:
+  - explicit additional macOS release variant contract
+  - updated publish verification and witness packaging for the new variant
+  - release docs and evidence paths that make the variant auditable
+- Validation anchor:
+  - maintainers should be able to prove which macOS variant was staged, verified, and published from repo-owned artifacts alone
+- Out of scope:
+  - unverified ad hoc artifact renaming
+  - secret-bearing local signing shortcuts
+
+## Sprint 63: Work Calendars And Capacity Profiles
+
+- Primary artifacts:
+  - portable work-calendar and capacity-profile schema
+  - updated reporting and calendar projections
+  - export/import and docs coverage for the new time-model contract
+- Validation anchor:
+  - report artifacts should make working-day assumptions explicit and reproducible from local data
+- Out of scope:
+  - cloud scheduling dependencies
+  - hidden locale- or machine-specific calendar rules
+
+## Sprint 64: Budget Actuals And Expense Tracking
+
+- Primary artifacts:
+  - local expense-entry contract
+  - budget actuals and variance reporting
+  - CSV/PDF/export/import coverage for actual-versus-plan evidence
+- Validation anchor:
+  - budget math should stay integer-exact and portable across backup, bundle, and reporting paths
+- Out of scope:
+  - accounting integrations
+  - floating-point budget math
+
+## Sprint 65: Pointer Drag/Drop And Dependency Visuals
+
+- Primary artifacts:
+  - optional pointer drag/drop for Kanban
+  - clearer dependency rendering and interaction cues in Gantt
+  - accessibility notes that preserve keyboard-first fallback
+- Validation anchor:
+  - pointer ergonomics should reuse the same deterministic ordering and dependency contracts already enforced by the backend
+- Out of scope:
+  - pointer-only workflows
+  - second-path task mutation APIs
+
+## Sprint 66: Print-Ready PDF Layout System
+
+- Primary artifacts:
+  - richer Rust PDF layout engine and print theme tokens
+  - multi-surface document pack expectations
+  - sample output and docs for the expanded offline PDF contract
+- Validation anchor:
+  - PDF output should become more presentation-ready without introducing WebView printing or platform-specific rendering drift
+- Out of scope:
+  - browser printing
+  - network-required export

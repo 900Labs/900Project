@@ -11,9 +11,11 @@ This plan turns the remaining extension lane after Sprint 43 into an execution-r
 - Sprint 54 is complete.
 - Sprint 55 is complete.
 - Sprint 56 is complete.
+- Sprint 57 is complete.
 - Sprint 58 is complete.
-- Sprint 59 is the active continuation slice.
-- Remaining ordered continuation after Sprint 59: none in the committed lane.
+- Sprint 59 is complete.
+- Sprint 60 is the active continuation slice.
+- Remaining ordered continuation after Sprint 60: Sprint 61 through Sprint 66.
 
 ## Entry Assumptions
 
@@ -205,14 +207,133 @@ These sprints stay downstream of the issue-kit lane and should reuse the repo-ow
 - Review gate:
   - a new contributor can add or update one public fixture or maintainer-safe validation path using repo docs alone, without relying on private chat history or maintainer-specific machine state
 
-## Active Continuation Beyond Sprint 52
+## Post-Sprint-59 Additional Scope Lane
 
-Sprint 50 through Sprint 58 now form the proven continuation baseline. Sprint 59 is the active bounded continuation slice that composes the current public-safe validation, provenance, issue-kit, recovery, release, compatibility, and performance evidence surface into one reviewer-ready dossier.
+Sprint 50 through Sprint 59 now form the proven continuation baseline. Sprint 60 is the active first additional-scope slice after that lane, and the ordered continuation now runs through Sprint 66.
 
-## Final Continuation Slice
+### Wave E: Lane Reset And Maintainer-Surface Coverage
 
-- Sprint 59 active now:
-  - compose the larger async reviewer dossier only after receipts and provenance are both stable
+- Sprint 60: post-polish lane reset and additional-scope planning
+- Sprint 61: maintainer-surface frontend regression coverage
+
+Rationale:
+
+- Sprint 60 lands first because the repo should not carry stale active-sprint markers into the next additional-scope wave.
+- Sprint 61 follows immediately because several maintainer-facing shell flows are still documented as relying mostly on broad typecheck/build coverage.
+
+### Wave F: Release Platform Breadth
+
+- Sprint 62: macOS release variant expansion
+
+Rationale:
+
+- The release docs already call out the current arm64-only macOS automation as a bounded follow-on gap. It should become explicit before later product-depth work widens platform expectations.
+
+### Wave G: Explicit Product-Contract Gaps
+
+- Sprint 63: work calendars and capacity profiles
+- Sprint 64: budget actuals and expense tracking
+- Sprint 65: pointer drag/drop and dependency visuals
+- Sprint 66: print-ready PDF layout system
+
+Rationale:
+
+- These four slices address explicit “not yet modeled” product limits already named in the reporting, budget, task-board, Gantt, and PDF architecture docs.
+- Sequencing them after Sprint 62 keeps release-surface drift contained before the next product-facing lane begins.
+
+## Sprint 60: Post-Polish Lane Reset And Additional-Scope Planning
+
+- Primary outputs:
+  - refreshed README, roadmap, maintainer continuity docs, and active sprint note
+  - centralized active-sprint continuity tokens in the evidence-freshness guard
+  - one committed Sprint 61 through Sprint 66 plan instead of scattered follow-on notes
+- Required inputs:
+  - Sprint 59 closeout note
+  - current roadmap set
+  - evidence-freshness guard
+- Review gate:
+  - the repo no longer advertises Sprint 59 as active outside historical sprint notes
+  - docs and the drift checker agree on the active sprint and remaining ordered continuation
+
+## Sprint 61: Maintainer-Surface Frontend Regression Coverage
+
+- Primary outputs:
+  - dedicated frontend regression coverage for support-bundle export, workspace-integrity audit, and issue-kit or review-dossier affordances
+  - any minimal helper extraction required to keep those flows testable
+  - validation docs that name the focused coverage clearly
+- Required inputs:
+  - Sprint 44 support-bundle route
+  - Sprint 45 integrity-audit shell surface
+  - Sprint 49 issue-kit and Sprint 59 review-dossier shell affordances
+- Review gate:
+  - maintainer-facing shell flows no longer rely only on global typecheck/build coverage to claim stability
+
+## Sprint 62: macOS Release Variant Expansion
+
+- Primary outputs:
+  - an explicit additional macOS release variant contract
+  - publish verification and witness-pack support for that variant
+  - release docs that explain the maintained naming, staging, and validation rules
+- Required inputs:
+  - current release workflow and publish verifier
+  - Sprint 50 release witness contract
+  - current macOS notarization and signing notes
+- Review gate:
+  - maintainers can stage and verify the additional macOS artifact path without ad hoc artifact surgery or ambiguous naming
+
+## Sprint 63: Work Calendars And Capacity Profiles
+
+- Primary outputs:
+  - workspace-local work-calendar and capacity-profile contract
+  - reporting and calendar logic that uses the new portable schedule assumptions
+  - export/import and docs coverage for the new model
+- Required inputs:
+  - Sprint 10 reporting and calendar surfaces
+  - Sprint 5 time-entry foundation
+  - existing recurring and date-based task fields
+- Review gate:
+  - maintainers can explain exactly which non-working days and capacity rules the reports used from local data alone
+
+## Sprint 64: Budget Actuals And Expense Tracking
+
+- Primary outputs:
+  - local expense-entry model
+  - project, category, and donor-linked actual-versus-plan reporting
+  - portable CSV/PDF/export/import coverage for actuals
+- Required inputs:
+  - Sprint 9 budget planning model
+  - Sprint 10 reporting/export surfaces
+  - current donor-linked allocation semantics
+- Review gate:
+  - budget math remains integer-exact and portable through bundle transfer and offline reporting
+
+## Sprint 65: Pointer Drag/Drop And Dependency Visuals
+
+- Primary outputs:
+  - optional pointer drag/drop for Kanban on top of the current keyboard flow
+  - richer dependency rendering and direct-manipulation cues in the Gantt surface
+  - focused regression and accessibility notes
+- Required inputs:
+  - Sprint 3 ordering model
+  - Sprint 8 dependency authoring and interactive Gantt contract
+  - Sprint 39 accessibility baseline
+- Review gate:
+  - pointer ergonomics do not replace the existing accessible baseline or create a second backend mutation model
+
+## Sprint 66: Print-Ready PDF Layout System
+
+- Primary outputs:
+  - a richer Rust PDF layout system for lists, boards, timelines, and report packs
+  - shared print theme and pagination rules
+  - updated docs and sample artifacts for the expanded offline PDF contract
+- Required inputs:
+  - Sprint 5 Rust PDF exporter
+  - current report and export surfaces
+  - Sprint 59 review-dossier and Sprint 50 witness-pack evidence expectations for PDF handoff
+- Review gate:
+  - PDF output becomes materially closer to the original print-ready goal without introducing WebView printing or network dependence
+
+## Historical Continuation Reference
 
 ### Sprint 53: Evidence Freshness Guard
 
@@ -267,7 +388,7 @@ Sprint 50 through Sprint 58 now form the proven continuation baseline. Sprint 59
 - Review gate:
   - maintainers can answer long-lived-workspace durability questions from repo docs and generated evidence instead of private shell notes
 
-## Active Sprint 59
+## Completed Continuation Closeout
 
 ### Sprint 59: Public Review Dossier Pack
 

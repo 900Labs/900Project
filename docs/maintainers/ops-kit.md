@@ -86,4 +86,4 @@ Treat support artifacts as routing aids, not as a substitute for the owning docs
 
 ## Next Lane
 
-Sprint 59 is the last committed continuation slice in the current roadmap. After it lands, treat the continuation lane as complete and plan any new follow-on scope explicitly in [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md) instead of inventing ad hoc maintainer rituals.
+Sprint 60 is the first committed slice in the current post-polish additional-scope lane. Keep the remaining ordered continuation explicit in [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md) instead of inventing ad hoc maintainer rituals.

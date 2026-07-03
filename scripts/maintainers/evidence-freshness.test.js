@@ -154,11 +154,11 @@ test("guard fails when the recovery incident fixture package script drifts", () 
   );
 });
 
-test("guard fails when README keeps the old active sprint status", () => {
+test("guard fails when README keeps the previous sprint as active", () => {
   const inputs = cloneInputs(loadEvidenceFreshnessInputs({ repoRoot: process.cwd() }));
   inputs.fileTextByPath["README.md"] = inputs.fileTextByPath["README.md"].replace(
-    "Sprint 59 is the active slice.",
-    "Sprint 58 is the active slice."
+    "Sprint 60 is the active slice.",
+    "Sprint 59 is the active slice."
   );
 
   const result = runEvidenceFreshnessGuard({ inputs });
@@ -169,18 +169,18 @@ test("guard fails when README keeps the old active sprint status", () => {
       (check) =>
         check.id === "continuation-status-surface" &&
         check.status === "failed" &&
-        /Sprint 59 is the active slice/.test(check.message)
+        /Sprint 60 is the active slice/.test(check.message)
     )
   );
 });
 
-test("guard fails when the execution plan reverts the continuation wording to after Sprint 58", () => {
+test("guard fails when the execution plan reverts the remaining ordered continuation", () => {
   const inputs = cloneInputs(loadEvidenceFreshnessInputs({ repoRoot: process.cwd() }));
   inputs.fileTextByPath["docs/roadmaps/post-v1.1-execution-plan.md"] = inputs.fileTextByPath[
     "docs/roadmaps/post-v1.1-execution-plan.md"
   ].replace(
-    "Remaining ordered continuation after Sprint 59: none in the committed lane.",
-    "Remaining ordered continuation after Sprint 58: Sprint 59."
+    "Remaining ordered continuation after Sprint 60: Sprint 61 through Sprint 66.",
+    "Remaining ordered continuation after Sprint 59: none in the committed lane."
   );
 
   const result = runEvidenceFreshnessGuard({ inputs });
@@ -191,7 +191,7 @@ test("guard fails when the execution plan reverts the continuation wording to af
       (check) =>
         check.id === "continuation-status-surface" &&
         check.status === "failed" &&
-        /after Sprint 59/.test(check.message)
+        /Sprint 61 through Sprint 66/.test(check.message)
     )
   );
 });

@@ -4,7 +4,7 @@ The v1.1 product scope is already broad. Additional scope should now tighten rev
 
 For execution order, sprint gates, and maintainer handoff rules, see [Post-v1.1 execution plan](post-v1.1-execution-plan.md). For execution-ready deliverables by sprint, see the [Post-v1.1 implementation map](post-v1.1-implementation-map.md).
 
-Current status: Sprint 58 is complete, Sprint 59 is the active final post-v1.1 continuation slice, and no further ordered continuation is committed after it.
+Current status: Sprint 59 is complete. Sprint 60 is the active first post-polish additional-scope slice. Remaining ordered continuation after Sprint 60: Sprint 61 through Sprint 66.
 
 ## Guardrails
 
@@ -168,9 +168,9 @@ These additional scopes continue the same philosophy after Sprint 43: make suppo
 - Keep the output public-safe and grounded in the repo-owned evidence already built across Sprint 40 through Sprint 51.
 - End the current post-polish lane with one contributor path that does not require private chat history or maintainer-specific shell rituals.
 
-## Active Continuation And Lane Closeout
+## Completed Continuation And Ordered Additional Scope Lane
 
-These scopes stay intentionally narrower than the product-build sprints that came before them. Sprint 59 is the active continuation slice, and this committed follow-on lane ends after it unless a new evidence-first scope is planned explicitly.
+These scopes stay intentionally narrower than the product-build sprints that came before them. Sprint 59 closed the prior evidence-first continuation lane, and Sprint 60 now opens the next ordered additional-scope lane without reopening the offline-first architecture.
 
 ### Recommended Start Order
 
@@ -178,7 +178,7 @@ These scopes stay intentionally narrower than the product-build sprints that cam
 - Sprint 55 landed next so contributor-safe validation boundaries point at the real evidence map and recovery fixtures rather than an intermediate draft.
 - Sprint 56 landed to lock long-lived-workspace stewardship against the finished recovery, compatibility, and contributor-validation evidence owners.
 - Sprint 58 landed first so the public fixture and generated evidence surface now has one explicit ownership map before dossier composition depends on it.
-- Sprint 59 is active now because dossier composition should stay last and depend on the narrower receipt, provenance, issue-kit, recovery, release-witness, compatibility, and performance contracts already being stable.
+- Sprint 59 landed last because dossier composition depended on the narrower receipt, provenance, issue-kit, recovery, release-witness, compatibility, and performance contracts already being stable.
 
 ### Sprint 53: Evidence Freshness Guard
 
@@ -204,23 +204,51 @@ These scopes stay intentionally narrower than the product-build sprints that cam
 - Keep the output evidence-first and local-first. This is a stewardship contract for long-lived offline workspaces, not a cloud backup feature.
 - Target use case: community maintainers can give durable operational guidance for long-lived workspaces without inventing policy ad hoc.
 
-## Active Sprint 59
+## Active Sprint 60 And Ordered Additional Scope Lane
 
-Sprint 59 is now the active continuation slice. After it lands, treat this committed continuation lane as complete until a new evidence-first follow-on scope is explicitly planned:
+Sprint 60 is now the active post-polish additional-scope slice. Remaining ordered continuation after Sprint 60: Sprint 61 through Sprint 66.
 
-### Sprint 58: Fixture Provenance Ledger
+### Sprint 60: Post-Polish Lane Reset And Additional-Scope Planning
 
-- Add one repo-owned ledger for public fixtures and generated evidence that records owner command, synthetic-versus-copied provenance, refresh cadence, and safe retention expectations.
-- Register the concrete maintained families first: transfer fixtures, performance gates, compatibility matrix, recovery drill outputs, recovery incident fixtures, release evidence, release witness outputs, and validation receipts.
-- Keep the ledger narrow and repo-native. It should explain the fixture surface already in the repo, not become a generic asset manager.
-- Target use case: future contributors can refresh, replace, or retire public fixtures without guessing which artifact is authoritative.
+- Close the stale Sprint 59 active markers across `README.md`, the roadmap set, maintainer continuity docs, and the evidence-freshness guard.
+- Centralize the active-sprint continuity tokens so future lane changes do not require hunting hard-coded sprint numbers across the drift checker.
+- Commit the next ordered additional-scope lane in repo docs so future work stays explicit for community maintainers instead of slipping back into scattered follow-on notes.
 
-### Sprint 59: Public Review Dossier Pack
+### Sprint 61: Maintainer-Surface Frontend Regression Coverage
 
-- Add one repo-owned handoff pack that composes issue-kit, recovery-incident, release-witness, compatibility, and performance pointers into one public-safe dossier when a change or bug crosses multiple evidence surfaces.
-- Require the dossier to report exactly which evidence families were copied, which were linked by path, and which were missing, including validation receipts when review claims depend on them.
-- Keep copied-versus-missing inputs explicit and refuse private workspace content by default.
-- Target use case: async reviewer handoff stays deterministic when one bug spans release, recovery, and fixture evidence at the same time.
+- Add dedicated frontend regression coverage for the support-bundle export path, workspace-integrity audit panel, and issue-kit or review-dossier maintainer affordances that currently rely mostly on general typecheck/build coverage.
+- Keep the work shell-local and route-driven. This is about proving current maintainer UX contracts, not adding browser-only infrastructure or widening backend authority.
+- Target use case: maintainer-facing shell surfaces become testable public contracts instead of "covered indirectly" flows.
+
+### Sprint 62: macOS Release Variant Expansion
+
+- Add an explicit additional macOS release variant contract so Intel-specific or universal macOS distribution is handled deliberately rather than hidden behind the current `macos-15` arm64 path.
+- Update publish verification, release witness packaging, and release docs so maintainers can reason about the extra macOS artifact family without ad hoc naming rules.
+- Target use case: the release lane can support the next macOS distribution requirement without weakening the current verification discipline.
+
+### Sprint 63: Work Calendars And Capacity Profiles
+
+- Add workspace-local working-calendar, holiday, and capacity-profile rules so reporting, calendar, and utilization views can move past the current fixed weekday and 28-day assumptions.
+- Keep the model local-first and exportable. Future sync should inherit an explicit portable calendar contract instead of a hidden desktop-only assumption.
+- Target use case: offline teams can model real working time without cloud scheduling infrastructure.
+
+### Sprint 64: Budget Actuals And Expense Tracking
+
+- Extend the current planning-only budget model with local expense entries, project and category actuals, donor-linked utilization, and variance reporting.
+- Keep monetary math integer-exact and portable through export/import, CSV, and PDF handoff surfaces.
+- Target use case: NGOs and contractors can compare planned versus actual spend without leaving the offline workspace.
+
+### Sprint 65: Pointer Drag/Drop And Dependency Visuals
+
+- Add optional pointer drag/drop for Kanban on top of the current keyboard-first workflow and improve dependency visuals in the Gantt surface without changing the underlying task and dependency contracts.
+- Keep accessible keyboard flows as the baseline. Pointer ergonomics should layer on top of the reviewed ordering and dependency model, not replace it.
+- Target use case: teams get faster direct-manipulation planning while keeping the deterministic backend history model intact.
+
+### Sprint 66: Print-Ready PDF Layout System
+
+- Upgrade the current summary-oriented Rust PDF output into a more presentation-ready offline document system for task lists, boards, timelines, and reporting packs.
+- Keep rendering Rust-owned and deterministic across platforms; do not backslide into WebView printing or network-dependent export.
+- Target use case: the repo can meet the "print-ready workflows" product promise more completely without breaking the current offline contract.
 
 ## Execution Checkpoints
 
