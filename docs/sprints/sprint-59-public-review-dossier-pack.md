@@ -24,6 +24,7 @@ Sprint 59 turns the now-stable issue-kit, validation-receipt, provenance-ledger,
 Focused validation should include:
 
 - `node --test scripts/maintainers/review-dossier-pack.test.js`
+- `npm run maintainer:review:dossier -- --validation-receipt artifacts/validation-receipts/closeout.json --provenance-ledger artifacts/fixture-provenance-ledger/report.json --fixture-family compatibility-matrix --output-dir artifacts/review-dossier`
 - `npm run maintainer:evidence:freshness`
 - `npm run maintainer:rotation:drill`
 - `git diff --check`
@@ -31,8 +32,29 @@ Focused validation should include:
 Broader closeout validation should include:
 
 - `./scripts/verify-local.sh`
+  - passes with the existing five self-closing `<iframe />` Svelte warnings in `src/App.svelte`
 
-Add PR and post-merge CI results here before merge closeout, including any external-state exceptions if GitHub blocks jobs before runner startup.
+Validation completed on the healthy clone with:
+
+- `node --test scripts/maintainers/review-dossier-pack.test.js scripts/maintainers/evidence-freshness.test.js scripts/maintainers/rotation-drill.test.js`
+- `npm run --silent maintainer:evidence:freshness`
+- `npm run --silent maintainer:rotation:drill`
+- `npm run --silent maintainer:validation:receipt -- --profile closeout --output-path artifacts/validation-receipts/closeout.json`
+- `npm run --silent maintainer:provenance:ledger`
+- `npm run --silent maintainer:review:dossier -- --validation-receipt artifacts/validation-receipts/closeout.json --provenance-ledger artifacts/fixture-provenance-ledger/report.json --fixture-family compatibility-matrix --output-dir artifacts/review-dossier`
+- `CARGO_TARGET_DIR=/private/tmp/900project-sprint59-cargo ./scripts/verify-local.sh`
+- `git diff --check`
+
+PR and CI closeout:
+
+- PR: `#58` (`codex/sprint-59-public-review-dossier-pack`)
+- local branch commit: `47671c53a331d94ab041cf780df9f9577a84d575`
+- PR run: `28659926832`
+  - `Rust` failed in about 3 seconds before runner startup
+  - `Frontend` failed in about 3 seconds before runner startup
+  - `Tauri Smoke` was skipped
+  - GitHub annotation on both failed checks: `The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings`
+- closeout interpretation: local validation is the authoritative Sprint 59 proof surface; the PR CI failure is the same external-state billing blocker already seen on earlier continuation sprints, not a repo regression
 
 ## Contract Delivered
 
