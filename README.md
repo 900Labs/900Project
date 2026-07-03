@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository is in active delivery and has completed the Sprint 41 release-evidence-ledger and rollback-drill slice. Sprint 42 is the active post-v1.1 polish target. The current product slice includes:
+The repository is in active delivery and has completed the Sprint 42 scale-and-performance-gates slice. Sprint 43 is the active post-v1.1 polish target. The current product slice includes:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -71,6 +71,7 @@ The repository is in active delivery and has completed the Sprint 41 release-evi
 54. A repo-owned transfer fixture library with a Rust generator, maintainer smoke entrypoint, and public round-trip, attachment-conflict, and stale-attachment repair scenarios that materialize on demand into `artifacts/transfer-fixtures/`.
 55. A repo-owned release evidence ledger that maps staged release manifests, verified publish assets, rollback drill pointers, and supporting transfer-fixture evidence into `release-publish/release-evidence-ledger.json`.
 56. A repo-owned performance gate harness that materializes ignored scale fixtures under `artifacts/performance-gates/` and writes a machine-readable `report.json` covering large workspace reads, large import-conflict generation, bounded attachment preview latency, and offline PDF/CSV/bundle exports.
+57. A maintainer-handoff documentation lane in progress, with Sprint 43 consolidating architecture, validation, release, and triage entrypoints for open-source takeover.
 
 ## Core Decisions Already Locked
 
@@ -123,6 +124,8 @@ The repository is in active delivery and has completed the Sprint 41 release-evi
 - [Local validation notes](docs/process/local-validation.md)
 - [Performance gate process notes](docs/process/performance-gates.md)
 - [Transfer fixture process notes](docs/process/transfer-fixtures.md)
+- [Maintainer handoff pack](docs/maintainers/handoff-pack.md)
+- [Maintainer issue triage guide](docs/maintainers/issue-triage.md)
 - [Release process](docs/process/release.md)
 - [Release rollback drill](docs/process/release-rollback-drill.md)
 - [Sprint workflow](docs/process/sprint-workflow.md)
@@ -167,13 +170,14 @@ The repository is in active delivery and has completed the Sprint 41 release-evi
 - [Sprint 40 implementation notes](docs/sprints/sprint-40-import-and-transfer-fixture-library.md)
 - [Sprint 41 implementation notes](docs/sprints/sprint-41-release-evidence-ledger-and-rollback-drill.md)
 - [Sprint 42 implementation notes](docs/sprints/sprint-42-scale-performance-gates.md)
+- [Sprint 43 implementation notes](docs/sprints/sprint-43-open-source-maintainer-handoff-pack.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
 
 ## Near-Term Milestones
 
-- Post-v1.1 polish now has an explicit roadmap, execution plan, implementation map, and additional-scope continuation plan in `docs/roadmaps/`, covering the completed Sprint 36 through Sprint 41 release, attachment, accessibility, transfer-fixture, and release-evidence slices plus the active Sprint 42 through Sprint 48 queue for performance gates, maintainer handoff, supportability, compatibility, security-boundary regression, and maintainer rotation.
+- Post-v1.1 polish now has an explicit roadmap, execution plan, implementation map, and additional-scope continuation plan in `docs/roadmaps/`, covering the completed Sprint 36 through Sprint 42 release, attachment, accessibility, transfer-fixture, release-evidence, and performance-gate slices plus the active Sprint 43 through Sprint 48 queue for maintainer handoff, supportability, compatibility, security-boundary regression, and maintainer rotation.
 
 ## Delivery Workflow
 

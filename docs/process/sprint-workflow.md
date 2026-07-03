@@ -2,6 +2,8 @@
 
 This repo uses a strict sprint branch workflow so community maintainers can understand the project state without relying on chat history or private context.
 
+When it exists for the current repo state, start with the maintainer handoff pack at `docs/maintainers/handoff-pack.md` before diving into individual architecture, process, or sprint docs.
+
 ## Required Flow
 
 1. Start from `main`.

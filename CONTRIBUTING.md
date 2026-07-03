@@ -12,7 +12,7 @@
 
 ## Workflow
 
-1. Read the relevant docs in `docs/architecture/` and `docs/adr/`.
+1. Start with `docs/maintainers/handoff-pack.md`, then read the relevant docs in `docs/architecture/` and `docs/adr/`.
 2. Read `LEARNINGS.md` before starting work on a sprint.
 3. Make small, coherent changes with tests where practical.
 4. Keep behavior-level and contributor-facing documentation aligned with code changes.
@@ -42,6 +42,8 @@ The project should always be understandable to incoming community maintainers wi
 - Desktop shell: Tauri v2.
 - Database layer: SQLite with SQLCipher support.
 - Baseline sprint verification command: `./scripts/verify-local.sh`
+- Maintainer handoff pack: `docs/maintainers/handoff-pack.md`
+- Issue triage guide: `docs/maintainers/issue-triage.md`
 - Local validation notes: `docs/process/local-validation.md`
 - Release workflow notes: `docs/process/release.md`
 
@@ -76,6 +78,8 @@ When filing or fixing an issue, note whether it affects:
 - Windows/Linux/macOS parity
 - Localization or RTL support
 
-## Early Bootstrap Note
+Start issue routing from `docs/maintainers/issue-triage.md` so evidence collection stays aligned with repo-owned fixtures, scripts, and release artifacts.
 
-The repo is currently in bootstrap. During this phase, favor foundational correctness and explicit contracts over feature breadth.
+## Current Maintenance Note
+
+The repo is in active post-v1.1 polish, not bootstrap. Favor reproducible maintainer handoff, explicit evidence paths, and documented operational boundaries over adding convenience behavior that widens the architecture or trust surface.

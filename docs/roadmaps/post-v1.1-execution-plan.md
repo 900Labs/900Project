@@ -10,19 +10,23 @@ This plan turns the remaining post-v1.1 polish lane into a maintainer-operable s
 
 ## Current Lane
 
-- Completed baseline: Sprint 36 through Sprint 41 retired the first notarized-release, release-recovery, attachment-preview diagnostics, import-review accessibility gaps, public transfer-fixture groundwork, and release-evidence-ledger groundwork.
-- Current entry point: Sprint 42 is the active scale-and-performance-gates slice.
-- Remaining lane after Sprint 42 starts: Sprint 42 through Sprint 48.
+- Completed baseline: Sprint 36 through Sprint 42 retired the first notarized-release, release-recovery, attachment-preview diagnostics, import-review accessibility gaps, public transfer-fixture groundwork, release-evidence-ledger groundwork, and scale/performance evidence groundwork.
+- Current entry point: Sprint 43 is the active open-source-maintainer-handoff slice.
+- Remaining lane after Sprint 43 starts: Sprint 43 through Sprint 48.
 
 ## Immediate Sprint Plan
 
-- Sprint 41 turned the release and recovery path into explicit evidence with:
+- Sprint 42 turned scale and performance claims into explicit evidence with:
+  - repo-owned fixture refresh and gate-run commands
+  - a machine-readable performance report under `artifacts/performance-gates/report.json`
+  - documented thresholds and exception handling for contributor reruns
+- Sprint 43 should now consolidate that evidence path with the broader maintainer docs surface:
+  - link architecture, validation, release, rollback, fixture, and performance entrypoints from one public handoff pack
+  - add issue-triage guidance that tells a fresh maintainer where to start and what evidence to collect before escalating
+- Sprint 41 remains the release and recovery evidence input with:
   - a repo-owned `release-evidence-ledger.json` written from the verified publish directory
   - a rollback drill doc that points at the exact staged and published artifacts maintainers should inspect
   - explicit mapping between staged manifests, flattened publish assets, and upload steps
-- Sprint 42 through Sprint 43 build on Sprint 41's evidence contract:
-  - scale/performance gates should record their thresholds with the same evidence-first posture
-  - the maintainer handoff pack should link to the release ledger and rollback drill instead of private release memory
 - Deferred from Sprint 41 on purpose:
   - new signing models
   - new release distribution channels

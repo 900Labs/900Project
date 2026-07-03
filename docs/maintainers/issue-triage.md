@@ -1,0 +1,42 @@
+# Issue Triage Guide
+
+Use this guide when a fresh maintainer needs to decide whether a report is a local-environment problem, a documented limitation, or a repo issue that needs a reproducible follow-up.
+
+## Triage Rules
+
+- Reproduce with the narrowest repo-owned command that matches the symptom.
+- Prefer public fixtures, generated reports, and script output over screenshots or memory.
+- Keep issue evidence scrubbed of workspace content, attachment blobs, secrets, and maintainer-local absolute paths.
+- Stop once you have enough evidence to route the problem. Do not keep widening the investigation without a clearer hypothesis.
+
+## Symptom Playbooks
+
+| Symptom | First docs or scripts | Evidence to collect | Stop and open a repo issue when |
+| --- | --- | --- | --- |
+| Baseline validation fails or stalls | [Local validation](../process/local-validation.md), `./scripts/verify-local.sh` | Exact command, whether default/local-bin/`VERIFY_FRONTEND_RUNNER=npm-exec` path was used, failing step name, stderr text, and whether the behavior reproduces outside the Codex desktop environment | The same repo-owned step fails cleanly on a healthy machine or in CI, or a new failure mode is not already explained by the local-validation doc |
+| Import/export or attachment-review regression | [Transfer fixtures](../process/transfer-fixtures.md), `pnpm run fixtures:transfer:smoke` | Fixture case name, `artifacts/transfer-fixtures/catalog.json` entry, failing smoke step, expected vs actual counts or preview behavior, and related sprint note if known | A public fixture reproduces the regression, or the existing fixture library cannot represent a real bug without manual private data |
+| Large-workspace or export performance regression | [Performance gates](../process/performance-gates.md), `npm run performance:gates:run` | `artifacts/performance-gates/report.json`, gate category, threshold crossed, actual timing/bytes, machine note if unusually constrained | The report crosses a documented threshold on a healthy maintainer machine, or a new scale-sensitive path lacks any gate coverage |
+| Release verification or publish-asset mismatch | [Release process](../process/release.md), `npm run release:verify:publish -- ...`, `npm run release:publish:assets -- ...` | Release tag, variant affected, manifest mismatch or checksum error, whether the issue is staged-artifact, updater-manifest, or upload-path specific, and `release-publish/release-evidence-ledger.json` | The verified publish path fails with a reproducible asset or manifest mismatch that is not caused by missing credentials or an intentionally partial recovery run |
+| Release recovery question after one bad artifact or interrupted publish | [Release rollback drill](../process/release-rollback-drill.md) | Which rollback path you chose, whether `release-downloads/` and `release-publish/` are intact, and what changed after the rerun | The documented rollback paths cannot recover a reproducible case without undocumented manual surgery |
+| Import-review handoff or reviewed-selection confusion | [Sprint 35](../sprints/sprint-35-import-review-handoff-export.md), [Backup, export, import, and merge](../architecture/backup-export-import-and-merge.md) | Whether the issue is shell summary, exported JSON, or retry-payload alignment; the reviewed conflict identifiers involved; and the expected vs actual selected-action summary | The exported handoff artifact or visible summary diverges from the retry payload derived from the same selection state |
+| Preview/open/reveal behavior differs by file type or locale | [Attachments and globalization](../architecture/attachments-and-globalization.md) | Attachment type, action attempted, fallback reason shown, locale if relevant, and whether the issue occurs on local preview, incoming preview, or open/reveal commands | The fallback reason is incorrect, missing, or regressed for a supported path, or the docs no longer describe the current boundary |
+| CI, PR, or merge-guard workflow confusion | [Sprint workflow](../process/sprint-workflow.md), `./scripts/merge-sprint-pr.sh <pr-number>` | Branch name, PR number, workflow URL, failing job/check name, and whether the problem is CI logic vs external service state | The documented PR or post-merge flow cannot be completed without undocumented branch or workflow steps |
+
+## Evidence Checklist
+
+Before filing a repo issue, try to include:
+
+- exact command(s) run
+- doc or sprint note already consulted
+- fixture or artifact path when applicable
+- expected behavior
+- actual behavior
+- whether the result reproduces in CI, a normal terminal, or only one environment
+
+## When Not To File Yet
+
+- The problem is already a documented environment limitation in [Local validation](../process/local-validation.md) and you have not checked a healthier runner.
+- The failure is caused by missing external credentials or permissions for release/notarization/publish work.
+- The report depends on private workspace data and no public fixture or sanitized reproduction exists yet.
+
+In those cases, record the blocked condition and either switch to a healthier validation path or create the missing sanitized reproduction first.
