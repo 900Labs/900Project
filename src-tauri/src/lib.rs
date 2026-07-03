@@ -4,6 +4,7 @@ mod device;
 mod error;
 pub mod fixture_library;
 mod models;
+pub mod performance_harness;
 mod state;
 mod updater;
 

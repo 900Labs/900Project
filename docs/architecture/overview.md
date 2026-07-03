@@ -33,6 +33,7 @@ The application follows a three-layer desktop architecture:
 - PDF export is part of the core product, not a stretch goal.
 - Windows, Linux, and macOS are all supported.
 - Performance and installer size targets are product requirements.
+- Post-v1.1 scale claims should stay anchored in repo-owned fixture and report paths rather than ad hoc maintainer benchmarks.
 
 ## Key Build Risks to Retire Early
 

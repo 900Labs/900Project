@@ -1,0 +1,120 @@
+# Post-v1.1 Additional Scope Plan
+
+This plan turns the remaining extension lane after Sprint 43 into an execution-ready continuation track for community maintainers. The roadmap already names the scopes. This file focuses on dependencies, boundaries, and what each slice must leave behind so the work remains operable in public.
+
+## Entry Assumptions
+
+- Sprint 40 transfer fixtures remain the public reproduction baseline.
+- Sprint 41 release evidence remains the source of truth for release and rollback claims.
+- Sprint 42 performance gates become the source of truth for scale claims.
+- Sprint 43 should consolidate those artifacts into a maintainer handoff pack before the continuation lane starts.
+
+## Continuation Waves
+
+### Wave A: Supportability and Workspace Health
+
+- Sprint 44: safe support bundle and diagnostics
+- Sprint 45: workspace integrity audit and repair drill
+
+Rationale:
+
+- Support artifacts come first so future issue reports can point to deterministic evidence instead of screenshots or private machine context.
+- Integrity audit follows support export because the support bundle should be able to point at audit output and repair recommendations without copying live workspace content by default.
+
+### Wave B: Compatibility and Trust Boundaries
+
+- Sprint 46: schema evolution and compatibility matrix
+- Sprint 47: capability and secret-boundary regression pack
+
+Rationale:
+
+- Compatibility fixtures should land before the boundary pack so maintainers can separate historical-data regressions from permission or secret-scope regressions.
+- Boundary regression should validate the expanded maintainer tooling surface introduced in Sprint 44 through Sprint 46, not just the original app runtime.
+
+### Wave C: Maintainer Continuity
+
+- Sprint 48: maintainer rotation drill and ops kit
+
+Rationale:
+
+- The rotation drill is only meaningful after the repo has public support artifacts, health checks, compatibility evidence, and boundary regression commands.
+
+## Sprint Cards
+
+### Sprint 44: Safe Support Bundle and Diagnostics
+
+- Primary outputs:
+  - backend-owned redacted support-bundle generator
+  - explicit include/exclude contract
+  - safe sample output and public-issue guidance
+- Required inputs:
+  - release evidence ledger
+  - transfer-fixture docs
+  - performance-gate report contract
+- Review gate:
+  - deterministic output from the same input state
+  - no workspace rows, attachment blobs, or generic filesystem browsing added by convenience
+
+### Sprint 45: Workspace Integrity Audit and Repair Drill
+
+- Primary outputs:
+  - read-only integrity audit entrypoint
+  - finding taxonomy for report-only versus repairable issues
+  - maintainer repair drill with explicit no-auto-heal boundaries
+- Required inputs:
+  - support-bundle contract from Sprint 44
+  - existing graph and attachment integrity rules
+- Review gate:
+  - backend tests prove which findings block confidence, which are report-only, and which can be repaired deterministically
+
+### Sprint 46: Schema Evolution and Compatibility Matrix
+
+- Primary outputs:
+  - fixture-backed historical workspace and `.900proj` compatibility checks
+  - supported-upgrade policy
+  - explicit unsupported downgrade notes
+- Required inputs:
+  - transfer-fixture generation pattern from Sprint 40
+  - integrity-audit semantics from Sprint 45
+- Review gate:
+  - contributors can change migrations or import/export logic and rerun one repo-owned compatibility path to see what support policy they are changing
+
+### Sprint 47: Capability and Secret-Boundary Regression Pack
+
+- Primary outputs:
+  - repeatable checks for Tauri capability scope, updater-disabled variants, release-secret confinement, and absence of generic shell/file-path escapes
+  - linked architecture and release notes for each maintained boundary
+- Required inputs:
+  - support tooling from Sprint 44 through Sprint 46
+  - current release and updater workflows
+- Review gate:
+  - CI or local maintainer output makes boundary widening obvious without requiring a prose-only audit
+
+### Sprint 48: Maintainer Rotation Drill and Ops Kit
+
+- Primary outputs:
+  - repo-only maintainer drill
+  - consolidated issue-intake, fixture-selection, validation, rollback, and support-interpretation kit
+  - refreshed roadmap pointer for the next work lane
+- Required inputs:
+  - Sprint 43 handoff pack
+  - support bundle, integrity audit, compatibility matrix, and boundary pack
+- Review gate:
+  - a fresh maintainer can complete the drill using only repo docs, scripts, and public fixtures
+
+## Cross-Scope Rules
+
+- Keep new diagnostic or repair power backend-owned. Do not widen the shell into a generic filesystem tool just because maintainers want convenience.
+- Prefer fixture-backed or machine-readable evidence over checklist prose whenever a claim can drift.
+- Add or update `LEARNINGS.md`, sprint notes, and the relevant process docs in the same sprint that changes the maintainer contract.
+- Treat every new continuation-scope artifact as public-release-safe by default.
+
+## Exit Condition
+
+The continuation lane is complete only when a new maintainer can:
+
+- collect safe diagnostic evidence,
+- assess workspace integrity,
+- verify historical compatibility,
+- confirm security and release boundaries, and
+- take over routine operations without private chat history.

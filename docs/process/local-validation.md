@@ -92,6 +92,36 @@ cargo run --manifest-path src-tauri/Cargo.toml --bin transfer-fixtures -- smoke
 
 The generated artifacts land in `artifacts/transfer-fixtures/` and are intentionally not committed.
 
+## Performance Gate Validation
+
+Sprint 42 adds a repo-owned performance harness with explicit fixture refresh and gate-run commands:
+
+```bash
+npm run performance:gates:refresh
+npm run performance:gates:run
+```
+
+The direct Rust fallback is:
+
+```bash
+cargo run --manifest-path src-tauri/Cargo.toml --bin performance-gates -- refresh --force
+cargo run --manifest-path src-tauri/Cargo.toml --bin performance-gates -- run
+```
+
+The harness writes ignored artifacts under `artifacts/performance-gates/`:
+
+- `catalog.json`
+  - fixture inventory and scenario metadata
+- `report.json`
+  - machine-readable pass/fail output with actual timings and threshold values
+- generated fixture directories for:
+  - `workspace-scale`
+  - `import-conflict-scale`
+  - `attachment-preview-scale`
+  - `export-scale`
+
+These gates are intentionally not part of the baseline `./scripts/verify-local.sh` contract yet. They are heavier than routine sprint closeout checks and should stay opt-in until maintainers decide they belong in a broader local or CI budget.
+
 ## Release Evidence Validation
 
 Sprint 41 adds a repo-owned release evidence ledger:
@@ -161,7 +191,7 @@ find node_modules -flags +dataless -print0 | xargs -0 brctl download
 Before merging a sprint branch:
 
 1. Run the baseline verification script.
-2. Run any sprint-specific checks introduced by the sprint, such as `pnpm run fixtures:transfer:smoke` for Sprint 40 or `pnpm run release:ledger ...` for Sprint 41 release drill work.
+2. Run any sprint-specific checks introduced by the sprint, such as `pnpm run fixtures:transfer:smoke` for Sprint 40, `pnpm run release:ledger ...` for Sprint 41 release drill work, or `npm run performance:gates:refresh` plus `npm run performance:gates:run` for Sprint 42.
 3. Update the relevant docs.
 4. Add new learnings to `LEARNINGS.md`.
 5. Record any validation exceptions explicitly in the sprint notes.
