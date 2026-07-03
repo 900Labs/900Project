@@ -296,3 +296,11 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Release evidence should be generated from the same verified `release-downloads/` and `release-publish/` trees that feed publication. If the ledger is assembled from separate notes or ad hoc shell output, it will drift from the actual release payload.
 - Keep rollback drill pointers machine-readable and close to the publish artifacts. Writing `release-publish/release-evidence-ledger.json` alongside `release-index.json` and optional `latest.json` makes handoff and recovery materially easier than burying the same information only in prose docs.
 - Supporting evidence can be optional without becoming vague. For Sprint 41, transfer-fixture evidence is recorded as either a real catalog pointer or an explicit regenerate-command list, so the ledger still tells the next maintainer how to recreate the missing proof.
+
+## Sprint 42 Scale and Performance Gates
+
+- Keep performance claims fixture-driven and machine-readable. A reusable report with explicit thresholds is more valuable than one maintainer's benchmark notes or screenshots.
+- Performance gates should stay out of the baseline `./scripts/verify-local.sh` path until they are proven cheap enough for routine closeout. Heavy evidence gates belong in explicit maintainer commands first.
+- Attachment preview performance checks should reuse the existing bounded preview path instead of widening preview rules just to make a benchmark look better.
+- Be precise about what is being measured. The Sprint 42 harness currently proves backend-owned workspace, import-conflict, preview, and export paths; it does not claim to measure full renderer paint or interaction smoothness.
+- If local disk pressure makes Cargo rebuilds fail during performance-gate or verifier runs, rerun with a reused `CARGO_TARGET_DIR` instead of treating the harness as broken. On this machine the package script passed cleanly once it reused the populated Sprint 42 target directory.

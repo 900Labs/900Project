@@ -10,23 +10,39 @@ This plan turns the remaining post-v1.1 polish lane into a maintainer-operable s
 
 ## Current Lane
 
-- Completed baseline: Sprint 36 through Sprint 40 retired the first notarized-release, release-recovery, attachment-preview diagnostics, import-review accessibility gaps, and public transfer-fixture groundwork.
-- Current entry point: Sprint 41 is the active release-evidence-ledger and rollback-drill slice.
-- Remaining lane after Sprint 41 starts: Sprint 41 through Sprint 48.
+- Completed baseline: Sprint 36 through Sprint 41 retired the first notarized-release, release-recovery, attachment-preview diagnostics, import-review accessibility gaps, public transfer-fixture groundwork, and release-evidence-ledger groundwork.
+- Current entry point: Sprint 42 is the active scale-and-performance-gates slice.
+- Remaining lane after Sprint 42 starts: Sprint 42 through Sprint 48.
 
 ## Immediate Sprint Plan
 
-- Sprint 41 turns the release and recovery path into explicit evidence with:
+- Sprint 41 turned the release and recovery path into explicit evidence with:
   - a repo-owned `release-evidence-ledger.json` written from the verified publish directory
   - a rollback drill doc that points at the exact staged and published artifacts maintainers should inspect
   - explicit mapping between staged manifests, flattened publish assets, and upload steps
-- Sprint 42 through Sprint 43 should build on Sprint 41's evidence contract:
+- Sprint 42 through Sprint 43 build on Sprint 41's evidence contract:
   - scale/performance gates should record their thresholds with the same evidence-first posture
   - the maintainer handoff pack should link to the release ledger and rollback drill instead of private release memory
 - Deferred from Sprint 41 on purpose:
   - new signing models
   - new release distribution channels
   - opaque external release notes or operator logs that are not reproducible from repo-owned artifacts
+
+## Additional Scope Continuation
+
+After Sprint 43 closes the core polish lane, the remaining additional scopes should run as one explicit continuation track rather than a loose wishlist:
+
+- Sprint 44 through Sprint 45: supportability and workspace-health tooling
+  - ship a redacted support-bundle contract first
+  - then add a read-only integrity audit plus narrowly scoped repair drill semantics
+- Sprint 46 through Sprint 47: compatibility and boundary regression
+  - fixture-backed version-compatibility checks should land before boundary-regression automation so the repo can distinguish historical-load regressions from trust-boundary regressions
+  - capability and secret-boundary checks should validate the maintenance tooling added in Sprint 44 through Sprint 46, not just the original app shell
+- Sprint 48: maintainer rotation drill and ops kit
+  - this should consume the handoff pack, support bundle, integrity audit, compatibility fixtures, and boundary checks as inputs
+  - do not treat Sprint 48 as a doc-only recap; it should prove a fresh maintainer can operate the repo from repo-owned materials alone
+
+For the detailed continuation plan, see [Post-v1.1 additional scope plan](post-v1.1-additional-scope-plan.md).
 
 ## Execution Waves
 
