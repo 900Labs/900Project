@@ -59,6 +59,10 @@ Validation completed on the healthy clone with:
 - `npm run --silent maintainer:evidence:freshness`
 - `git diff --check`
 
+Reviewer follow-up after PR creation fixed one merge-blocking UI drift:
+
+- the initial `buildCalendarMonth(...)` construction in `src/App.svelte` now uses the same persisted work-calendar source as the reactive rebuild path, so first render and subsequent updates both honor the Sprint 63 schedule contract
+
 ## PR And CI Closeout
 
 - PR: `#62` (`codex/sprint-63-work-calendars-and-capacity-profiles`)

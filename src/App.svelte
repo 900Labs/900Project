@@ -437,13 +437,19 @@
     ganttZoom,
     currentLocale,
   );
+  let currentProjectSchedule: ProjectScheduleSummary | null = null;
+  function currentCalendarWorkCalendar() {
+    return currentProjectSchedule
+      ? currentProjectSchedule.work_calendar
+      : null;
+  }
   let calendarModel = buildCalendarMonth(
     [],
     [],
     [],
     taskFilters,
     calendarMonthAnchor,
-    null,
+    currentCalendarWorkCalendar(),
     currentLocale,
   );
   let calendarWeekdayLabels = buildCalendarWeekdayLabels(currentLocale);
@@ -456,7 +462,6 @@
   let latestBurnupScope = 0;
   let latestBurnupCompleted = 0;
   let importReviewFocusRequestId = 0;
-  let currentProjectSchedule: ProjectScheduleSummary | null = null;
 
   $: selectedProject =
     projects.find((project) => project.id === selectedProjectId) ?? null;
@@ -531,7 +536,7 @@
     teamMembers,
     taskFilters,
     calendarMonthAnchor,
-    currentProjectSchedule?.work_calendar ?? null,
+    currentCalendarWorkCalendar(),
     currentLocale,
   );
   $: calendarWeekdayLabels = buildCalendarWeekdayLabels(currentLocale);
