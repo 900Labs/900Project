@@ -4,7 +4,7 @@ The v1.1 product scope is already broad. Additional scope should now tighten rev
 
 For execution order, sprint gates, and maintainer handoff rules, see [Post-v1.1 execution plan](post-v1.1-execution-plan.md). For execution-ready deliverables by sprint, see the [Post-v1.1 implementation map](post-v1.1-implementation-map.md).
 
-Current status: Sprint 51 is complete, Sprint 52 is the active post-v1.1 polish closeout slice, and Sprint 53 through Sprint 56 remain candidate continuation work.
+Current status: Sprint 52 is complete, Sprint 53 is the active post-v1.1 continuation slice, and Sprint 54 through Sprint 56 remain the candidate continuation work.
 
 ## Guardrails
 
@@ -168,13 +168,13 @@ These additional scopes continue the same philosophy after Sprint 43: make suppo
 - Keep the output public-safe and grounded in the repo-owned evidence already built across Sprint 40 through Sprint 51.
 - End the current post-polish lane with one contributor path that does not require private chat history or maintainer-specific shell rituals.
 
-## Candidate Continuation After Sprint 52
+## Active Continuation And Candidate Follow-On
 
-These scopes stay intentionally narrower than the product-build sprints that came before them. They are candidate continuation slices for after Sprint 52, not a reopened architecture lane.
+These scopes stay intentionally narrower than the product-build sprints that came before them. Sprint 53 is the active continuation slice; Sprint 54 through Sprint 56 remain the candidate follow-on work after it.
 
 ### Recommended Start Order
 
-- Start with Sprint 53 so maintainer docs and machine-readable artifact paths fail together before any new candidate artifacts are added on top.
+- Sprint 53 is active first so maintainer docs and machine-readable artifact paths fail together before any new candidate artifacts are added on top.
 - Follow with Sprint 54 so recovery-state fixtures are derived from the already stabilized Sprint 51 drill surface instead of from drifting prose.
 - Then run Sprint 55 so contributor-safe validation boundaries point at the real evidence map and recovery fixtures rather than an intermediate draft.
 - Close with Sprint 56 so stewardship guidance cites the finished recovery drill, incident fixtures, and contributor-safe validation lane instead of predicting them.

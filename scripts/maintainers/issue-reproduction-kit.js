@@ -32,7 +32,7 @@ const MANAGED_OUTPUT_RELATIVE_PATHS = Object.freeze([
   path.join("evidence", "artifacts", "compatibility-matrix")
 ]);
 
-const PUBLIC_SAFE_REPO_EVIDENCE = Object.freeze([
+export const PUBLIC_SAFE_REPO_EVIDENCE = Object.freeze([
   {
     id: "release_evidence_ledger",
     category: "release-evidence",

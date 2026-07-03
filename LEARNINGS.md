@@ -376,3 +376,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - If a new contributor contract is part of the active lane, update the baseline verifier, local-validation docs, maintainer handoff docs, and roadmap status in the same branch. Otherwise the repo claims a contributor-safe path exists while the normal closeout surface still misses it.
 - When the committed lane is closing, make the next candidate wave explicit in the same branch. Future maintainers should inherit an ordered Sprint 53 through Sprint 56 plan instead of a vague "more post-polish work later" note.
 - If a checker claims to own a documented command surface, enforce the exact manifest command strings, not just the script names. Otherwise a renamed or drifted npm entrypoint can stay green while the docs quietly become wrong.
+
+## Sprint 53 Evidence Freshness Guard
+
+- When maintainer tooling starts spanning docs, scripts, and generated evidence paths, add one repo-owned drift checker instead of relying on manual review. For Sprint 53 that means `npm run maintainer:evidence:freshness` plus focused Node coverage against the live repo texts.
+- A maintainer evidence checker is more durable when it reuses script-owned constants and implementation-side source tokens for artifact names, rather than creating a second doc-only copy of the same filenames.
+- Active-sprint status in `README.md`, roadmap docs, and the sprint note is part of the maintainer contract once community takeover is a goal. Let those references drift-fail in the same checker instead of treating them as optional prose cleanup.

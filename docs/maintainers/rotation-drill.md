@@ -12,6 +12,8 @@ npm run maintainer:rotation:drill
 
 That command checks that the current maintainer docs, commands, and scenario routing surface still exist together.
 
+When a branch changes maintainer docs or artifact names, run `npm run maintainer:evidence:freshness` before trusting the drill output. The drill proves the route still exists; the evidence-freshness guard proves the route still points at the right filenames and active sprint context.
+
 ## Drill Sequence
 
 ### 1. Baseline Validation Route
@@ -104,5 +106,6 @@ The rotation drill is successful only when a maintainer can:
 ## Notes
 
 - `npm run maintainer:rotation:drill` is the repo-owned surface check for this drill.
+- `npm run maintainer:evidence:freshness` should be rerun whenever the maintainer docs or evidence paths change.
 - The drill intentionally routes through `./scripts/verify-local.sh`, `npm run maintainer:issue-kit`, `npm run maintainer:recovery:drill`, `npm run fixtures:transfer:smoke`, `npm run compatibility:matrix:run`, `npm run release:boundary`, `npm run release:witness`, `npm run release:verify:publish`, and `./scripts/merge-sprint-pr.sh`.
 - Use [Maintainer ops kit](ops-kit.md) as the symptom-first quick reference during the drill.

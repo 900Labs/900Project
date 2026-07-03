@@ -87,8 +87,8 @@ test("runContributorStarterCheck returns a machine-readable failure report", () 
   inputs.textByPath["docs/process/local-validation.md"] = inputs.textByPath[
     "docs/process/local-validation.md"
   ].replaceAll(
-    "or `npm run contributor:starter:check` for Sprint 52",
-    "or `npm run missing:starter:check` for Sprint 52"
+    "`npm run contributor:starter:check` for Sprint 52",
+    "`npm run missing:starter:check` for Sprint 52"
   );
 
   const result = runContributorStarterCheck({ inputs });

@@ -13,8 +13,8 @@ This plan turns the remaining post-v1.1 polish lane into a maintainer-operable s
 - Completed baseline: Sprint 36 through Sprint 42 retired the first notarized-release, release-recovery, attachment-preview diagnostics, import-review accessibility gaps, public transfer-fixture groundwork, release-evidence-ledger groundwork, and scale/performance evidence groundwork.
 - Sprint 43 then consolidated those architecture, validation, release, rollback, and issue-triage entrypoints into the maintainer handoff pack.
 - Sprint 44 then added the public-safe support bundle and diagnostics contract on top of that maintainer baseline.
-- Current entry point: Sprint 52 is the active contributor-starter closeout slice.
-- Remaining committed lane: Sprint 52 only.
+- Current entry point: Sprint 53 is the active evidence-freshness slice.
+- Remaining active lane: Sprint 53 only.
 
 ## Immediate Sprint Plan
 
@@ -58,9 +58,12 @@ This plan turns the remaining post-v1.1 polish lane into a maintainer-operable s
 - Sprint 51 now proves recovery-path composition with:
   - one repo-owned drill that chains backup, import, integrity audit, compatibility validation, and explicit repair boundaries
   - explicit drill artifacts that classify recoverable versus blocked cases
-- Sprint 52 now closes the lane with:
+- Sprint 52 closes the committed closeout lane with:
   - one contributor starter path for public fixtures, validation entrypoints, and maintainer-safe handoff rules
   - explicit stop-and-ask guardrails for contributors before local authority widens
+- Sprint 53 now starts the continuation wave with:
+  - one repo-owned checker for maintainer docs, artifact names, and active-sprint status
+  - explicit reuse of script-owned issue-kit and release-witness filenames instead of a second doc-only copy
 
 ## Additional Scope Continuation
 
@@ -84,12 +87,10 @@ After Sprint 43 closes the core polish lane, the remaining additional scopes sho
 
 For the detailed continuation plan, see [Post-v1.1 additional scope plan](post-v1.1-additional-scope-plan.md).
 
-## Candidate Continuation After Sprint 52
+## Candidate Continuation After Sprint 53
 
-Once Sprint 52 lands cleanly, the next candidate wave should stay focused on evidence drift, replayable recovery states, and contributor-safe validation boundaries:
+Once Sprint 53 lands cleanly, the next candidate wave should stay focused on replayable recovery states, contributor-safe validation boundaries, and durability stewardship:
 
-- Sprint 53: evidence freshness guard
-  - ensure maintainer docs and expected artifact outputs fail together when contracts drift
 - Sprint 54: recovery incident fixture pack
   - reuse the recovery drill to publish replayable recoverable, blocked, and manual-intervention cases
 - Sprint 55: contributor validation sandbox
@@ -97,14 +98,13 @@ Once Sprint 52 lands cleanly, the next candidate wave should stay focused on evi
 - Sprint 56: durability stewardship guide
   - turn recovery drill outputs into long-lived-workspace retention and restore-verification guidance
 
-Recommended order after Sprint 52:
+Recommended order after Sprint 53:
 
-1. Sprint 53 to lock the evidence map and catch doc drift first.
-2. Sprint 54 to publish replayable recovery states against that stable evidence surface.
-3. Sprint 55 to expose a smallest-useful contributor validation lane against the stabilized fixture and evidence map.
-4. Sprint 56 to turn the proven recovery and validation contracts into durable stewardship guidance.
+1. Sprint 54 to publish replayable recovery states against the stabilized evidence surface.
+2. Sprint 55 to expose a smallest-useful contributor validation lane against the stabilized fixture and evidence map.
+3. Sprint 56 to turn the proven recovery and validation contracts into durable stewardship guidance.
 
-These scopes remain candidate work until Sprint 52 proves the current continuation lane is stable.
+These scopes remain candidate work until Sprint 53 proves the current continuation lane is stable.
 
 ## Execution Waves
 
@@ -206,3 +206,4 @@ Every remaining post-v1.1 sprint should close only when all of the following are
 - Sprint 50 should leave behind one repo-owned release witness command, a deterministic witness manifest, and maintainer docs that distinguish local copied evidence from optional external release state.
 - Sprint 51 should leave behind one recovery-and-durability drill plus explicit recoverable-versus-blocked artifact output.
 - Sprint 52 should leave behind one contributor starter lane with first-contribution rules tied to repo-owned scripts, fixtures, and handoff artifacts.
+- Sprint 53 should leave behind one maintainer evidence checker that locks README, roadmap, handoff, validation, issue-kit, release-witness, and recovery-drill references to the repo-owned command surface.
