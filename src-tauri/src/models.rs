@@ -175,6 +175,42 @@ pub struct CalendarEventSummary {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct ProjectWorkCalendarSummary {
+    pub id: Option<String>,
+    pub project_id: String,
+    pub name: String,
+    pub working_weekdays: Vec<u8>,
+    pub holiday_dates: Vec<String>,
+    pub default_daily_capacity_minutes: i64,
+    pub is_default: bool,
+    pub created_at: Option<i64>,
+    pub updated_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ProjectCapacityProfileSummary {
+    pub id: String,
+    pub project_id: String,
+    pub member_id: String,
+    pub member_name: Option<String>,
+    pub daily_capacity_minutes: i64,
+    pub notes: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ProjectScheduleSummary {
+    pub project_id: String,
+    pub work_calendar: ProjectWorkCalendarSummary,
+    pub capacity_profiles: Vec<ProjectCapacityProfileSummary>,
+    pub utilization_window_start: String,
+    pub utilization_window_end: String,
+    pub working_day_count: i64,
+    pub window_holiday_dates: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct ProjectReportSnapshot {
     pub project_id: String,
     pub project_name: String,
@@ -188,6 +224,7 @@ pub struct ProjectReportSnapshot {
     pub burnup: Vec<BurnupPoint>,
     pub velocity: Vec<VelocityBucket>,
     pub utilization: Vec<UtilizationSummary>,
+    pub schedule: ProjectScheduleSummary,
     pub calendar_events: Vec<CalendarEventSummary>,
     pub whatsapp_share_text: String,
 }
@@ -334,6 +371,29 @@ pub struct TeamMemberCreateRequest {
     pub email: Option<String>,
     pub role: Option<String>,
     pub avatar_color: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ProjectWorkCalendarUpsertRequest {
+    pub project_id: String,
+    pub name: String,
+    pub working_weekdays: Vec<u8>,
+    pub holiday_dates: Vec<String>,
+    pub default_daily_capacity_minutes: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ProjectCapacityProfileUpsertRequest {
+    pub project_id: String,
+    pub member_id: String,
+    pub daily_capacity_minutes: i64,
+    pub notes: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ProjectCapacityProfileDeleteRequest {
+    pub project_id: String,
+    pub member_id: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -856,6 +916,39 @@ pub struct BudgetAllocationRecord {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectWorkCalendarRecord {
+    pub id: String,
+    pub project_id: String,
+    pub name: String,
+    pub working_weekdays_json: String,
+    pub holiday_dates_json: String,
+    pub default_daily_capacity_minutes: i64,
+    pub device_id: String,
+    pub version: i64,
+    pub deleted_at: Option<i64>,
+    pub created_by: Option<String>,
+    pub updated_by: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectCapacityProfileRecord {
+    pub id: String,
+    pub project_id: String,
+    pub member_id: String,
+    pub daily_capacity_minutes: i64,
+    pub notes: Option<String>,
+    pub device_id: String,
+    pub version: i64,
+    pub deleted_at: Option<i64>,
+    pub created_by: Option<String>,
+    pub updated_by: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TaskDependencyRecord {
     pub id: String,
     pub predecessor_id: String,
@@ -965,6 +1058,10 @@ pub struct ProjectBundlePayload {
     pub project: ProjectRecord,
     pub team_members: Vec<TeamMemberRecord>,
     pub tasks: Vec<TaskRecord>,
+    #[serde(default)]
+    pub project_work_calendars: Vec<ProjectWorkCalendarRecord>,
+    #[serde(default)]
+    pub project_capacity_profiles: Vec<ProjectCapacityProfileRecord>,
     #[serde(default)]
     pub budget_categories: Vec<BudgetCategoryRecord>,
     #[serde(default)]

@@ -22,6 +22,7 @@
     deleteBudgetCategory,
     deleteAttachment,
     deleteTaskDependency,
+    deleteProjectCapacityProfile,
     deleteLabel,
     deleteMilestone,
     deleteProject,
@@ -72,7 +73,9 @@
     updateAttachment,
     updateProject,
     updateTask,
+    upsertProjectCapacityProfile,
     upsertAppSetting,
+    upsertProjectWorkCalendar,
     workspaceIntegrityAudit,
     workspaceOverview,
     workspaceStatus,
@@ -184,6 +187,12 @@
     upcomingCalendarEvents,
   } from "./lib/reporting";
   import { describeRecurringRule } from "./lib/recurrence";
+  import {
+    formatCapacityMinutes,
+    formatWorkingWeekdayLabels,
+    parseHolidayDateList,
+    serializeHolidayDates,
+  } from "./lib/schedule";
   import { updaterCanCheck } from "./lib/updater";
   import type { UpdaterPhase } from "./lib/updater";
   import type {
@@ -205,6 +214,7 @@
     ImportProjectBundleResult,
     ProjectDashboard,
     ProjectReportSnapshot,
+    ProjectScheduleSummary,
     ProjectSummary,
     ProjectTemplateSummary,
     RecurringTaskRuleSummary,
@@ -282,6 +292,12 @@
   let budgetAllocationDonorName = "";
   let budgetAllocationAmount = "";
   let budgetAllocationNotes = "";
+  let projectWorkCalendarName = "";
+  let projectWorkCalendarCapacityMinutes = "480";
+  let projectWorkCalendarHolidayText = "";
+  let projectWorkCalendarWeekdays = [0, 1, 2, 3, 4];
+  let projectCapacityMinutesByMember: Record<string, string> = {};
+  let projectCapacityNotesByMember: Record<string, string> = {};
 
   let taskTitle = "";
   let taskDescription = "";
@@ -421,12 +437,19 @@
     ganttZoom,
     currentLocale,
   );
+  let currentProjectSchedule: ProjectScheduleSummary | null = null;
+  function currentCalendarWorkCalendar() {
+    return currentProjectSchedule
+      ? currentProjectSchedule.work_calendar
+      : null;
+  }
   let calendarModel = buildCalendarMonth(
     [],
     [],
     [],
     taskFilters,
     calendarMonthAnchor,
+    currentCalendarWorkCalendar(),
     currentLocale,
   );
   let calendarWeekdayLabels = buildCalendarWeekdayLabels(currentLocale);
@@ -442,6 +465,7 @@
 
   $: selectedProject =
     projects.find((project) => project.id === selectedProjectId) ?? null;
+  $: currentProjectSchedule = projectReportSummary?.schedule ?? null;
   $: taskLookup = new Map(tasks.map((task) => [task.id, task]));
   $: selectedTask = selectedTaskId
     ? (taskLookup.get(selectedTaskId) ?? null)
@@ -512,9 +536,33 @@
     teamMembers,
     taskFilters,
     calendarMonthAnchor,
+    currentCalendarWorkCalendar(),
     currentLocale,
   );
   $: calendarWeekdayLabels = buildCalendarWeekdayLabels(currentLocale);
+  $: if (currentProjectSchedule && currentProjectSchedule.project_id === selectedProjectId) {
+    projectWorkCalendarName = currentProjectSchedule.work_calendar.name;
+    projectWorkCalendarCapacityMinutes = String(
+      currentProjectSchedule.work_calendar.default_daily_capacity_minutes,
+    );
+    projectWorkCalendarHolidayText = serializeHolidayDates(
+      currentProjectSchedule.work_calendar.holiday_dates,
+    );
+    projectWorkCalendarWeekdays = [
+      ...currentProjectSchedule.work_calendar.working_weekdays,
+    ];
+
+    const nextCapacityMinutes: Record<string, string> = {};
+    const nextCapacityNotes: Record<string, string> = {};
+    for (const profile of currentProjectSchedule.capacity_profiles) {
+      nextCapacityMinutes[profile.member_id] = String(
+        profile.daily_capacity_minutes,
+      );
+      nextCapacityNotes[profile.member_id] = profile.notes ?? "";
+    }
+    projectCapacityMinutesByMember = nextCapacityMinutes;
+    projectCapacityNotesByMember = nextCapacityNotes;
+  }
   $: burndownPath = buildTrendPath(
     burndownValues(projectReportSummary?.burndown ?? []),
     220,
@@ -1319,6 +1367,82 @@
 
     await run(async () => {
       await deleteBudgetAllocation(allocationId);
+      await refreshProjectData(selectedProjectId);
+    });
+  }
+
+  function toggleWorkCalendarWeekday(weekday: number) {
+    projectWorkCalendarWeekdays = projectWorkCalendarWeekdays.includes(weekday)
+      ? projectWorkCalendarWeekdays.filter((value) => value !== weekday)
+      : [...projectWorkCalendarWeekdays, weekday].sort((left, right) => left - right);
+  }
+
+  async function handleSaveProjectWorkCalendar() {
+    if (!selectedProjectId) {
+      error = "Select a project first.";
+      return;
+    }
+    if (!projectWorkCalendarName.trim()) {
+      error = "Work calendar name is required.";
+      return;
+    }
+    if (projectWorkCalendarWeekdays.length === 0) {
+      error = "Select at least one working weekday.";
+      return;
+    }
+    const { dates, invalidEntries } = parseHolidayDateList(projectWorkCalendarHolidayText);
+    if (invalidEntries.length > 0) {
+      error = `Holiday dates must use YYYY-MM-DD. Invalid: ${invalidEntries.join(", ")}`;
+      return;
+    }
+
+    await run(async () => {
+      await upsertProjectWorkCalendar({
+        project_id: selectedProjectId,
+        name: projectWorkCalendarName,
+        working_weekdays: projectWorkCalendarWeekdays,
+        holiday_dates: dates,
+        default_daily_capacity_minutes: projectWorkCalendarCapacityMinutes
+          ? Number(projectWorkCalendarCapacityMinutes)
+          : 0,
+      });
+      await refreshProjectData(selectedProjectId);
+    });
+  }
+
+  async function handleSaveProjectCapacityProfile(memberId: string) {
+    if (!selectedProjectId) {
+      error = "Select a project first.";
+      return;
+    }
+
+    const rawMinutes = projectCapacityMinutesByMember[memberId]?.trim() ?? "";
+    if (!rawMinutes) {
+      error = "Capacity override minutes are required to save an override.";
+      return;
+    }
+
+    await run(async () => {
+      await upsertProjectCapacityProfile({
+        project_id: selectedProjectId,
+        member_id: memberId,
+        daily_capacity_minutes: Number(rawMinutes),
+        notes: projectCapacityNotesByMember[memberId]?.trim() || null,
+      });
+      await refreshProjectData(selectedProjectId);
+    });
+  }
+
+  async function handleDeleteProjectCapacityOverride(memberId: string) {
+    if (!selectedProjectId) {
+      return;
+    }
+
+    await run(async () => {
+      await deleteProjectCapacityProfile({
+        project_id: selectedProjectId,
+        member_id: memberId,
+      });
       await refreshProjectData(selectedProjectId);
     });
   }
@@ -2826,6 +2950,28 @@
     return translateCalendarEventLabel(currentLocale, sourceType);
   }
 
+  function projectCapacityProfileFor(memberId: string) {
+    return (
+      currentProjectSchedule?.capacity_profiles.find(
+        (profile) => profile.member_id === memberId,
+      ) ?? null
+    );
+  }
+
+  function setProjectCapacityMinutes(memberId: string, value: string) {
+    projectCapacityMinutesByMember = {
+      ...projectCapacityMinutesByMember,
+      [memberId]: value,
+    };
+  }
+
+  function setProjectCapacityNotes(memberId: string, value: string) {
+    projectCapacityNotesByMember = {
+      ...projectCapacityNotesByMember,
+      [memberId]: value,
+    };
+  }
+
   function attachmentScopeLabel(attachment: AttachmentSummary) {
     if (attachment.task_title) {
       return attachment.task_title;
@@ -3759,12 +3905,16 @@
                       <article
                         class="calendar-day"
                         class:outside-month={!day.inMonth}
+                        class:non-working={!day.isWorkingDay}
+                        class:holiday={day.isHoliday}
                         class:today={day.isToday}
                       >
                         <div class="calendar-day-header">
                           <strong>{day.dayNumber}</strong>
                           {#if day.isToday}
                             <span class="task-chip">Today</span>
+                          {:else if day.isHoliday}
+                            <span class="task-chip">Holiday</span>
                           {/if}
                         </div>
                         <div class="calendar-events">
@@ -4380,6 +4530,171 @@
         </article>
 
         <article class="panel">
+          <p class="eyebrow">Work calendar</p>
+          {#if !selectedProjectId || !currentProjectSchedule}
+            <p class="empty">
+              Select a project to model working days, holidays, and capacity
+              overrides.
+            </p>
+          {:else}
+            <div class="metric-grid">
+              <div class="metric-tile">
+                <span>Capacity basis</span>
+                <strong
+                  >{formatCapacityMinutes(
+                    currentProjectSchedule.work_calendar.default_daily_capacity_minutes,
+                  )}/day</strong
+                >
+              </div>
+              <div class="metric-tile">
+                <span>Working days in window</span>
+                <strong
+                  >{formatLocalizedNumber(
+                    currentProjectSchedule.working_day_count,
+                  )}</strong
+                >
+              </div>
+              <div class="metric-tile">
+                <span>Window holidays</span>
+                <strong
+                  >{formatLocalizedNumber(
+                    currentProjectSchedule.window_holiday_dates.length,
+                  )}</strong
+                >
+              </div>
+              <div class="metric-tile">
+                <span>Weekday rule</span>
+                <strong
+                  >{formatWorkingWeekdayLabels(
+                    currentProjectSchedule.work_calendar.working_weekdays,
+                  )}</strong
+                >
+              </div>
+            </div>
+            <label>
+              Calendar name
+              <input
+                bind:value={projectWorkCalendarName}
+                placeholder="Field delivery calendar"
+              />
+            </label>
+            <div class="weekday-toggle-grid">
+              {#each calendarWeekdayLabels as label, weekday}
+                <button
+                  class:selected={projectWorkCalendarWeekdays.includes(weekday)}
+                  class="secondary-button weekday-toggle"
+                  disabled={loading}
+                  on:click={() => toggleWorkCalendarWeekday(weekday)}
+                  type="button"
+                >
+                  {label}
+                </button>
+              {/each}
+            </div>
+            <div class="two-up">
+              <label>
+                Default daily capacity (minutes)
+                <input
+                  bind:value={projectWorkCalendarCapacityMinutes}
+                  inputmode="numeric"
+                  placeholder="480"
+                />
+              </label>
+              <label>
+                Utilization window
+                <input
+                  disabled
+                  value={`${currentProjectSchedule.utilization_window_start} -> ${currentProjectSchedule.utilization_window_end}`}
+                />
+              </label>
+            </div>
+            <label>
+              Holiday dates
+              <textarea
+                bind:value={projectWorkCalendarHolidayText}
+                placeholder="2026-07-10&#10;2026-07-28"
+              ></textarea>
+            </label>
+            <button disabled={loading} on:click={handleSaveProjectWorkCalendar}
+              >Save work calendar</button
+            >
+            <p class="panel-note">
+              Reports and the month calendar now use this local schedule instead
+              of the old fixed Monday-Friday, eight-hour assumption.
+            </p>
+
+            <div class="task-list compact">
+              {#if teamMembers.length === 0}
+                <p class="empty">
+                  Add team members before saving member-specific capacity
+                  overrides.
+                </p>
+              {:else}
+                {#each teamMembers as member}
+                  <div class="task-row stack">
+                    <div>
+                      <strong>{member.name}</strong>
+                      <p>
+                        {projectCapacityProfileFor(member.id)
+                          ? "Custom override active"
+                          : `Using default ${formatCapacityMinutes(
+                              currentProjectSchedule.work_calendar.default_daily_capacity_minutes,
+                            )}/day`}
+                      </p>
+                    </div>
+                    <div class="two-up">
+                      <label>
+                        Capacity minutes
+                        <input
+                          inputmode="numeric"
+                          placeholder={String(
+                            currentProjectSchedule.work_calendar.default_daily_capacity_minutes,
+                          )}
+                          value={projectCapacityMinutesByMember[member.id] ?? ""}
+                          on:input={(event) =>
+                            setProjectCapacityMinutes(
+                              member.id,
+                              event.currentTarget.value,
+                            )}
+                        />
+                      </label>
+                      <label>
+                        Notes
+                        <input
+                          placeholder="Part-time or field-only allocation"
+                          value={projectCapacityNotesByMember[member.id] ?? ""}
+                          on:input={(event) =>
+                            setProjectCapacityNotes(
+                              member.id,
+                              event.currentTarget.value,
+                            )}
+                        />
+                      </label>
+                    </div>
+                    <div class="row-actions">
+                      <button
+                        disabled={loading}
+                        on:click={() => handleSaveProjectCapacityProfile(member.id)}
+                      >
+                        Save override
+                      </button>
+                      <button
+                        class="secondary-button"
+                        disabled={loading || !projectCapacityProfileFor(member.id)}
+                        on:click={() =>
+                          handleDeleteProjectCapacityOverride(member.id)}
+                      >
+                        Remove override
+                      </button>
+                    </div>
+                  </div>
+                {/each}
+              {/if}
+            </div>
+          {/if}
+        </article>
+
+        <article class="panel">
           <p class="eyebrow">Recurring tasks</p>
           {#if !selectedProjectId}
             <p class="empty">
@@ -4546,6 +4861,16 @@
                 </strong>
               </div>
             </div>
+            <p class="panel-note">
+              Utilization uses {formatLocalizedNumber(
+                projectReportSummary.schedule.working_day_count,
+              )} working days from {formatWorkingWeekdayLabels(
+                projectReportSummary.schedule.work_calendar.working_weekdays,
+              )} with a default capacity of {formatCapacityMinutes(
+                projectReportSummary.schedule.work_calendar.default_daily_capacity_minutes,
+              )}
+              /day.
+            </p>
 
             <div class="report-grid">
               <article class="report-card">

@@ -284,7 +284,8 @@ small,
 }
 
 .project-tabs button.selected,
-.segmented button.selected {
+.segmented button.selected,
+.secondary-button.selected {
   background: linear-gradient(135deg, #2aa7b5 0%, #7ecfbe 100%);
   color: #071216;
 }
@@ -311,6 +312,7 @@ small,
 }
 
 .path-picker,
+.weekday-toggle-grid,
 .conflict-groups,
 .conflict-group,
 .selection-audit {
@@ -330,6 +332,14 @@ small,
 .path-picker {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
+}
+
+.weekday-toggle-grid {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.weekday-toggle {
+  min-width: 0;
 }
 
 .path-picker input {
@@ -382,6 +392,11 @@ small,
   gap: 1rem;
   padding: 0.9rem 1rem;
   align-items: center;
+}
+
+.task-row.stack {
+  display: grid;
+  align-items: stretch;
 }
 
 .task-row.selected,
@@ -852,6 +867,14 @@ small,
 
 .calendar-day.outside-month {
   opacity: 0.52;
+}
+
+.calendar-day.non-working {
+  background: rgba(10, 24, 31, 0.9);
+}
+
+.calendar-day.holiday {
+  border-color: rgba(244, 199, 108, 0.28);
 }
 
 .calendar-day.today {

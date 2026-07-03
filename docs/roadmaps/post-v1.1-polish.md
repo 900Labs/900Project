@@ -4,7 +4,7 @@ The v1.1 product scope is already broad. Additional scope should now tighten rev
 
 For execution order, sprint gates, and maintainer handoff rules, see [Post-v1.1 execution plan](post-v1.1-execution-plan.md). For execution-ready deliverables by sprint, see the [Post-v1.1 implementation map](post-v1.1-implementation-map.md).
 
-Current status: Sprint 61 is complete. Sprint 62 is the active macOS release variant expansion slice. Remaining ordered continuation after Sprint 62: Sprint 63 through Sprint 66.
+Current status: Sprint 62 is complete. Sprint 63 is the active work-calendar and capacity-profile slice. Remaining ordered continuation after Sprint 63: Sprint 64 through Sprint 66.
 
 ## Guardrails
 
@@ -204,9 +204,9 @@ These scopes stay intentionally narrower than the product-build sprints that cam
 - Keep the output evidence-first and local-first. This is a stewardship contract for long-lived offline workspaces, not a cloud backup feature.
 - Target use case: community maintainers can give durable operational guidance for long-lived workspaces without inventing policy ad hoc.
 
-## Active Sprint 62 And Ordered Additional Scope Lane
+## Active Sprint 63 And Ordered Additional Scope Lane
 
-Sprint 62 is now the active post-polish macOS release variant expansion slice. Remaining ordered continuation after Sprint 62: Sprint 63 through Sprint 66.
+Sprint 63 is now the active post-polish work-calendar and capacity-profile slice. Remaining ordered continuation after Sprint 63: Sprint 64 through Sprint 66.
 
 ### Sprint 60: Post-Polish Lane Reset And Additional-Scope Planning
 
@@ -231,24 +231,28 @@ Sprint 62 is now the active post-polish macOS release variant expansion slice. R
 - Add workspace-local working-calendar, holiday, and capacity-profile rules so reporting, calendar, and utilization views can move past the current fixed weekday and 28-day assumptions.
 - Keep the model local-first and exportable. Future sync should inherit an explicit portable calendar contract instead of a hidden desktop-only assumption.
 - Target use case: offline teams can model real working time without cloud scheduling infrastructure.
+- This slice is the current entry point for the remaining lane. Sprint 64 through Sprint 66 should build on the same schedule summary and bundle-portable contract instead of reintroducing report-only assumptions.
 
 ### Sprint 64: Budget Actuals And Expense Tracking
 
 - Extend the current planning-only budget model with local expense entries, project and category actuals, donor-linked utilization, and variance reporting.
 - Keep monetary math integer-exact and portable through export/import, CSV, and PDF handoff surfaces.
 - Target use case: NGOs and contractors can compare planned versus actual spend without leaving the offline workspace.
+- Carry-forward rule: land actual-versus-plan outputs on the existing report snapshot, CSV sections, and bundle-transfer surfaces created by Sprint 63 rather than creating a second reporting path.
 
 ### Sprint 65: Pointer Drag/Drop And Dependency Visuals
 
 - Add optional pointer drag/drop for Kanban on top of the current keyboard-first workflow and improve dependency visuals in the Gantt surface without changing the underlying task and dependency contracts.
 - Keep accessible keyboard flows as the baseline. Pointer ergonomics should layer on top of the reviewed ordering and dependency model, not replace it.
 - Target use case: teams get faster direct-manipulation planning while keeping the deterministic backend history model intact.
+- Carry-forward rule: reuse the existing ordering, dependency, and `change_log` contracts after Sprint 64 stabilizes the remaining reporting surfaces; do not add pointer-only mutations or a second task-move API.
 
 ### Sprint 66: Print-Ready PDF Layout System
 
 - Upgrade the current summary-oriented Rust PDF output into a more presentation-ready offline document system for task lists, boards, timelines, and reporting packs.
 - Keep rendering Rust-owned and deterministic across platforms; do not backslide into WebView printing or network-dependent export.
 - Target use case: the repo can meet the "print-ready workflows" product promise more completely without breaking the current offline contract.
+- Carry-forward rule: consume the now-stable schedule, budget-actual, and richer Gantt/report surfaces from Sprint 63 through Sprint 65 so print-ready output closes the lane instead of racing still-moving payloads.
 
 ## Execution Checkpoints
 

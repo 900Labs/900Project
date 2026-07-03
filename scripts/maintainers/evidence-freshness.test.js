@@ -157,8 +157,8 @@ test("guard fails when the recovery incident fixture package script drifts", () 
 test("guard fails when README keeps the previous sprint as active", () => {
   const inputs = cloneInputs(loadEvidenceFreshnessInputs({ repoRoot: process.cwd() }));
   inputs.fileTextByPath["README.md"] = inputs.fileTextByPath["README.md"].replace(
-    "Sprint 62 is the active slice.",
-    "Sprint 61 is the active slice."
+    "Sprint 63 is the active slice.",
+    "Sprint 62 is the active slice."
   );
 
   const result = runEvidenceFreshnessGuard({ inputs });
@@ -169,7 +169,7 @@ test("guard fails when README keeps the previous sprint as active", () => {
       (check) =>
         check.id === "continuation-status-surface" &&
         check.status === "failed" &&
-        /Sprint 62 is the active slice/.test(check.message)
+        /Sprint 63 is the active slice/.test(check.message)
     )
   );
 });
@@ -179,8 +179,8 @@ test("guard fails when the execution plan reverts the remaining ordered continua
   inputs.fileTextByPath["docs/roadmaps/post-v1.1-execution-plan.md"] = inputs.fileTextByPath[
     "docs/roadmaps/post-v1.1-execution-plan.md"
   ].replace(
-    "Remaining ordered continuation after Sprint 62: Sprint 63 through Sprint 66.",
-    "Remaining ordered continuation after Sprint 61: Sprint 62 through Sprint 66."
+    "Remaining ordered continuation after Sprint 63: Sprint 64 through Sprint 66.",
+    "Remaining ordered continuation after Sprint 62: Sprint 63 through Sprint 66."
   );
 
   const result = runEvidenceFreshnessGuard({ inputs });
@@ -191,7 +191,7 @@ test("guard fails when the execution plan reverts the remaining ordered continua
       (check) =>
         check.id === "continuation-status-surface" &&
         check.status === "failed" &&
-        /Sprint 63 through Sprint 66/.test(check.message)
+        /Sprint 64 through Sprint 66/.test(check.message)
     )
   );
 });

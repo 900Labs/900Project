@@ -16,8 +16,9 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 - Sprint 59 is merged.
 - Sprint 60 is merged.
 - Sprint 61 is merged.
-- Sprint 62 is the active slice.
-- Remaining ordered continuation after Sprint 62: Sprint 63 through Sprint 66.
+- Sprint 62 is merged.
+- Sprint 63 is the active slice.
+- Remaining ordered continuation after Sprint 63: Sprint 64 through Sprint 66.
 
 ## Sprint 40: Import and Transfer Fixture Library
 
@@ -235,7 +236,7 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 
 ## Active Additional-Scope Map
 
-Sprint 59 is complete. Sprint 60 is complete. Sprint 61 is complete. Sprint 62 now carries the active release-variant slice in the ordered additional-scope lane.
+Sprint 59 is complete. Sprint 60 is complete. Sprint 61 is complete. Sprint 62 is complete. Sprint 63 now carries the active schedule-model slice in the ordered additional-scope lane.
 
 ## Sprint 60: Post-Polish Lane Reset And Additional-Scope Planning
 
@@ -285,6 +286,8 @@ Sprint 59 is complete. Sprint 60 is complete. Sprint 61 is complete. Sprint 62 n
 - Out of scope:
   - cloud scheduling dependencies
   - hidden locale- or machine-specific calendar rules
+- Carry-forward output for Sprint 64:
+  - one report snapshot and bundle payload that already expose schedule assumptions as first-class portable data, so expense and variance work can extend the same artifacts instead of forking them
 
 ## Sprint 64: Budget Actuals And Expense Tracking
 
@@ -297,6 +300,8 @@ Sprint 59 is complete. Sprint 60 is complete. Sprint 61 is complete. Sprint 62 n
 - Out of scope:
   - accounting integrations
   - floating-point budget math
+- Carry-forward output for Sprint 65:
+  - one stable actual-versus-plan report and export payload that pointer and dependency UX improvements can render without reopening budget data rules
 
 ## Sprint 65: Pointer Drag/Drop And Dependency Visuals
 
@@ -309,6 +314,8 @@ Sprint 59 is complete. Sprint 60 is complete. Sprint 61 is complete. Sprint 62 n
 - Out of scope:
   - pointer-only workflows
   - second-path task mutation APIs
+- Carry-forward output for Sprint 66:
+  - stable board and timeline presentation semantics that the print-ready PDF system can mirror without inventing another layout-only task model
 
 ## Sprint 66: Print-Ready PDF Layout System
 

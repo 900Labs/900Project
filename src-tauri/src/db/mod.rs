@@ -9,7 +9,7 @@ use std::{
 };
 
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
-use chrono::{Datelike, Days, Local, Months, NaiveDate, Utc, Weekday};
+use chrono::{Datelike, Days, Local, Months, NaiveDate, Utc};
 use rusqlite::{
     backup::Backup, params, Connection, OpenFlags, OptionalExtension, Row, Transaction,
 };
@@ -31,8 +31,11 @@ use crate::{
         ImportConflictResolutionStrategy, ImportProjectBundleRequest, ImportProjectBundleResult,
         LabelCreateRequest, LabelRecord, LabelSummary, ManifestFileEntry, MilestoneCreateRequest,
         MilestoneRecord, MilestoneSummary, ProjectBudgetSnapshot, ProjectBundlePayload,
-        ProjectCreateRequest, ProjectDashboard, ProjectRecord, ProjectReportSnapshot,
+        ProjectCapacityProfileDeleteRequest, ProjectCapacityProfileRecord,
+        ProjectCapacityProfileSummary, ProjectCapacityProfileUpsertRequest, ProjectCreateRequest,
+        ProjectDashboard, ProjectRecord, ProjectReportSnapshot, ProjectScheduleSummary,
         ProjectSummary, ProjectTemplateSummary, ProjectUpdateRequest,
+        ProjectWorkCalendarRecord, ProjectWorkCalendarSummary, ProjectWorkCalendarUpsertRequest,
         RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary, TaskCreateRequest,
         TaskDependencyCreateRequest, TaskDependencyRecord, TaskDependencySummary, TaskLabelRecord,
         TaskRecord, TaskSearchRequest, TaskSummary, TaskTreeNode, TaskUpdateRequest,
@@ -46,14 +49,21 @@ use crate::{
 const MIGRATION_0001: &str = include_str!("../../migrations/0001_initial.sql");
 const MIGRATION_0002: &str = include_str!("../../migrations/0002_recurrence_budgets.sql");
 const MIGRATION_0003: &str = include_str!("../../migrations/0003_attachments.sql");
+const MIGRATION_0004: &str = include_str!("../../migrations/0004_work_calendars.sql");
 pub(crate) const PROJECT_BUNDLE_FORMAT_VERSION: u32 = 1;
-pub(crate) const LATEST_SCHEMA_VERSION: i64 = 3;
+pub(crate) const LATEST_SCHEMA_VERSION: i64 = 4;
 
 pub struct WorkspaceDatabase {
     path: PathBuf,
     encrypted: bool,
     passphrase: Option<String>,
     writer: Mutex<Connection>,
+}
+
+#[derive(Debug, Clone)]
+struct ProjectScheduleContext {
+    summary: ProjectScheduleSummary,
+    capacity_minutes_by_member: HashMap<String, i64>,
 }
 
 impl WorkspaceDatabase {
@@ -1645,6 +1655,20 @@ impl WorkspaceDatabase {
         self.build_project_report_snapshot(&connection, project_id)
     }
 
+    pub fn project_schedule_summary(
+        &self,
+        project_id: &str,
+    ) -> Result<ProjectScheduleSummary, AppError> {
+        let connection = self.open_read_connection()?;
+        let member_lookup = list_live_team_member_records(&connection)?
+            .into_iter()
+            .map(|member| (member.id, member.name))
+            .collect::<HashMap<_, _>>();
+        Ok(self
+            .build_project_schedule_context(&connection, project_id, &member_lookup)?
+            .summary)
+    }
+
     pub fn project_budget_snapshot(
         &self,
         project_id: &str,
@@ -1723,6 +1747,194 @@ impl WorkspaceDatabase {
             categories,
             allocations,
         })
+    }
+
+    pub fn upsert_project_work_calendar(
+        &self,
+        request: ProjectWorkCalendarUpsertRequest,
+        device_id: &str,
+    ) -> Result<ProjectScheduleSummary, AppError> {
+        if request.name.trim().is_empty() {
+            return Err(AppError::InvalidInput(
+                "work calendar name is required".into(),
+            ));
+        }
+        if request.default_daily_capacity_minutes < 0 {
+            return Err(AppError::InvalidInput(
+                "default daily capacity minutes must be zero or greater".into(),
+            ));
+        }
+
+        let working_weekdays = normalize_work_calendar_weekdays(&request.working_weekdays)?;
+        let holiday_dates = normalize_holiday_dates(&request.holiday_dates)?;
+        let now = now_ms();
+
+        {
+            let mut connection = self
+                .writer
+                .lock()
+                .map_err(|_| AppError::State("database mutex poisoned".into()))?;
+            let transaction = connection.transaction()?;
+            ensure_project_exists(&transaction, &request.project_id)?;
+            let existing = fetch_project_work_calendar_record(&transaction, &request.project_id)?;
+            let id = existing
+                .as_ref()
+                .map(|record| record.id.clone())
+                .unwrap_or_else(|| format!("project-calendar:{}", request.project_id));
+            let version = existing.as_ref().map(|record| record.version + 1).unwrap_or(1);
+            let created_at = existing
+                .as_ref()
+                .map(|record| record.created_at)
+                .unwrap_or(now);
+            let record = ProjectWorkCalendarRecord {
+                id: id.clone(),
+                project_id: request.project_id.clone(),
+                name: request.name.trim().to_string(),
+                working_weekdays_json: serde_json::to_string(&working_weekdays)
+                    .map_err(|error| AppError::State(error.to_string()))?,
+                holiday_dates_json: serde_json::to_string(&holiday_dates)
+                    .map_err(|error| AppError::State(error.to_string()))?,
+                default_daily_capacity_minutes: request.default_daily_capacity_minutes,
+                device_id: device_id.to_string(),
+                version,
+                deleted_at: None,
+                created_by: None,
+                updated_by: None,
+                created_at,
+                updated_at: now,
+            };
+            upsert_project_work_calendar_record(&transaction, &record)?;
+            append_change_log(
+                &transaction,
+                "project_work_calendars",
+                &id,
+                if existing.is_some() { "update" } else { "insert" },
+                Some(&serde_json::json!({
+                    "name": record.name,
+                    "working_weekdays": working_weekdays,
+                    "holiday_dates": holiday_dates,
+                    "default_daily_capacity_minutes": record.default_daily_capacity_minutes,
+                })),
+                device_id,
+                version,
+            )?;
+            transaction.commit()?;
+        }
+
+        self.project_schedule_summary(&request.project_id)
+    }
+
+    pub fn upsert_project_capacity_profile(
+        &self,
+        request: ProjectCapacityProfileUpsertRequest,
+        device_id: &str,
+    ) -> Result<ProjectScheduleSummary, AppError> {
+        if request.daily_capacity_minutes < 0 {
+            return Err(AppError::InvalidInput(
+                "daily capacity minutes must be zero or greater".into(),
+            ));
+        }
+
+        let now = now_ms();
+        {
+            let mut connection = self
+                .writer
+                .lock()
+                .map_err(|_| AppError::State("database mutex poisoned".into()))?;
+            let transaction = connection.transaction()?;
+            ensure_project_exists(&transaction, &request.project_id)?;
+            ensure_team_member_exists(&transaction, &request.member_id)?;
+            let existing =
+                fetch_project_capacity_profile_record(&transaction, &request.project_id, &request.member_id)?;
+            let id = existing
+                .as_ref()
+                .map(|record| record.id.clone())
+                .unwrap_or_else(|| {
+                    format!(
+                        "project-capacity:{}:{}",
+                        request.project_id, request.member_id
+                    )
+                });
+            let version = existing.as_ref().map(|record| record.version + 1).unwrap_or(1);
+            let created_at = existing
+                .as_ref()
+                .map(|record| record.created_at)
+                .unwrap_or(now);
+            let record = ProjectCapacityProfileRecord {
+                id: id.clone(),
+                project_id: request.project_id.clone(),
+                member_id: request.member_id.clone(),
+                daily_capacity_minutes: request.daily_capacity_minutes,
+                notes: normalize_optional_text(request.notes),
+                device_id: device_id.to_string(),
+                version,
+                deleted_at: None,
+                created_by: None,
+                updated_by: None,
+                created_at,
+                updated_at: now,
+            };
+            upsert_project_capacity_profile_record(&transaction, &record)?;
+            append_change_log(
+                &transaction,
+                "project_capacity_profiles",
+                &id,
+                if existing.is_some() { "update" } else { "insert" },
+                Some(&serde_json::json!({
+                    "member_id": record.member_id,
+                    "daily_capacity_minutes": record.daily_capacity_minutes,
+                    "notes": record.notes,
+                })),
+                device_id,
+                version,
+            )?;
+            transaction.commit()?;
+        }
+
+        self.project_schedule_summary(&request.project_id)
+    }
+
+    pub fn delete_project_capacity_profile(
+        &self,
+        request: ProjectCapacityProfileDeleteRequest,
+        device_id: &str,
+    ) -> Result<ProjectScheduleSummary, AppError> {
+        let now = now_ms();
+        {
+            let mut connection = self
+                .writer
+                .lock()
+                .map_err(|_| AppError::State("database mutex poisoned".into()))?;
+            let transaction = connection.transaction()?;
+            ensure_project_exists(&transaction, &request.project_id)?;
+            let existing =
+                fetch_project_capacity_profile_record(&transaction, &request.project_id, &request.member_id)?
+                    .ok_or_else(|| {
+                        AppError::InvalidInput(format!(
+                            "project capacity profile does not exist for project {} and member {}",
+                            request.project_id, request.member_id
+                        ))
+                    })?;
+            let version = existing.version + 1;
+            transaction.execute(
+                "UPDATE project_capacity_profiles
+                 SET deleted_at = ?1, device_id = ?2, version = ?3, updated_at = ?4
+                 WHERE id = ?5",
+                params![now, device_id, version, now, existing.id.as_str()],
+            )?;
+            append_change_log(
+                &transaction,
+                "project_capacity_profiles",
+                &existing.id,
+                "delete",
+                Some(&serde_json::json!({ "deleted_at": now })),
+                device_id,
+                version,
+            )?;
+            transaction.commit()?;
+        }
+
+        self.project_schedule_summary(&request.project_id)
     }
 
     pub fn create_budget_category(
@@ -1969,11 +2181,7 @@ impl WorkspaceDatabase {
         let dashboard = self.project_dashboard(project_id)?;
         let budget = self.project_budget_snapshot(project_id)?;
         let tasks = list_task_records(connection, project_id)?;
-        let task_ids = tasks
-            .iter()
-            .map(|task| task.id.clone())
-            .collect::<HashSet<_>>();
-        let member_lookup = list_team_member_records_for_tasks(connection, &task_ids)?
+        let member_lookup = list_live_team_member_records(connection)?
             .into_iter()
             .map(|member| (member.id, member.name))
             .collect::<HashMap<_, _>>();
@@ -1983,9 +2191,14 @@ impl WorkspaceDatabase {
             .filter(|milestone| milestone.project_id == project_id)
             .collect::<Vec<_>>();
         let time_entries = self.list_time_entries(project_id)?;
+        let task_ids = tasks
+            .iter()
+            .map(|task| task.id.clone())
+            .collect::<HashSet<_>>();
         let task_history = list_change_log_records_for_entities(connection, "tasks", &task_ids)?;
         let progress = build_project_progress_report(&task_history)?;
-        let utilization = build_project_utilization_report(&time_entries);
+        let schedule = self.build_project_schedule_context(connection, project_id, &member_lookup)?;
+        let utilization = build_project_utilization_report(&time_entries, &schedule);
         let calendar_events = build_project_calendar_events(&tasks, &milestones, &member_lookup);
         let whatsapp_share_text = format_project_whatsapp_share(
             &project,
@@ -2009,9 +2222,126 @@ impl WorkspaceDatabase {
             burndown: progress.burndown,
             burnup: progress.burnup,
             velocity: progress.velocity,
+            schedule: schedule.summary,
             utilization,
             calendar_events,
             whatsapp_share_text,
+        })
+    }
+
+    fn build_project_schedule_context(
+        &self,
+        connection: &Connection,
+        project_id: &str,
+        member_lookup: &HashMap<String, String>,
+    ) -> Result<ProjectScheduleContext, AppError> {
+        ensure_project_exists(connection, project_id)?;
+
+        let window_end = today_utc_date();
+        let window_start = window_end
+            .checked_sub_days(Days::new(27))
+            .unwrap_or(window_end);
+        let calendar_record = fetch_project_work_calendar_record(connection, project_id)?;
+
+        let (work_calendar, holiday_dates, window_holiday_dates) = if let Some(record) =
+            calendar_record
+        {
+            let working_weekdays = parse_work_calendar_weekdays(&record.working_weekdays_json)?;
+            let holiday_dates = parse_holiday_dates(&record.holiday_dates_json)?;
+            let window_holiday_dates = holiday_dates
+                .iter()
+                .filter_map(|date| {
+                    parse_iso_date(date)
+                        .ok()
+                        .filter(|value| *value >= window_start && *value <= window_end)
+                        .map(|_| date.clone())
+                })
+                .collect::<Vec<_>>();
+            (
+                ProjectWorkCalendarSummary {
+                    id: Some(record.id),
+                    project_id: record.project_id,
+                    name: record.name,
+                    working_weekdays,
+                    holiday_dates: holiday_dates.clone(),
+                    default_daily_capacity_minutes: record.default_daily_capacity_minutes,
+                    is_default: false,
+                    created_at: Some(record.created_at),
+                    updated_at: Some(record.updated_at),
+                },
+                holiday_dates,
+                window_holiday_dates,
+            )
+        } else {
+            (
+                ProjectWorkCalendarSummary {
+                    id: None,
+                    project_id: project_id.to_string(),
+                    name: "Default work week".into(),
+                    working_weekdays: default_work_calendar_weekdays(),
+                    holiday_dates: Vec::new(),
+                    default_daily_capacity_minutes: 8 * 60,
+                    is_default: true,
+                    created_at: None,
+                    updated_at: None,
+                },
+                Vec::new(),
+                Vec::new(),
+            )
+        };
+
+        let holiday_set = holiday_dates
+            .iter()
+            .filter_map(|date| parse_iso_date(date).ok())
+            .collect::<HashSet<_>>();
+        let working_day_count = working_day_count_for_calendar(
+            window_start,
+            window_end,
+            &work_calendar.working_weekdays,
+            &holiday_set,
+        );
+        let capacity_records = list_project_capacity_profile_records(connection, project_id)?;
+        let mut capacity_minutes_by_member = HashMap::new();
+        let mut capacity_profiles = capacity_records
+            .into_iter()
+            .map(|record| {
+                capacity_minutes_by_member
+                    .insert(record.member_id.clone(), record.daily_capacity_minutes);
+                ProjectCapacityProfileSummary {
+                    id: record.id,
+                    project_id: record.project_id,
+                    member_id: record.member_id.clone(),
+                    member_name: member_lookup.get(&record.member_id).cloned(),
+                    daily_capacity_minutes: record.daily_capacity_minutes,
+                    notes: record.notes,
+                    created_at: record.created_at,
+                    updated_at: record.updated_at,
+                }
+            })
+            .collect::<Vec<_>>();
+        capacity_profiles.sort_by(|left, right| {
+            left.member_name
+                .as_deref()
+                .unwrap_or(left.member_id.as_str())
+                .cmp(
+                    right
+                        .member_name
+                        .as_deref()
+                        .unwrap_or(right.member_id.as_str()),
+                )
+        });
+
+        Ok(ProjectScheduleContext {
+            summary: ProjectScheduleSummary {
+                project_id: project_id.to_string(),
+                work_calendar,
+                capacity_profiles,
+                utilization_window_start: format_iso_date(window_start),
+                utilization_window_end: format_iso_date(window_end),
+                working_day_count,
+                window_holiday_dates,
+            },
+            capacity_minutes_by_member,
         })
     }
 
@@ -2721,6 +3051,25 @@ impl WorkspaceDatabase {
             .iter()
             .map(|task| task.id.clone())
             .collect::<HashSet<_>>();
+        let task_assignee_ids = tasks
+            .iter()
+            .filter_map(|task| task.assignee_id.clone())
+            .collect::<HashSet<_>>();
+        let project_work_calendars = list_project_work_calendar_records(&connection, project_id)?;
+        let project_work_calendar_ids = project_work_calendars
+            .iter()
+            .map(|calendar| calendar.id.clone())
+            .collect::<HashSet<_>>();
+        let project_capacity_profiles =
+            list_project_capacity_profile_records(&connection, project_id)?;
+        let project_capacity_profile_ids = project_capacity_profiles
+            .iter()
+            .map(|profile| profile.id.clone())
+            .collect::<HashSet<_>>();
+        let capacity_profile_member_ids = project_capacity_profiles
+            .iter()
+            .map(|profile| profile.member_id.clone())
+            .collect::<HashSet<_>>();
         let budget_categories = list_budget_category_records(&connection, project_id)?;
         let budget_category_ids = budget_categories
             .iter()
@@ -2731,7 +3080,12 @@ impl WorkspaceDatabase {
             .iter()
             .map(|allocation| allocation.id.clone())
             .collect::<HashSet<_>>();
-        let team_members = list_team_member_records_for_tasks(&connection, &task_ids)?;
+        let team_members = list_live_team_member_records(&connection)?
+            .into_iter()
+            .filter(|member| {
+                task_assignee_ids.contains(&member.id) || capacity_profile_member_ids.contains(&member.id)
+            })
+            .collect::<Vec<_>>();
         let member_ids = team_members
             .iter()
             .map(|member| member.id.clone())
@@ -2767,6 +3121,8 @@ impl WorkspaceDatabase {
             project_id,
             &task_ids,
             &member_ids,
+            &project_work_calendar_ids,
+            &project_capacity_profile_ids,
             &budget_category_ids,
             &budget_allocation_ids,
             &label_ids,
@@ -2780,6 +3136,8 @@ impl WorkspaceDatabase {
             project,
             team_members,
             tasks,
+            project_work_calendars,
+            project_capacity_profiles,
             budget_categories,
             budget_allocations,
             task_dependencies,
@@ -2833,6 +3191,40 @@ impl WorkspaceDatabase {
             merge_team_member_record(
                 &transaction,
                 member,
+                incoming_history.get(&resolution_key),
+                resolution_map.get(&resolution_key),
+                &mut used_resolutions,
+                device_id,
+                &mut conflicts,
+                &mut applied_entity_count,
+                &mut skipped_entity_count,
+                &mut imported_change_log_count,
+                &mut resolved_entity_count,
+            )?;
+        }
+
+        for calendar in &payload.project_work_calendars {
+            let resolution_key = history_key("project_work_calendars", &calendar.id);
+            merge_project_work_calendar_record(
+                &transaction,
+                calendar,
+                incoming_history.get(&resolution_key),
+                resolution_map.get(&resolution_key),
+                &mut used_resolutions,
+                device_id,
+                &mut conflicts,
+                &mut applied_entity_count,
+                &mut skipped_entity_count,
+                &mut imported_change_log_count,
+                &mut resolved_entity_count,
+            )?;
+        }
+
+        for profile in &payload.project_capacity_profiles {
+            let resolution_key = history_key("project_capacity_profiles", &profile.id);
+            merge_project_capacity_profile_record(
+                &transaction,
+                profile,
                 incoming_history.get(&resolution_key),
                 resolution_map.get(&resolution_key),
                 &mut used_resolutions,
@@ -3916,6 +4308,59 @@ fn preview_budget_allocation_record(
     })
 }
 
+fn preview_project_work_calendar_record(
+    _connection: &Connection,
+    calendar: &ProjectWorkCalendarRecord,
+) -> Result<ConflictRecordPreview, AppError> {
+    let working_weekdays = parse_work_calendar_weekdays(&calendar.working_weekdays_json)?;
+    let holiday_dates = parse_holiday_dates(&calendar.holiday_dates_json)?;
+    Ok(ConflictRecordPreview {
+        display_name: Some(calendar.name.clone()),
+        project_id: Some(calendar.project_id.clone()),
+        related_task_id: None,
+        incoming_attachment: None,
+        fields: vec![
+            conflict_field("name", "Name", Some(calendar.name.clone())),
+            conflict_field(
+                "working_weekdays",
+                "Working weekdays",
+                Some(format_working_weekday_labels(&working_weekdays)),
+            ),
+            conflict_field(
+                "holiday_dates",
+                "Holiday dates",
+                Some(holiday_dates.join(", ")),
+            ),
+            conflict_field(
+                "default_daily_capacity_minutes",
+                "Default daily capacity (minutes)",
+                Some(calendar.default_daily_capacity_minutes.to_string()),
+            ),
+        ],
+    })
+}
+
+fn preview_project_capacity_profile_record(
+    _connection: &Connection,
+    profile: &ProjectCapacityProfileRecord,
+) -> Result<ConflictRecordPreview, AppError> {
+    Ok(ConflictRecordPreview {
+        display_name: Some(profile.member_id.clone()),
+        project_id: Some(profile.project_id.clone()),
+        related_task_id: None,
+        incoming_attachment: None,
+        fields: vec![
+            conflict_field("member_id", "Member ID", Some(profile.member_id.clone())),
+            conflict_field(
+                "daily_capacity_minutes",
+                "Daily capacity (minutes)",
+                Some(profile.daily_capacity_minutes.to_string()),
+            ),
+            conflict_field("notes", "Notes", profile.notes.clone()),
+        ],
+    })
+}
+
 fn preview_label_record(
     _connection: &Connection,
     label: &LabelRecord,
@@ -4357,6 +4802,96 @@ fn merge_budget_category_record(
         },
         upsert_budget_category_record,
         preview_budget_category_record,
+        resolution,
+        used_resolutions,
+        device_id,
+        conflicts,
+        applied_entity_count,
+        skipped_entity_count,
+        imported_change_log_count,
+        resolved_entity_count,
+    )
+}
+
+fn merge_project_work_calendar_record(
+    connection: &Connection,
+    calendar: &ProjectWorkCalendarRecord,
+    incoming_history: Option<&Vec<ChangeLogEntryRecord>>,
+    resolution: Option<&ImportConflictResolution>,
+    used_resolutions: &mut HashSet<String>,
+    device_id: &str,
+    conflicts: &mut Vec<ConflictSummary>,
+    applied_entity_count: &mut usize,
+    skipped_entity_count: &mut usize,
+    imported_change_log_count: &mut usize,
+    resolved_entity_count: &mut usize,
+) -> Result<(), AppError> {
+    let local_version =
+        existing_entity_version(connection, "project_work_calendars", &calendar.id)?;
+    merge_entity(
+        connection,
+        "project_work_calendars",
+        &calendar.id,
+        calendar.version,
+        incoming_history,
+        local_version.is_some(),
+        local_version,
+        calendar,
+        |connection| fetch_project_work_calendar_record_any(connection, &calendar.id),
+        |record, version, local_device_id, now| ProjectWorkCalendarRecord {
+            device_id: local_device_id.to_string(),
+            version,
+            updated_by: None,
+            updated_at: now,
+            ..record
+        },
+        upsert_project_work_calendar_record,
+        preview_project_work_calendar_record,
+        resolution,
+        used_resolutions,
+        device_id,
+        conflicts,
+        applied_entity_count,
+        skipped_entity_count,
+        imported_change_log_count,
+        resolved_entity_count,
+    )
+}
+
+fn merge_project_capacity_profile_record(
+    connection: &Connection,
+    profile: &ProjectCapacityProfileRecord,
+    incoming_history: Option<&Vec<ChangeLogEntryRecord>>,
+    resolution: Option<&ImportConflictResolution>,
+    used_resolutions: &mut HashSet<String>,
+    device_id: &str,
+    conflicts: &mut Vec<ConflictSummary>,
+    applied_entity_count: &mut usize,
+    skipped_entity_count: &mut usize,
+    imported_change_log_count: &mut usize,
+    resolved_entity_count: &mut usize,
+) -> Result<(), AppError> {
+    let local_version =
+        existing_entity_version(connection, "project_capacity_profiles", &profile.id)?;
+    merge_entity(
+        connection,
+        "project_capacity_profiles",
+        &profile.id,
+        profile.version,
+        incoming_history,
+        local_version.is_some(),
+        local_version,
+        profile,
+        |connection| fetch_project_capacity_profile_record_any(connection, &profile.id),
+        |record, version, local_device_id, now| ProjectCapacityProfileRecord {
+            device_id: local_device_id.to_string(),
+            version,
+            updated_by: None,
+            updated_at: now,
+            ..record
+        },
+        upsert_project_capacity_profile_record,
+        preview_project_capacity_profile_record,
         resolution,
         used_resolutions,
         device_id,
@@ -5581,6 +6116,145 @@ fn fetch_project_record(
         .map_err(|_| AppError::InvalidInput(format!("project does not exist: {project_id}")))
 }
 
+fn fetch_project_work_calendar_record(
+    connection: &Connection,
+    project_id: &str,
+) -> Result<Option<ProjectWorkCalendarRecord>, AppError> {
+    connection
+        .query_row(
+            "SELECT id, project_id, name, working_weekdays_json, holiday_dates_json,
+                    default_daily_capacity_minutes, device_id, version, deleted_at, created_by,
+                    updated_by, created_at, updated_at
+             FROM project_work_calendars
+             WHERE project_id = ?1 AND deleted_at IS NULL",
+            [project_id],
+            |row| {
+                Ok(ProjectWorkCalendarRecord {
+                    id: row.get(0)?,
+                    project_id: row.get(1)?,
+                    name: row.get(2)?,
+                    working_weekdays_json: row.get(3)?,
+                    holiday_dates_json: row.get(4)?,
+                    default_daily_capacity_minutes: row.get(5)?,
+                    device_id: row.get(6)?,
+                    version: row.get(7)?,
+                    deleted_at: row.get(8)?,
+                    created_by: row.get(9)?,
+                    updated_by: row.get(10)?,
+                    created_at: row.get(11)?,
+                    updated_at: row.get(12)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(Into::into)
+}
+
+fn fetch_project_work_calendar_record_any(
+    connection: &Connection,
+    calendar_id: &str,
+) -> Result<ProjectWorkCalendarRecord, AppError> {
+    connection
+        .query_row(
+            "SELECT id, project_id, name, working_weekdays_json, holiday_dates_json,
+                    default_daily_capacity_minutes, device_id, version, deleted_at, created_by,
+                    updated_by, created_at, updated_at
+             FROM project_work_calendars
+             WHERE id = ?1",
+            [calendar_id],
+            |row| {
+                Ok(ProjectWorkCalendarRecord {
+                    id: row.get(0)?,
+                    project_id: row.get(1)?,
+                    name: row.get(2)?,
+                    working_weekdays_json: row.get(3)?,
+                    holiday_dates_json: row.get(4)?,
+                    default_daily_capacity_minutes: row.get(5)?,
+                    device_id: row.get(6)?,
+                    version: row.get(7)?,
+                    deleted_at: row.get(8)?,
+                    created_by: row.get(9)?,
+                    updated_by: row.get(10)?,
+                    created_at: row.get(11)?,
+                    updated_at: row.get(12)?,
+                })
+            },
+        )
+        .map_err(|_| {
+            AppError::InvalidInput(format!(
+                "project work calendar does not exist: {calendar_id}"
+            ))
+        })
+}
+
+fn fetch_project_capacity_profile_record(
+    connection: &Connection,
+    project_id: &str,
+    member_id: &str,
+) -> Result<Option<ProjectCapacityProfileRecord>, AppError> {
+    connection
+        .query_row(
+            "SELECT id, project_id, member_id, daily_capacity_minutes, notes, device_id, version,
+                    deleted_at, created_by, updated_by, created_at, updated_at
+             FROM project_capacity_profiles
+             WHERE project_id = ?1 AND member_id = ?2 AND deleted_at IS NULL",
+            params![project_id, member_id],
+            |row| {
+                Ok(ProjectCapacityProfileRecord {
+                    id: row.get(0)?,
+                    project_id: row.get(1)?,
+                    member_id: row.get(2)?,
+                    daily_capacity_minutes: row.get(3)?,
+                    notes: row.get(4)?,
+                    device_id: row.get(5)?,
+                    version: row.get(6)?,
+                    deleted_at: row.get(7)?,
+                    created_by: row.get(8)?,
+                    updated_by: row.get(9)?,
+                    created_at: row.get(10)?,
+                    updated_at: row.get(11)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(Into::into)
+}
+
+fn fetch_project_capacity_profile_record_any(
+    connection: &Connection,
+    profile_id: &str,
+) -> Result<ProjectCapacityProfileRecord, AppError> {
+    connection
+        .query_row(
+            "SELECT id, project_id, member_id, daily_capacity_minutes, notes, device_id, version,
+                    deleted_at, created_by, updated_by, created_at, updated_at
+             FROM project_capacity_profiles
+             WHERE id = ?1",
+            [profile_id],
+            |row| {
+                Ok(ProjectCapacityProfileRecord {
+                    id: row.get(0)?,
+                    project_id: row.get(1)?,
+                    member_id: row.get(2)?,
+                    daily_capacity_minutes: row.get(3)?,
+                    notes: row.get(4)?,
+                    device_id: row.get(5)?,
+                    version: row.get(6)?,
+                    deleted_at: row.get(7)?,
+                    created_by: row.get(8)?,
+                    updated_by: row.get(9)?,
+                    created_at: row.get(10)?,
+                    updated_at: row.get(11)?,
+                })
+            },
+        )
+        .map_err(|_| {
+            AppError::InvalidInput(format!(
+                "project capacity profile does not exist: {profile_id}"
+            ))
+        })
+}
+
 fn fetch_task_record(connection: &Connection, task_id: &str) -> Result<TaskRecord, AppError> {
     connection
         .query_row(
@@ -5847,24 +6521,17 @@ fn list_task_records(
     rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
 }
 
-fn list_team_member_records_for_tasks(
+fn list_live_team_member_records(
     connection: &Connection,
-    task_ids: &HashSet<String>,
 ) -> Result<Vec<TeamMemberRecord>, AppError> {
-    if task_ids.is_empty() {
-        return Ok(Vec::new());
-    }
-    let ids = task_ids.iter().cloned().collect::<Vec<_>>();
-    let placeholders = repeat_vars(ids.len());
-    let sql = format!(
-        "SELECT DISTINCT tm.id, tm.name, tm.email, tm.role, tm.avatar_color, tm.metadata, tm.device_id,
-                tm.version, tm.deleted_at, tm.created_by, tm.updated_by, tm.created_at
-         FROM team_members tm
-         INNER JOIN tasks t ON t.assignee_id = tm.id
-         WHERE t.id IN ({placeholders})"
-    );
-    let mut statement = connection.prepare(sql.as_str())?;
-    let rows = statement.query_map(rusqlite::params_from_iter(ids), |row| {
+    let mut statement = connection.prepare(
+        "SELECT id, name, email, role, avatar_color, metadata, device_id, version, deleted_at,
+                created_by, updated_by, created_at
+         FROM team_members
+         WHERE deleted_at IS NULL
+         ORDER BY created_at ASC",
+    )?;
+    let rows = statement.query_map([], |row| {
         Ok(TeamMemberRecord {
             id: row.get(0)?,
             name: row.get(1)?,
@@ -5878,6 +6545,68 @@ fn list_team_member_records_for_tasks(
             created_by: row.get(9)?,
             updated_by: row.get(10)?,
             created_at: row.get(11)?,
+        })
+    })?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+}
+
+fn list_project_work_calendar_records(
+    connection: &Connection,
+    project_id: &str,
+) -> Result<Vec<ProjectWorkCalendarRecord>, AppError> {
+    let mut statement = connection.prepare(
+        "SELECT id, project_id, name, working_weekdays_json, holiday_dates_json,
+                default_daily_capacity_minutes, device_id, version, deleted_at, created_by,
+                updated_by, created_at, updated_at
+         FROM project_work_calendars
+         WHERE project_id = ?1 AND deleted_at IS NULL
+         ORDER BY created_at ASC",
+    )?;
+    let rows = statement.query_map([project_id], |row| {
+        Ok(ProjectWorkCalendarRecord {
+            id: row.get(0)?,
+            project_id: row.get(1)?,
+            name: row.get(2)?,
+            working_weekdays_json: row.get(3)?,
+            holiday_dates_json: row.get(4)?,
+            default_daily_capacity_minutes: row.get(5)?,
+            device_id: row.get(6)?,
+            version: row.get(7)?,
+            deleted_at: row.get(8)?,
+            created_by: row.get(9)?,
+            updated_by: row.get(10)?,
+            created_at: row.get(11)?,
+            updated_at: row.get(12)?,
+        })
+    })?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+}
+
+fn list_project_capacity_profile_records(
+    connection: &Connection,
+    project_id: &str,
+) -> Result<Vec<ProjectCapacityProfileRecord>, AppError> {
+    let mut statement = connection.prepare(
+        "SELECT id, project_id, member_id, daily_capacity_minutes, notes, device_id, version,
+                deleted_at, created_by, updated_by, created_at, updated_at
+         FROM project_capacity_profiles
+         WHERE project_id = ?1 AND deleted_at IS NULL
+         ORDER BY created_at ASC",
+    )?;
+    let rows = statement.query_map([project_id], |row| {
+        Ok(ProjectCapacityProfileRecord {
+            id: row.get(0)?,
+            project_id: row.get(1)?,
+            member_id: row.get(2)?,
+            daily_capacity_minutes: row.get(3)?,
+            notes: row.get(4)?,
+            device_id: row.get(5)?,
+            version: row.get(6)?,
+            deleted_at: row.get(7)?,
+            created_by: row.get(8)?,
+            updated_by: row.get(9)?,
+            created_at: row.get(10)?,
+            updated_at: row.get(11)?,
         })
     })?;
     rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
@@ -6083,6 +6812,8 @@ fn list_change_log_records(
     project_id: &str,
     task_ids: &HashSet<String>,
     member_ids: &HashSet<String>,
+    project_work_calendar_ids: &HashSet<String>,
+    project_capacity_profile_ids: &HashSet<String>,
     budget_category_ids: &HashSet<String>,
     budget_allocation_ids: &HashSet<String>,
     label_ids: &HashSet<String>,
@@ -6104,6 +6835,10 @@ fn list_change_log_records(
                 || (entry.entity_type == "tasks" && task_ids.contains(&entry.entity_id))
                 || (entry.entity_type == "team_members"
                     && member_ids.contains(&entry.entity_id))
+                || (entry.entity_type == "project_work_calendars"
+                    && project_work_calendar_ids.contains(&entry.entity_id))
+                || (entry.entity_type == "project_capacity_profiles"
+                    && project_capacity_profile_ids.contains(&entry.entity_id))
                 || (entry.entity_type == "budget_categories"
                     && budget_category_ids.contains(&entry.entity_id))
                 || (entry.entity_type == "budget_allocations"
@@ -6277,6 +7012,87 @@ fn upsert_budget_allocation_record(
             record.category_id,
             record.donor_name,
             record.amount_minor,
+            record.notes,
+            record.device_id,
+            record.version,
+            record.deleted_at,
+            record.created_by,
+            record.updated_by,
+            record.created_at,
+            record.updated_at
+        ],
+    )?;
+    Ok(())
+}
+
+fn upsert_project_work_calendar_record(
+    connection: &Connection,
+    record: &ProjectWorkCalendarRecord,
+) -> Result<(), AppError> {
+    connection.execute(
+        "INSERT INTO project_work_calendars (
+            id, project_id, name, working_weekdays_json, holiday_dates_json,
+            default_daily_capacity_minutes, device_id, version, deleted_at, created_by,
+            updated_by, created_at, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+         ON CONFLICT(id) DO UPDATE SET
+            project_id = excluded.project_id,
+            name = excluded.name,
+            working_weekdays_json = excluded.working_weekdays_json,
+            holiday_dates_json = excluded.holiday_dates_json,
+            default_daily_capacity_minutes = excluded.default_daily_capacity_minutes,
+            device_id = excluded.device_id,
+            version = excluded.version,
+            deleted_at = excluded.deleted_at,
+            created_by = excluded.created_by,
+            updated_by = excluded.updated_by,
+            created_at = excluded.created_at,
+            updated_at = excluded.updated_at",
+        params![
+            record.id,
+            record.project_id,
+            record.name,
+            record.working_weekdays_json,
+            record.holiday_dates_json,
+            record.default_daily_capacity_minutes,
+            record.device_id,
+            record.version,
+            record.deleted_at,
+            record.created_by,
+            record.updated_by,
+            record.created_at,
+            record.updated_at
+        ],
+    )?;
+    Ok(())
+}
+
+fn upsert_project_capacity_profile_record(
+    connection: &Connection,
+    record: &ProjectCapacityProfileRecord,
+) -> Result<(), AppError> {
+    connection.execute(
+        "INSERT INTO project_capacity_profiles (
+            id, project_id, member_id, daily_capacity_minutes, notes, device_id, version,
+            deleted_at, created_by, updated_by, created_at, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+         ON CONFLICT(id) DO UPDATE SET
+            project_id = excluded.project_id,
+            member_id = excluded.member_id,
+            daily_capacity_minutes = excluded.daily_capacity_minutes,
+            notes = excluded.notes,
+            device_id = excluded.device_id,
+            version = excluded.version,
+            deleted_at = excluded.deleted_at,
+            created_by = excluded.created_by,
+            updated_by = excluded.updated_by,
+            created_at = excluded.created_at,
+            updated_at = excluded.updated_at",
+        params![
+            record.id,
+            record.project_id,
+            record.member_id,
+            record.daily_capacity_minutes,
             record.notes,
             record.device_id,
             record.version,
@@ -7036,6 +7852,10 @@ fn run_migrations(connection: &Connection) -> Result<(), AppError> {
     }
     if current_version < 3 {
         connection.execute_batch(MIGRATION_0003)?;
+        connection.pragma_update(None, "user_version", 3_i64)?;
+    }
+    if current_version < 4 {
+        connection.execute_batch(MIGRATION_0004)?;
         connection.pragma_update(None, "user_version", LATEST_SCHEMA_VERSION)?;
     }
     seed_project_templates(connection)?;
@@ -7986,13 +8806,44 @@ fn build_project_progress_report(
     })
 }
 
-fn build_project_utilization_report(time_entries: &[TimeEntrySummary]) -> Vec<UtilizationSummary> {
-    let window_end = today_utc_date();
-    let window_start = window_end
-        .checked_sub_days(Days::new(27))
-        .unwrap_or(window_end);
-    let available_minutes = business_day_count(window_start, window_end) * 8 * 60;
+fn build_project_utilization_report(
+    time_entries: &[TimeEntrySummary],
+    schedule: &ProjectScheduleContext,
+) -> Vec<UtilizationSummary> {
+    let window_start =
+        parse_iso_date(&schedule.summary.utilization_window_start).unwrap_or_else(|_| today_utc_date());
+    let window_end =
+        parse_iso_date(&schedule.summary.utilization_window_end).unwrap_or(window_start);
+    let default_available_minutes = schedule.summary.working_day_count
+        * schedule.summary.work_calendar.default_daily_capacity_minutes;
     let mut totals = HashMap::<String, UtilizationSummary>::new();
+    let profile_name_lookup = schedule
+        .summary
+        .capacity_profiles
+        .iter()
+        .map(|profile| {
+            (
+                profile.member_id.clone(),
+                profile
+                    .member_name
+                    .clone()
+                    .unwrap_or_else(|| profile.member_id.clone()),
+            )
+        })
+        .collect::<HashMap<_, _>>();
+
+    for profile in &schedule.summary.capacity_profiles {
+        totals.entry(profile.member_id.clone()).or_insert_with(|| UtilizationSummary {
+            member_id: Some(profile.member_id.clone()),
+            member_name: profile
+                .member_name
+                .clone()
+                .unwrap_or_else(|| profile.member_id.clone()),
+            tracked_minutes: 0,
+            available_minutes: schedule.summary.working_day_count * profile.daily_capacity_minutes,
+            utilization_ratio: 0.0,
+        });
+    }
 
     for entry in time_entries {
         let Ok(entry_date) = utc_date_from_timestamp_ms(entry.started_at) else {
@@ -8002,21 +8853,28 @@ fn build_project_utilization_report(time_entries: &[TimeEntrySummary]) -> Vec<Ut
             continue;
         }
 
-        let key = entry
-            .member_id
-            .clone()
-            .unwrap_or_else(|| "unassigned".into());
-        let member_name = entry
-            .member_name
-            .clone()
-            .unwrap_or_else(|| "Unassigned".into());
+        let key = entry.member_id.clone().unwrap_or_else(|| "unassigned".into());
+        let member_name = entry.member_name.clone().unwrap_or_else(|| {
+            entry
+                .member_id
+                .as_ref()
+                .and_then(|member_id| profile_name_lookup.get(member_id))
+                .cloned()
+                .unwrap_or_else(|| "Unassigned".into())
+        });
         let tracked_minutes = (entry.duration_ms / 60_000).max(0);
         let bucket = totals.entry(key).or_insert_with(|| UtilizationSummary {
             member_id: entry.member_id.clone(),
             member_name,
             tracked_minutes: 0,
             available_minutes: if entry.member_id.is_some() {
-                available_minutes
+                entry
+                    .member_id
+                    .as_ref()
+                    .and_then(|member_id| schedule.capacity_minutes_by_member.get(member_id))
+                    .copied()
+                    .map(|minutes| schedule.summary.working_day_count * minutes)
+                    .unwrap_or(default_available_minutes)
             } else {
                 0
             },
@@ -8209,6 +9067,32 @@ fn render_project_report_lines(snapshot: &ProjectReportSnapshot) -> Vec<String> 
         ));
     }
 
+    lines.push(format!(
+        "Capacity basis: {} working days, {} default minutes/day, weekdays {}",
+        snapshot.schedule.working_day_count,
+        snapshot.schedule.work_calendar.default_daily_capacity_minutes,
+        format_working_weekday_labels(&snapshot.schedule.work_calendar.working_weekdays)
+    ));
+    if !snapshot.schedule.window_holiday_dates.is_empty() {
+        lines.push(format!(
+            "Window holidays: {}",
+            snapshot.schedule.window_holiday_dates.join(", ")
+        ));
+    }
+    if !snapshot.schedule.capacity_profiles.is_empty() {
+        lines.push("Capacity overrides:".into());
+        for profile in snapshot.schedule.capacity_profiles.iter().take(6) {
+            lines.push(format!(
+                "- {}: {} minutes/day",
+                profile
+                    .member_name
+                    .as_deref()
+                    .unwrap_or(profile.member_id.as_str()),
+                profile.daily_capacity_minutes
+            ));
+        }
+    }
+
     lines.push("Burndown:".into());
     for point in snapshot
         .burndown
@@ -8327,6 +9211,78 @@ fn render_project_report_csv(snapshot: &ProjectReportSnapshot) -> String {
         &mut output,
         &["funded_minor", &snapshot.funded_minor.to_string()],
     );
+    output.push('\n');
+
+    output.push_str("Schedule\n");
+    push_csv_row(&mut output, &["metric", "value"]);
+    push_csv_row(
+        &mut output,
+        &["calendar_name", snapshot.schedule.work_calendar.name.as_str()],
+    );
+    push_csv_row(
+        &mut output,
+        &[
+            "working_weekdays",
+            &format_working_weekday_labels(&snapshot.schedule.work_calendar.working_weekdays),
+        ],
+    );
+    push_csv_row(
+        &mut output,
+        &[
+            "default_daily_capacity_minutes",
+            &snapshot
+                .schedule
+                .work_calendar
+                .default_daily_capacity_minutes
+                .to_string(),
+        ],
+    );
+    push_csv_row(
+        &mut output,
+        &[
+            "utilization_window_start",
+            snapshot.schedule.utilization_window_start.as_str(),
+        ],
+    );
+    push_csv_row(
+        &mut output,
+        &[
+            "utilization_window_end",
+            snapshot.schedule.utilization_window_end.as_str(),
+        ],
+    );
+    push_csv_row(
+        &mut output,
+        &[
+            "working_day_count",
+            &snapshot.schedule.working_day_count.to_string(),
+        ],
+    );
+    push_csv_row(
+        &mut output,
+        &[
+            "window_holiday_dates",
+            &snapshot.schedule.window_holiday_dates.join(" | "),
+        ],
+    );
+    output.push('\n');
+
+    output.push_str("Capacity profiles\n");
+    push_csv_row(
+        &mut output,
+        &["member_name", "member_id", "daily_capacity_minutes", "notes"],
+    );
+    for profile in &snapshot.schedule.capacity_profiles {
+        push_csv_row(
+            &mut output,
+            &[
+                profile.member_name.as_deref().unwrap_or(""),
+                profile.member_id.as_str(),
+                &profile.daily_capacity_minutes.to_string(),
+                profile.notes.as_deref().unwrap_or(""),
+            ],
+        );
+    }
     output.push('\n');
 
     output.push_str("Burndown\n");
@@ -8522,11 +9478,65 @@ fn start_of_week(date: NaiveDate) -> Result<NaiveDate, AppError> {
         .ok_or_else(|| AppError::State("date underflow while calculating week start".into()))
 }
 
-fn business_day_count(start: NaiveDate, end: NaiveDate) -> i64 {
+fn default_work_calendar_weekdays() -> Vec<u8> {
+    vec![0, 1, 2, 3, 4]
+}
+
+fn normalize_work_calendar_weekdays(weekdays: &[u8]) -> Result<Vec<u8>, AppError> {
+    let mut normalized = weekdays.to_vec();
+    normalized.sort_unstable();
+    normalized.dedup();
+    if normalized.is_empty() {
+        return Err(AppError::InvalidInput(
+            "work calendar must include at least one working weekday".into(),
+        ));
+    }
+    if normalized.iter().any(|day| *day > 6) {
+        return Err(AppError::InvalidInput(
+            "working weekdays must use Monday-based values from 0 to 6".into(),
+        ));
+    }
+    Ok(normalized)
+}
+
+fn parse_work_calendar_weekdays(weekdays_json: &str) -> Result<Vec<u8>, AppError> {
+    let weekdays = serde_json::from_str::<Vec<u8>>(weekdays_json)
+        .map_err(|error| AppError::InvalidInput(error.to_string()))?;
+    normalize_work_calendar_weekdays(&weekdays)
+}
+
+fn normalize_holiday_dates(holiday_dates: &[String]) -> Result<Vec<String>, AppError> {
+    let mut normalized = holiday_dates
+        .iter()
+        .filter_map(|value| {
+            let trimmed = value.trim();
+            (!trimmed.is_empty()).then(|| trimmed.to_string())
+        })
+        .map(|value| parse_iso_date(&value).map(format_iso_date))
+        .collect::<Result<Vec<_>, _>>()?;
+    normalized.sort();
+    normalized.dedup();
+    Ok(normalized)
+}
+
+fn parse_holiday_dates(holiday_dates_json: &str) -> Result<Vec<String>, AppError> {
+    let holiday_dates = serde_json::from_str::<Vec<String>>(holiday_dates_json)
+        .map_err(|error| AppError::InvalidInput(error.to_string()))?;
+    normalize_holiday_dates(&holiday_dates)
+}
+
+fn working_day_count_for_calendar(
+    start: NaiveDate,
+    end: NaiveDate,
+    working_weekdays: &[u8],
+    holidays: &HashSet<NaiveDate>,
+) -> i64 {
+    let working_weekday_set = working_weekdays.iter().copied().collect::<HashSet<_>>();
     let mut count = 0_i64;
     let mut cursor = start;
     while cursor <= end {
-        if !matches!(cursor.weekday(), Weekday::Sat | Weekday::Sun) {
+        let weekday = cursor.weekday().num_days_from_monday() as u8;
+        if working_weekday_set.contains(&weekday) && !holidays.contains(&cursor) {
             count += 1;
         }
         let Some(next_day) = cursor.checked_add_days(Days::new(1)) else {
@@ -8535,6 +9545,22 @@ fn business_day_count(start: NaiveDate, end: NaiveDate) -> i64 {
         cursor = next_day;
     }
     count
+}
+
+fn format_working_weekday_labels(working_weekdays: &[u8]) -> String {
+    let labels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    working_weekdays
+        .iter()
+        .filter_map(|day| labels.get(*day as usize).copied())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn normalize_optional_text(value: Option<String>) -> Option<String> {
+    value.and_then(|value| {
+        let trimmed = value.trim();
+        (!trimmed.is_empty()).then(|| trimmed.to_string())
+    })
 }
 
 fn integrity_evidence(
@@ -9193,7 +10219,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::fs;
 
-    use chrono::{Days, Local};
+    use chrono::{Datelike, Days, Local};
     use rusqlite::{params, Connection};
     use tempfile::TempDir;
 
@@ -9204,7 +10230,8 @@ mod tests {
         BudgetCategoryCreateRequest, ExportManifest, ExportProjectBundleRequest,
         ExportProjectPdfRequest, ExportProjectReportCsvRequest, ImportConflictResolution,
         ImportConflictResolutionStrategy, ImportProjectBundleRequest, LabelCreateRequest,
-        ManifestFileEntry, MilestoneCreateRequest, ProjectCreateRequest, ProjectUpdateRequest,
+        ManifestFileEntry, MilestoneCreateRequest, ProjectCapacityProfileUpsertRequest,
+        ProjectCreateRequest, ProjectUpdateRequest, ProjectWorkCalendarUpsertRequest,
         RecurringTaskRuleCreateRequest, TaskCreateRequest, TaskDependencyCreateRequest,
         TaskSearchRequest, TaskUpdateRequest, TeamMemberCreateRequest, TimerStartRequest,
         TimerStopRequest, WorkspaceBackupRequest,
@@ -12340,6 +13367,238 @@ mod tests {
             .findings
             .iter()
             .any(|finding| finding.code == "attachment_blob_missing"));
+    }
+
+    #[test]
+    fn project_report_uses_custom_work_calendar_and_capacity_profile_capacity() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("workspace.sqlite");
+        let database = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+        let project = database
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Scheduling".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+        let member = database
+            .create_team_member(
+                TeamMemberCreateRequest {
+                    name: "Amina".into(),
+                    email: None,
+                    role: None,
+                    avatar_color: None,
+                },
+                "device-test",
+            )
+            .expect("create team member");
+        let task = database
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Field visit".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    assignee_id: Some(member.id.clone()),
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: Some(180),
+                },
+                "device-test",
+            )
+            .expect("create task");
+
+        let window_end = super::today_utc_date();
+        let window_start = window_end
+            .checked_sub_days(Days::new(27))
+            .expect("window start");
+        let mut holiday = window_start;
+        while holiday <= window_end && holiday.weekday().num_days_from_monday() > 3 {
+            holiday = holiday
+                .checked_add_days(Days::new(1))
+                .expect("next holiday candidate");
+        }
+        let holiday_iso = format_iso_date(holiday);
+
+        database
+            .upsert_project_work_calendar(
+                ProjectWorkCalendarUpsertRequest {
+                    project_id: project.id.clone(),
+                    name: "Field schedule".into(),
+                    working_weekdays: vec![0, 1, 2, 3],
+                    holiday_dates: vec![holiday_iso.clone()],
+                    default_daily_capacity_minutes: 420,
+                },
+                "device-test",
+            )
+            .expect("save work calendar");
+        database
+            .upsert_project_capacity_profile(
+                ProjectCapacityProfileUpsertRequest {
+                    project_id: project.id.clone(),
+                    member_id: member.id.clone(),
+                    daily_capacity_minutes: 300,
+                    notes: Some("Part-time field lead".into()),
+                },
+                "device-test",
+            )
+            .expect("save capacity profile");
+
+        let started_at = super::now_ms() - 120_000_i64;
+        let ended_at = started_at + 120 * 60_000_i64;
+        let connection = database.writer.lock().expect("writer lock");
+        connection
+            .execute(
+                "INSERT INTO time_entries (
+                    id, task_id, member_id, started_at, ended_at, duration_ms, description, metadata,
+                    device_id, version, deleted_at, created_by, updated_by
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'Capacity sample', '{}', 'device-test', 1, NULL, NULL, NULL)",
+                params![
+                    "capacity-entry",
+                    task.id.as_str(),
+                    member.id.as_str(),
+                    started_at,
+                    ended_at,
+                    120 * 60_000_i64
+                ],
+            )
+            .expect("insert time entry");
+        drop(connection);
+
+        let snapshot = database
+            .project_report_snapshot(&project.id)
+            .expect("project report snapshot");
+        let holiday_dates = snapshot
+            .schedule
+            .window_holiday_dates
+            .iter()
+            .map(|date| super::parse_iso_date(date).expect("window holiday iso"))
+            .collect::<std::collections::HashSet<_>>();
+        let expected_working_days = super::working_day_count_for_calendar(
+            window_start,
+            window_end,
+            &[0, 1, 2, 3],
+            &holiday_dates,
+        );
+        let expected_calendar_id = format!("project-calendar:{}", project.id);
+
+        assert_eq!(snapshot.schedule.work_calendar.name, "Field schedule");
+        assert_eq!(snapshot.schedule.work_calendar.id, Some(expected_calendar_id));
+        assert!(snapshot
+            .schedule
+            .window_holiday_dates
+            .contains(&holiday_iso));
+        assert_eq!(snapshot.schedule.working_day_count, expected_working_days);
+        assert_eq!(snapshot.schedule.capacity_profiles.len(), 1);
+        let utilization = snapshot
+            .utilization
+            .iter()
+            .find(|summary| summary.member_id.as_deref() == Some(member.id.as_str()))
+            .expect("member utilization summary");
+        assert_eq!(utilization.tracked_minutes, 120);
+        assert_eq!(utilization.available_minutes, expected_working_days * 300);
+    }
+
+    #[test]
+    fn round_trips_project_schedule_through_bundle_import() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let source_workspace = temp_dir.path().join("source.sqlite");
+        let target_workspace = temp_dir.path().join("target.sqlite");
+        let bundle_path = temp_dir.path().join("schedule.900proj");
+        let source = WorkspaceDatabase::create(&source_workspace, false, None).expect("source db");
+        let target = WorkspaceDatabase::create(&target_workspace, false, None).expect("target db");
+
+        let project = source
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Portable scheduling".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+        let member = source
+            .create_team_member(
+                TeamMemberCreateRequest {
+                    name: "Moussa".into(),
+                    email: None,
+                    role: None,
+                    avatar_color: None,
+                },
+                "device-test",
+            )
+            .expect("create team member");
+
+        source
+            .upsert_project_work_calendar(
+                ProjectWorkCalendarUpsertRequest {
+                    project_id: project.id.clone(),
+                    name: "Dry season".into(),
+                    working_weekdays: vec![0, 1, 2, 3, 4, 5],
+                    holiday_dates: vec!["2026-08-12".into(), "2026-08-28".into()],
+                    default_daily_capacity_minutes: 360,
+                },
+                "device-test",
+            )
+            .expect("save work calendar");
+        source
+            .upsert_project_capacity_profile(
+                ProjectCapacityProfileUpsertRequest {
+                    project_id: project.id.clone(),
+                    member_id: member.id.clone(),
+                    daily_capacity_minutes: 240,
+                    notes: Some("Two-day field rota".into()),
+                },
+                "device-test",
+            )
+            .expect("save capacity profile");
+
+        source
+            .export_project_bundle(ExportProjectBundleRequest {
+                project_id: project.id.clone(),
+                output_path: bundle_path.display().to_string(),
+            })
+            .expect("export project bundle");
+        target
+            .import_project_bundle(
+                ImportProjectBundleRequest {
+                    input_path: bundle_path.display().to_string(),
+                    resolutions: Vec::new(),
+                },
+                "device-target",
+            )
+            .expect("import project bundle");
+
+        let schedule = target
+            .project_schedule_summary(&project.id)
+            .expect("project schedule summary");
+        assert_eq!(schedule.work_calendar.name, "Dry season");
+        assert_eq!(schedule.work_calendar.working_weekdays, vec![0, 1, 2, 3, 4, 5]);
+        assert_eq!(
+            schedule.work_calendar.holiday_dates,
+            vec!["2026-08-12".to_string(), "2026-08-28".to_string()]
+        );
+        assert_eq!(schedule.work_calendar.default_daily_capacity_minutes, 360);
+        assert_eq!(schedule.capacity_profiles.len(), 1);
+        assert_eq!(
+            schedule.capacity_profiles[0].member_name.as_deref(),
+            Some("Moussa")
+        );
+        assert_eq!(schedule.capacity_profiles[0].daily_capacity_minutes, 240);
+        assert_eq!(
+            schedule.capacity_profiles[0].notes.as_deref(),
+            Some("Two-day field rota")
+        );
     }
 }
 
