@@ -46,6 +46,15 @@ Passed locally:
 - `CARGO_TARGET_DIR=/tmp/900project-sprint51-check cargo run --manifest-path src-tauri/Cargo.toml --bin recovery-drill -- run --root /tmp/900project-sprint51-artifacts --force`
 - `node --test scripts/maintainers/rotation-drill.test.js`
 
+GitHub PR CI for PR #50 was blocked before any runner step started:
+
+- CI run `28644354366`
+- `Frontend` and `Rust` both failed with the check-run annotation:
+  - `The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings`
+- `Tauri Smoke` was skipped because its dependencies never started
+
+That is an external-state exception, not a repo regression. The local validation above is the authoritative Sprint 51 signal until GitHub billing is restored.
+
 ## Follow-On
 
 Sprint 52 remains the committed closeout slice for the current post-polish lane. The roadmap now also records the candidate Sprint 53 through Sprint 56 continuation scopes so the repo does not stop at an empty boundary after the contributor-starter kit lands.
