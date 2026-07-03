@@ -57,6 +57,8 @@ Validation completed on the healthy clone with:
 
 A later `./scripts/verify-local.sh` rerun hit `No space left on device` while creating a fresh Rust target under `/var/folders/.../T` on a nearly full disk. The fix was environmental, not product-level: clean the failed temp target and reuse a previously successful Rust target cache for the unchanged backend surface.
 
+GitHub Actions run `28674218737` for PR `#64` failed before any job started because the repository account hit the GitHub billing or spending-limit gate. The blocked jobs were `Rust` (`85044039142`) and `Frontend` (`85044039148`); `Tauri Smoke` was skipped as a consequence. Treat that run as an external-state exception, not as evidence of a Sprint 65 regression.
+
 ## Contract To Preserve
 
 This sprint stays narrow:
