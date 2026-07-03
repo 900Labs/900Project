@@ -44,6 +44,7 @@ Current behavior:
    - materializes `APPLE_API_KEY_CONTENT` to a temporary `AuthKey_<key-id>.p8` file and passes the resulting `APPLE_API_KEY_PATH` only to the macOS Tauri build child process
    - prefers `APPLE_API_KEY_CONTENT` over `APPLE_API_KEY_PATH` when both are configured, so GitHub-hosted releases do not accidentally use a stale runner-local path
 8. When `publish_release=true`, downloads the staged artifacts and then runs the repo-owned `scripts/release/release-publish-assets.js` flow to collect `release-index.json`, optionally rebuild `latest.json`, verify the published asset set, and create or update the draft GitHub release with the exact verified files.
+9. The publish flow also writes `release-evidence-ledger.json`, which points back to the exact staged manifests, verified publish assets, rollback drill doc, and supporting transfer-fixture evidence used for the release rehearsal.
 
 ## Workflow Inputs
 
@@ -83,6 +84,31 @@ The verifier checks:
 - `latest.json` is absent when `sign_updater=false`
 - `latest.json` is present and matches the staged updater artifacts when `sign_updater=true`
 
+## Release Evidence Ledger
+
+- Script: `node scripts/release/release-evidence-ledger.js`
+- Package alias: `npm run release:ledger`
+- Automatic path: `npm run release:publish:assets` writes `release-publish/release-evidence-ledger.json` after verification and before any draft-release upload.
+
+The ledger records:
+
+- the verified release tag, variant count, artifact count, and updater targets
+- pointers to every per-variant `release-manifest.json`
+- pointers to the flattened publish assets, `release-index.json`, and optional `latest.json`
+- the exact release publication steps and rollback scenarios this repo supports
+- the release-process doc, rollback-drill doc, and transfer-fixture evidence used for the rehearsal
+
+Local example:
+
+```bash
+npm run release:ledger -- \
+  --downloads-root release-downloads \
+  --asset-directory release-publish \
+  --release-tag v0.1.0 \
+  --repo 900Labs/900Project \
+  --sign-updater true
+```
+
 Local example:
 
 ```bash
@@ -106,7 +132,7 @@ The publish/recovery script wraps three actions behind one repo-owned entrypoint
 
 - collect staged artifacts into `release-publish/` and write `release-index.json`
 - optionally rebuild `latest.json` from the staged updater artifacts
-- verify the publish directory, then optionally create or update the draft GitHub release and upload the verified files
+- verify the publish directory, write `release-evidence-ledger.json`, then optionally create or update the draft GitHub release and upload the verified files
 
 Supported recovery flags:
 
@@ -159,6 +185,7 @@ Recommended GitHub Actions setup:
 - Use `APPLE_API_KEY_CONTENT` for GitHub-hosted CI and release runners rather than `APPLE_API_KEY_PATH`. The release helper writes the secret contents to a reviewed temporary `AuthKey_<key-id>.p8` file, prefers that content when both content and path are present, and deletes the temporary file after the build process exits.
 - Keep `APPLE_API_KEY_PATH` for trusted local maintainer runs or self-hosted runners where the key already exists on disk.
 - Use `npm run release:verify:publish` after downloading workflow artifacts locally if a maintainer wants the same structural verification outside GitHub Actions.
+- Use `npm run release:ledger` when a maintainer needs to rebuild only the evidence file after a verified local recovery path or to inspect the release pointers before upload.
 - Use `npm run release:publish:assets` for the actual release-recovery drills so the workflow publish path and the maintainer recovery path stay on the same script contract.
 
 ## Repo Variables and Build-Time Updater Inputs
@@ -186,12 +213,15 @@ Recommended GitHub Actions setup:
    - verify the offline Windows artifact names end with `-offline-webview2`
    - verify `release-index.json` matches the expected variant/file inventory
    - verify `latest.json` exists only when updater signing was enabled
+   - inspect `release-evidence-ledger.json` and confirm it points at the expected manifests, publish assets, and rollback drill
    - rerun `npm run release:publish:assets` locally if you downloaded the release artifacts outside the GitHub workflow and want the same collect, manifest, checksum, and draft-release logic before publication
    - if macOS notarization was enabled, validate the DMG or unpacked app with the usual maintainer-side Apple verification commands before public release
    - if a signed updater-capable build was produced, open the app and confirm the updater panel reports an enabled state instead of a missing-config reason
 9. Publish the GitHub draft release manually only after any external signing/notarization requirements are satisfied.
 
 ## Recovery Drills
+
+See [Release rollback drill](release-rollback-drill.md) for the maintainer-oriented rehearsal path and the evidence checklist that should accompany any recovery run.
 
 ### One bad staged artifact
 
@@ -272,5 +302,5 @@ npm run release:publish:assets -- \
 - The updater client is now wired into the app runtime, but it only becomes active in builds that embed the public key and updater endpoints. Unsigned/dev builds and the offline Windows installer intentionally remain updater-disabled.
 - The workflow now represents the macOS signing/notarization credential contract, but it still depends on maintainer-provided Apple credentials and a real notarized release rehearsal outside CI. The Sprint 36 branch preflight run `28619593931` confirmed Linux and both Windows variants succeed, while macOS still fails immediately when `APPLE_CERTIFICATE` is not configured.
 - Release recovery is now repo-owned, but one-bad-artifact recovery still assumes a maintainer can reproduce or otherwise obtain the corrected bundle output for the affected variant before restaging it.
-- The publish verifier proves structure, checksums, and updater manifest consistency, but it does not replace maintainer-side platform trust checks such as Apple notarization inspection or installer launch smoke tests.
+- The publish verifier and evidence ledger prove structure, checksums, updater-manifest consistency, and rollback pointers, but they do not replace maintainer-side platform trust checks such as Apple notarization inspection or installer launch smoke tests.
 - The pinned macOS release runner is `macos-15`, which currently produces an arm64 updater target. Universal or Intel-specific macOS release automation would be a separate follow-on slice.

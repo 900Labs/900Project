@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository is in active delivery and has completed the Sprint 39 import-review accessibility and keyboard-flow slice. Sprint 40 is the active post-v1.1 polish target. The current product slice includes:
+The repository is in active delivery and has completed the Sprint 40 import-and-transfer fixture-library slice. Sprint 41 is the active post-v1.1 polish target. The current product slice includes:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -69,6 +69,7 @@ The repository is in active delivery and has completed the Sprint 39 import-revi
 52. Maintainer-facing import review handoff copy and backend-written JSON export derived from the same reviewed conflict payload, explicit resolution map, and retry-fingerprint metadata already required by the merge flow.
 53. Keyboard-first import-review semantics with deterministic focus fallback, live queue-status announcements, and explicit accessible labels across queue modes, group actions, conflict actions, and attachment preview controls.
 54. A repo-owned transfer fixture library with a Rust generator, maintainer smoke entrypoint, and public round-trip, attachment-conflict, and stale-attachment repair scenarios that materialize on demand into `artifacts/transfer-fixtures/`.
+55. A repo-owned release evidence ledger that maps staged release manifests, verified publish assets, rollback drill pointers, and supporting transfer-fixture evidence into `release-publish/release-evidence-ledger.json`.
 
 ## Core Decisions Already Locked
 
@@ -120,6 +121,7 @@ The repository is in active delivery and has completed the Sprint 39 import-revi
 - [Local validation notes](docs/process/local-validation.md)
 - [Transfer fixture process notes](docs/process/transfer-fixtures.md)
 - [Release process](docs/process/release.md)
+- [Release rollback drill](docs/process/release-rollback-drill.md)
 - [Sprint workflow](docs/process/sprint-workflow.md)
 - [Sprint 2 implementation notes](docs/sprints/sprint-2-core-entities-search.md)
 - [Sprint 3 implementation notes](docs/sprints/sprint-3-list-kanban.md)
@@ -160,13 +162,14 @@ The repository is in active delivery and has completed the Sprint 39 import-revi
 - [Sprint 38 implementation notes](docs/sprints/sprint-38-attachment-preview-depth-and-fallback-diagnostics.md)
 - [Sprint 39 implementation notes](docs/sprints/sprint-39-import-review-accessibility-and-keyboard-flow.md)
 - [Sprint 40 implementation notes](docs/sprints/sprint-40-import-and-transfer-fixture-library.md)
+- [Sprint 41 implementation notes](docs/sprints/sprint-41-release-evidence-ledger-and-rollback-drill.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
 
 ## Near-Term Milestones
 
-- Post-v1.1 polish now has an explicit roadmap, execution plan, and implementation map in `docs/roadmaps/`, covering the completed Sprint 36 through Sprint 39 release, attachment, and accessibility slices plus the active Sprint 40 through Sprint 48 queue for fixtures, performance gates, supportability, compatibility, security-boundary regression, and open-source maintainer handoff.
+- Post-v1.1 polish now has an explicit roadmap, execution plan, and implementation map in `docs/roadmaps/`, covering the completed Sprint 36 through Sprint 40 release, attachment, accessibility, and transfer-fixture slices plus the active Sprint 41 through Sprint 48 queue for release evidence, performance gates, supportability, compatibility, security-boundary regression, and open-source maintainer handoff.
 
 ## Delivery Workflow
 

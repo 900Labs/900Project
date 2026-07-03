@@ -290,3 +290,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Public transfer fixtures are easier to maintain as generated artifacts in ignored `artifacts/` output than as checked-in opaque SQLite and ZIP blobs. Keep the generator, scenario metadata, and smoke command under version control; keep the binary outputs disposable.
 - A workspace fixture is not self-contained unless its sibling `.attachments` directory travels with the `.sqlite` file. Any docs or smoke helpers that copy fixture workspaces need to move both paths together.
 - When a merged sprint's equivalent PR already passed `Tauri Smoke`, and the matching post-merge `main` run has `Frontend` plus `Rust` green, it is acceptable to start the next sprint while the duplicate post-merge `Tauri Smoke` is still running, but only if the exact run ID and exception are recorded in the sprint note.
+
+## Sprint 41 Release Evidence Ledger and Rollback Drill
+
+- Release evidence should be generated from the same verified `release-downloads/` and `release-publish/` trees that feed publication. If the ledger is assembled from separate notes or ad hoc shell output, it will drift from the actual release payload.
+- Keep rollback drill pointers machine-readable and close to the publish artifacts. Writing `release-publish/release-evidence-ledger.json` alongside `release-index.json` and optional `latest.json` makes handoff and recovery materially easier than burying the same information only in prose docs.
+- Supporting evidence can be optional without becoming vague. For Sprint 41, transfer-fixture evidence is recorded as either a real catalog pointer or an explicit regenerate-command list, so the ledger still tells the next maintainer how to recreate the missing proof.

@@ -41,11 +41,16 @@ Sprint 7 adds the first hardening layer on top of the offline planning core.
 - Sprint 26 adds publish-asset verification:
   - the publish job now validates staged asset checksums, variant coverage, `release-index.json`, and `latest.json` before upload
   - maintainers also get a repo-owned `release:verify:publish` command instead of relying only on checklist prose
+- Sprint 41 adds release evidence and rollback drill artifacts:
+  - `release-publish/release-evidence-ledger.json` is now generated from the same staged manifests and verified publish directory that the release upload uses
+  - the ledger points at the release process, rollback drill, staged manifests, published assets, and supporting transfer-fixture evidence instead of relying on maintainer memory
+  - release recovery documentation now treats the ledger as a first-class artifact alongside `release-index.json` and optional `latest.json`
 
 ## Follow-on Notes
 
 - The updater client now depends on build-time public-key and endpoint configuration. Local dev builds or release variants that intentionally omit that config must keep surfacing a reviewed disabled state rather than pretending the updater is available.
 - The repo now represents the macOS signing/notarization credential contract in the release workflow, but the first maintainer-run notarized release still needs real Apple credentials and artifact verification outside CI.
+- Release evidence is now machine-readable, but it is only as trustworthy as the staged `release-downloads/` tree and the verified `release-publish/` directory it points to. Do not patch the flattened publish directory by hand and pretend the ledger is still authoritative.
 - Sprint 15 refreshed the shared GitHub Actions dependencies onto current Node 24-based majors. Keep those action versions current whenever GitHub announces a runner-runtime deprecation cycle.
 - Sprint 16 added a maintainer-side merge guard because this repository's hosting plan does not enforce protected-branch checks on `main`. Workflow discipline has to be encoded in tooling, not just assumed from GitHub settings.
 - Sprint 11 later expanded the locale layer to Spanish, Arabic, Swahili, and Hindi, plus RTL document direction for Arabic. Some long-tail shell copy still falls back to English and should keep moving into the shared catalog instead of growing new hard-coded strings.
