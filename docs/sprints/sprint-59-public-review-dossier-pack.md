@@ -45,10 +45,20 @@ Validation completed on the healthy clone with:
 - `CARGO_TARGET_DIR=/private/tmp/900project-sprint59-cargo ./scripts/verify-local.sh`
 - `git diff --check`
 
+Post-review follow-up:
+
+- fixed `linked_source_path_count` so it counts only copied repo-owned entries with a linked `source_workspace_relative_path`, not missing evidence rows
+- reran:
+  - `node --test scripts/maintainers/review-dossier-pack.test.js scripts/maintainers/evidence-freshness.test.js scripts/maintainers/rotation-drill.test.js`
+  - `npm run --silent maintainer:review:dossier -- --validation-receipt artifacts/validation-receipts/closeout.json --provenance-ledger artifacts/fixture-provenance-ledger/report.json --fixture-family compatibility-matrix --output-dir artifacts/review-dossier`
+
 PR and CI closeout:
 
 - PR: `#58` (`codex/sprint-59-public-review-dossier-pack`)
-- local branch commit: `47671c53a331d94ab041cf780df9f9577a84d575`
+- local branch commits:
+  - `47671c53a331d94ab041cf780df9f9577a84d575` `Sprint 59: add public review dossier pack`
+  - `8c1330a1450e64cfc9a540882014235eaa96d99e` `Document Sprint 59 validation closeout`
+  - `f58b4ab8a6e26b39b9f7665f4c3bf4d8f94ec57f` `Fix Sprint 59 linked source-path accounting`
 - PR run: `28659926832`
   - `Rust` failed in about 3 seconds before runner startup
   - `Frontend` failed in about 3 seconds before runner startup
