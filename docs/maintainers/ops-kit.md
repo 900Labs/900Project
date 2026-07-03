@@ -1,6 +1,6 @@
 # Maintainer Ops Kit
 
-Sprint 48 introduced this routing document, Sprint 49 added the issue reproduction kit command, Sprint 50 added the release witness pack, Sprint 51 added the recovery and durability drill, and Sprint 52 closes the lane with a contributor-safe starter path on top of that baseline. Use this kit when you need to intake an issue, choose the right fixture or validation path, inspect release evidence, classify recovery paths, build a release-provenance handoff, choose a rollback path, interpret support artifacts, or close out a merged sprint without relying on chat history.
+Sprint 48 introduced this routing document, Sprint 49 added the issue reproduction kit command, Sprint 50 added the release witness pack, Sprint 51 added the recovery and durability drill, Sprint 52 added the contributor-safe starter path, and Sprint 53 now locks the evidence map itself on top of that baseline. Use this kit when you need to intake an issue, choose the right fixture or validation path, inspect release evidence, classify recovery paths, build a release-provenance handoff, choose a rollback path, interpret support artifacts, verify that the maintainer evidence surface is still current, or close out a merged sprint without relying on chat history.
 
 ## Start Here
 
@@ -14,6 +14,7 @@ Sprint 48 introduced this routing document, Sprint 49 added the issue reproducti
 | Need | First command or entrypoint | Primary docs | Evidence or artifact paths |
 | --- | --- | --- | --- |
 | Baseline repo contract | `./scripts/verify-local.sh` | [Local validation](../process/local-validation.md), [Sprint workflow](../process/sprint-workflow.md) | command output, failing step name, PR CI, post-merge `main` CI |
+| Maintainer evidence/docs drift | `npm run maintainer:evidence:freshness` | [Maintainer evidence freshness](evidence-freshness.md), [Maintainer handoff pack](handoff-pack.md), [Local validation](../process/local-validation.md) | JSON report printed to stdout |
 | Contributor-safe first-change lane drift | `npm run contributor:starter:check` | [Community contributor starter kit](../contributors/starter-kit.md), [Local validation](../process/local-validation.md) | JSON report printed to stdout |
 | Fixture-backed import/export regression | `npm run fixtures:transfer:smoke` | [Transfer fixtures](../process/transfer-fixtures.md), [Issue triage guide](issue-triage.md) | `artifacts/transfer-fixtures/catalog.json` |
 | Scale-sensitive or export performance regression | `npm run performance:gates:run` | [Performance gates](../process/performance-gates.md), [Issue triage guide](issue-triage.md) | `artifacts/performance-gates/report.json` |
@@ -29,6 +30,7 @@ Sprint 48 introduced this routing document, Sprint 49 added the issue reproducti
 ## Issue Intake Rules
 
 - Start with `./scripts/verify-local.sh` unless the symptom is clearly narrower.
+- Run `npm run maintainer:evidence:freshness` before trusting renamed maintainer artifacts or updated continuation-status docs.
 - Use `npm run fixtures:transfer:smoke` before inventing a private reproduction for import/export reports.
 - Use `npm run compatibility:matrix:run` when an older workspace or `.900proj` bundle is part of the report.
 - Use `npm run release:boundary` when the question is about capability scope, updater build gating, workflow secret scope, or child-build env scope.
@@ -63,8 +65,8 @@ Treat support artifacts as routing aids, not as a substitute for the owning docs
 - Record the doc path consulted first.
 - Record the artifact path, or state clearly that the artifact is intentionally absent.
 - Confirm whether the result reproduced locally, in PR CI, or in post-merge `main` CI.
-- Update [LEARNINGS.md](../../LEARNINGS.md) and the active sprint note when the maintainer contract changes.
+- Update [LEARNINGS.md](../../LEARNINGS.md), [Maintainer evidence freshness](evidence-freshness.md), and the active sprint note when the maintainer contract changes.
 
 ## Next Lane
 
-After Sprint 52, future continuation work should keep following [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md), not new ad hoc maintainer rituals.
+After Sprint 53, future continuation work should keep following [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md), not new ad hoc maintainer rituals.

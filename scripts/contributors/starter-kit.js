@@ -89,7 +89,7 @@ const LINKED_CONTRIBUTOR_DOC_REQUIREMENTS = Object.freeze([
       "focused command contract: `npm run contributor:starter:check`",
       "focused test coverage: `node --test scripts/contributors/starter-kit.test.js`",
       "baseline repo verifier: `./scripts/verify-local.sh`",
-      "or `npm run contributor:starter:check` for Sprint 52"
+      "`npm run contributor:starter:check` for Sprint 52"
     ])
   }
 ]);

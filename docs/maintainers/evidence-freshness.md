@@ -1,0 +1,77 @@
+# Maintainer Evidence Freshness
+
+Sprint 53 adds one repo-owned drift checker that keeps the maintainer evidence map aligned with the repo-owned commands and artifact names it advertises.
+
+## Purpose
+
+Run this checker when a branch changes maintainer docs, maintainer-facing scripts, generated evidence names, or the active continuation status.
+
+The checker is intentionally narrow. It verifies that the documented maintainer evidence surface still matches the current repo contract. It is not a runtime smoke test, a release client, or a generic doc-site builder.
+
+## Command
+
+Run from the repo root:
+
+```bash
+npm run maintainer:evidence:freshness
+```
+
+The command prints one machine-readable JSON report to stdout on both success and failure.
+
+## What It Guards
+
+The checker currently keeps these contracts aligned:
+
+- maintainer command entrypoints in `package.json` and required shell scripts
+- active-sprint status in `README.md` and the post-v1.1 roadmap docs
+- maintainer routing docs in:
+  - `docs/maintainers/handoff-pack.md`
+  - `docs/maintainers/ops-kit.md`
+  - `docs/maintainers/rotation-drill.md`
+- issue-kit artifact names and allowlisted repo evidence paths from `docs/maintainers/issue-reproduction-kits.md`
+- release-witness artifact names and ledger paths from `docs/process/release-witness-pack.md`
+- recovery-drill artifact paths from `docs/process/recovery-durability-drill.md`
+- validation routing in `docs/process/local-validation.md`
+
+## Expected Evidence Surface
+
+The checker fails if the maintainer docs stop advertising the current repo-owned evidence contract, including:
+
+- `issue-summary.md`
+- `issue-reproduction-kit.json`
+- `evidence/support-bundle/support-bundle.json`
+- `release-publish/release-evidence-ledger.json`
+- `artifacts/transfer-fixtures/catalog.json`
+- `artifacts/performance-gates/report.json`
+- `artifacts/compatibility-matrix/report.json`
+- `release-witness/release-witness.json`
+- `release-witness/evidence/`
+- `release-witness/evidence/release-boundary/release-boundary-regressions.json`
+- `release-witness/evidence/github-release/github-release-snapshot.json`
+- `artifacts/recovery-drill/report.json`
+- `artifacts/recovery-drill/compatibility-matrix/report.json`
+
+## Update Rule
+
+When this checker fails, fix the owner, not just the symptom:
+
+1. If docs are stale, update the affected docs in the same branch as the contract change.
+2. If the artifact name or command changed intentionally, update the owning script, this checker, the affected docs, and the sprint note together.
+3. If the active continuation sprint changed, update `README.md`, the roadmap docs, this checker, and the new sprint note together.
+
+Do not merge a maintainer-surface rename that leaves the docs advertising the previous artifact path or sprint status.
+
+## Validation
+
+Focused command-level coverage lives in:
+
+```bash
+node --test scripts/maintainers/evidence-freshness.test.js
+```
+
+The broader validation path is:
+
+- focused command contract: `npm run maintainer:evidence:freshness`
+- focused test coverage: `node --test scripts/maintainers/evidence-freshness.test.js`
+- maintainer suite: `npm run test:maintainers`
+- baseline repo verifier: `./scripts/verify-local.sh`

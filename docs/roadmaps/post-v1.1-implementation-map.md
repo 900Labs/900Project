@@ -6,8 +6,9 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 
 - Sprint 50 is merged.
 - Sprint 51 is merged.
-- Sprint 52 is the active slice.
-- Remaining committed lane: Sprint 52 only.
+- Sprint 52 is merged.
+- Sprint 53 is the active slice.
+- Remaining active lane: Sprint 53 only.
 
 ## Sprint 40: Import and Transfer Fixture Library
 
@@ -161,10 +162,6 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
   - maintainer-only credentialed release work
   - contributor workflows that depend on private chat history
 
-## Candidate Follow-On Map
-
-These are planning-level artifacts for after Sprint 52, not part of the current committed lane.
-
 ## Sprint 53: Evidence Freshness Guard
 
 - Primary artifacts:
@@ -175,6 +172,10 @@ These are planning-level artifacts for after Sprint 52, not part of the current 
 - Out of scope:
   - generic doc-site generation
   - network-backed artifact discovery
+
+## Candidate Follow-On Map
+
+These are planning-level artifacts for after Sprint 53, not part of the current active lane.
 
 ## Sprint 54: Recovery Incident Fixture Pack
 

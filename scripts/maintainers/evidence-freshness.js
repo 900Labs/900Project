@@ -1,0 +1,571 @@
+#!/usr/bin/env node
+
+import fs from "node:fs";
+import path from "node:path";
+import process from "node:process";
+import { pathToFileURL } from "node:url";
+
+import {
+  DEFAULT_EVIDENCE_CATEGORIES,
+  ISSUE_KIT_FILE_NAME,
+  ISSUE_SUMMARY_FILE_NAME,
+  SUPPORT_BUNDLE_COPY_NAME
+} from "./issue-reproduction-kit.js";
+import {
+  BOUNDARY_REPORT_OUTPUT_RELATIVE_PATH,
+  GITHUB_RELEASE_SNAPSHOT_OUTPUT_RELATIVE_PATH,
+  RELEASE_WITNESS_FILE_NAME
+} from "../release/release-witness-pack.js";
+
+const PACKAGE_JSON_PATH = "package.json";
+const ACTIVE_SPRINT_NOTE_PATH = "docs/sprints/sprint-53-evidence-freshness-guard.md";
+
+const REQUIRED_TEXT_FILES = Object.freeze([
+  "README.md",
+  "docs/maintainers/evidence-freshness.md",
+  "docs/maintainers/handoff-pack.md",
+  "docs/maintainers/ops-kit.md",
+  "docs/maintainers/rotation-drill.md",
+  "docs/maintainers/issue-reproduction-kits.md",
+  "docs/process/local-validation.md",
+  "docs/process/release-witness-pack.md",
+  "docs/process/recovery-durability-drill.md",
+  "docs/roadmaps/post-v1.1-polish.md",
+  "docs/roadmaps/post-v1.1-execution-plan.md",
+  "docs/roadmaps/post-v1.1-implementation-map.md",
+  "docs/roadmaps/post-v1.1-additional-scope-plan.md",
+  ACTIVE_SPRINT_NOTE_PATH,
+  "scripts/maintainers/issue-reproduction-kit.js",
+  "scripts/release/release-witness-pack.js",
+  "src-tauri/src/recovery_drill.rs"
+]);
+
+const REQUIRED_PATHS = Object.freeze([
+  PACKAGE_JSON_PATH,
+  ...REQUIRED_TEXT_FILES,
+  "scripts/verify-local.sh",
+  "scripts/merge-sprint-pr.sh"
+]);
+
+const ROTATION_OPS_KIT_PACKAGE_SCRIPTS = Object.freeze({
+  "maintainer:rotation:drill": "node scripts/maintainers/rotation-drill.js",
+  "maintainer:issue-kit": "node scripts/maintainers/issue-reproduction-kit.js",
+  "maintainer:recovery:drill":
+    "cargo run --manifest-path src-tauri/Cargo.toml --bin recovery-drill -- run --force",
+  "fixtures:transfer:smoke":
+    "cargo run --manifest-path src-tauri/Cargo.toml --bin transfer-fixtures -- smoke",
+  "performance:gates:run":
+    "cargo run --manifest-path src-tauri/Cargo.toml --bin performance-gates -- run --refresh --force",
+  "compatibility:matrix:run":
+    "cargo run --manifest-path src-tauri/Cargo.toml --bin compatibility-matrix -- run --force",
+  "release:boundary": "node scripts/release/release-boundary-regressions.js",
+  "release:ledger": "node scripts/release/release-evidence-ledger.js",
+  "release:publish:assets": "node scripts/release/release-publish-assets.js",
+  "release:verify:publish": "node scripts/release/verify-publish-assets.js",
+  "release:witness": "node scripts/release/release-witness-pack.js"
+});
+
+const ISSUE_KIT_DEFAULT_CATEGORIES = Object.freeze([
+  "transfer-fixtures",
+  "compatibility"
+]);
+
+const ROTATION_OPS_KIT_DOC_TOKENS = Object.freeze({
+  "docs/maintainers/ops-kit.md": Object.freeze([
+    "./scripts/verify-local.sh",
+    "npm run maintainer:evidence:freshness",
+    "evidence-freshness.md",
+    "./scripts/merge-sprint-pr.sh",
+    "npm run fixtures:transfer:smoke",
+    "npm run performance:gates:run",
+    "npm run compatibility:matrix:run",
+    "npm run release:ledger",
+    "npm run release:verify:publish",
+    "npm run release:publish:assets",
+    "npm run release:witness -- --ledger-path <path> --output-dir <dir>",
+    "npm run maintainer:recovery:drill",
+    "npm run maintainer:issue-kit -- --support-bundle <path> --output-dir <dir>",
+    "artifacts/transfer-fixtures/catalog.json",
+    "artifacts/performance-gates/report.json",
+    "artifacts/compatibility-matrix/report.json",
+    "release-publish/release-evidence-ledger.json",
+    "release-publish/release-index.json",
+    "release-publish/latest.json",
+    "release-witness/release-witness.json",
+    "artifacts/recovery-drill/report.json",
+    "issue-summary.md",
+    "issue-reproduction-kit.json",
+    "evidence/support-bundle/"
+  ]),
+  "docs/maintainers/rotation-drill.md": Object.freeze([
+    "npm run maintainer:rotation:drill",
+    "npm run maintainer:evidence:freshness",
+    "./scripts/verify-local.sh",
+    "./scripts/merge-sprint-pr.sh",
+    "npm run fixtures:transfer:smoke",
+    "npm run compatibility:matrix:run",
+    "npm run release:boundary",
+    "npm run release:verify:publish",
+    "npm run release:witness -- --ledger-path <path> --output-dir <dir>",
+    "npm run release:publish:assets",
+    "npm run maintainer:issue-kit -- --support-bundle /absolute/path/to/exported.support-bundle.json --output-dir /tmp/900project-issue-kit",
+    "npm run maintainer:recovery:drill",
+    "artifacts/transfer-fixtures/catalog.json",
+    "artifacts/compatibility-matrix/report.json",
+    "release-publish/release-evidence-ledger.json",
+    "release-witness/release-witness.json",
+    "release-publish/latest.json",
+    "artifacts/recovery-drill/report.json"
+  ])
+});
+
+const MAINTAINER_EVIDENCE_PACKAGE_SCRIPTS = Object.freeze({
+  "maintainer:evidence:freshness": "node scripts/maintainers/evidence-freshness.js"
+});
+
+const MAINTAINER_EVIDENCE_DOC_TOKENS = Object.freeze({
+  "docs/maintainers/evidence-freshness.md": Object.freeze([
+    "npm run maintainer:evidence:freshness",
+    "node --test scripts/maintainers/evidence-freshness.test.js",
+    "./scripts/verify-local.sh",
+    "docs/maintainers/ops-kit.md",
+    "docs/maintainers/handoff-pack.md",
+    "docs/maintainers/issue-reproduction-kits.md",
+    "docs/process/release-witness-pack.md",
+    "docs/process/recovery-durability-drill.md"
+  ]),
+  "docs/maintainers/handoff-pack.md": Object.freeze([
+    "Does the maintainer evidence map still match the repo-owned artifact paths?",
+    "npm run maintainer:evidence:freshness",
+    "evidence-freshness.md",
+    "Sprint 53",
+    "Candidate continuation after Sprint 53"
+  ]),
+  "docs/process/local-validation.md": Object.freeze([
+    "npm run maintainer:evidence:freshness",
+    "node --test scripts/maintainers/evidence-freshness.test.js",
+    "baseline repo verifier: `./scripts/verify-local.sh`",
+    "or `npm run maintainer:evidence:freshness` for Sprint 53"
+  ])
+});
+
+const ISSUE_KIT_DOC_TOKENS = Object.freeze([
+  "npm run maintainer:issue-kit --",
+  "--support-bundle /absolute/path/to/exported.support-bundle.json",
+  "--output-dir /tmp/900project-issue-kit",
+  "--include release-evidence,performance",
+  "issue-summary.md",
+  "issue-reproduction-kit.json",
+  "evidence/support-bundle/support-bundle.json",
+  "release-publish/release-evidence-ledger.json",
+  "artifacts/transfer-fixtures/catalog.json",
+  "artifacts/performance-gates/report.json",
+  "artifacts/compatibility-matrix/report.json",
+  "transfer-fixtures",
+  "compatibility",
+  "performance",
+  "release-evidence",
+  "all"
+]);
+
+const ISSUE_KIT_SOURCE_TOKENS = Object.freeze([
+  'export const ISSUE_KIT_FILE_NAME = "issue-reproduction-kit.json";',
+  'export const ISSUE_SUMMARY_FILE_NAME = "issue-summary.md";',
+  'workspaceRelativePath: "release-publish/release-evidence-ledger.json"',
+  'workspaceRelativePath: "artifacts/transfer-fixtures/catalog.json"',
+  'workspaceRelativePath: "artifacts/performance-gates/report.json"',
+  'workspaceRelativePath: "artifacts/compatibility-matrix/report.json"'
+]);
+
+const RELEASE_WITNESS_DOC_TOKENS = Object.freeze([
+  "npm run release:witness --",
+  "--ledger-path release-publish/release-evidence-ledger.json",
+  "--output-dir release-witness",
+  "--github-release-snapshot /absolute/path/to/github-release-snapshot.json",
+  "release-witness/release-witness.json",
+  "release-witness/evidence/release-boundary/release-boundary-regressions.json",
+  "release-witness/evidence/github-release/github-release-snapshot.json"
+]);
+
+const RELEASE_WITNESS_SOURCE_TOKENS = Object.freeze([
+  'export const RELEASE_WITNESS_FILE_NAME = "release-witness.json";',
+  'ledgerPath = "release-publish/release-evidence-ledger.json"',
+  'env.RELEASE_WITNESS_LEDGER_PATH || "release-publish/release-evidence-ledger.json"'
+]);
+
+const RECOVERY_DRILL_DOC_TOKENS = Object.freeze([
+  "npm run maintainer:recovery:drill",
+  "npm run maintainer:recovery:drill -- --root artifacts/recovery-drill-custom",
+  "artifacts/recovery-drill/",
+  "artifacts/recovery-drill/report.json",
+  "artifacts/recovery-drill/compatibility-matrix/report.json"
+]);
+
+const RECOVERY_DRILL_SOURCE_TOKENS = Object.freeze([
+  'const DEFAULT_RECOVERY_DRILL_ROOT: &str = "artifacts/recovery-drill";',
+  'let compatibility_root = root.join("compatibility-matrix");',
+  'write_json(&root.join("report.json"), &report)?;'
+]);
+
+const CONTINUATION_STATUS_DOC_TOKENS = Object.freeze({
+  "README.md": Object.freeze([
+    "Sprint 53 is the active slice.",
+    "active Sprint 53 evidence-freshness lane",
+    "docs/maintainers/evidence-freshness.md",
+    ACTIVE_SPRINT_NOTE_PATH,
+    "After Sprint 53, the next work is the candidate Sprint 54 through Sprint 56 continuation lane."
+  ]),
+  "docs/roadmaps/post-v1.1-polish.md": Object.freeze([
+    "Current status: Sprint 52 is complete, Sprint 53 is the active post-v1.1 continuation slice, and Sprint 54 through Sprint 56 remain the candidate continuation work.",
+    "Sprint 53 is active first"
+  ]),
+  "docs/roadmaps/post-v1.1-execution-plan.md": Object.freeze([
+    "Current entry point: Sprint 53 is the active evidence-freshness slice.",
+    "Remaining active lane: Sprint 53 only.",
+    "Once Sprint 53 lands cleanly",
+    "These scopes remain candidate work until Sprint 53 proves the current continuation lane is stable."
+  ]),
+  "docs/roadmaps/post-v1.1-implementation-map.md": Object.freeze([
+    "Sprint 53 is the active slice.",
+    "Remaining active lane: Sprint 53 only.",
+    "These are planning-level artifacts for after Sprint 53, not part of the current active lane."
+  ]),
+  "docs/roadmaps/post-v1.1-additional-scope-plan.md": Object.freeze([
+    "Sprint 53 is the active continuation slice.",
+    "Remaining active lane: Sprint 53 only.",
+    "## Recommended Candidate Wave After Sprint 53"
+  ]),
+  [ACTIVE_SPRINT_NOTE_PATH]: Object.freeze([
+    "npm run maintainer:evidence:freshness",
+    "docs/maintainers/evidence-freshness.md"
+  ])
+});
+
+function fail(message) {
+  throw new Error(message);
+}
+
+function ensure(condition, message) {
+  if (!condition) {
+    fail(message);
+  }
+}
+
+function repoPath(repoRoot, relativePath) {
+  return path.join(repoRoot, relativePath);
+}
+
+function readJson(filePath) {
+  return JSON.parse(fs.readFileSync(filePath, "utf8"));
+}
+
+function readText(filePath) {
+  return fs.readFileSync(filePath, "utf8");
+}
+
+function assertTextIncludes(text, token, label) {
+  if (!text.includes(token)) {
+    fail(`${label} is missing required contract token: ${token}`);
+  }
+}
+
+function ensureTrackedPath(inputs, relativePath) {
+  ensure(
+    inputs.pathExistsByPath[relativePath] === true,
+    `Missing required repo path: ${relativePath}`
+  );
+}
+
+function readTrackedText(inputs, relativePath) {
+  ensureTrackedPath(inputs, relativePath);
+
+  const text = inputs.fileTextByPath[relativePath];
+  ensure(typeof text === "string", `Expected to load tracked text for ${relativePath}`);
+  return text;
+}
+
+function verifyPackageScript(inputs, scriptName, expectedCommand) {
+  ensureTrackedPath(inputs, PACKAGE_JSON_PATH);
+
+  const actualCommand = inputs.packageManifest?.scripts?.[scriptName];
+  ensure(
+    typeof actualCommand === "string",
+    `package.json is missing required script ${scriptName}`
+  );
+  ensure(
+    actualCommand === expectedCommand,
+    `package.json script ${scriptName} drifted from the maintained contract. Expected "${expectedCommand}" but found "${actualCommand}".`
+  );
+
+  return {
+    name: scriptName,
+    command: actualCommand
+  };
+}
+
+function verifyPathExists(inputs, relativePath) {
+  ensureTrackedPath(inputs, relativePath);
+  return relativePath;
+}
+
+function verifyTextContract(inputs, relativePath, requiredTokens) {
+  const text = readTrackedText(inputs, relativePath);
+
+  for (const token of requiredTokens) {
+    assertTextIncludes(text, token, relativePath);
+  }
+
+  return {
+    path: relativePath,
+    tokenCount: requiredTokens.length
+  };
+}
+
+function verifyExactValue(label, actualValue, expectedValue) {
+  ensure(
+    actualValue === expectedValue,
+    `${label} drifted from the maintained contract. Expected "${expectedValue}" but found "${actualValue}".`
+  );
+
+  return {
+    label,
+    value: actualValue
+  };
+}
+
+function verifyExactArray(label, actualValue, expectedValue) {
+  ensure(
+    JSON.stringify(actualValue) === JSON.stringify(expectedValue),
+    `${label} drifted from the maintained contract. Expected ${JSON.stringify(expectedValue)} but found ${JSON.stringify(actualValue)}.`
+  );
+
+  return {
+    label,
+    value: [...actualValue]
+  };
+}
+
+export function loadEvidenceFreshnessInputs({ repoRoot = process.cwd() } = {}) {
+  const pathExistsByPath = Object.create(null);
+  const fileTextByPath = Object.create(null);
+
+  for (const relativePath of REQUIRED_PATHS) {
+    pathExistsByPath[relativePath] = fs.existsSync(repoPath(repoRoot, relativePath));
+  }
+
+  for (const relativePath of REQUIRED_TEXT_FILES) {
+    if (pathExistsByPath[relativePath]) {
+      fileTextByPath[relativePath] = readText(repoPath(repoRoot, relativePath));
+    }
+  }
+
+  return {
+    repoRoot,
+    packageManifest: pathExistsByPath[PACKAGE_JSON_PATH]
+      ? readJson(repoPath(repoRoot, PACKAGE_JSON_PATH))
+      : null,
+    pathExistsByPath,
+    fileTextByPath
+  };
+}
+
+export function verifyRotationOpsKitSurface(inputs) {
+  const docs = Object.entries(ROTATION_OPS_KIT_DOC_TOKENS).map(([relativePath, tokens]) =>
+    verifyTextContract(inputs, relativePath, tokens)
+  );
+  const packageScripts = Object.entries(ROTATION_OPS_KIT_PACKAGE_SCRIPTS).map(
+    ([scriptName, command]) => verifyPackageScript(inputs, scriptName, command)
+  );
+  const shellPaths = [
+    verifyPathExists(inputs, "scripts/verify-local.sh"),
+    verifyPathExists(inputs, "scripts/merge-sprint-pr.sh")
+  ];
+
+  return {
+    docs,
+    packageScripts,
+    shellPaths
+  };
+}
+
+export function verifyIssueKitArtifactMap(inputs) {
+  const doc = verifyTextContract(
+    inputs,
+    "docs/maintainers/issue-reproduction-kits.md",
+    ISSUE_KIT_DOC_TOKENS
+  );
+  const source = verifyTextContract(
+    inputs,
+    "scripts/maintainers/issue-reproduction-kit.js",
+    ISSUE_KIT_SOURCE_TOKENS
+  );
+  const packageScript = verifyPackageScript(
+    inputs,
+    "maintainer:issue-kit",
+    "node scripts/maintainers/issue-reproduction-kit.js"
+  );
+  const constants = [
+    verifyExactArray(
+      "DEFAULT_EVIDENCE_CATEGORIES",
+      DEFAULT_EVIDENCE_CATEGORIES,
+      ISSUE_KIT_DEFAULT_CATEGORIES
+    ),
+    verifyExactValue(
+      "ISSUE_KIT_FILE_NAME",
+      ISSUE_KIT_FILE_NAME,
+      "issue-reproduction-kit.json"
+    ),
+    verifyExactValue(
+      "ISSUE_SUMMARY_FILE_NAME",
+      ISSUE_SUMMARY_FILE_NAME,
+      "issue-summary.md"
+    ),
+    verifyExactValue(
+      "SUPPORT_BUNDLE_COPY_NAME",
+      SUPPORT_BUNDLE_COPY_NAME,
+      "support-bundle.json"
+    )
+  ];
+
+  return {
+    doc,
+    source,
+    packageScript,
+    constants
+  };
+}
+
+export function verifyMaintainerEvidenceGuideSurface(inputs) {
+  const docs = Object.entries(MAINTAINER_EVIDENCE_DOC_TOKENS).map(([relativePath, tokens]) =>
+    verifyTextContract(inputs, relativePath, tokens)
+  );
+  const packageScripts = Object.entries(MAINTAINER_EVIDENCE_PACKAGE_SCRIPTS).map(
+    ([scriptName, command]) => verifyPackageScript(inputs, scriptName, command)
+  );
+
+  return {
+    docs,
+    packageScripts
+  };
+}
+
+export function verifyReleaseWitnessArtifactMap(inputs) {
+  const doc = verifyTextContract(
+    inputs,
+    "docs/process/release-witness-pack.md",
+    RELEASE_WITNESS_DOC_TOKENS
+  );
+  const source = verifyTextContract(
+    inputs,
+    "scripts/release/release-witness-pack.js",
+    RELEASE_WITNESS_SOURCE_TOKENS
+  );
+  const packageScript = verifyPackageScript(
+    inputs,
+    "release:witness",
+    "node scripts/release/release-witness-pack.js"
+  );
+  const constants = [
+    verifyExactValue(
+      "RELEASE_WITNESS_FILE_NAME",
+      RELEASE_WITNESS_FILE_NAME,
+      "release-witness.json"
+    ),
+    verifyExactValue(
+      "BOUNDARY_REPORT_OUTPUT_RELATIVE_PATH",
+      BOUNDARY_REPORT_OUTPUT_RELATIVE_PATH,
+      path.join("evidence", "release-boundary", "release-boundary-regressions.json")
+    ),
+    verifyExactValue(
+      "GITHUB_RELEASE_SNAPSHOT_OUTPUT_RELATIVE_PATH",
+      GITHUB_RELEASE_SNAPSHOT_OUTPUT_RELATIVE_PATH,
+      path.join("evidence", "github-release", "github-release-snapshot.json")
+    )
+  ];
+
+  return {
+    doc,
+    source,
+    packageScript,
+    constants
+  };
+}
+
+export function verifyRecoveryDrillArtifactMap(inputs) {
+  const doc = verifyTextContract(
+    inputs,
+    "docs/process/recovery-durability-drill.md",
+    RECOVERY_DRILL_DOC_TOKENS
+  );
+  const source = verifyTextContract(
+    inputs,
+    "src-tauri/src/recovery_drill.rs",
+    RECOVERY_DRILL_SOURCE_TOKENS
+  );
+  const packageScript = verifyPackageScript(
+    inputs,
+    "maintainer:recovery:drill",
+    "cargo run --manifest-path src-tauri/Cargo.toml --bin recovery-drill -- run --force"
+  );
+
+  return {
+    doc,
+    source,
+    packageScript
+  };
+}
+
+export function verifyContinuationStatusSurface(inputs) {
+  const docs = Object.entries(CONTINUATION_STATUS_DOC_TOKENS).map(([relativePath, tokens]) =>
+    verifyTextContract(inputs, relativePath, tokens)
+  );
+
+  return {
+    docs
+  };
+}
+
+export function runEvidenceFreshnessGuard({
+  repoRoot = process.cwd(),
+  inputs = loadEvidenceFreshnessInputs({ repoRoot })
+} = {}) {
+  const verifiers = [
+    ["rotation-ops-kit-surface", () => verifyRotationOpsKitSurface(inputs)],
+    ["maintainer-evidence-guide-surface", () => verifyMaintainerEvidenceGuideSurface(inputs)],
+    ["issue-kit-artifact-map", () => verifyIssueKitArtifactMap(inputs)],
+    ["release-witness-artifact-map", () => verifyReleaseWitnessArtifactMap(inputs)],
+    ["recovery-drill-artifact-map", () => verifyRecoveryDrillArtifactMap(inputs)],
+    ["continuation-status-surface", () => verifyContinuationStatusSurface(inputs)]
+  ];
+  const checks = [];
+
+  for (const [id, verifier] of verifiers) {
+    try {
+      checks.push({
+        id,
+        status: "ok",
+        detail: verifier()
+      });
+    } catch (error) {
+      checks.push({
+        id,
+        status: "failed",
+        message: error instanceof Error ? error.message : String(error)
+      });
+    }
+  }
+
+  return {
+    status: checks.some((check) => check.status === "failed") ? "failed" : "ok",
+    checkedFiles: REQUIRED_PATHS,
+    checks
+  };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const result = runEvidenceFreshnessGuard();
+  console.log(JSON.stringify(result, null, 2));
+  if (result.status !== "ok") {
+    process.exit(1);
+  }
+}
