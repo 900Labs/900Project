@@ -59,6 +59,19 @@ Validation completed on the healthy clone with:
 - `npm run --silent maintainer:evidence:freshness`
 - `git diff --check`
 
+## PR And CI Closeout
+
+- PR: `#62` (`codex/sprint-63-work-calendars-and-capacity-profiles`)
+- Commit: `305de57053586ab6e4edb75d15f79d7154dc893c`
+- GitHub Actions run: `28666698427`
+- Check-run IDs:
+  - `Frontend`: `85020086635`
+  - `Rust`: `85020086616`
+  - `Tauri Smoke`: `85020096733` (`skipping`)
+- CI result:
+  - local validation passed
+  - GitHub-hosted CI failed before any runner steps started with the account-level billing annotation: `The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings.`
+
 ## Ordered Carry-Forward
 
 - Sprint 64 should extend the same report snapshot, CSV, PDF, and bundle-transfer surfaces with expense actuals and variance data instead of creating a budget-only export path.
