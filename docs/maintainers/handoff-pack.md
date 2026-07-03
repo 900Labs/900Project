@@ -34,6 +34,7 @@ Use these docs as the system map instead of trying to infer ownership from file 
 | Capability and release-secret regression contract | [Release boundary regressions](../process/release-boundary-regressions.md) | Defines the Sprint 47 command that proves capability scope, updater build gating, and workflow/child-build secret boundaries. |
 | Sprint 48 symptom-first maintainer router | [Maintainer ops kit](ops-kit.md) | Routes issue intake, validation, release evidence lookup, rollback choice, and support interpretation through repo-owned docs and commands. |
 | Sprint 53 evidence-map drift boundary | [Maintainer evidence freshness](evidence-freshness.md) | Keeps the active maintainer docs, artifact names, and continuation status aligned with the repo-owned command surface. |
+| Sprint 54 recovery-state replay pack | [Recovery incident fixtures](../process/recovery-incident-fixtures.md) | Turns drill-derived recoverable, blocked, and manual-intervention cases into public-safe replay artifacts without copying private workspaces. |
 | Sprint 48 repo-only takeover rehearsal | [Maintainer rotation drill](rotation-drill.md) | Exercises the current maintainer surface in one repeatable drill before later issue-handoff and release-witness lanes build on top of it. |
 | Sprint 49 public-safe issue handoff packager | [Issue reproduction kits](issue-reproduction-kits.md) | Defines the repo-owned command that turns one support bundle plus public-safe repo evidence into one issue-ready attachment set. |
 | Sprint 50 release-provenance handoff packager | [Release witness pack](../process/release-witness-pack.md) | Defines the repo-owned command that turns release evidence, publish deltas, updater provenance, and optional GitHub release state into one auditable witness folder. |
@@ -59,8 +60,9 @@ Start with the narrowest command that can answer the question.
 | "Do I need one issue-ready public-safe handoff folder?" | `npm run maintainer:issue-kit -- --support-bundle <path> --output-dir <dir>` | Inspect [Issue reproduction kits](issue-reproduction-kits.md), then attach `issue-summary.md`, `issue-reproduction-kit.json`, the copied support bundle, and any copied repo-owned evidence under `evidence/`. |
 | "Is this workspace structurally healthy before I debug anything else?" | [Workspace integrity audits](../process/workspace-integrity-audits.md) | Run the in-app integrity audit and collect the finding codes, evidence counts, and any explicit repair action you used. |
 | "Which recovery path is still safe, deterministic, and repo-owned?" | `npm run maintainer:recovery:drill` | Inspect [Recovery and durability drill](../process/recovery-durability-drill.md), then attach `artifacts/recovery-drill/report.json` and the scenario artifacts referenced by that report. |
+| "Do I need a drill-derived public-safe recovery replay pack?" | `npm run maintainer:recovery:fixtures` | Inspect [Recovery incident fixtures](../process/recovery-incident-fixtures.md), then attach `artifacts/recovery-incident-fixtures/report.json` and the listed incident metadata instead of copying private workspace state. |
 | "Do I need the full release or rollback operator path?" | [Release process](../process/release.md) | Use [Release rollback drill](../process/release-rollback-drill.md) for recovery or rehearsal. |
-| "What sprint context explains this behavior?" | `docs/sprints/` | Start with [Sprint 53](../sprints/sprint-53-evidence-freshness-guard.md), [Sprint 52](../sprints/sprint-52-community-contributor-starter-kit.md), [Sprint 51](../sprints/sprint-51-recovery-and-durability-drill.md), and [Sprint 50](../sprints/sprint-50-release-witness-and-provenance-pack.md). |
+| "What sprint context explains this behavior?" | `docs/sprints/` | Start with [Sprint 54](../sprints/sprint-54-recovery-incident-fixture-pack.md), [Sprint 53](../sprints/sprint-53-evidence-freshness-guard.md), [Sprint 52](../sprints/sprint-52-community-contributor-starter-kit.md), and [Sprint 51](../sprints/sprint-51-recovery-and-durability-drill.md). |
 
 ## Release Decision Tree
 
@@ -82,12 +84,13 @@ Use this when deciding whether to stay in normal validation, enter release rehea
 - Next-scope boundary after this pack: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
 - Maintainer operations router: [Maintainer ops kit](ops-kit.md)
 - Maintainer evidence drift guard: [Maintainer evidence freshness](evidence-freshness.md)
+- Recovery-state replay pack: [Recovery incident fixtures](../process/recovery-incident-fixtures.md)
 - Issue-ready public-safe handoff: [Issue reproduction kits](issue-reproduction-kits.md)
 - Release provenance handoff: [Release witness pack](../process/release-witness-pack.md)
 - Recovery classification drill: [Recovery and durability drill](../process/recovery-durability-drill.md)
 - Repo-only takeover drill: [Maintainer rotation drill](rotation-drill.md)
-- Active continuation sprint note: [Sprint 53](../sprints/sprint-53-evidence-freshness-guard.md)
-- Candidate continuation after Sprint 53: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
+- Active continuation sprint note: [Sprint 54](../sprints/sprint-54-recovery-incident-fixture-pack.md)
+- Remaining continuation after Sprint 54: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
 - Previous maintainer baseline: [Sprint 43](../sprints/sprint-43-open-source-maintainer-handoff-pack.md)
 
 ## Operating Rules

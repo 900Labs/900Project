@@ -1,6 +1,6 @@
 # Maintainer Rotation Drill
 
-Sprint 48 adds one repo-only rotation drill so a fresh maintainer can prove they know how to route issues, choose fixtures, verify release evidence, build a release witness pack, classify recovery paths, choose rollback paths, build a public-safe issue kit, interpret support artifacts, and close out a sprint using only repo docs and scripts.
+Sprint 48 adds one repo-only rotation drill so a fresh maintainer can prove they know how to route issues, choose fixtures, verify release evidence, build a release witness pack, classify recovery paths, publish a public-safe recovery replay pack, choose rollback paths, build a public-safe issue kit, interpret support artifacts, and close out a sprint using only repo docs and scripts.
 
 ## First Command
 
@@ -82,6 +82,8 @@ Support routing should always answer:
    - recoverable cases that stayed inside repo-owned deterministic steps
    - blocked cases where the drill stopped before writes or before a trusted recovery claim
    - manual-intervention cases where the audit found report-only corruption
+5. Run `npm run maintainer:recovery:fixtures` when the recovery route needs a contributor-safe replay pack instead of raw scenario directories.
+6. Record `artifacts/recovery-incident-fixtures/report.json` when that replay pack is in scope.
 
 Recovery routing should always answer:
 
@@ -98,6 +100,7 @@ The rotation drill is successful only when a maintainer can:
 - pick the right fixture or validation path
 - explain which artifact path is the source of truth
 - classify whether a recovery route is deterministic, blocked, or manual-only
+- publish a drill-derived recovery replay pack without private workspace leakage
 - choose a rollback path without inventing new release steps
 - generate a public-safe issue kit from a reviewed support bundle
 - interpret a support bundle and integrity audit together
@@ -107,5 +110,5 @@ The rotation drill is successful only when a maintainer can:
 
 - `npm run maintainer:rotation:drill` is the repo-owned surface check for this drill.
 - `npm run maintainer:evidence:freshness` should be rerun whenever the maintainer docs or evidence paths change.
-- The drill intentionally routes through `./scripts/verify-local.sh`, `npm run maintainer:issue-kit`, `npm run maintainer:recovery:drill`, `npm run fixtures:transfer:smoke`, `npm run compatibility:matrix:run`, `npm run release:boundary`, `npm run release:witness`, `npm run release:verify:publish`, and `./scripts/merge-sprint-pr.sh`.
+- The drill intentionally routes through `./scripts/verify-local.sh`, `npm run maintainer:issue-kit`, `npm run maintainer:recovery:drill`, `npm run maintainer:recovery:fixtures`, `npm run fixtures:transfer:smoke`, `npm run compatibility:matrix:run`, `npm run release:boundary`, `npm run release:witness`, `npm run release:verify:publish`, and `./scripts/merge-sprint-pr.sh`.
 - Use [Maintainer ops kit](ops-kit.md) as the symptom-first quick reference during the drill.

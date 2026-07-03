@@ -265,7 +265,7 @@ This drill proves:
 
 - the required maintainer docs and shell/package entrypoints still exist together
 - issue intake, fixture selection, validation entrypoints, release lookup, rollback choice, and support interpretation still route through repo-owned docs and commands
-- the current maintainer surface still points at the active Sprint 53 evidence-freshness continuation lane instead of private handoff context
+- the current maintainer surface still points at the active Sprint 54 recovery-incident-fixture continuation lane instead of private handoff context
 
 ## Issue Reproduction Kit Validation
 
@@ -337,6 +337,29 @@ The broader validation path is:
 - baseline repo verifier: `./scripts/verify-local.sh`
 
 The checker prints one machine-readable JSON report to stdout on both success and failure. Treat that JSON plus the process exit status as the source of truth for whether the current maintainer docs, evidence names, and active continuation status still match the repo-owned contract.
+
+## Recovery Incident Fixture Pack Validation
+
+Sprint 54 adds a repo-owned replay-pack command for drill-derived recovery incidents:
+
+```bash
+npm run maintainer:recovery:fixtures
+```
+
+Focused command-level coverage lives in:
+
+```bash
+node --test scripts/maintainers/recovery-incident-fixtures.test.js
+```
+
+The broader validation path is:
+
+- focused command contract: `npm run maintainer:recovery:fixtures`
+- focused test coverage: `node --test scripts/maintainers/recovery-incident-fixtures.test.js`
+- maintainer suite: `npm run test:maintainers`
+- baseline repo verifier: `./scripts/verify-local.sh`
+
+The command prints one machine-readable JSON report to stdout and writes `artifacts/recovery-incident-fixtures/report.json`. Treat that JSON plus the process exit status as the source of truth for whether the repo can still publish public-safe recoverable, blocked, and manual-intervention replay cases from the maintained drill output.
 
 ## Contributor Starter Validation
 
@@ -446,7 +469,7 @@ find node_modules -flags +dataless -print0 | xargs -0 brctl download
 Before merging a sprint branch:
 
 1. Run the baseline verification script.
-2. Run any sprint-specific checks introduced by the sprint, such as `pnpm run fixtures:transfer:smoke` for Sprint 40, `pnpm run release:ledger ...` for Sprint 41 release drill work, `npm run performance:gates:refresh` plus `npm run performance:gates:run` for Sprint 42, `CARGO_TARGET_DIR=/tmp/900project-sprint44-cargo cargo test --manifest-path src-tauri/Cargo.toml support_bundle -- --nocapture` for Sprint 44, `CARGO_TARGET_DIR=/tmp/900project-sprint45-cargo cargo test --manifest-path src-tauri/Cargo.toml audits_ -- --nocapture` for Sprint 45, `npm run compatibility:matrix:run` for Sprint 46, `npm run release:boundary` for Sprint 47, `npm run maintainer:rotation:drill` for Sprint 48, `npm run maintainer:issue-kit -- --support-bundle <path> --output-dir <dir>` for Sprint 49, `npm run release:witness -- --ledger-path <path> --output-dir <dir>` for Sprint 50, `npm run maintainer:recovery:drill` for Sprint 51, `npm run contributor:starter:check` for Sprint 52, or `npm run maintainer:evidence:freshness` for Sprint 53.
+2. Run any sprint-specific checks introduced by the sprint, such as `pnpm run fixtures:transfer:smoke` for Sprint 40, `pnpm run release:ledger ...` for Sprint 41 release drill work, `npm run performance:gates:refresh` plus `npm run performance:gates:run` for Sprint 42, `CARGO_TARGET_DIR=/tmp/900project-sprint44-cargo cargo test --manifest-path src-tauri/Cargo.toml support_bundle -- --nocapture` for Sprint 44, `CARGO_TARGET_DIR=/tmp/900project-sprint45-cargo cargo test --manifest-path src-tauri/Cargo.toml audits_ -- --nocapture` for Sprint 45, `npm run compatibility:matrix:run` for Sprint 46, `npm run release:boundary` for Sprint 47, `npm run maintainer:rotation:drill` for Sprint 48, `npm run maintainer:issue-kit -- --support-bundle <path> --output-dir <dir>` for Sprint 49, `npm run release:witness -- --ledger-path <path> --output-dir <dir>` for Sprint 50, `npm run maintainer:recovery:drill` for Sprint 51, `npm run contributor:starter:check` for Sprint 52, `npm run maintainer:evidence:freshness` for Sprint 53, or `npm run maintainer:recovery:fixtures` for Sprint 54.
 3. Update the relevant docs.
 4. Add new learnings to `LEARNINGS.md`.
 5. Record any validation exceptions explicitly in the sprint notes.

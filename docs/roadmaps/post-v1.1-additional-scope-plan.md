@@ -7,8 +7,9 @@ This plan turns the remaining extension lane after Sprint 43 into an execution-r
 - Sprint 50 is complete.
 - Sprint 51 is complete.
 - Sprint 52 is complete.
-- Sprint 53 is the active continuation slice.
-- Remaining active lane: Sprint 53 only.
+- Sprint 53 is complete.
+- Sprint 54 is the active continuation slice.
+- Remaining active lane: Sprint 54 through Sprint 56.
 
 ## Entry Assumptions
 
@@ -202,11 +203,11 @@ These sprints stay downstream of the issue-kit lane and should reuse the repo-ow
 
 ## Active Continuation Beyond Sprint 52
 
-Sprint 50 through Sprint 52 now form the proven continuation baseline. Sprint 53 is the active bounded continuation slice that locks the evidence map before more artifacts are added on top.
+Sprint 50 through Sprint 53 now form the proven continuation baseline. Sprint 54 is the active bounded continuation slice that turns the locked recovery contract into public-safe replay artifacts before more contributor guidance is added on top.
 
-## Recommended Candidate Wave After Sprint 53
+## Active Ordered Wave After Sprint 53
 
-- Sprint 54 first:
+- Sprint 54 first and active now:
   - turn the Sprint 51 recovery outcomes into replayable public fixtures while the recovery contract is still fresh
 - Sprint 55 second:
   - narrow contributor validation against the now-stable evidence map and recovery fixtures instead of an in-flight contract

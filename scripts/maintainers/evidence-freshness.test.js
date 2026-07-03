@@ -29,6 +29,7 @@ test("evidence freshness guard passes on the current repo", () => {
       "issue-kit-artifact-map",
       "release-witness-artifact-map",
       "recovery-drill-artifact-map",
+      "recovery-incident-fixture-artifact-map",
       "continuation-status-surface"
     ]
   );
@@ -36,6 +37,8 @@ test("evidence freshness guard passes on the current repo", () => {
   assert.ok(result.checkedFiles.includes("README.md"));
   assert.ok(result.checkedFiles.includes("docs/maintainers/evidence-freshness.md"));
   assert.ok(result.checkedFiles.includes("docs/maintainers/ops-kit.md"));
+  assert.ok(result.checkedFiles.includes("docs/process/recovery-incident-fixtures.md"));
+  assert.ok(result.checkedFiles.includes("scripts/maintainers/recovery-incident-fixtures.js"));
   assert.ok(result.checkedFiles.includes("scripts/release/release-witness-pack.js"));
   assert.ok(result.checkedFiles.includes("src-tauri/src/recovery_drill.rs"));
 });
@@ -97,11 +100,29 @@ test("guard fails when the release witness package script drifts", () => {
   );
 });
 
+test("guard fails when the recovery incident fixture package script drifts", () => {
+  const inputs = cloneInputs(loadEvidenceFreshnessInputs({ repoRoot: process.cwd() }));
+  inputs.packageManifest.scripts["maintainer:recovery:fixtures"] =
+    "node scripts/maintainers/recovery-fixtures.js";
+
+  const result = runEvidenceFreshnessGuard({ inputs });
+
+  assert.equal(result.status, "failed");
+  assert.ok(
+    result.checks.some(
+      (check) =>
+        check.id === "recovery-incident-fixture-artifact-map" &&
+        check.status === "failed" &&
+        /package\.json script maintainer:recovery:fixtures drifted/.test(check.message)
+    )
+  );
+});
+
 test("guard fails when README keeps the old active sprint status", () => {
   const inputs = cloneInputs(loadEvidenceFreshnessInputs({ repoRoot: process.cwd() }));
   inputs.fileTextByPath["README.md"] = inputs.fileTextByPath["README.md"].replace(
-    "Sprint 53 is the active slice.",
-    "Sprint 52 is the active slice."
+    "Sprint 54 is the active slice.",
+    "Sprint 53 is the active slice."
   );
 
   const result = runEvidenceFreshnessGuard({ inputs });
@@ -112,7 +133,7 @@ test("guard fails when README keeps the old active sprint status", () => {
       (check) =>
         check.id === "continuation-status-surface" &&
         check.status === "failed" &&
-        /Sprint 53 is the active slice/.test(check.message)
+        /Sprint 54 is the active slice/.test(check.message)
     )
   );
 });

@@ -13,8 +13,9 @@ This plan turns the remaining post-v1.1 polish lane into a maintainer-operable s
 - Completed baseline: Sprint 36 through Sprint 42 retired the first notarized-release, release-recovery, attachment-preview diagnostics, import-review accessibility gaps, public transfer-fixture groundwork, release-evidence-ledger groundwork, and scale/performance evidence groundwork.
 - Sprint 43 then consolidated those architecture, validation, release, rollback, and issue-triage entrypoints into the maintainer handoff pack.
 - Sprint 44 then added the public-safe support bundle and diagnostics contract on top of that maintainer baseline.
-- Current entry point: Sprint 53 is the active evidence-freshness slice.
-- Remaining active lane: Sprint 53 only.
+- Sprint 53 then locked the maintainer evidence map, artifact names, and active-sprint status together.
+- Current entry point: Sprint 54 is the active recovery-incident-fixture slice.
+- Remaining active lane: Sprint 54 through Sprint 56.
 
 ## Immediate Sprint Plan
 
@@ -64,6 +65,9 @@ This plan turns the remaining post-v1.1 polish lane into a maintainer-operable s
 - Sprint 53 now starts the continuation wave with:
   - one repo-owned checker for maintainer docs, artifact names, and active-sprint status
   - explicit reuse of script-owned issue-kit and release-witness filenames instead of a second doc-only copy
+- Sprint 54 now continues that wave with:
+  - one repo-owned replay-pack command that derives public-safe recoverable, blocked, and manual-intervention incidents from the maintained recovery drill output
+  - explicit provenance notes for synthetic damage cases so contributors know which evidence is generated and which evidence is copied from the drill
 
 ## Additional Scope Continuation
 
@@ -87,9 +91,9 @@ After Sprint 43 closes the core polish lane, the remaining additional scopes sho
 
 For the detailed continuation plan, see [Post-v1.1 additional scope plan](post-v1.1-additional-scope-plan.md).
 
-## Candidate Continuation After Sprint 53
+## Active Continuation After Sprint 53
 
-Once Sprint 53 lands cleanly, the next candidate wave should stay focused on replayable recovery states, contributor-safe validation boundaries, and durability stewardship:
+The active continuation lane now stays focused on replayable recovery states, contributor-safe validation boundaries, and durability stewardship:
 
 - Sprint 54: recovery incident fixture pack
   - reuse the recovery drill to publish replayable recoverable, blocked, and manual-intervention cases
@@ -98,13 +102,13 @@ Once Sprint 53 lands cleanly, the next candidate wave should stay focused on rep
 - Sprint 56: durability stewardship guide
   - turn recovery drill outputs into long-lived-workspace retention and restore-verification guidance
 
-Recommended order after Sprint 53:
+Recommended order after Sprint 54 starts:
 
-1. Sprint 54 to publish replayable recovery states against the stabilized evidence surface.
-2. Sprint 55 to expose a smallest-useful contributor validation lane against the stabilized fixture and evidence map.
-3. Sprint 56 to turn the proven recovery and validation contracts into durable stewardship guidance.
+1. Keep Sprint 54 narrowly focused on replayable recovery states against the stabilized evidence surface.
+2. Run Sprint 55 to expose a smallest-useful contributor validation lane against the stabilized fixture and evidence map.
+3. Run Sprint 56 to turn the proven recovery and validation contracts into durable stewardship guidance.
 
-These scopes remain candidate work until Sprint 53 proves the current continuation lane is stable.
+Sprint 54 is now active; Sprint 55 and Sprint 56 remain queued behind it.
 
 ## Execution Waves
 

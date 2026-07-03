@@ -1,6 +1,6 @@
 # Maintainer Evidence Freshness
 
-Sprint 53 adds one repo-owned drift checker that keeps the maintainer evidence map aligned with the repo-owned commands and artifact names it advertises.
+Sprint 53 adds the repo-owned drift checker, and Sprint 54 extends that checker over the recovery-incident fixture surface so the maintainer evidence map stays aligned with the repo-owned commands and artifact names it advertises.
 
 ## Purpose
 
@@ -31,6 +31,7 @@ The checker currently keeps these contracts aligned:
 - issue-kit artifact names and allowlisted repo evidence paths from `docs/maintainers/issue-reproduction-kits.md`
 - release-witness artifact names and ledger paths from `docs/process/release-witness-pack.md`
 - recovery-drill artifact paths from `docs/process/recovery-durability-drill.md`
+- recovery-incident fixture pack artifact paths from `docs/process/recovery-incident-fixtures.md`
 - validation routing in `docs/process/local-validation.md`
 
 ## Expected Evidence Surface
@@ -50,6 +51,7 @@ The checker fails if the maintainer docs stop advertising the current repo-owned
 - `release-witness/evidence/github-release/github-release-snapshot.json`
 - `artifacts/recovery-drill/report.json`
 - `artifacts/recovery-drill/compatibility-matrix/report.json`
+- `artifacts/recovery-incident-fixtures/report.json`
 
 ## Update Rule
 

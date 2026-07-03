@@ -4,7 +4,7 @@ The v1.1 product scope is already broad. Additional scope should now tighten rev
 
 For execution order, sprint gates, and maintainer handoff rules, see [Post-v1.1 execution plan](post-v1.1-execution-plan.md). For execution-ready deliverables by sprint, see the [Post-v1.1 implementation map](post-v1.1-implementation-map.md).
 
-Current status: Sprint 52 is complete, Sprint 53 is the active post-v1.1 continuation slice, and Sprint 54 through Sprint 56 remain the candidate continuation work.
+Current status: Sprint 53 is complete, Sprint 54 is the active post-v1.1 continuation slice, and Sprint 55 through Sprint 56 remain the follow-on continuation work.
 
 ## Guardrails
 
@@ -170,12 +170,11 @@ These additional scopes continue the same philosophy after Sprint 43: make suppo
 
 ## Active Continuation And Candidate Follow-On
 
-These scopes stay intentionally narrower than the product-build sprints that came before them. Sprint 53 is the active continuation slice; Sprint 54 through Sprint 56 remain the candidate follow-on work after it.
+These scopes stay intentionally narrower than the product-build sprints that came before them. Sprint 54 is the active continuation slice; Sprint 55 and Sprint 56 remain the follow-on work after it.
 
 ### Recommended Start Order
 
-- Sprint 53 is active first so maintainer docs and machine-readable artifact paths fail together before any new candidate artifacts are added on top.
-- Follow with Sprint 54 so recovery-state fixtures are derived from the already stabilized Sprint 51 drill surface instead of from drifting prose.
+- Sprint 54 is active first because Sprint 53 already stabilized the maintainer evidence map and the recovery-state fixtures should publish against that locked surface instead of drifting prose.
 - Then run Sprint 55 so contributor-safe validation boundaries point at the real evidence map and recovery fixtures rather than an intermediate draft.
 - Close with Sprint 56 so stewardship guidance cites the finished recovery drill, incident fixtures, and contributor-safe validation lane instead of predicting them.
 

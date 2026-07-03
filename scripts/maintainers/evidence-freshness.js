@@ -16,9 +16,15 @@ import {
   GITHUB_RELEASE_SNAPSHOT_OUTPUT_RELATIVE_PATH,
   RELEASE_WITNESS_FILE_NAME
 } from "../release/release-witness-pack.js";
+import {
+  DEFAULT_RECOVERY_DRILL_ROOT,
+  DEFAULT_RECOVERY_INCIDENT_FIXTURE_OUTPUT_ROOT,
+  RECOVERY_INCIDENT_FIXTURE_INCIDENTS_DIRECTORY,
+  RECOVERY_INCIDENT_FIXTURE_PACK_FILE_NAME
+} from "./recovery-incident-fixtures.js";
 
 const PACKAGE_JSON_PATH = "package.json";
-const ACTIVE_SPRINT_NOTE_PATH = "docs/sprints/sprint-53-evidence-freshness-guard.md";
+const ACTIVE_SPRINT_NOTE_PATH = "docs/sprints/sprint-54-recovery-incident-fixture-pack.md";
 
 const REQUIRED_TEXT_FILES = Object.freeze([
   "README.md",
@@ -30,12 +36,14 @@ const REQUIRED_TEXT_FILES = Object.freeze([
   "docs/process/local-validation.md",
   "docs/process/release-witness-pack.md",
   "docs/process/recovery-durability-drill.md",
+  "docs/process/recovery-incident-fixtures.md",
   "docs/roadmaps/post-v1.1-polish.md",
   "docs/roadmaps/post-v1.1-execution-plan.md",
   "docs/roadmaps/post-v1.1-implementation-map.md",
   "docs/roadmaps/post-v1.1-additional-scope-plan.md",
   ACTIVE_SPRINT_NOTE_PATH,
   "scripts/maintainers/issue-reproduction-kit.js",
+  "scripts/maintainers/recovery-incident-fixtures.js",
   "scripts/release/release-witness-pack.js",
   "src-tauri/src/recovery_drill.rs"
 ]);
@@ -52,6 +60,7 @@ const ROTATION_OPS_KIT_PACKAGE_SCRIPTS = Object.freeze({
   "maintainer:issue-kit": "node scripts/maintainers/issue-reproduction-kit.js",
   "maintainer:recovery:drill":
     "cargo run --manifest-path src-tauri/Cargo.toml --bin recovery-drill -- run --force",
+  "maintainer:recovery:fixtures": "node scripts/maintainers/recovery-incident-fixtures.js",
   "fixtures:transfer:smoke":
     "cargo run --manifest-path src-tauri/Cargo.toml --bin transfer-fixtures -- smoke",
   "performance:gates:run":
@@ -84,6 +93,7 @@ const ROTATION_OPS_KIT_DOC_TOKENS = Object.freeze({
     "npm run release:publish:assets",
     "npm run release:witness -- --ledger-path <path> --output-dir <dir>",
     "npm run maintainer:recovery:drill",
+    "npm run maintainer:recovery:fixtures",
     "npm run maintainer:issue-kit -- --support-bundle <path> --output-dir <dir>",
     "artifacts/transfer-fixtures/catalog.json",
     "artifacts/performance-gates/report.json",
@@ -93,6 +103,7 @@ const ROTATION_OPS_KIT_DOC_TOKENS = Object.freeze({
     "release-publish/latest.json",
     "release-witness/release-witness.json",
     "artifacts/recovery-drill/report.json",
+    "artifacts/recovery-incident-fixtures/report.json",
     "issue-summary.md",
     "issue-reproduction-kit.json",
     "evidence/support-bundle/"
@@ -110,12 +121,14 @@ const ROTATION_OPS_KIT_DOC_TOKENS = Object.freeze({
     "npm run release:publish:assets",
     "npm run maintainer:issue-kit -- --support-bundle /absolute/path/to/exported.support-bundle.json --output-dir /tmp/900project-issue-kit",
     "npm run maintainer:recovery:drill",
+    "npm run maintainer:recovery:fixtures",
     "artifacts/transfer-fixtures/catalog.json",
     "artifacts/compatibility-matrix/report.json",
     "release-publish/release-evidence-ledger.json",
     "release-witness/release-witness.json",
     "release-publish/latest.json",
-    "artifacts/recovery-drill/report.json"
+    "artifacts/recovery-drill/report.json",
+    "artifacts/recovery-incident-fixtures/report.json"
   ])
 });
 
@@ -132,20 +145,21 @@ const MAINTAINER_EVIDENCE_DOC_TOKENS = Object.freeze({
     "docs/maintainers/handoff-pack.md",
     "docs/maintainers/issue-reproduction-kits.md",
     "docs/process/release-witness-pack.md",
-    "docs/process/recovery-durability-drill.md"
+    "docs/process/recovery-durability-drill.md",
+    "docs/process/recovery-incident-fixtures.md"
   ]),
   "docs/maintainers/handoff-pack.md": Object.freeze([
     "Does the maintainer evidence map still match the repo-owned artifact paths?",
     "npm run maintainer:evidence:freshness",
     "evidence-freshness.md",
-    "Sprint 53",
-    "Candidate continuation after Sprint 53"
+    "Sprint 54",
+    "Remaining continuation after Sprint 54"
   ]),
   "docs/process/local-validation.md": Object.freeze([
     "npm run maintainer:evidence:freshness",
     "node --test scripts/maintainers/evidence-freshness.test.js",
     "baseline repo verifier: `./scripts/verify-local.sh`",
-    "or `npm run maintainer:evidence:freshness` for Sprint 53"
+    "or `npm run maintainer:recovery:fixtures` for Sprint 54"
   ])
 });
 
@@ -207,37 +221,55 @@ const RECOVERY_DRILL_SOURCE_TOKENS = Object.freeze([
   'write_json(&root.join("report.json"), &report)?;'
 ]);
 
+const RECOVERY_INCIDENT_FIXTURE_DOC_TOKENS = Object.freeze([
+  "npm run maintainer:recovery:fixtures",
+  "npm run maintainer:recovery:fixtures -- --root artifacts/recovery-drill-custom --output-root artifacts/recovery-incident-fixtures-custom",
+  "npm run maintainer:recovery:fixtures -- --report-path artifacts/recovery-drill/report.json",
+  "artifacts/recovery-drill/",
+  "artifacts/recovery-incident-fixtures/",
+  "artifacts/recovery-incident-fixtures/report.json",
+  "artifacts/recovery-incident-fixtures/incidents/<scenario-id>.json"
+]);
+
+const RECOVERY_INCIDENT_FIXTURE_SOURCE_TOKENS = Object.freeze([
+  'export const DEFAULT_RECOVERY_DRILL_ROOT = "artifacts/recovery-drill";',
+  'export const DEFAULT_RECOVERY_INCIDENT_FIXTURE_OUTPUT_ROOT =',
+  '"artifacts/recovery-incident-fixtures";',
+  'export const RECOVERY_INCIDENT_FIXTURE_PACK_FILE_NAME = "report.json";',
+  'export const RECOVERY_INCIDENT_FIXTURE_INCIDENTS_DIRECTORY = "incidents";'
+]);
+
 const CONTINUATION_STATUS_DOC_TOKENS = Object.freeze({
   "README.md": Object.freeze([
-    "Sprint 53 is the active slice.",
-    "active Sprint 53 evidence-freshness lane",
-    "docs/maintainers/evidence-freshness.md",
+    "Sprint 54 is the active slice.",
+    "active Sprint 54 recovery-incident-fixture lane",
+    "docs/process/recovery-incident-fixtures.md",
     ACTIVE_SPRINT_NOTE_PATH,
-    "After Sprint 53, the next work is the candidate Sprint 54 through Sprint 56 continuation lane."
+    "After Sprint 54, the remaining continuation work is Sprint 55 and Sprint 56."
   ]),
   "docs/roadmaps/post-v1.1-polish.md": Object.freeze([
-    "Current status: Sprint 52 is complete, Sprint 53 is the active post-v1.1 continuation slice, and Sprint 54 through Sprint 56 remain the candidate continuation work.",
-    "Sprint 53 is active first"
+    "Current status: Sprint 53 is complete, Sprint 54 is the active post-v1.1 continuation slice, and Sprint 55 through Sprint 56 remain the follow-on continuation work.",
+    "Sprint 54 is active first"
   ]),
   "docs/roadmaps/post-v1.1-execution-plan.md": Object.freeze([
-    "Current entry point: Sprint 53 is the active evidence-freshness slice.",
-    "Remaining active lane: Sprint 53 only.",
-    "Once Sprint 53 lands cleanly",
-    "These scopes remain candidate work until Sprint 53 proves the current continuation lane is stable."
+    "Current entry point: Sprint 54 is the active recovery-incident-fixture slice.",
+    "Remaining active lane: Sprint 54 through Sprint 56.",
+    "Recommended order after Sprint 54 starts:",
+    "Sprint 54 is now active; Sprint 55 and Sprint 56 remain queued behind it."
   ]),
   "docs/roadmaps/post-v1.1-implementation-map.md": Object.freeze([
-    "Sprint 53 is the active slice.",
-    "Remaining active lane: Sprint 53 only.",
-    "These are planning-level artifacts for after Sprint 53, not part of the current active lane."
+    "Sprint 54 is the active slice.",
+    "Remaining active lane: Sprint 54 through Sprint 56.",
+    "Sprint 54 is now the active lane. Sprint 55 and Sprint 56 remain the next continuation artifacts after it."
   ]),
   "docs/roadmaps/post-v1.1-additional-scope-plan.md": Object.freeze([
-    "Sprint 53 is the active continuation slice.",
-    "Remaining active lane: Sprint 53 only.",
-    "## Recommended Candidate Wave After Sprint 53"
+    "Sprint 54 is the active continuation slice.",
+    "Remaining active lane: Sprint 54 through Sprint 56.",
+    "## Active Ordered Wave After Sprint 53"
   ]),
   [ACTIVE_SPRINT_NOTE_PATH]: Object.freeze([
-    "npm run maintainer:evidence:freshness",
-    "docs/maintainers/evidence-freshness.md"
+    "npm run maintainer:recovery:fixtures",
+    "docs/process/recovery-incident-fixtures.md"
   ])
 });
 
@@ -515,6 +547,53 @@ export function verifyRecoveryDrillArtifactMap(inputs) {
   };
 }
 
+export function verifyRecoveryIncidentFixtureArtifactMap(inputs) {
+  const doc = verifyTextContract(
+    inputs,
+    "docs/process/recovery-incident-fixtures.md",
+    RECOVERY_INCIDENT_FIXTURE_DOC_TOKENS
+  );
+  const source = verifyTextContract(
+    inputs,
+    "scripts/maintainers/recovery-incident-fixtures.js",
+    RECOVERY_INCIDENT_FIXTURE_SOURCE_TOKENS
+  );
+  const packageScript = verifyPackageScript(
+    inputs,
+    "maintainer:recovery:fixtures",
+    "node scripts/maintainers/recovery-incident-fixtures.js"
+  );
+  const constants = [
+    verifyExactValue(
+      "DEFAULT_RECOVERY_DRILL_ROOT",
+      DEFAULT_RECOVERY_DRILL_ROOT,
+      "artifacts/recovery-drill"
+    ),
+    verifyExactValue(
+      "DEFAULT_RECOVERY_INCIDENT_FIXTURE_OUTPUT_ROOT",
+      DEFAULT_RECOVERY_INCIDENT_FIXTURE_OUTPUT_ROOT,
+      "artifacts/recovery-incident-fixtures"
+    ),
+    verifyExactValue(
+      "RECOVERY_INCIDENT_FIXTURE_PACK_FILE_NAME",
+      RECOVERY_INCIDENT_FIXTURE_PACK_FILE_NAME,
+      "report.json"
+    ),
+    verifyExactValue(
+      "RECOVERY_INCIDENT_FIXTURE_INCIDENTS_DIRECTORY",
+      RECOVERY_INCIDENT_FIXTURE_INCIDENTS_DIRECTORY,
+      "incidents"
+    )
+  ];
+
+  return {
+    doc,
+    source,
+    packageScript,
+    constants
+  };
+}
+
 export function verifyContinuationStatusSurface(inputs) {
   const docs = Object.entries(CONTINUATION_STATUS_DOC_TOKENS).map(([relativePath, tokens]) =>
     verifyTextContract(inputs, relativePath, tokens)
@@ -535,6 +614,9 @@ export function runEvidenceFreshnessGuard({
     ["issue-kit-artifact-map", () => verifyIssueKitArtifactMap(inputs)],
     ["release-witness-artifact-map", () => verifyReleaseWitnessArtifactMap(inputs)],
     ["recovery-drill-artifact-map", () => verifyRecoveryDrillArtifactMap(inputs)],
+    ["recovery-incident-fixture-artifact-map", () =>
+      verifyRecoveryIncidentFixtureArtifactMap(inputs)
+    ],
     ["continuation-status-surface", () => verifyContinuationStatusSurface(inputs)]
   ];
   const checks = [];
