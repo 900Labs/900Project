@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository is in active delivery across the committed Sprint 36 through Sprint 53 post-v1.1 polish lane. Sprint 53 is the active slice. The current product slice includes the completed Sprint 36 through Sprint 52 baseline plus the active Sprint 53 evidence-freshness lane:
+The repository is in active delivery across the committed Sprint 36 through Sprint 54 post-v1.1 polish lane. Sprint 54 is the active slice. The current product slice includes the completed Sprint 36 through Sprint 53 baseline plus the active Sprint 54 recovery-incident-fixture lane:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -80,6 +80,7 @@ The repository is in active delivery across the committed Sprint 36 through Spri
 63. A repo-owned recovery and durability drill command that reruns compatibility validation and then records recoverable, blocked, and manual-intervention recovery outcomes, including the explicit orphan-blob repair-bounded path, in `artifacts/recovery-drill/report.json`.
 64. A contributor-safe starter lane that routes first contributions through repo-owned fixture, validation, and public-safe issue-handoff paths while making maintainer-only trust boundaries explicit.
 65. A maintainer evidence freshness guard that drift-checks the handoff, ops, validation, issue-kit, release-witness, recovery, and roadmap docs against the current repo-owned command surface and artifact paths.
+66. A repo-owned recovery incident fixture pack that turns Sprint 51 drill outcomes into public-safe recoverable, blocked, and manual-intervention replay cases under `artifacts/recovery-incident-fixtures/`.
 
 ## Core Decisions Already Locked
 
@@ -135,6 +136,7 @@ The repository is in active delivery across the committed Sprint 36 through Spri
 - [Compatibility matrix process notes](docs/process/compatibility-matrix.md)
 - [Support bundle process notes](docs/process/support-bundles.md)
 - [Recovery and durability drill process notes](docs/process/recovery-durability-drill.md)
+- [Recovery incident fixture process notes](docs/process/recovery-incident-fixtures.md)
 - [Transfer fixture process notes](docs/process/transfer-fixtures.md)
 - [Workspace integrity audit process notes](docs/process/workspace-integrity-audits.md)
 - [Maintainer handoff pack](docs/maintainers/handoff-pack.md)
@@ -197,13 +199,14 @@ The repository is in active delivery across the committed Sprint 36 through Spri
 - [Sprint 51 implementation notes](docs/sprints/sprint-51-recovery-and-durability-drill.md)
 - [Sprint 52 implementation notes](docs/sprints/sprint-52-community-contributor-starter-kit.md)
 - [Sprint 53 implementation notes](docs/sprints/sprint-53-evidence-freshness-guard.md)
+- [Sprint 54 implementation notes](docs/sprints/sprint-54-recovery-incident-fixture-pack.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
 
 ## Near-Term Milestones
 
-- Post-v1.1 polish now has an explicit roadmap, execution plan, implementation map, and additional-scope continuation plan in `docs/roadmaps/`, covering the completed Sprint 36 through Sprint 52 release, attachment, accessibility, transfer-fixture, release-evidence, performance-gate, maintainer-handoff, support-bundle, workspace-health, compatibility, maintainer-ops, issue-kit, release-witness, recovery-drill, and contributor-starter slices, plus the active Sprint 53 evidence-freshness slice. After Sprint 53, the next work is the candidate Sprint 54 through Sprint 56 continuation lane.
+- Post-v1.1 polish now has an explicit roadmap, execution plan, implementation map, and additional-scope continuation plan in `docs/roadmaps/`, covering the completed Sprint 36 through Sprint 53 release, attachment, accessibility, transfer-fixture, release-evidence, performance-gate, maintainer-handoff, support-bundle, workspace-health, compatibility, maintainer-ops, issue-kit, release-witness, recovery-drill, contributor-starter, and evidence-freshness slices, plus the active Sprint 54 recovery-incident-fixture slice. After Sprint 54, the remaining continuation work is Sprint 55 and Sprint 56.
 
 ## Delivery Workflow
 

@@ -382,3 +382,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - When maintainer tooling starts spanning docs, scripts, and generated evidence paths, add one repo-owned drift checker instead of relying on manual review. For Sprint 53 that means `npm run maintainer:evidence:freshness` plus focused Node coverage against the live repo texts.
 - A maintainer evidence checker is more durable when it reuses script-owned constants and implementation-side source tokens for artifact names, rather than creating a second doc-only copy of the same filenames.
 - Active-sprint status in `README.md`, roadmap docs, and the sprint note is part of the maintainer contract once community takeover is a goal. Let those references drift-fail in the same checker instead of treating them as optional prose cleanup.
+
+## Sprint 54 Recovery Incident Fixture Pack
+
+- Once the recovery drill becomes the maintained source of truth, any public-safe replay pack should derive from the drill report plus the scenario roots it already emitted. Do not create a second synthetic recovery classifier just to package the incidents.
+- Recovery incident packs should stay provenance-first and narrow. Copy the minimum machine-readable metadata needed to replay or explain a case, and point back to the owning drill artifacts instead of copying whole workspaces or widening filesystem authority.
+- When a new maintainer command lands, update the rotation drill, handoff docs, ops kit, local-validation notes, and active-sprint continuity docs in the same sprint. A new command that is missing from those surfaces is effectively undocumented for open-source takeover.

@@ -22,6 +22,7 @@ const REQUIRED_SHELL_SCRIPTS = Object.freeze([
 const REQUIRED_PACKAGE_SCRIPTS = Object.freeze([
   "maintainer:issue-kit",
   "maintainer:recovery:drill",
+  "maintainer:recovery:fixtures",
   "maintainer:rotation:drill",
   "fixtures:transfer:refresh",
   "fixtures:transfer:smoke",
@@ -42,9 +43,11 @@ const REQUIRED_DOC_FILES = Object.freeze([
   "docs/maintainers/rotation-drill.md",
   "docs/process/release-witness-pack.md",
   "docs/process/recovery-durability-drill.md",
+  "docs/process/recovery-incident-fixtures.md",
   "docs/sprints/sprint-49-issue-reproduction-kits.md",
   "docs/sprints/sprint-50-release-witness-and-provenance-pack.md",
   "docs/sprints/sprint-51-recovery-and-durability-drill.md",
+  "docs/sprints/sprint-54-recovery-incident-fixture-pack.md",
   "docs/sprints/sprint-48-maintainer-rotation-drill-and-ops-kit.md",
   "docs/process/local-validation.md",
   "docs/process/transfer-fixtures.md",
@@ -63,6 +66,7 @@ const OPS_KIT_REQUIRED_TOKENS = Object.freeze([
   "./scripts/verify-local.sh",
   "npm run maintainer:issue-kit",
   "npm run maintainer:recovery:drill",
+  "npm run maintainer:recovery:fixtures",
   "npm run fixtures:transfer:smoke",
   "npm run performance:gates:run",
   "npm run compatibility:matrix:run",
@@ -74,15 +78,18 @@ const OPS_KIT_REQUIRED_TOKENS = Object.freeze([
   "Support bundles",
   "Workspace integrity audits",
   "Recovery and durability drill",
+  "Recovery incident fixtures",
   "release-publish/release-evidence-ledger.json",
   "release-witness/release-witness.json",
-  "artifacts/recovery-drill/report.json"
+  "artifacts/recovery-drill/report.json",
+  "artifacts/recovery-incident-fixtures/report.json"
 ]);
 
 const ROTATION_DRILL_REQUIRED_TOKENS = Object.freeze([
   "npm run maintainer:rotation:drill",
   "npm run maintainer:issue-kit",
   "npm run maintainer:recovery:drill",
+  "npm run maintainer:recovery:fixtures",
   "./scripts/verify-local.sh",
   "npm run fixtures:transfer:smoke",
   "npm run compatibility:matrix:run",
@@ -93,7 +100,15 @@ const ROTATION_DRILL_REQUIRED_TOKENS = Object.freeze([
   "post-merge `main` CI",
   "support bundle",
   "integrity audit",
-  "artifacts/recovery-drill/report.json"
+  "artifacts/recovery-drill/report.json",
+  "artifacts/recovery-incident-fixtures/report.json"
+]);
+
+const ISSUE_TRIAGE_REQUIRED_TOKENS = Object.freeze([
+  "Recovery incident fixtures",
+  "npm run maintainer:recovery:fixtures",
+  "artifacts/recovery-incident-fixtures/report.json",
+  "public-safe replay artifact"
 ]);
 
 const ROTATION_SCENARIOS = Object.freeze([
@@ -155,6 +170,17 @@ const ROTATION_SCENARIOS = Object.freeze([
     ],
     commands: [{ kind: "package", value: "maintainer:recovery:drill" }],
     artifactPaths: ["artifacts/recovery-drill/report.json"]
+  },
+  {
+    id: "recovery-incident-replay",
+    title: "Drill-derived recovery replay packaging",
+    docs: [
+      "docs/process/recovery-incident-fixtures.md",
+      "docs/process/recovery-durability-drill.md",
+      "docs/maintainers/issue-triage.md"
+    ],
+    commands: [{ kind: "package", value: "maintainer:recovery:fixtures" }],
+    artifactPaths: ["artifacts/recovery-incident-fixtures/report.json"]
   },
   {
     id: "compatibility-and-boundary",
@@ -414,10 +440,19 @@ export function verifyMaintainerDocs(inputs) {
     );
   }
 
+  for (const token of ISSUE_TRIAGE_REQUIRED_TOKENS) {
+    assertTextIncludes(
+      inputs.issueTriageText,
+      token,
+      "docs/maintainers/issue-triage.md"
+    );
+  }
+
   return {
     handoffLinks: ["ops-kit.md", "issue-reproduction-kits.md", "rotation-drill.md"],
     opsKitTokens: OPS_KIT_REQUIRED_TOKENS,
-    rotationDrillTokens: ROTATION_DRILL_REQUIRED_TOKENS
+    rotationDrillTokens: ROTATION_DRILL_REQUIRED_TOKENS,
+    issueTriageTokens: ISSUE_TRIAGE_REQUIRED_TOKENS
   };
 }
 
