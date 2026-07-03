@@ -16,6 +16,7 @@
     "test:e2e": "playwright test",
     "fixtures:transfer:refresh": "cargo run --manifest-path src-tauri/Cargo.toml --bin transfer-fixtures -- refresh --force",
     "fixtures:transfer:smoke": "cargo run --manifest-path src-tauri/Cargo.toml --bin transfer-fixtures -- smoke",
+    "compatibility:matrix:run": "cargo run --manifest-path src-tauri/Cargo.toml --bin compatibility-matrix -- run --force",
     "performance:gates:refresh": "cargo run --manifest-path src-tauri/Cargo.toml --bin performance-gates -- refresh --force",
     "performance:gates:run": "cargo run --manifest-path src-tauri/Cargo.toml --bin performance-gates -- run --refresh --force",
     "tauri": "tauri",

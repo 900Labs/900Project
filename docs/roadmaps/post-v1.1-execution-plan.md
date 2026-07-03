@@ -13,8 +13,8 @@ This plan turns the remaining post-v1.1 polish lane into a maintainer-operable s
 - Completed baseline: Sprint 36 through Sprint 42 retired the first notarized-release, release-recovery, attachment-preview diagnostics, import-review accessibility gaps, public transfer-fixture groundwork, release-evidence-ledger groundwork, and scale/performance evidence groundwork.
 - Sprint 43 then consolidated those architecture, validation, release, rollback, and issue-triage entrypoints into the maintainer handoff pack.
 - Sprint 44 then added the public-safe support bundle and diagnostics contract on top of that maintainer baseline.
-- Current entry point: Sprint 45 is the active workspace-integrity-audit-and-repair-drill slice.
-- Remaining lane after Sprint 45 starts: Sprint 45 through Sprint 48.
+- Current entry point: Sprint 46 is the active schema-evolution-and-compatibility-matrix slice.
+- Remaining lane after Sprint 46 starts: Sprint 46 through Sprint 48.
 
 ## Immediate Sprint Plan
 
@@ -33,16 +33,19 @@ This plan turns the remaining post-v1.1 polish lane into a maintainer-operable s
   - a backend-owned JSON support bundle with deterministic app/workspace summaries
   - repo-evidence pointers into the release ledger, transfer fixtures, and performance report
   - explicit redaction and diagnostics rules that stay safe for public issue filing
-- Sprint 45 should now make workspace-health review explicit:
-  - add a read-only integrity audit entrypoint and shell surface
-  - classify blocking versus repairable findings
-  - keep repair narrow to deterministic orphan-blob cleanup instead of drifting into silent auto-heal
-- Deferred from Sprint 45 on purpose:
-  - broad automatic workspace rewrites
+- Sprint 45 made workspace-health review explicit:
+  - added a read-only integrity audit entrypoint and shell surface
+  - classified blocking versus repairable findings
+  - kept repair narrow to deterministic orphan-blob cleanup instead of drifting into silent auto-heal
+- Sprint 46 should now formalize compatibility policy:
+  - add a repo-owned compatibility matrix command and report
+  - validate supported workspace schema versions and `.900proj` schema versions with real generated fixtures
+  - make unsupported legacy migration cases fail explicitly instead of disappearing inside destructive schema changes
+- Deferred from Sprint 46 on purpose:
+  - downgrade export support for older app builds
+  - speculative sync/mobile protocol work
   - generic archive or filesystem browsing powers
-  - new signing models
-  - new release distribution channels
-  - opaque external release notes or operator logs that are not reproducible from repo-owned artifacts
+  - automatic salvage for unsupported local-only legacy rows
 
 ## Additional Scope Continuation
 

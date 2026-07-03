@@ -20,6 +20,7 @@ Both slices are intentionally conservative. They extend the current local-first 
 ## Recurrence Model
 
 - `recurring_task_rules` are local-only and are excluded from `.900proj` bundles.
+- The older schema-1 placeholder `recurring_task_rules` table is not part of the supported migration contract once it contains data. Sprint 46 now treats non-empty legacy rows as an explicit expected failure instead of silently dropping them during the Sprint 9 table replacement.
 - Rule cadence is intentionally date-based, not time-of-day based:
   - `daily`
   - `weekly`

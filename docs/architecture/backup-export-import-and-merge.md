@@ -197,6 +197,21 @@ This is the first concrete step from "sync-ready" architecture toward real multi
   - warning diagnostics when those repo-owned artifacts are missing or unparseable
 - It deliberately excludes workspace rows, attachment blobs, and live project content so issue reports can stay public-release-safe by default.
 
+## Sprint 46 Extension: Compatibility Matrix and Version Policy
+
+- The repo now treats workspace and bundle compatibility as an explicit maintainer contract instead of an implied side effect of migrations and import code.
+- A repo-owned compatibility matrix command generates ignored artifacts under `artifacts/compatibility-matrix/` and writes one `report.json` covering:
+  - supported workspace schema upgrades from `PRAGMA user_version` 1, 2, and 3 into the current schema
+  - supported `.900proj` imports for manifest `format_version` 1 and bundle `schema_version` 1, 2, and 3
+  - one explicit expected-failure case for schema-1 placeholder `recurring_task_rules` rows
+- The supported contract is forward-load only:
+  - current builds may open older supported workspaces and import older supported bundles
+  - current builds do not promise downgrade export for older app releases
+- The unsupported schema-1 recurring-rule case is now explicit. If a legacy workspace still contains rows in the old placeholder `recurring_task_rules` table, migration stops with a clear error instead of silently dropping those local-only rows during the Sprint 9 table replacement.
+- Bundle compatibility remains bounded by `manifest.json`:
+  - newer bundle schema versions are rejected before any write
+  - older supported bundle schemas are accepted through serde-defaulted payload fields instead of a second import payload contract
+
 ## Sprint 28 Extension: Attachment Hybrid Resolutions
 
 - Attachment conflicts can now use two attachment-only hybrid strategies in addition to the existing keep-local and use-incoming paths:

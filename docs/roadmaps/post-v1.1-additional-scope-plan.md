@@ -4,9 +4,9 @@ This plan turns the remaining extension lane after Sprint 43 into an execution-r
 
 ## Current Continuation Status
 
-- Sprint 44 is complete.
-- Sprint 45 is the active continuation slice.
-- Remaining continuation lane after Sprint 45 starts: Sprint 45 through Sprint 48.
+- Sprint 45 is complete.
+- Sprint 46 is the active continuation slice.
+- Remaining continuation lane after Sprint 46 starts: Sprint 46 through Sprint 48.
 
 ## Entry Assumptions
 

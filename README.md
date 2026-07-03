@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository is in active delivery and has completed the Sprint 44 safe-support-bundle-and-diagnostics slice. Sprint 45 is the active post-v1.1 polish target. The current product slice includes:
+The repository is in active delivery and has completed the Sprint 45 workspace-integrity-audit-and-repair-drill slice. Sprint 46 is the active post-v1.1 polish target. The current product slice includes:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -74,6 +74,7 @@ The repository is in active delivery and has completed the Sprint 44 safe-suppor
 57. A maintainer handoff pack that consolidates architecture, validation, release, rollback, and triage entrypoints for open-source takeover.
 58. A backend-owned, redacted support-bundle export that packages safe app/workspace summaries, repo-evidence pointers, and warning diagnostics for public issue reports.
 59. A workspace-integrity audit that reports structural task, dependency, attachment, timer, and time-entry issues while exposing only one explicit deterministic repair path for orphaned attachment blobs.
+60. A repo-owned compatibility matrix that validates workspace schema versions 1 through 3, bundle schema versions 1 through 3, and the one explicit unsupported schema-1 legacy recurring-rule migration case.
 
 ## Core Decisions Already Locked
 
@@ -125,6 +126,7 @@ The repository is in active delivery and has completed the Sprint 44 safe-suppor
 - [Post-v1.1 additional scope plan](docs/roadmaps/post-v1.1-additional-scope-plan.md)
 - [Local validation notes](docs/process/local-validation.md)
 - [Performance gate process notes](docs/process/performance-gates.md)
+- [Compatibility matrix process notes](docs/process/compatibility-matrix.md)
 - [Support bundle process notes](docs/process/support-bundles.md)
 - [Transfer fixture process notes](docs/process/transfer-fixtures.md)
 - [Workspace integrity audit process notes](docs/process/workspace-integrity-audits.md)
@@ -177,13 +179,14 @@ The repository is in active delivery and has completed the Sprint 44 safe-suppor
 - [Sprint 43 implementation notes](docs/sprints/sprint-43-open-source-maintainer-handoff-pack.md)
 - [Sprint 44 implementation notes](docs/sprints/sprint-44-safe-support-bundle-and-diagnostics.md)
 - [Sprint 45 implementation notes](docs/sprints/sprint-45-workspace-integrity-audit-and-repair-drill.md)
+- [Sprint 46 implementation notes](docs/sprints/sprint-46-schema-evolution-and-compatibility-matrix.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
 
 ## Near-Term Milestones
 
-- Post-v1.1 polish now has an explicit roadmap, execution plan, implementation map, and additional-scope continuation plan in `docs/roadmaps/`, covering the completed Sprint 36 through Sprint 44 release, attachment, accessibility, transfer-fixture, release-evidence, performance-gate, maintainer-handoff, and support-bundle slices plus the active Sprint 45 through Sprint 48 queue for workspace health, compatibility, security-boundary regression, and maintainer rotation.
+- Post-v1.1 polish now has an explicit roadmap, execution plan, implementation map, and additional-scope continuation plan in `docs/roadmaps/`, covering the completed Sprint 36 through Sprint 45 release, attachment, accessibility, transfer-fixture, release-evidence, performance-gate, maintainer-handoff, support-bundle, and workspace-health slices plus the active Sprint 46 through Sprint 48 queue for compatibility, security-boundary regression, and maintainer rotation.
 
 ## Delivery Workflow
 
