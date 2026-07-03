@@ -8,19 +8,28 @@ import { pathToFileURL } from "node:url";
 
 import { readOption } from "../release/cli-options.js";
 
-const ISSUE_KIT_FORMAT_VERSION = 1;
-const ISSUE_KIT_FILE_NAME = "issue-reproduction-kit.json";
-const ISSUE_SUMMARY_FILE_NAME = "issue-summary.md";
-const SUPPORT_BUNDLE_COPY_NAME = "support-bundle.json";
+export const ISSUE_KIT_FORMAT_VERSION = 1;
+export const ISSUE_KIT_FILE_NAME = "issue-reproduction-kit.json";
+export const ISSUE_SUMMARY_FILE_NAME = "issue-summary.md";
+export const SUPPORT_BUNDLE_COPY_NAME = "support-bundle.json";
 const SUPPORTED_EVIDENCE_CATEGORIES = Object.freeze([
   "transfer-fixtures",
   "compatibility",
   "performance",
   "release-evidence"
 ]);
-const DEFAULT_EVIDENCE_CATEGORIES = Object.freeze([
+export const DEFAULT_EVIDENCE_CATEGORIES = Object.freeze([
   "transfer-fixtures",
   "compatibility"
+]);
+const MANAGED_OUTPUT_RELATIVE_PATHS = Object.freeze([
+  ISSUE_KIT_FILE_NAME,
+  ISSUE_SUMMARY_FILE_NAME,
+  path.join("evidence", "support-bundle"),
+  path.join("evidence", "release-publish"),
+  path.join("evidence", "artifacts", "transfer-fixtures"),
+  path.join("evidence", "artifacts", "performance-gates"),
+  path.join("evidence", "artifacts", "compatibility-matrix")
 ]);
 
 const PUBLIC_SAFE_REPO_EVIDENCE = Object.freeze([
@@ -62,6 +71,10 @@ function ensure(condition, message) {
   if (!condition) {
     fail(message);
   }
+}
+
+function isRecord(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
 function toPortablePath(value) {
@@ -187,6 +200,79 @@ function normalizeEvidenceCategories(includeCategories) {
   }
 
   return normalizeEvidenceCategories(rawValue.split(","));
+}
+
+function validateSupportBundleContract(supportBundle) {
+  ensure(
+    isRecord(supportBundle),
+    "Support bundle must be a JSON object"
+  );
+  ensure(
+    supportBundle.format_version === 1,
+    `Unsupported support bundle format version: ${supportBundle.format_version ?? "unknown"}`
+  );
+  ensure(isRecord(supportBundle.app), "Support bundle app summary is required.");
+  ensure(
+    isRecord(supportBundle.app.updater),
+    "Support bundle updater summary is required."
+  );
+  ensure(
+    isRecord(supportBundle.workspace),
+    "Support bundle workspace summary is required."
+  );
+  ensure(
+    isRecord(supportBundle.settings),
+    "Support bundle settings summary is required."
+  );
+  ensure(
+    Array.isArray(supportBundle.settings.included_settings),
+    "Support bundle included settings must be an array."
+  );
+  ensure(
+    Array.isArray(supportBundle.settings.redacted_keys),
+    "Support bundle redacted keys must be an array."
+  );
+  ensure(
+    supportBundle.settings.included_settings.every(
+      (entry) => isRecord(entry) && typeof entry.key === "string" && typeof entry.value === "string"
+    ),
+    "Support bundle included settings entries must contain string key/value pairs."
+  );
+  ensure(
+    supportBundle.settings.redacted_keys.every((entry) => typeof entry === "string"),
+    "Support bundle redacted keys must be strings."
+  );
+  ensure(
+    isRecord(supportBundle.repo_evidence),
+    "Support bundle repo evidence summary is required."
+  );
+  ensure(
+    Array.isArray(supportBundle.diagnostics),
+    "Support bundle diagnostics must be an array."
+  );
+  ensure(
+    supportBundle.diagnostics.every(
+      (entry) => isRecord(entry) && typeof entry.message === "string"
+    ),
+    "Support bundle diagnostics entries must contain a message."
+  );
+  ensure(
+    Array.isArray(supportBundle.redactions),
+    "Support bundle redactions must be an array."
+  );
+  ensure(
+    supportBundle.redactions.every((entry) => typeof entry === "string"),
+    "Support bundle redactions must be strings."
+  );
+}
+
+function resetManagedOutputPaths(outputDir) {
+  for (const relativePath of MANAGED_OUTPUT_RELATIVE_PATHS) {
+    fs.rmSync(path.join(outputDir, relativePath), {
+      force: true,
+      recursive: true
+    });
+  }
 }
 
 function normalizeSupportBundleSummary(supportBundle, supportBundleCopy) {
@@ -549,16 +635,10 @@ export function buildIssueReproductionKit({
   );
 
   const supportBundle = readJson(absoluteSupportBundlePath);
-  ensure(
-    supportBundle && typeof supportBundle === "object",
-    "Support bundle must be a JSON object"
-  );
-  ensure(
-    supportBundle.format_version === 1,
-    `Unsupported support bundle format version: ${supportBundle.format_version ?? "unknown"}`
-  );
+  validateSupportBundleContract(supportBundle);
 
   fs.mkdirSync(absoluteOutputDir, { recursive: true });
+  resetManagedOutputPaths(absoluteOutputDir);
 
   const supportBundleCopy = copyFileToOutput({
     sourcePath: absoluteSupportBundlePath,
@@ -587,7 +667,6 @@ export function buildIssueReproductionKit({
   const kit = {
     format_version: ISSUE_KIT_FORMAT_VERSION,
     kit_kind: "issue-reproduction-kit",
-    generated_at: new Date().toISOString(),
     public_safe_contract: true,
     requested_repo_evidence_categories: requestedEvidenceCategories,
     guidance: [

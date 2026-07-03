@@ -18,7 +18,8 @@ test("maintainer rotation drill command passes on the current repo", () => {
     [
       "maintainer-command-surface",
       "maintainer-scenario-catalog",
-      "maintainer-doc-links"
+      "maintainer-doc-links",
+      "maintainer-issue-kit-contract"
     ]
   );
   assert.ok(result.checks.every((check) => check.status === "ok"));

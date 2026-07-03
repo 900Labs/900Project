@@ -57,8 +57,10 @@ Evidence to record:
 1. Export a support bundle when the issue needs a public-safe handoff artifact.
 2. Run `npm run maintainer:issue-kit -- --support-bundle /absolute/path/to/exported.support-bundle.json --output-dir /tmp/900project-issue-kit`.
 3. Keep the default issue-kit evidence set narrow unless the symptom explicitly needs more than transfer fixtures and compatibility history.
-4. Run the integrity audit before debugging higher-level behavior.
-5. Use the issue kit, integrity audit, compatibility matrix, and fixture catalog together before filing a repo issue.
+4. Treat malformed or non-support-bundle JSON as a contract failure, not as a valid public-safe handoff artifact.
+5. Reusing the same output directory is allowed only because the command resets its own managed output paths before writing the new kit.
+6. Run the integrity audit before debugging higher-level behavior.
+7. Use the issue kit, integrity audit, compatibility matrix, and fixture catalog together before filing a repo issue.
 
 Support routing should always answer:
 

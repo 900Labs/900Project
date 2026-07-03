@@ -290,6 +290,7 @@ The broader validation path is:
 - baseline repo verifier: `./scripts/verify-local.sh`
 
 The command prints one machine-readable JSON report to stdout on both success and failure. Treat that JSON plus the process exit status as the source of truth for whether the issue-kit contract succeeded.
+Focused coverage now also proves that malformed support-bundle JSON is rejected, same-directory reruns do not leak stale broader evidence, and the manifest stays deterministic for the same input state.
 
 ## Rust Validation Notes
 
