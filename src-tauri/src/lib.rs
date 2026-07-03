@@ -2,6 +2,7 @@ mod commands;
 mod db;
 mod device;
 mod error;
+pub mod fixture_library;
 mod models;
 mod state;
 mod updater;

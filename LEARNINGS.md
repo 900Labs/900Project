@@ -284,3 +284,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Import-review accessibility state should be computed from existing shell state only. Progress announcements, empty-state messaging, and focus-filter status do not need a second temporary review model if the current counts, mode, and filters are already available.
 - Do not advertise radio semantics unless the keyboard model actually behaves like radios. If a segmented control is still just independent buttons, use grouped pressed-toggle semantics or implement the full arrow-key/roving-tabindex radio pattern.
 - Separate temp worktrees can reuse the healthy clone's frontend dependencies by symlinking `node_modules` into the new worktree. That is faster and less error-prone than reinstalling when the repo's local validation and formatting paths already assume `node_modules/.bin`.
+
+## Sprint 40 Import and Transfer Fixture Library
+
+- Public transfer fixtures are easier to maintain as generated artifacts in ignored `artifacts/` output than as checked-in opaque SQLite and ZIP blobs. Keep the generator, scenario metadata, and smoke command under version control; keep the binary outputs disposable.
+- A workspace fixture is not self-contained unless its sibling `.attachments` directory travels with the `.sqlite` file. Any docs or smoke helpers that copy fixture workspaces need to move both paths together.
+- When a merged sprint's equivalent PR already passed `Tauri Smoke`, and the matching post-merge `main` run has `Frontend` plus `Rust` green, it is acceptable to start the next sprint while the duplicate post-merge `Tauri Smoke` is still running, but only if the exact run ID and exception are recorded in the sprint note.

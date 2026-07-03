@@ -74,6 +74,24 @@ With `VERIFY_FRONTEND_RUNNER=npm-exec`, the frontend half uses:
 - `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-publish-assets.test.js`
 - `npm exec -- vite build`
 
+## Transfer Fixture Validation
+
+Sprint 40 adds a public transfer-fixture library with its own maintainer smoke path:
+
+```bash
+pnpm run fixtures:transfer:refresh
+pnpm run fixtures:transfer:smoke
+```
+
+If package-runner behavior is noisy in the current environment, the direct Rust fallback is:
+
+```bash
+cargo run --manifest-path src-tauri/Cargo.toml --bin transfer-fixtures -- refresh --force
+cargo run --manifest-path src-tauri/Cargo.toml --bin transfer-fixtures -- smoke
+```
+
+The generated artifacts land in `artifacts/transfer-fixtures/` and are intentionally not committed.
+
 ## Rust Validation Notes
 
 - Rust validation can block on stale Cargo build-directory locks in this environment.
@@ -128,7 +146,7 @@ find node_modules -flags +dataless -print0 | xargs -0 brctl download
 Before merging a sprint branch:
 
 1. Run the baseline verification script.
-2. Run any sprint-specific checks introduced by the sprint.
+2. Run any sprint-specific checks introduced by the sprint, such as `pnpm run fixtures:transfer:smoke` for Sprint 40.
 3. Update the relevant docs.
 4. Add new learnings to `LEARNINGS.md`.
 5. Record any validation exceptions explicitly in the sprint notes.

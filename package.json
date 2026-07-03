@@ -14,6 +14,8 @@
     "test:release": "node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-publish-assets.test.js",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "fixtures:transfer:refresh": "cargo run --manifest-path src-tauri/Cargo.toml --bin transfer-fixtures -- refresh --force",
+    "fixtures:transfer:smoke": "cargo run --manifest-path src-tauri/Cargo.toml --bin transfer-fixtures -- smoke",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",

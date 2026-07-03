@@ -1,6 +1,6 @@
 # Post-v1.1 Execution Plan
 
-This plan turns the remaining post-v1.1 polish lane into a maintainer-operable sequence instead of a loose backlog. It complements the sprint roadmap in `post-v1.1-polish.md` by defining execution waves, handoff gates, and the evidence each sprint should leave behind.
+This plan turns the remaining post-v1.1 polish lane into a maintainer-operable sequence instead of a loose backlog. It complements the sprint roadmap in `post-v1.1-polish.md` by defining execution waves, handoff gates, and the evidence each sprint should leave behind. For execution-ready deliverables by sprint, see the [Post-v1.1 implementation map](post-v1.1-implementation-map.md).
 
 ## Objectives
 
@@ -10,26 +10,25 @@ This plan turns the remaining post-v1.1 polish lane into a maintainer-operable s
 
 ## Current Lane
 
-- Completed baseline: Sprint 36 through Sprint 38 retired the first notarized-release, release-recovery, and attachment-preview diagnostics gaps.
-- Current entry point: Sprint 39 is the active import-review accessibility and keyboard-flow slice.
-- Remaining lane after Sprint 39 starts: Sprint 39 through Sprint 48.
+- Completed baseline: Sprint 36 through Sprint 39 retired the first notarized-release, release-recovery, attachment-preview diagnostics, and import-review accessibility gaps.
+- Current entry point: Sprint 40 is the active import-and-transfer fixture-library slice.
+- Remaining lane after Sprint 40 starts: Sprint 40 through Sprint 48.
 
 ## Immediate Sprint Plan
 
-- Sprint 39 stays frontend-local and closes the current import-review usability gap with:
-  - explicit queue, group, conflict, and detail-surface semantics
-  - deterministic focus fallback when the active row disappears after select, clear, or reset actions
-  - a polite live-status announcement derived from the existing visibility mode, focus filters, and explicit resolution map
-- Sprint 40 should build on Sprint 39 by turning the reviewed import and transfer paths into sanitized public fixtures plus maintainer smoke commands. The keyboard-traversal notes from Sprint 39 become part of that fixture contract.
+- Sprint 40 turns the reviewed import and transfer paths into maintained public reproduction assets with:
+  - a Rust-owned fixture generator
+  - a smoke command for round-trip, attachment-conflict, and repair flows
+  - provenance and refresh docs for community contributors
 - Sprint 41 through Sprint 43 should treat Sprint 40's public fixtures as evidence inputs:
   - release evidence and rollback drills should reference the same reproducible transfer cases
   - scale/performance gates should include large conflict queues and attachment-review responsiveness
   - the maintainer handoff pack should point back to the fixture library and accessibility notes instead of private chat history
-- Deferred from Sprint 39 on purpose:
-  - global hotkeys
+- Deferred from Sprint 40 on purpose:
+  - checked-in opaque SQLite or ZIP fixture blobs as the primary source of truth
+  - new runtime merge behavior
   - backend review cursors or sessions
-  - alternate retry payload shapes
-  - arbitrary focus jumps outside the current import-review surface
+  - generic shell/file-path convenience APIs
 
 ## Execution Waves
 
