@@ -45,6 +45,11 @@ Validation caveat:
 
 - on a nearly full disk, reuse a previously successful Rust target cache instead of creating a fresh verifier target under `/var/folders/.../T` for every rerun
 
+GitHub Actions note:
+
+- PR `#65` run `28675889900` failed before runner start because GitHub reported account billing/spending-limit problems, not because of a repo regression.
+- Blocked jobs: `Rust` job `85049091638`, `Frontend` job `85049091651`; `Tauri Smoke` job `85049098902` stayed skipped.
+
 ## Contract To Preserve
 
 This sprint stays narrow:
