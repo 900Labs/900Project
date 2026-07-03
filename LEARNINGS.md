@@ -394,3 +394,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - When a contributor lane matures past broad orientation, split it into two layers: one starter guide for boundaries and one exact validation sandbox for the smallest useful proof commands. That keeps first-time contributors from confusing "where do I start?" with "what exact commands prove this change?".
 - If a contributor-safe validation lane depends on maintainer-generated evidence such as recovery replay packs, guard that lane in both contributor-owned and maintainer-owned checkers. Otherwise the route can drift silently even though every individual command still exists.
 - Public-safe path scrubbing must include Windows UNC paths and single-rooted Windows paths, not just POSIX and drive-letter forms. If a replay or handoff artifact rejects absolute local paths, test all maintained platform shapes explicitly.
+
+## Sprint 56 Durability Stewardship Guide
+
+- Portable-state durability and local machine troubleshooting need separate maintained routes. If backup rotation, `.900proj` retention, disk pressure, and stalled toolchains all land in one bucket, maintainers start misclassifying one-machine environment problems as product durability regressions.
+- Durable rotation guidance is only reviewable when it stays evidence-backed. Keep the current known-good workspace backup and the matching `.900proj` bundle together until newer compatibility, recovery-drill, and integrity-audit evidence proves the replacement set.
+- Public-safe troubleshooting artifacts are not backups. Support bundles, issue kits, and recovery incident packs should keep only the narrow copied evidence needed for a report and must not accumulate live workspace databases, attachment blobs, or retained `.900proj` bundles by convenience.

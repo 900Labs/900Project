@@ -14,8 +14,8 @@ This plan turns the remaining post-v1.1 polish lane into a maintainer-operable s
 - Sprint 43 then consolidated those architecture, validation, release, rollback, and issue-triage entrypoints into the maintainer handoff pack.
 - Sprint 44 then added the public-safe support bundle and diagnostics contract on top of that maintainer baseline.
 - Sprint 53 then locked the maintainer evidence map, artifact names, and active-sprint status together.
-- Current entry point: Sprint 55 is the active contributor-validation-sandbox slice.
-- Remaining active lane: Sprint 55 through Sprint 56.
+- Current entry point: Sprint 56 is the active durability-stewardship slice.
+- Committed active lane ends with Sprint 56.
 
 ## Immediate Sprint Plan
 
@@ -102,13 +102,14 @@ The active continuation lane now stays focused on contributor-safe validation bo
 - Sprint 56: durability stewardship guide
   - turn recovery drill outputs into long-lived-workspace retention and restore-verification guidance
 
-Recommended order after Sprint 55 starts:
+Recommended order after Sprint 56 starts:
 
-1. Keep Sprint 55 narrowly focused on public-safe validation profiles against the stabilized fixture and evidence map.
-2. Run Sprint 56 to turn the proven recovery and validation contracts into durable stewardship guidance.
-3. Only after Sprint 56 lands, consider the candidate Sprint 57 through Sprint 59 wave for validation receipts, fixture provenance, and cross-surface handoff packaging.
+1. Keep Sprint 56 narrowly focused on repo-owned backup rotation, restore-verification cadence, and retention guidance grounded in the existing recovery, compatibility, and issue-handoff evidence.
+2. After Sprint 56 lands, run Sprint 57 to capture one machine-readable receipt of what validation profile, commands, artifacts, and caveats were actually used.
+3. Run Sprint 58 after that so public fixtures and generated evidence inherit one explicit provenance and refresh ledger before larger handoff packaging depends on them.
+4. Keep Sprint 59 last so dossier composition stays downstream of the narrower receipt, provenance, issue-kit, recovery, release-witness, compatibility, and performance contracts.
 
-Sprint 55 is now active; Sprint 56 remains queued behind it.
+Sprint 56 is now active; Sprint 57 through Sprint 59 remain queued as the ordered candidate wave.
 
 ## Candidate Wave After Sprint 56
 

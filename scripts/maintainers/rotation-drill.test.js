@@ -37,6 +37,7 @@ test("maintainer rotation drill CLI prints a machine-readable ok report", () => 
   assert.ok(parsed.checkedFiles.includes("docs/maintainers/ops-kit.md"));
   assert.ok(parsed.checkedFiles.includes("docs/contributors/validation-sandbox.md"));
   assert.ok(parsed.checkedFiles.includes("docs/maintainers/issue-reproduction-kits.md"));
+  assert.ok(parsed.checkedFiles.includes("docs/process/durability-stewardship.md"));
   assert.ok(parsed.checkedFiles.includes("docs/process/release-witness-pack.md"));
   assert.ok(parsed.checkedFiles.includes("docs/process/recovery-durability-drill.md"));
   assert.ok(parsed.checkedFiles.includes("docs/process/recovery-incident-fixtures.md"));
@@ -75,6 +76,19 @@ test("verifyMaintainerDocs fails when the ops kit loses the contributor sandbox 
   assert.throws(
     () => verifyMaintainerDocs(inputs),
     /contributor:validation:sandbox/
+  );
+});
+
+test("verifyMaintainerDocs fails when issue triage loses the durability route", () => {
+  const inputs = loadMaintainerRotationInputs({ repoRoot: process.cwd() });
+  inputs.issueTriageText = inputs.issueTriageText.replaceAll(
+    "npm run maintainer:durability:check",
+    "npm run maintainer:durability:missing"
+  );
+
+  assert.throws(
+    () => verifyMaintainerDocs(inputs),
+    /maintainer:durability:check/
   );
 });
 

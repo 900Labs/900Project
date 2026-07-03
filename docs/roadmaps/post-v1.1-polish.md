@@ -4,7 +4,7 @@ The v1.1 product scope is already broad. Additional scope should now tighten rev
 
 For execution order, sprint gates, and maintainer handoff rules, see [Post-v1.1 execution plan](post-v1.1-execution-plan.md). For execution-ready deliverables by sprint, see the [Post-v1.1 implementation map](post-v1.1-implementation-map.md).
 
-Current status: Sprint 54 is complete, Sprint 55 is the active post-v1.1 continuation slice, and Sprint 56 remains the follow-on continuation work.
+Current status: Sprint 55 is complete, Sprint 56 is the active post-v1.1 continuation slice, and Sprint 57 through Sprint 59 are the ordered candidate continuation.
 
 ## Guardrails
 
@@ -170,13 +170,14 @@ These additional scopes continue the same philosophy after Sprint 43: make suppo
 
 ## Active Continuation And Candidate Follow-On
 
-These scopes stay intentionally narrower than the product-build sprints that came before them. Sprint 55 is the active continuation slice; Sprint 56 remains the follow-on work after it.
+These scopes stay intentionally narrower than the product-build sprints that came before them. Sprint 56 is the active continuation slice, and Sprint 57 through Sprint 59 remain the ordered candidate follow-on wave after it.
 
 ### Recommended Start Order
 
 - Sprint 54 landed first because Sprint 53 already stabilized the maintainer evidence map and the recovery-state fixtures needed to publish against that locked surface instead of drifting prose.
-- Sprint 55 is active now so contributor-safe validation boundaries point at the real evidence map and recovery fixtures rather than an intermediate draft.
-- Close this continuation lane with Sprint 56 so stewardship guidance cites the finished recovery drill, incident fixtures, and contributor-safe validation lane instead of predicting them.
+- Sprint 55 landed next so contributor-safe validation boundaries point at the real evidence map and recovery fixtures rather than an intermediate draft.
+- Sprint 56 is active now so stewardship guidance cites the finished recovery drill, incident fixtures, and contributor-safe validation lane instead of predicting them.
+- After Sprint 56 lands, keep the continuation wave in strict order: Sprint 57 receipts first, Sprint 58 provenance second, Sprint 59 dossier composition last.
 
 ### Sprint 53: Evidence Freshness Guard
 

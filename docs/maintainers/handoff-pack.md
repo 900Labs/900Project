@@ -14,7 +14,8 @@ This pack is the repo-native starting point for a fresh maintainer. Use it to or
 8. [Issue reproduction kits](issue-reproduction-kits.md)
 9. [Release witness pack](../process/release-witness-pack.md)
 10. [Recovery and durability drill](../process/recovery-durability-drill.md)
-11. [Maintainer rotation drill](rotation-drill.md)
+11. [Durability stewardship guide](../process/durability-stewardship.md)
+12. [Maintainer rotation drill](rotation-drill.md)
 
 ## Architecture Map
 
@@ -39,6 +40,7 @@ Use these docs as the system map instead of trying to infer ownership from file 
 | Sprint 49 public-safe issue handoff packager | [Issue reproduction kits](issue-reproduction-kits.md) | Defines the repo-owned command that turns one support bundle plus public-safe repo evidence into one issue-ready attachment set. |
 | Sprint 50 release-provenance handoff packager | [Release witness pack](../process/release-witness-pack.md) | Defines the repo-owned command that turns release evidence, publish deltas, updater provenance, and optional GitHub release state into one auditable witness folder. |
 | Sprint 51 end-to-end recovery classifier | [Recovery and durability drill](../process/recovery-durability-drill.md) | Defines the repo-owned command that chains backup, import, integrity audit, compatibility validation, and explicit repair boundaries into one drill report. |
+| Sprint 56 long-lived workspace stewardship contract | [Durability stewardship guide](../process/durability-stewardship.md) | Defines the repo-owned backup rotation, restore-verification cadence, `.900proj` retention, and issue-safe recovery evidence rules for long-lived offline workspaces. |
 
 ## Validation Entrypoints
 
@@ -61,9 +63,10 @@ Start with the narrowest command that can answer the question.
 | "Do I need one issue-ready public-safe handoff folder?" | `npm run maintainer:issue-kit -- --support-bundle <path> --output-dir <dir>` | Inspect [Issue reproduction kits](issue-reproduction-kits.md), then attach `issue-summary.md`, `issue-reproduction-kit.json`, the copied support bundle, and any copied repo-owned evidence under `evidence/`. |
 | "Is this workspace structurally healthy before I debug anything else?" | [Workspace integrity audits](../process/workspace-integrity-audits.md) | Run the in-app integrity audit and collect the finding codes, evidence counts, and any explicit repair action you used. |
 | "Which recovery path is still safe, deterministic, and repo-owned?" | `npm run maintainer:recovery:drill` | Inspect [Recovery and durability drill](../process/recovery-durability-drill.md), then attach `artifacts/recovery-drill/report.json` and the scenario artifacts referenced by that report. |
+| "What is the current durable retention and restore-verification contract for long-lived workspaces?" | `npm run maintainer:durability:check` | Inspect [Durability stewardship guide](../process/durability-stewardship.md), [Recovery and durability drill](../process/recovery-durability-drill.md), and `artifacts/recovery-drill/report.json` before widening the answer beyond repo-owned evidence. |
 | "Do I need a drill-derived public-safe recovery replay pack?" | `npm run maintainer:recovery:fixtures` | Inspect [Recovery incident fixtures](../process/recovery-incident-fixtures.md), then attach `artifacts/recovery-incident-fixtures/report.json` and the listed incident metadata instead of copying private workspace state. |
 | "Do I need the full release or rollback operator path?" | [Release process](../process/release.md) | Use [Release rollback drill](../process/release-rollback-drill.md) for recovery or rehearsal. |
-| "What sprint context explains this behavior?" | `docs/sprints/` | Start with [Sprint 54](../sprints/sprint-54-recovery-incident-fixture-pack.md), [Sprint 53](../sprints/sprint-53-evidence-freshness-guard.md), [Sprint 52](../sprints/sprint-52-community-contributor-starter-kit.md), and [Sprint 51](../sprints/sprint-51-recovery-and-durability-drill.md). |
+| "What sprint context explains this behavior?" | `docs/sprints/` | Start with [Sprint 56](../sprints/sprint-56-durability-stewardship-guide.md), [Sprint 55](../sprints/sprint-55-contributor-validation-sandbox.md), [Sprint 54](../sprints/sprint-54-recovery-incident-fixture-pack.md), and [Sprint 51](../sprints/sprint-51-recovery-and-durability-drill.md). |
 
 ## Release Decision Tree
 
@@ -89,10 +92,11 @@ Use this when deciding whether to stay in normal validation, enter release rehea
 - Issue-ready public-safe handoff: [Issue reproduction kits](issue-reproduction-kits.md)
 - Release provenance handoff: [Release witness pack](../process/release-witness-pack.md)
 - Recovery classification drill: [Recovery and durability drill](../process/recovery-durability-drill.md)
+- Long-lived workspace stewardship contract: [Durability stewardship guide](../process/durability-stewardship.md)
 - Repo-only takeover drill: [Maintainer rotation drill](rotation-drill.md)
 - Contributor validation sandbox: [Contributor validation sandbox](../contributors/validation-sandbox.md)
-- Active continuation sprint note: [Sprint 55](../sprints/sprint-55-contributor-validation-sandbox.md)
-- Remaining continuation after Sprint 55: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
+- Active continuation sprint note: [Sprint 56](../sprints/sprint-56-durability-stewardship-guide.md)
+- Ordered candidate continuation after Sprint 56: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
 - Previous maintainer baseline: [Sprint 43](../sprints/sprint-43-open-source-maintainer-handoff-pack.md)
 
 ## Operating Rules
@@ -100,6 +104,7 @@ Use this when deciding whether to stay in normal validation, enter release rehea
 - Prefer repo-owned scripts, fixtures, and generated evidence over maintainer memory.
 - Keep diagnostics public-release-safe. Do not copy workspace data, attachments, secrets, or local absolute paths into issues by default.
 - Prefer the support bundle plus `npm run maintainer:issue-kit -- --support-bundle ... --output-dir ...` over ad hoc screenshots or copied logs when a public-safe issue artifact is sufficient.
+- Separate portable-state durability from one-machine troubleshooting. Use the durability stewardship guide for backup rotation, restore cadence, and bundle retention; use local-validation notes for machine-specific stalls, disk pressure, or placeholder worktree issues.
 - Treat Codex-desktop, dataless-placeholder, or one-machine `node_modules` recovery notes in [Local validation](../process/local-validation.md) as environment-specific troubleshooting, not as the default maintainer contract.
 - When the environment itself is suspect, record the exact command, runner path, and symptom instead of claiming the repo is broken from a stalled local session alone.
 - When a problem crosses validation, release, or fixture boundaries, collect the smallest reproducible evidence set first and then use [Issue triage guide](issue-triage.md).

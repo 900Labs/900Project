@@ -22,6 +22,7 @@ const REQUIRED_SHELL_SCRIPTS = Object.freeze([
 const REQUIRED_PACKAGE_SCRIPTS = Object.freeze([
   "contributor:starter:check",
   "contributor:validation:sandbox",
+  "maintainer:durability:check",
   "maintainer:issue-kit",
   "maintainer:recovery:drill",
   "maintainer:recovery:fixtures",
@@ -45,6 +46,7 @@ const REQUIRED_DOC_FILES = Object.freeze([
   "docs/maintainers/issue-triage.md",
   "docs/maintainers/ops-kit.md",
   "docs/maintainers/rotation-drill.md",
+  "docs/process/durability-stewardship.md",
   "docs/process/release-witness-pack.md",
   "docs/process/recovery-durability-drill.md",
   "docs/process/recovery-incident-fixtures.md",
@@ -73,6 +75,7 @@ const OPS_KIT_REQUIRED_TOKENS = Object.freeze([
   "npm run contributor:validation:sandbox",
   "npm run maintainer:issue-kit",
   "npm run maintainer:recovery:drill",
+  "npm run maintainer:durability:check",
   "npm run maintainer:recovery:fixtures",
   "npm run fixtures:transfer:smoke",
   "npm run performance:gates:run",
@@ -86,10 +89,12 @@ const OPS_KIT_REQUIRED_TOKENS = Object.freeze([
   "Support bundles",
   "Workspace integrity audits",
   "Recovery and durability drill",
+  "Durability stewardship guide",
   "Recovery incident fixtures",
   "release-publish/release-evidence-ledger.json",
   "release-witness/release-witness.json",
   "artifacts/recovery-drill/report.json",
+  "artifacts/compatibility-matrix/report.json",
   "artifacts/recovery-incident-fixtures/report.json"
 ]);
 
@@ -99,6 +104,7 @@ const ROTATION_DRILL_REQUIRED_TOKENS = Object.freeze([
   "npm run contributor:validation:sandbox",
   "npm run maintainer:issue-kit",
   "npm run maintainer:recovery:drill",
+  "npm run maintainer:durability:check",
   "npm run maintainer:recovery:fixtures",
   "./scripts/verify-local.sh",
   "npm run fixtures:transfer:smoke",
@@ -109,13 +115,18 @@ const ROTATION_DRILL_REQUIRED_TOKENS = Object.freeze([
   "./scripts/merge-sprint-pr.sh",
   "post-merge `main` CI",
   "contributor validation sandbox",
+  "long-lived-workspace durability questions",
   "support bundle",
   "integrity audit",
   "artifacts/recovery-drill/report.json",
+  "artifacts/compatibility-matrix/report.json",
   "artifacts/recovery-incident-fixtures/report.json"
 ]);
 
 const ISSUE_TRIAGE_REQUIRED_TOKENS = Object.freeze([
+  "Need long-lived-workspace backup, restore, or retention guidance",
+  "npm run maintainer:durability:check",
+  "portable state or one machine",
   "Recovery incident fixtures",
   "npm run maintainer:recovery:fixtures",
   "artifacts/recovery-incident-fixtures/report.json",
@@ -195,6 +206,22 @@ const ROTATION_SCENARIOS = Object.freeze([
     ],
     commands: [{ kind: "package", value: "maintainer:recovery:drill" }],
     artifactPaths: ["artifacts/recovery-drill/report.json"]
+  },
+  {
+    id: "durability-stewardship",
+    title: "Long-lived workspace retention and restore-verification routing",
+    docs: [
+      "docs/process/durability-stewardship.md",
+      "docs/process/recovery-durability-drill.md",
+      "docs/process/compatibility-matrix.md",
+      "docs/maintainers/issue-triage.md",
+      "docs/maintainers/handoff-pack.md"
+    ],
+    commands: [{ kind: "package", value: "maintainer:durability:check" }],
+    artifactPaths: [
+      "artifacts/recovery-drill/report.json",
+      "artifacts/compatibility-matrix/report.json"
+    ]
   },
   {
     id: "recovery-incident-replay",
@@ -445,7 +472,12 @@ export function verifyMaintainerScenarioCatalog(inputs) {
 }
 
 export function verifyMaintainerDocs(inputs) {
-  for (const token of ["ops-kit.md", "issue-reproduction-kits.md", "rotation-drill.md"]) {
+  for (const token of [
+    "ops-kit.md",
+    "issue-reproduction-kits.md",
+    "rotation-drill.md",
+    "durability-stewardship.md"
+  ]) {
     assertTextIncludes(
       inputs.handoffPackText,
       token,
@@ -474,7 +506,12 @@ export function verifyMaintainerDocs(inputs) {
   }
 
   return {
-    handoffLinks: ["ops-kit.md", "issue-reproduction-kits.md", "rotation-drill.md"],
+    handoffLinks: [
+      "ops-kit.md",
+      "issue-reproduction-kits.md",
+      "rotation-drill.md",
+      "durability-stewardship.md"
+    ],
     opsKitTokens: OPS_KIT_REQUIRED_TOKENS,
     rotationDrillTokens: ROTATION_DRILL_REQUIRED_TOKENS,
     issueTriageTokens: ISSUE_TRIAGE_REQUIRED_TOKENS
