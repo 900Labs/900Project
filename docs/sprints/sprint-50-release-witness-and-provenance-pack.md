@@ -38,3 +38,8 @@ Sprint 50 turns the release-evidence ledger, publish verification, updater metad
 - `npm run test:release`
 - `./node_modules/.bin/eslint scripts/release/release-witness-pack.js scripts/release/release-witness-pack.test.js`
 - `node --test scripts/maintainers/rotation-drill.test.js`
+- `npm run test:maintainers`
+- `./scripts/verify-local.sh`
+- PR CI run `28642636670`
+  - `Frontend` and `Rust` did not start because GitHub reported: "The job was not started because recent account payments have failed or your spending limit needs to be increased."
+  - `Tauri Smoke` was skipped for the same external-state reason.
