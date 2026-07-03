@@ -169,6 +169,37 @@ That target currently covers:
 
 The current shell surface for the audit is maintainer-facing and rides on the normal Svelte typecheck and build path. Sprint 45 does not yet add a dedicated frontend test for the audit panel.
 
+## Compatibility Matrix Validation
+
+Sprint 46 adds a repo-owned compatibility matrix with one maintainer rerun command:
+
+```bash
+npm run compatibility:matrix:run
+```
+
+The direct Rust fallback is:
+
+```bash
+cargo run --manifest-path src-tauri/Cargo.toml --bin compatibility-matrix -- run --force
+```
+
+The command writes ignored artifacts under `artifacts/compatibility-matrix/`:
+
+- `report.json`
+  - supported workspace schema upgrade results for schema versions 1, 2, and 3
+  - supported `.900proj` import results for bundle schema versions 1, 2, and 3
+  - explicit expected-failure output for the unsupported schema-1 placeholder recurring-rule case
+- generated case directories for:
+  - `workspace-schema-v1`
+  - `workspace-schema-v2`
+  - `workspace-schema-v3`
+  - `workspace-schema-v1-legacy-recurring-rules`
+  - `bundle-schema-v1`
+  - `bundle-schema-v2`
+  - `bundle-schema-v3`
+
+Sprint 46 also adds focused Rust coverage under the `compatibility_matrix` test target, but the maintainer-facing command is the source of truth for the compatibility report artifact.
+
 ## Rust Validation Notes
 
 - Rust validation can block on stale Cargo build-directory locks in this environment.
@@ -223,7 +254,7 @@ find node_modules -flags +dataless -print0 | xargs -0 brctl download
 Before merging a sprint branch:
 
 1. Run the baseline verification script.
-2. Run any sprint-specific checks introduced by the sprint, such as `pnpm run fixtures:transfer:smoke` for Sprint 40, `pnpm run release:ledger ...` for Sprint 41 release drill work, `npm run performance:gates:refresh` plus `npm run performance:gates:run` for Sprint 42, `CARGO_TARGET_DIR=/tmp/900project-sprint44-cargo cargo test --manifest-path src-tauri/Cargo.toml support_bundle -- --nocapture` for Sprint 44, or `CARGO_TARGET_DIR=/tmp/900project-sprint45-cargo cargo test --manifest-path src-tauri/Cargo.toml audits_ -- --nocapture` for Sprint 45.
+2. Run any sprint-specific checks introduced by the sprint, such as `pnpm run fixtures:transfer:smoke` for Sprint 40, `pnpm run release:ledger ...` for Sprint 41 release drill work, `npm run performance:gates:refresh` plus `npm run performance:gates:run` for Sprint 42, `CARGO_TARGET_DIR=/tmp/900project-sprint44-cargo cargo test --manifest-path src-tauri/Cargo.toml support_bundle -- --nocapture` for Sprint 44, `CARGO_TARGET_DIR=/tmp/900project-sprint45-cargo cargo test --manifest-path src-tauri/Cargo.toml audits_ -- --nocapture` for Sprint 45, or `npm run compatibility:matrix:run` for Sprint 46.
 3. Update the relevant docs.
 4. Add new learnings to `LEARNINGS.md`.
 5. Record any validation exceptions explicitly in the sprint notes.

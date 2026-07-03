@@ -46,7 +46,8 @@ use crate::{
 const MIGRATION_0001: &str = include_str!("../../migrations/0001_initial.sql");
 const MIGRATION_0002: &str = include_str!("../../migrations/0002_recurrence_budgets.sql");
 const MIGRATION_0003: &str = include_str!("../../migrations/0003_attachments.sql");
-const LATEST_SCHEMA_VERSION: i64 = 3;
+pub(crate) const PROJECT_BUNDLE_FORMAT_VERSION: u32 = 1;
+pub(crate) const LATEST_SCHEMA_VERSION: i64 = 3;
 
 pub struct WorkspaceDatabase {
     path: PathBuf,
@@ -2663,7 +2664,7 @@ impl WorkspaceDatabase {
             bundle_files.insert(archive_path, blob);
         }
         let manifest = ExportManifest {
-            format_version: 1,
+            format_version: PROJECT_BUNDLE_FORMAT_VERSION,
             schema_version: LATEST_SCHEMA_VERSION as u32,
             project_id: payload.project.id.clone(),
             project_name: payload.project.name.clone(),
@@ -4856,7 +4857,7 @@ fn read_bundle_archive(
 }
 
 fn validate_bundle_manifest(manifest: &ExportManifest) -> Result<(), AppError> {
-    if manifest.format_version != 1 {
+    if manifest.format_version != PROJECT_BUNDLE_FORMAT_VERSION {
         return Err(AppError::InvalidInput(format!(
             "unsupported bundle format version: {}",
             manifest.format_version
@@ -7029,6 +7030,7 @@ fn run_migrations(connection: &Connection) -> Result<(), AppError> {
         connection.pragma_update(None, "user_version", 1_i64)?;
     }
     if current_version < 2 {
+        reject_legacy_placeholder_recurring_rules(connection)?;
         connection.execute_batch(MIGRATION_0002)?;
         connection.pragma_update(None, "user_version", 2_i64)?;
     }
@@ -7037,6 +7039,19 @@ fn run_migrations(connection: &Connection) -> Result<(), AppError> {
         connection.pragma_update(None, "user_version", LATEST_SCHEMA_VERSION)?;
     }
     seed_project_templates(connection)?;
+    Ok(())
+}
+
+fn reject_legacy_placeholder_recurring_rules(connection: &Connection) -> Result<(), AppError> {
+    let recurring_rule_count: i64 =
+        connection.query_row("SELECT COUNT(*) FROM recurring_task_rules", [], |row| {
+            row.get(0)
+        })?;
+    if recurring_rule_count > 0 {
+        return Err(AppError::InvalidInput(
+            "workspace schema 1 contains placeholder recurring_task_rules rows that cannot be migrated automatically".into(),
+        ));
+    }
     Ok(())
 }
 

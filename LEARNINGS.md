@@ -326,3 +326,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Keep explicit repair power narrower than audit visibility. For Sprint 45, orphaned attachment blobs are deterministic to prune; task, dependency, timer, and live-row corruption are not.
 - Orphaned blob cleanup should be rechecked immediately by rerunning the same audit. A repair action without a same-surface verification path just turns invisible state changes into a new support problem.
 - When GitHub Actions jobs fail immediately again during post-polish work, compare the run against Sprint 44 before assuming a regression. The empty-log failure pattern matched the same repository billing or spending-limit blocker on Sprint 45 PR checks.
+
+## Sprint 46 Schema Evolution and Compatibility Matrix
+
+- Compatibility evidence should come from real generated historical fixtures, not from lowering `PRAGMA user_version` on a current-schema database and pretending migrations were exercised.
+- Forward-load support and downgrade support are different contracts. The compatibility matrix should state explicitly which older workspaces and bundles the current build can still read without implying that older builds can read new outputs.
+- When a legacy local-only table shape cannot be migrated safely, fail with an explicit expected-unsupported error instead of silently dropping rows inside a destructive migration.

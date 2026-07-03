@@ -91,3 +91,4 @@ The application follows a three-layer desktop architecture:
 - Sprint 43: an open-source maintainer handoff pack that routes fresh contributors to architecture, validation, release, rollback, and issue-triage entrypoints.
 - Sprint 44: a backend-owned safe support-bundle export with deterministic summaries, repo-evidence pointers, and warning diagnostics that remain public-issue-safe by default.
 - Sprint 45: a workspace-integrity audit plus explicit orphan-blob repair action that turn hidden corruption checks into a maintainer-facing health report without adding silent auto-heal behavior.
+- Sprint 46: a repo-owned compatibility matrix that generates historical workspace and bundle fixtures, validates supported forward-load paths, and turns the unsupported schema-1 placeholder recurring-rule case into an explicit expected failure.

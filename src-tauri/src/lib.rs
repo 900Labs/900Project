@@ -1,4 +1,5 @@
 mod commands;
+pub mod compatibility_matrix;
 mod db;
 mod device;
 mod error;
