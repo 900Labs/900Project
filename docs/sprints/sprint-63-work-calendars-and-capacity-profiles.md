@@ -66,12 +66,12 @@ Reviewer follow-up after PR creation fixed one merge-blocking UI drift:
 ## PR And CI Closeout
 
 - PR: `#62` (`codex/sprint-63-work-calendars-and-capacity-profiles`)
-- Commit: `305de57053586ab6e4edb75d15f79d7154dc893c`
-- GitHub Actions run: `28666698427`
+- Commit: `4e67c71b21de970ff5b751eb53d4bbcb8b20b538`
+- GitHub Actions run: `28667706228`
 - Check-run IDs:
-  - `Frontend`: `85020086635`
-  - `Rust`: `85020086616`
-  - `Tauri Smoke`: `85020096733` (`skipping`)
+  - `Frontend`: `85023376534`
+  - `Rust`: `85023376510`
+  - `Tauri Smoke`: `85023387716` (`skipping`)
 - CI result:
   - local validation passed
   - GitHub-hosted CI failed before any runner steps started with the account-level billing annotation: `The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings.`
