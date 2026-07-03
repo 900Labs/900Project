@@ -35,3 +35,6 @@ Sprint 49 turns the support-bundle and maintainer-evidence work into one public-
 - `node --test scripts/maintainers/rotation-drill.test.js`
 - `npm run test:maintainers`
 - `npm run maintainer:rotation:drill`
+- PR CI run `28640644452`
+  - `Frontend` and `Rust` did not start because GitHub reported: "The job was not started because recent account payments have failed or your spending limit needs to be increased."
+  - `Tauri Smoke` was skipped for the same external-state reason.
