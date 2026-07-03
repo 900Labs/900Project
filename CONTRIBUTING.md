@@ -13,7 +13,7 @@
 ## Workflow
 
 1. Start with `docs/maintainers/handoff-pack.md`, then read the relevant docs in `docs/architecture/` and `docs/adr/`.
-2. If you are making a first public-safe contribution, read `docs/contributors/starter-kit.md` before choosing commands.
+2. If you are making a first public-safe contribution, read `docs/contributors/starter-kit.md` and `docs/contributors/validation-sandbox.md` before choosing commands.
 3. Read `LEARNINGS.md` before starting work on a sprint.
 4. Make small, coherent changes with tests where practical.
 5. Keep behavior-level and contributor-facing documentation aligned with code changes.
@@ -48,6 +48,7 @@ The project should always be understandable to incoming community maintainers wi
 - Local validation notes: `docs/process/local-validation.md`
 - Release workflow notes: `docs/process/release.md`
 - Community contributor lane: `docs/contributors/starter-kit.md`
+- Contributor-safe validation profile: `docs/contributors/validation-sandbox.md`
 
 ## Architectural Guardrails
 
@@ -87,12 +88,14 @@ Start issue routing from `docs/maintainers/issue-triage.md` so evidence collecti
 Contributors should stop and ask a maintainer before touching:
 
 - signing, notarization, publish, or release-secret workflows
+- release-prefixed commands when the change is otherwise contributor-safe
+- `maintainer:recovery:drill` or other recovery routes that move beyond replaying public-safe drill artifacts
 - generic filesystem or shell authority beyond repo-owned commands
 - private user workspaces, private `.900proj` bundles, or attachment blobs
 - runtime capability scope, updater gating, or workflow secret boundaries
 - new repair actions or recovery powers that widen the local trust surface
 
-Use `docs/contributors/starter-kit.md` as the contributor-safe boundary before assuming a broader path is acceptable.
+Use `docs/contributors/starter-kit.md` plus `npm run contributor:validation:sandbox` from `docs/contributors/validation-sandbox.md` as the contributor-safe boundary before assuming a broader path is acceptable.
 
 ## Current Maintenance Note
 

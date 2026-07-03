@@ -388,3 +388,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Once the recovery drill becomes the maintained source of truth, any public-safe replay pack should derive from the drill report plus the scenario roots it already emitted. Do not create a second synthetic recovery classifier just to package the incidents.
 - Recovery incident packs should stay provenance-first and narrow. Copy the minimum machine-readable metadata needed to replay or explain a case, and point back to the owning drill artifacts instead of copying whole workspaces or widening filesystem authority.
 - When a new maintainer command lands, update the rotation drill, handoff docs, ops kit, local-validation notes, and active-sprint continuity docs in the same sprint. A new command that is missing from those surfaces is effectively undocumented for open-source takeover.
+
+## Sprint 55 Contributor Validation Sandbox
+
+- When a contributor lane matures past broad orientation, split it into two layers: one starter guide for boundaries and one exact validation sandbox for the smallest useful proof commands. That keeps first-time contributors from confusing "where do I start?" with "what exact commands prove this change?".
+- If a contributor-safe validation lane depends on maintainer-generated evidence such as recovery replay packs, guard that lane in both contributor-owned and maintainer-owned checkers. Otherwise the route can drift silently even though every individual command still exists.
+- Public-safe path scrubbing must include Windows UNC paths and single-rooted Windows paths, not just POSIX and drive-letter forms. If a replay or handoff artifact rejects absolute local paths, test all maintained platform shapes explicitly.
