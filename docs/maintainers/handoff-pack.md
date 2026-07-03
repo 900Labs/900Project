@@ -1,6 +1,6 @@
 # Maintainer Handoff Pack
 
-This pack is the repo-native starting point for a fresh maintainer. Use it to orient yourself, choose the right validation path, decide whether a release or recovery action is appropriate, and find the continuity docs for the next sprint without relying on chat history.
+This pack is the repo-native starting point for a fresh maintainer. Use it to orient yourself, choose the right validation path, decide whether a release or recovery action is appropriate, and find the continuity docs for the completed post-polish lane without relying on chat history.
 
 ## First Read Order
 
@@ -37,7 +37,7 @@ Use these docs as the system map instead of trying to infer ownership from file 
 | Scale evidence and backend-owned performance scope | [Performance gates](../process/performance-gates.md) | Defines the current scale harness, artifact outputs, and what the performance claims do and do not prove. |
 | Capability and release-secret regression contract | [Release boundary regressions](../process/release-boundary-regressions.md) | Defines the Sprint 47 command that proves capability scope, updater build gating, and workflow/child-build secret boundaries. |
 | Sprint 48 symptom-first maintainer router | [Maintainer ops kit](ops-kit.md) | Routes issue intake, validation, release evidence lookup, rollback choice, and support interpretation through repo-owned docs and commands. |
-| Sprint 53 evidence-map drift boundary | [Maintainer evidence freshness](evidence-freshness.md) | Keeps the active maintainer docs, artifact names, and continuation status aligned with the repo-owned command surface. |
+| Sprint 53 evidence-map drift boundary | [Maintainer evidence freshness](evidence-freshness.md) | Keeps the active maintainer docs, artifact names, and final closeout-status wording aligned with the repo-owned command surface. |
 | Sprint 54 recovery-state replay pack | [Recovery incident fixtures](../process/recovery-incident-fixtures.md) | Turns drill-derived recoverable, blocked, and manual-intervention cases into public-safe replay artifacts without copying private workspaces. |
 | Sprint 48 repo-only takeover rehearsal | [Maintainer rotation drill](rotation-drill.md) | Exercises the current maintainer surface in one repeatable drill before later issue-handoff and release-witness lanes build on top of it. |
 | Sprint 49 public-safe issue handoff packager | [Issue reproduction kits](issue-reproduction-kits.md) | Defines the repo-owned command that turns one support bundle plus public-safe repo evidence into one issue-ready attachment set. |
@@ -74,7 +74,7 @@ Start with the narrowest command that can answer the question.
 | "Do I need one public-safe reviewer folder because the claim spans issue, release, recovery, compatibility, or performance evidence?" | `npm run maintainer:review:dossier -- --validation-receipt <path> --issue-kit-dir <dir> --output-dir <dir>` | Inspect [Review dossier pack](../process/review-dossier-pack.md), then attach `review-dossier.json`, `review-dossier.md`, and the copied dossier evidence. |
 | "Do I need a drill-derived public-safe recovery replay pack?" | `npm run maintainer:recovery:fixtures` | Inspect [Recovery incident fixtures](../process/recovery-incident-fixtures.md), then attach `artifacts/recovery-incident-fixtures/report.json` and the listed incident metadata instead of copying private workspace state. |
 | "Do I need the full release or rollback operator path?" | [Release process](../process/release.md) | Use [Release rollback drill](../process/release-rollback-drill.md) for recovery or rehearsal. |
-| "What sprint context explains this behavior?" | `docs/sprints/` | Start with [Sprint 66](../sprints/sprint-66-print-ready-pdf-layout-system.md), [Sprint 65](../sprints/sprint-65-pointer-drag-drop-and-dependency-visuals.md), [Sprint 64](../sprints/sprint-64-budget-actuals-and-expense-tracking.md), and [Sprint 63](../sprints/sprint-63-work-calendars-and-capacity-profiles.md). |
+| "What sprint context explains this behavior?" | `docs/sprints/` | Start with [Sprint 67](../sprints/sprint-67-final-closeout.md), [Sprint 66](../sprints/sprint-66-print-ready-pdf-layout-system.md), [Sprint 65](../sprints/sprint-65-pointer-drag-drop-and-dependency-visuals.md), and [Sprint 64](../sprints/sprint-64-budget-actuals-and-expense-tracking.md). |
 
 ## Release Decision Tree
 
@@ -91,9 +91,9 @@ Use this when deciding whether to stay in normal validation, enter release rehea
 
 ## Continuity Map
 
-- Current continuation lane: [Post-v1.1 execution plan](../roadmaps/post-v1.1-execution-plan.md)
+- Completed continuation lane and closeout state: [Post-v1.1 execution plan](../roadmaps/post-v1.1-execution-plan.md)
 - Sprint-by-sprint deliverables: [Post-v1.1 implementation map](../roadmaps/post-v1.1-implementation-map.md)
-- Next-scope boundary after this pack: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
+- Final ordered-lane record: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
 - Maintainer operations router: [Maintainer ops kit](ops-kit.md)
 - Maintainer evidence drift guard: [Maintainer evidence freshness](evidence-freshness.md)
 - Recovery-state replay pack: [Recovery incident fixtures](../process/recovery-incident-fixtures.md)
@@ -106,8 +106,10 @@ Use this when deciding whether to stay in normal validation, enter release rehea
 - Review handoff composition contract: [Review dossier pack](../process/review-dossier-pack.md)
 - Repo-only takeover drill: [Maintainer rotation drill](rotation-drill.md)
 - Contributor validation sandbox: [Contributor validation sandbox](../contributors/validation-sandbox.md)
-- Active continuation sprint note: [Sprint 66](../sprints/sprint-66-print-ready-pdf-layout-system.md)
-- Ordered continuation after Sprint 66: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
+- There is no active continuation slice.
+- Latest closeout sprint note: [Sprint 67](../sprints/sprint-67-final-closeout.md)
+- Final product slice note: [Sprint 66](../sprints/sprint-66-print-ready-pdf-layout-system.md)
+- Ordered continuation after Sprint 67: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
 - Previous maintainer baseline: [Sprint 43](../sprints/sprint-43-open-source-maintainer-handoff-pack.md)
 
 ## Operating Rules

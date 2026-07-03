@@ -4,7 +4,7 @@ The v1.1 product scope is already broad. Additional scope should now tighten rev
 
 For execution order, sprint gates, and maintainer handoff rules, see [Post-v1.1 execution plan](post-v1.1-execution-plan.md). For execution-ready deliverables by sprint, see the [Post-v1.1 implementation map](post-v1.1-implementation-map.md).
 
-Current status: Sprint 65 is complete. Sprint 66 is the active print-ready PDF-layout slice. Remaining ordered continuation after Sprint 66: none.
+Current status: Sprint 66 is complete as the final print-ready PDF-layout slice. Sprint 67 is complete as the final closeout-status and drift-guard slice. There is no active continuation slice. Remaining ordered continuation after Sprint 67: none.
 
 ## Guardrails
 
@@ -204,9 +204,9 @@ These scopes stay intentionally narrower than the product-build sprints that cam
 - Keep the output evidence-first and local-first. This is a stewardship contract for long-lived offline workspaces, not a cloud backup feature.
 - Target use case: community maintainers can give durable operational guidance for long-lived workspaces without inventing policy ad hoc.
 
-## Active Sprint 66 And Ordered Additional Scope Lane
+## Sprint 67 Final Closeout And Completed Additional-Scope Lane
 
-Sprint 66 is now the active post-polish print-ready PDF-layout slice. Remaining ordered continuation after Sprint 66: none.
+Sprint 67 closes the repo-owned status surface after Sprint 66 delivered the final product slice. There is no active continuation slice. Remaining ordered continuation after Sprint 67: none.
 
 ### Sprint 60: Post-Polish Lane Reset And Additional-Scope Planning
 
@@ -255,8 +255,14 @@ Sprint 66 is now the active post-polish print-ready PDF-layout slice. Remaining 
 - Upgrade the current summary-oriented Rust PDF output into a more presentation-ready offline document system for task lists, boards, timelines, and reporting packs.
 - Keep rendering Rust-owned and deterministic across platforms; do not backslide into WebView printing or network-dependent export.
 - Target use case: the repo can meet the "print-ready workflows" product promise more completely without breaking the current offline contract.
-- Carry-forward rule: consume the now-stable schedule, budget-actual, and richer Gantt/report surfaces from Sprint 63 through Sprint 65 so print-ready output closes the lane instead of racing still-moving payloads.
-- Lane closeout rule: once Sprint 66 lands, the committed post-polish additional-scope lane is complete.
+- Carry-forward rule: consume the now-stable schedule, budget-actual, and richer Gantt/report surfaces from Sprint 63 through Sprint 65 so print-ready output closes the product lane instead of racing still-moving payloads.
+
+### Sprint 67: Final Closeout
+
+- Retire stale "Sprint 66 is active" wording across `README.md`, the roadmap set, maintainer continuity docs, and the evidence-freshness guard after PR `#65` merged.
+- Keep the completed-lane wording centralized in `scripts/maintainers/evidence-freshness.js` so future drift checks work from one repo-owned status contract.
+- Target use case: a fresh maintainer can tell from the repo alone that all committed post-polish sprints are complete and no active continuation slice remains.
+- Lane closeout rule: Sprint 66 closes the product lane, and Sprint 67 closes the repo-owned status surface without reopening scope.
 
 ## Execution Checkpoints
 

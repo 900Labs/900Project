@@ -18,9 +18,12 @@ This plan turns the remaining extension lane after Sprint 43 into an execution-r
 - Sprint 61 is complete.
 - Sprint 62 is complete.
 - Sprint 63 is complete.
+- Sprint 64 is complete.
 - Sprint 65 is complete.
-- Sprint 66 is the active continuation slice.
-- Remaining ordered continuation after Sprint 66: none.
+- Sprint 66 is complete.
+- Sprint 67 is complete.
+- There is no active continuation slice.
+- Remaining ordered continuation after Sprint 67: none.
 
 ## Entry Assumptions
 
@@ -214,7 +217,7 @@ These sprints stay downstream of the issue-kit lane and should reuse the repo-ow
 
 ## Post-Sprint-59 Additional Scope Lane
 
-Sprint 50 through Sprint 59 now form the proven continuation baseline. Sprint 60 is complete as the first additional-scope slice after that lane, Sprint 61 is complete as the maintainer frontend-coverage slice, Sprint 62 is complete as the macOS release-variant slice, Sprint 63 is complete as the portable schedule slice, Sprint 64 is complete as the budget-actual slice, Sprint 65 is complete as the pointer/dependency slice, Sprint 66 is the active continuation slice, and no additional ordered continuation remains after Sprint 66.
+Sprint 50 through Sprint 59 now form the proven continuation baseline. Sprint 60 is complete as the first additional-scope slice after that lane, Sprint 61 is complete as the maintainer frontend-coverage slice, Sprint 62 is complete as the macOS release-variant slice, Sprint 63 is complete as the portable schedule slice, Sprint 64 is complete as the budget-actual slice, Sprint 65 is complete as the pointer/dependency slice, Sprint 66 is complete as the print-ready PDF slice, Sprint 67 is complete as the final closeout-status and drift-guard slice, and no additional ordered continuation remains after Sprint 67.
 
 ### Wave E: Lane Reset And Maintainer-Surface Coverage
 
@@ -241,6 +244,10 @@ Rationale:
 - Sprint 65: pointer drag/drop and dependency visuals
 - Sprint 66: print-ready PDF layout system
 
+### Wave H: Final Lane Closeout
+
+- Sprint 67: final closeout
+
 Rationale:
 
 - These four slices address explicit “not yet modeled” product limits already named in the reporting, budget, task-board, Gantt, and PDF architecture docs.
@@ -249,6 +256,7 @@ Rationale:
 - Sprint 64 should build on Sprint 63’s schedule-aware report and bundle contract so actual-versus-plan evidence stays in one offline handoff path.
 - Sprint 65 should wait until the schedule and budget payloads stabilize, then layer pointer and dependency visuals on the existing deterministic mutation model rather than racing schema churn.
 - Sprint 66 should close the lane last, after the schedule, budget, board, and timeline payloads have settled enough to make a print-ready Rust layout contract durable.
+- Sprint 67 should land immediately after Sprint 66 merges so the maintainer surface stops advertising an active slice once the committed lane is already complete.
 
 ## Sprint 60: Post-Polish Lane Reset And Additional-Scope Planning
 
@@ -357,6 +365,20 @@ Rationale:
   - PDF output becomes materially closer to the original print-ready goal without introducing WebView printing or network dependence
 - Carry-forward requirement:
   - consume the stabilized schedule, budget-actual, board, and timeline payloads from Sprint 63 through Sprint 65 instead of inventing a print-only document model
+
+## Sprint 67: Final Closeout
+
+- Primary outputs:
+  - refreshed closeout-status wording across `README.md`, the roadmap set, maintainer continuity docs, and `docs/process/local-validation.md`
+  - one final Sprint 67 note that records the closeout and validation
+  - centralized no-active-continuation status tokens in `scripts/maintainers/evidence-freshness.js`
+- Required inputs:
+  - merged Sprint 66 status note
+  - current roadmap and maintainer docs
+  - evidence-freshness guard and test coverage
+- Review gate:
+  - the repo no longer advertises Sprint 66 or any other slice as active
+  - docs and the drift checker agree that there is no active continuation slice and that `Remaining ordered continuation after Sprint 67: none.` is the final state
 
 ## Historical Continuation Reference
 

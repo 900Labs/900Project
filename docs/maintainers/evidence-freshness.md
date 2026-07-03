@@ -1,10 +1,10 @@
 # Maintainer Evidence Freshness
 
-Sprint 53 adds the repo-owned drift checker, Sprint 54 extends that checker over the recovery-incident fixture surface, Sprint 55 extends it again over the contributor validation sandbox, Sprint 56 extends it over the durability stewardship route, Sprint 57 extends it over the validation-receipt route, Sprint 58 extends it over the fixture-provenance route, Sprint 59 extends it over the review-dossier route, and Sprint 60 centralizes the active-continuation status tokens so the maintainer evidence map stays aligned with the repo-owned commands, artifact names, and ordered sprint lane it advertises.
+Sprint 53 adds the repo-owned drift checker, Sprint 54 extends that checker over the recovery-incident fixture surface, Sprint 55 extends it again over the contributor validation sandbox, Sprint 56 extends it over the durability stewardship route, Sprint 57 extends it over the validation-receipt route, Sprint 58 extends it over the fixture-provenance route, Sprint 59 extends it over the review-dossier route, Sprint 60 centralizes the ordered-lane status tokens, and Sprint 67 updates that status contract to the final no-active-continuation closeout state so the maintainer evidence map stays aligned with the repo-owned commands, artifact names, and ordered sprint lane it advertises.
 
 ## Purpose
 
-Run this checker when a branch changes maintainer docs, maintainer-facing scripts, generated evidence names, the active continuation status, or the ordered additional-scope lane.
+Run this checker when a branch changes maintainer docs, maintainer-facing scripts, generated evidence names, the continuation or closeout status, or the ordered additional-scope lane.
 
 The checker is intentionally narrow. It verifies that the documented maintainer evidence surface still matches the current repo contract. It is not a runtime smoke test, a release client, or a generic doc-site builder.
 
@@ -23,7 +23,7 @@ The command prints one machine-readable JSON report to stdout on both success an
 The checker currently keeps these contracts aligned:
 
 - maintainer command entrypoints in `package.json` and required shell scripts
-- active-sprint status in `README.md` and the post-v1.1 roadmap docs
+- continuation-status and closeout-state wording in `README.md` and the post-v1.1 roadmap docs
 - maintainer routing docs in:
   - `docs/maintainers/handoff-pack.md`
   - `docs/maintainers/ops-kit.md`
@@ -69,7 +69,7 @@ When this checker fails, fix the owner, not just the symptom:
 
 1. If docs are stale, update the affected docs in the same branch as the contract change.
 2. If the artifact name or command changed intentionally, update the owning script, this checker, the affected docs, and the sprint note together.
-3. If the active continuation sprint or ordered lane changed, update `README.md`, the roadmap docs, this checker, and the new sprint note together.
+3. If the continuation-status contract or ordered lane changed, update `README.md`, the roadmap docs, `docs/maintainers/handoff-pack.md`, `docs/maintainers/ops-kit.md`, `docs/process/local-validation.md`, this checker, and the new sprint note together.
 
 Do not merge a maintainer-surface rename that leaves the docs advertising the previous artifact path or sprint status.
 

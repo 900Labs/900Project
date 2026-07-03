@@ -13,6 +13,7 @@ function cloneInputs(inputs) {
     repoRoot: inputs.repoRoot,
     packageManifest: structuredClone(inputs.packageManifest),
     pathExistsByPath: { ...inputs.pathExistsByPath },
+    pathTrackedByPath: { ...inputs.pathTrackedByPath },
     fileTextByPath: { ...inputs.fileTextByPath }
   };
 }
@@ -154,11 +155,11 @@ test("guard fails when the recovery incident fixture package script drifts", () 
   );
 });
 
-test("guard fails when README keeps the previous sprint as active", () => {
+test("guard fails when README reintroduces an active continuation slice", () => {
   const inputs = cloneInputs(loadEvidenceFreshnessInputs({ repoRoot: process.cwd() }));
-  inputs.fileTextByPath["README.md"] = inputs.fileTextByPath["README.md"].replace(
-    "Sprint 66 is the active slice.",
-    "Sprint 65 is the active slice."
+  inputs.fileTextByPath["README.md"] = inputs.fileTextByPath["README.md"].replaceAll(
+    "There is no active continuation slice.",
+    "Sprint 66 is the active slice."
   );
 
   const result = runEvidenceFreshnessGuard({ inputs });
@@ -169,7 +170,7 @@ test("guard fails when README keeps the previous sprint as active", () => {
       (check) =>
         check.id === "continuation-status-surface" &&
         check.status === "failed" &&
-        /Sprint 66 is the active slice/.test(check.message)
+        /There is no active continuation slice/.test(check.message)
     )
   );
 });
@@ -179,8 +180,8 @@ test("guard fails when the execution plan reverts the remaining ordered continua
   inputs.fileTextByPath["docs/roadmaps/post-v1.1-execution-plan.md"] = inputs.fileTextByPath[
     "docs/roadmaps/post-v1.1-execution-plan.md"
   ].replace(
-    "Remaining ordered continuation after Sprint 66: none.",
-    "Remaining ordered continuation after Sprint 65: Sprint 66."
+    "Remaining ordered continuation after Sprint 67: none.",
+    "Remaining ordered continuation after Sprint 66: Sprint 67."
   );
 
   const result = runEvidenceFreshnessGuard({ inputs });
@@ -191,7 +192,49 @@ test("guard fails when the execution plan reverts the remaining ordered continua
       (check) =>
         check.id === "continuation-status-surface" &&
         check.status === "failed" &&
-        /Remaining ordered continuation after Sprint 66: none\./.test(
+        /Remaining ordered continuation after Sprint 67: none\./.test(
+          check.message
+        )
+    )
+  );
+});
+
+test("guard fails when the ops kit reintroduces an active continuation slice", () => {
+  const inputs = cloneInputs(loadEvidenceFreshnessInputs({ repoRoot: process.cwd() }));
+  inputs.fileTextByPath["docs/maintainers/ops-kit.md"] = inputs.fileTextByPath[
+    "docs/maintainers/ops-kit.md"
+  ].replace(
+    "There is no active continuation slice.",
+    "Sprint 66 is the active slice."
+  );
+
+  const result = runEvidenceFreshnessGuard({ inputs });
+
+  assert.equal(result.status, "failed");
+  assert.equal(
+    result.checks.some(
+      (check) =>
+        check.id === "continuation-status-surface" &&
+        check.status === "failed" &&
+        /There is no active continuation slice\./.test(check.message)
+    ),
+    true
+  );
+});
+
+test("guard fails when the Sprint 67 closeout note is not tracked", () => {
+  const inputs = cloneInputs(loadEvidenceFreshnessInputs({ repoRoot: process.cwd() }));
+  inputs.pathTrackedByPath["docs/sprints/sprint-67-final-closeout.md"] = false;
+
+  const result = runEvidenceFreshnessGuard({ inputs });
+
+  assert.equal(result.status, "failed");
+  assert.ok(
+    result.checks.some(
+      (check) =>
+        check.id === "continuation-status-surface" &&
+        check.status === "failed" &&
+        /Missing required tracked repo path: docs\/sprints\/sprint-67-final-closeout\.md/.test(
           check.message
         )
     )

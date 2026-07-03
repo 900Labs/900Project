@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
 import {
@@ -40,16 +41,19 @@ import {
 
 const PACKAGE_JSON_PATH = "package.json";
 const CURRENT_CONTINUATION = Object.freeze({
-  completedSprint: 65,
-  activeSprint: 66,
+  finalProductSprint: 66,
+  closeoutSprint: 67,
   remainingOrderedContinuation: "none",
-  activeSprintNotePath:
-    "docs/sprints/sprint-66-print-ready-pdf-layout-system.md"
+  statusNotePath: "docs/sprints/sprint-67-final-closeout.md"
 });
-const ACTIVE_SPRINT_NOTE_PATH = CURRENT_CONTINUATION.activeSprintNotePath;
-const ACTIVE_SPRINT_LABEL = `Sprint ${CURRENT_CONTINUATION.activeSprint}`;
-const COMPLETED_SPRINT_LABEL = `Sprint ${CURRENT_CONTINUATION.completedSprint}`;
+const STATUS_NOTE_PATH = CURRENT_CONTINUATION.statusNotePath;
+const FINAL_PRODUCT_SPRINT_LABEL = `Sprint ${CURRENT_CONTINUATION.finalProductSprint}`;
+const CLOSEOUT_SPRINT_LABEL = `Sprint ${CURRENT_CONTINUATION.closeoutSprint}`;
 const REMAINING_ORDERED_CONTINUATION = CURRENT_CONTINUATION.remainingOrderedContinuation;
+const NO_ACTIVE_CONTINUATION_LABEL = "There is no active continuation slice.";
+const REMAINING_ORDERED_CONTINUATION_LABEL = `Remaining ordered continuation after ${CLOSEOUT_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`;
+const FINAL_CLOSEOUT_STATUS_LINE = `Current status: ${FINAL_PRODUCT_SPRINT_LABEL} is complete as the final print-ready PDF-layout slice. ${CLOSEOUT_SPRINT_LABEL} is complete as the final closeout-status and drift-guard slice. ${NO_ACTIVE_CONTINUATION_LABEL} ${REMAINING_ORDERED_CONTINUATION_LABEL}`;
+const EXECUTION_PLAN_CLOSEOUT_STATE_LINE = `Current closeout state: ${FINAL_PRODUCT_SPRINT_LABEL} is complete as the final print-ready PDF-layout slice. ${CLOSEOUT_SPRINT_LABEL} is complete as the final closeout-status and drift-guard slice. ${NO_ACTIVE_CONTINUATION_LABEL} ${REMAINING_ORDERED_CONTINUATION_LABEL}`;
 
 const REQUIRED_TEXT_FILES = Object.freeze([
   "README.md",
@@ -72,7 +76,7 @@ const REQUIRED_TEXT_FILES = Object.freeze([
   "docs/roadmaps/post-v1.1-execution-plan.md",
   "docs/roadmaps/post-v1.1-implementation-map.md",
   "docs/roadmaps/post-v1.1-additional-scope-plan.md",
-  ACTIVE_SPRINT_NOTE_PATH,
+  STATUS_NOTE_PATH,
   "scripts/maintainers/durability-stewardship.js",
   "scripts/maintainers/issue-reproduction-kit.js",
   "scripts/maintainers/recovery-incident-fixtures.js",
@@ -222,8 +226,10 @@ const MAINTAINER_EVIDENCE_DOC_TOKENS = Object.freeze({
     "Does the maintainer evidence map still match the repo-owned artifact paths?",
     "npm run maintainer:evidence:freshness",
     "evidence-freshness.md",
-    ACTIVE_SPRINT_LABEL,
-    `Ordered continuation after ${ACTIVE_SPRINT_LABEL}`,
+    CLOSEOUT_SPRINT_LABEL,
+    `Ordered continuation after ${CLOSEOUT_SPRINT_LABEL}`,
+    NO_ACTIVE_CONTINUATION_LABEL,
+    "../sprints/sprint-67-final-closeout.md",
     "npm run maintainer:durability:check",
     "npm run maintainer:validation:receipt -- --profile <id> --output-path <path>",
     "npm run maintainer:provenance:ledger",
@@ -242,6 +248,7 @@ const MAINTAINER_EVIDENCE_DOC_TOKENS = Object.freeze({
     "run `./node_modules/.bin/vitest run src/lib/maintainer-panel.test.ts src/lib/file-dialog.test.ts` for Sprint 61",
     "run `CARGO_TARGET_DIR=/tmp/900project-sprint63-cargo cargo test --manifest-path src-tauri/Cargo.toml --lib --bins --tests` plus `./node_modules/.bin/vitest run src/lib/schedule.test.ts src/lib/calendar.test.ts` for Sprint 63",
     "run `cargo fmt --manifest-path src-tauri/Cargo.toml` plus `CARGO_TARGET_DIR=/var/folders/tx/vv_6yygx00j3t0__17dxt9c00000gn/T/900project-verify-65b cargo test --lib --bins --tests --manifest-path src-tauri/Cargo.toml` plus `npm run check` for Sprint 66",
+    "run `git ls-files --error-unmatch docs/sprints/sprint-67-final-closeout.md` plus `node --test scripts/maintainers/evidence-freshness.test.js` plus `npm run maintainer:evidence:freshness` plus `git diff --check` for Sprint 67",
     "add `--caveat ci-billing-blocked`",
     "focused command contract: `npm run maintainer:durability:check`",
     "focused command contract: `npm run maintainer:validation:receipt -- --profile <id> --output-path <path>`",
@@ -429,44 +436,64 @@ const REVIEW_DOSSIER_SOURCE_TOKENS = Object.freeze([
 
 const CONTINUATION_STATUS_DOC_TOKENS = Object.freeze({
   "README.md": Object.freeze([
-    `${ACTIVE_SPRINT_LABEL} is the active slice.`,
-    `active ${ACTIVE_SPRINT_LABEL} print-ready PDF-layout slice`,
+    `${FINAL_PRODUCT_SPRINT_LABEL} is complete as the final print-ready PDF-layout slice.`,
+    `${CLOSEOUT_SPRINT_LABEL} is complete as the final closeout-status and drift-guard slice.`,
+    NO_ACTIVE_CONTINUATION_LABEL,
     "docs/contributors/validation-sandbox.md",
     "docs/process/durability-stewardship.md",
     "docs/process/fixture-provenance-ledger.md",
     "docs/process/review-dossier-pack.md",
     "docs/process/validation-receipts.md",
-    ACTIVE_SPRINT_NOTE_PATH,
-    `Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`
+    STATUS_NOTE_PATH,
+    REMAINING_ORDERED_CONTINUATION_LABEL
   ]),
   "docs/roadmaps/post-v1.1-polish.md": Object.freeze([
-    `${COMPLETED_SPRINT_LABEL} is complete.`,
-    `Current status: ${COMPLETED_SPRINT_LABEL} is complete. ${ACTIVE_SPRINT_LABEL} is the active print-ready PDF-layout slice. Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`,
-    `${ACTIVE_SPRINT_LABEL} is now the active post-polish print-ready PDF-layout slice.`
+    FINAL_CLOSEOUT_STATUS_LINE,
+    "## Sprint 67 Final Closeout And Completed Additional-Scope Lane",
+    `${CLOSEOUT_SPRINT_LABEL} closes the repo-owned status surface after ${FINAL_PRODUCT_SPRINT_LABEL} delivered the final product slice.`
   ]),
   "docs/roadmaps/post-v1.1-execution-plan.md": Object.freeze([
-    `Current entry point: ${ACTIVE_SPRINT_LABEL} is the active print-ready PDF-layout slice.`,
-    `Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`,
-    `${COMPLETED_SPRINT_LABEL} is complete.`,
-    `After ${ACTIVE_SPRINT_LABEL} lands, this ordered lane is complete.`
+    EXECUTION_PLAN_CLOSEOUT_STATE_LINE,
+    REMAINING_ORDERED_CONTINUATION_LABEL,
+    `${CLOSEOUT_SPRINT_LABEL} is complete as the final closeout-status and drift-guard slice.`,
+    "This ordered lane is complete and no active continuation slice remains."
+  ]),
+  "docs/maintainers/handoff-pack.md": Object.freeze([
+    NO_ACTIVE_CONTINUATION_LABEL,
+    "../sprints/sprint-67-final-closeout.md",
+    `Ordered continuation after ${CLOSEOUT_SPRINT_LABEL}`
+  ]),
+  "docs/maintainers/ops-kit.md": Object.freeze([
+    `${CLOSEOUT_SPRINT_LABEL} closed the repo-owned status surface after ${FINAL_PRODUCT_SPRINT_LABEL} completed the final product slice.`,
+    NO_ACTIVE_CONTINUATION_LABEL,
+    REMAINING_ORDERED_CONTINUATION_LABEL
   ]),
   "docs/roadmaps/post-v1.1-implementation-map.md": Object.freeze([
-    `${ACTIVE_SPRINT_LABEL} is the active slice.`,
-    `Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`,
-    `${COMPLETED_SPRINT_LABEL} is complete. ${ACTIVE_SPRINT_LABEL} now carries the active print-ready PDF slice in the ordered additional-scope lane.`
+    `${CLOSEOUT_SPRINT_LABEL} is complete.`,
+    NO_ACTIVE_CONTINUATION_LABEL,
+    REMAINING_ORDERED_CONTINUATION_LABEL,
+    `${FINAL_PRODUCT_SPRINT_LABEL} is complete as the print-ready PDF slice. ${CLOSEOUT_SPRINT_LABEL} is complete as the closeout-status and drift-guard slice.`
   ]),
   "docs/roadmaps/post-v1.1-additional-scope-plan.md": Object.freeze([
-    `${ACTIVE_SPRINT_LABEL} is the active continuation slice.`,
-    `Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`,
+    `${CLOSEOUT_SPRINT_LABEL} is complete.`,
+    NO_ACTIVE_CONTINUATION_LABEL,
+    REMAINING_ORDERED_CONTINUATION_LABEL,
     "## Post-Sprint-59 Additional Scope Lane"
   ]),
-  [ACTIVE_SPRINT_NOTE_PATH]: Object.freeze([
-    "docs/architecture/print-ready-pdf-layouts.md",
-    "src-tauri/src/pdf.rs",
-    "src-tauri/src/db/mod.rs",
-    "cargo fmt --manifest-path src-tauri/Cargo.toml",
-    "CARGO_TARGET_DIR=/var/folders/tx/vv_6yygx00j3t0__17dxt9c00000gn/T/900project-verify-65b cargo test --lib --bins --tests --manifest-path src-tauri/Cargo.toml",
-    `Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}`
+  [STATUS_NOTE_PATH]: Object.freeze([
+    "README.md",
+    "docs/roadmaps/post-v1.1-polish.md",
+    "docs/roadmaps/post-v1.1-execution-plan.md",
+    "docs/roadmaps/post-v1.1-implementation-map.md",
+    "docs/roadmaps/post-v1.1-additional-scope-plan.md",
+    "docs/maintainers/handoff-pack.md",
+    "docs/maintainers/ops-kit.md",
+    "docs/process/local-validation.md",
+    "scripts/maintainers/evidence-freshness.js",
+    "scripts/maintainers/evidence-freshness.test.js",
+    "node --test scripts/maintainers/evidence-freshness.test.js",
+    "npm run maintainer:evidence:freshness",
+    `Remaining ordered continuation after ${CLOSEOUT_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}`
   ])
 });
 
@@ -500,8 +527,12 @@ function assertTextIncludes(text, token, label) {
 
 function ensureTrackedPath(inputs, relativePath) {
   ensure(
+    inputs.pathTrackedByPath[relativePath] === true,
+    `Missing required tracked repo path: ${relativePath}`
+  );
+  ensure(
     inputs.pathExistsByPath[relativePath] === true,
-    `Missing required repo path: ${relativePath}`
+    `Tracked repo path is missing from the working tree: ${relativePath}`
   );
 }
 
@@ -576,10 +607,20 @@ function verifyExactArray(label, actualValue, expectedValue) {
 
 export function loadEvidenceFreshnessInputs({ repoRoot = process.cwd() } = {}) {
   const pathExistsByPath = Object.create(null);
+  const pathTrackedByPath = Object.create(null);
   const fileTextByPath = Object.create(null);
+  const trackedPaths = new Set(
+    execFileSync("git", ["ls-files", "-z", "--", ...REQUIRED_PATHS], {
+      cwd: repoRoot,
+      encoding: "utf8"
+    })
+      .split("\0")
+      .filter(Boolean)
+  );
 
   for (const relativePath of REQUIRED_PATHS) {
     pathExistsByPath[relativePath] = fs.existsSync(repoPath(repoRoot, relativePath));
+    pathTrackedByPath[relativePath] = trackedPaths.has(relativePath);
   }
 
   for (const relativePath of REQUIRED_TEXT_FILES) {
@@ -594,6 +635,7 @@ export function loadEvidenceFreshnessInputs({ repoRoot = process.cwd() } = {}) {
       ? readJson(repoPath(repoRoot, PACKAGE_JSON_PATH))
       : null,
     pathExistsByPath,
+    pathTrackedByPath,
     fileTextByPath
   };
 }
