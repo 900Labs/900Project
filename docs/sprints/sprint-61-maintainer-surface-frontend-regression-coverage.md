@@ -49,6 +49,15 @@ Validation completed on the healthy clone with:
 - `npm run --silent maintainer:evidence:freshness`
 - `git diff --check`
 
+PR and CI closeout:
+
+- PR: `#60` (`codex/sprint-61-maintainer-surface-frontend-regression-coverage`)
+- latest PR CI run: `28662968728`
+- `Frontend` and `Rust` failed before runner startup
+- `Tauri Smoke` was skipped
+- GitHub annotation on both failed checks: `The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings`
+- closeout interpretation: the local validation above is the authoritative Sprint 61 proof surface; the PR CI failure is the same external-state billing blocker already seen earlier in this continuation lane, not a repo regression
+
 ## Contract Delivered
 
 This sprint stays narrow:
