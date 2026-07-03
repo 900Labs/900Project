@@ -26,6 +26,7 @@ const REQUIRED_PACKAGE_SCRIPTS = Object.freeze([
   "maintainer:evidence:freshness",
   "maintainer:issue-kit",
   "maintainer:provenance:ledger",
+  "maintainer:review:dossier",
   "maintainer:recovery:drill",
   "maintainer:recovery:fixtures",
   "maintainer:rotation:drill",
@@ -51,6 +52,7 @@ const REQUIRED_DOC_FILES = Object.freeze([
   "docs/maintainers/rotation-drill.md",
   "docs/process/durability-stewardship.md",
   "docs/process/fixture-provenance-ledger.md",
+  "docs/process/review-dossier-pack.md",
   "docs/process/validation-receipts.md",
   "docs/process/release-witness-pack.md",
   "docs/process/recovery-durability-drill.md",
@@ -62,6 +64,7 @@ const REQUIRED_DOC_FILES = Object.freeze([
   "docs/sprints/sprint-55-contributor-validation-sandbox.md",
   "docs/sprints/sprint-57-validation-profiles-and-evidence-receipts.md",
   "docs/sprints/sprint-58-fixture-provenance-ledger.md",
+  "docs/sprints/sprint-59-public-review-dossier-pack.md",
   "docs/sprints/sprint-48-maintainer-rotation-drill-and-ops-kit.md",
   "docs/process/local-validation.md",
   "docs/process/transfer-fixtures.md",
@@ -85,6 +88,7 @@ const OPS_KIT_REQUIRED_TOKENS = Object.freeze([
   "npm run maintainer:durability:check",
   "npm run maintainer:validation:receipt -- --profile <id> --output-path <path>",
   "npm run maintainer:provenance:ledger",
+  "npm run maintainer:review:dossier -- --validation-receipt <path> --issue-kit-dir <dir> --output-dir <dir>",
   "npm run maintainer:recovery:fixtures",
   "npm run fixtures:transfer:smoke",
   "npm run performance:gates:run",
@@ -101,11 +105,14 @@ const OPS_KIT_REQUIRED_TOKENS = Object.freeze([
   "Durability stewardship guide",
   "Validation receipts",
   "Fixture provenance ledger",
+  "Review dossier pack",
   "Recovery incident fixtures",
   "release-publish/release-evidence-ledger.json",
   "release-witness/release-witness.json",
   "artifacts/recovery-drill/report.json",
   "artifacts/compatibility-matrix/report.json",
+  "review-dossier.json",
+  "review-dossier.md",
   "artifacts/recovery-incident-fixtures/report.json"
 ]);
 
@@ -118,6 +125,7 @@ const ROTATION_DRILL_REQUIRED_TOKENS = Object.freeze([
   "npm run maintainer:durability:check",
   "npm run maintainer:validation:receipt",
   "npm run maintainer:provenance:ledger",
+  "npm run maintainer:review:dossier",
   "npm run maintainer:recovery:fixtures",
   "./scripts/verify-local.sh",
   "npm run fixtures:transfer:smoke",
@@ -130,11 +138,14 @@ const ROTATION_DRILL_REQUIRED_TOKENS = Object.freeze([
   "contributor validation sandbox",
   "long-lived-workspace durability questions",
   "machine-readable validation handoff",
+  "public review dossier",
   "artifact path and whether that artifact is synthetic, derived, or copied-and-derived",
   "support bundle",
   "integrity audit",
   "artifacts/recovery-drill/report.json",
   "artifacts/compatibility-matrix/report.json",
+  "review-dossier.json",
+  "review-dossier.md",
   "artifacts/recovery-incident-fixtures/report.json"
 ]);
 
@@ -146,8 +157,11 @@ const ISSUE_TRIAGE_REQUIRED_TOKENS = Object.freeze([
   "npm run maintainer:validation:receipt -- --profile <id> --output-path <path>",
   "Need to know which repo-owned artifact family owns a public-safe path, how it is refreshed, or whether it is expected to be missing",
   "npm run maintainer:provenance:ledger",
+  "Need one public-safe reviewer handoff when one change spans issue, recovery, release, compatibility, or performance evidence",
+  "npm run maintainer:review:dossier -- --validation-receipt <path> --issue-kit-dir <dir> --output-dir <dir>",
   "Recovery incident fixtures",
   "npm run maintainer:recovery:fixtures",
+  "review-dossier.json",
   "artifacts/recovery-incident-fixtures/report.json",
   "public-safe replay artifact"
 ]);
@@ -265,6 +279,18 @@ const ROTATION_SCENARIOS = Object.freeze([
     ],
     commands: [{ kind: "package", value: "maintainer:provenance:ledger" }],
     artifactPaths: ["artifacts/fixture-provenance-ledger/report.json"]
+  },
+  {
+    id: "review-dossier-handoff",
+    title: "Cross-surface public review handoff",
+    docs: [
+      "docs/process/review-dossier-pack.md",
+      "docs/maintainers/ops-kit.md",
+      "docs/maintainers/handoff-pack.md",
+      "docs/maintainers/issue-triage.md"
+    ],
+    commands: [{ kind: "package", value: "maintainer:review:dossier" }],
+    artifactPaths: []
   },
   {
     id: "recovery-incident-replay",
@@ -521,6 +547,7 @@ export function verifyMaintainerDocs(inputs) {
     "rotation-drill.md",
     "durability-stewardship.md",
     "fixture-provenance-ledger.md",
+    "review-dossier-pack.md",
     "validation-receipts.md"
   ]) {
     assertTextIncludes(
@@ -557,6 +584,7 @@ export function verifyMaintainerDocs(inputs) {
       "rotation-drill.md",
       "durability-stewardship.md",
       "fixture-provenance-ledger.md",
+      "review-dossier-pack.md",
       "validation-receipts.md"
     ],
     opsKitTokens: OPS_KIT_REQUIRED_TOKENS,

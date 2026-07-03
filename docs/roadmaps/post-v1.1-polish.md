@@ -4,7 +4,7 @@ The v1.1 product scope is already broad. Additional scope should now tighten rev
 
 For execution order, sprint gates, and maintainer handoff rules, see [Post-v1.1 execution plan](post-v1.1-execution-plan.md). For execution-ready deliverables by sprint, see the [Post-v1.1 implementation map](post-v1.1-implementation-map.md).
 
-Current status: Sprint 57 is complete, Sprint 58 is the active post-v1.1 continuation slice, and Sprint 59 is the ordered candidate continuation.
+Current status: Sprint 58 is complete, Sprint 59 is the active final post-v1.1 continuation slice, and no further ordered continuation is committed after it.
 
 ## Guardrails
 
@@ -168,17 +168,17 @@ These additional scopes continue the same philosophy after Sprint 43: make suppo
 - Keep the output public-safe and grounded in the repo-owned evidence already built across Sprint 40 through Sprint 51.
 - End the current post-polish lane with one contributor path that does not require private chat history or maintainer-specific shell rituals.
 
-## Active Continuation And Candidate Follow-On
+## Active Continuation And Lane Closeout
 
-These scopes stay intentionally narrower than the product-build sprints that came before them. Sprint 58 is the active continuation slice, and Sprint 59 remains the ordered candidate follow-on wave after it.
+These scopes stay intentionally narrower than the product-build sprints that came before them. Sprint 59 is the active continuation slice, and this committed follow-on lane ends after it unless a new evidence-first scope is planned explicitly.
 
 ### Recommended Start Order
 
 - Sprint 54 landed first because Sprint 53 already stabilized the maintainer evidence map and the recovery-state fixtures needed to publish against that locked surface instead of drifting prose.
 - Sprint 55 landed next so contributor-safe validation boundaries point at the real evidence map and recovery fixtures rather than an intermediate draft.
 - Sprint 56 landed to lock long-lived-workspace stewardship against the finished recovery, compatibility, and contributor-validation evidence owners.
-- Sprint 58 is active now so the public fixture and generated evidence surface gets one explicit ownership map before dossier composition depends on it.
-- After Sprint 58 lands, keep the continuation wave in strict order: Sprint 59 dossier composition last.
+- Sprint 58 landed first so the public fixture and generated evidence surface now has one explicit ownership map before dossier composition depends on it.
+- Sprint 59 is active now because dossier composition should stay last and depend on the narrower receipt, provenance, issue-kit, recovery, release-witness, compatibility, and performance contracts already being stable.
 
 ### Sprint 53: Evidence Freshness Guard
 
@@ -204,9 +204,9 @@ These scopes stay intentionally narrower than the product-build sprints that cam
 - Keep the output evidence-first and local-first. This is a stewardship contract for long-lived offline workspaces, not a cloud backup feature.
 - Target use case: community maintainers can give durable operational guidance for long-lived workspaces without inventing policy ad hoc.
 
-## Active Sprint 58 And Remaining Continuation
+## Active Sprint 59
 
-Sprint 58 is now the active continuation slice. After it lands, the remaining continuation should stay evidence-first and maintainer-operable:
+Sprint 59 is now the active continuation slice. After it lands, treat this committed continuation lane as complete until a new evidence-first follow-on scope is explicitly planned:
 
 ### Sprint 58: Fixture Provenance Ledger
 

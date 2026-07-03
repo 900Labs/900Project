@@ -416,3 +416,10 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Missing maintainer artifacts are useful evidence too. The provenance ledger should report `available: false` for absent fixture or release outputs instead of failing or silently inferring those files from private machine state.
 - When a new maintainer route becomes the active continuation lane, update the drift checker in the same sprint. Leaving `README.md`, roadmap status, rotation docs, and guard scripts on the previous sprint wording makes the repo look internally inconsistent even if the new command exists.
 - The desktop checkout can still be an unreliable source of truth when it drifts into staged mass deletions or duplicate untracked files. For continuity work on this repo, confirm `git status --short --branch` early and switch back to the healthy temp clone before editing or validating if the desktop tree is obviously broken.
+
+## Sprint 59 Public Review Dossier Pack
+
+- Cross-surface reviewer handoff stays reviewable when the dossier is a composition layer over existing proof artifacts, not a second execution path. Reuse the validation receipt, provenance ledger, issue kit, and repo-owned evidence contracts instead of inventing a new source of truth.
+- Public-safe review packs still need git metadata to be optional. If the pack or its tests run against a temp fixture root that is not a git repository, suppress git stderr noise and fall back to `null` branch or commit metadata instead of polluting command output.
+- Copied repo-owned evidence is easier to audit when the pack records both the copied dossier path and the linked `source_workspace_relative_path`. That keeps copied-versus-linked provenance explicit without trusting arbitrary filesystem roots.
+- When the final continuation sprint changes the active lane, update the roadmap set, maintainer routers, and drift guard in the same branch. Otherwise the repo looks like it still has queued work after the committed continuation plan already closed.

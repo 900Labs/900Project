@@ -1,6 +1,6 @@
 # Maintainer Rotation Drill
 
-Sprint 48 adds one repo-only rotation drill so a fresh maintainer can prove they know how to route issues, choose fixtures, verify contributor validation boundaries, identify which repo-owned artifact family owns a public-safe path, verify release evidence, build a release witness pack, classify recovery paths, answer long-lived-workspace durability questions, publish a public-safe recovery replay pack, choose rollback paths, build a public-safe issue kit, produce one machine-readable validation handoff, interpret support artifacts, and close out a sprint using only repo docs and scripts.
+Sprint 48 adds one repo-only rotation drill so a fresh maintainer can prove they know how to route issues, choose fixtures, verify contributor validation boundaries, identify which repo-owned artifact family owns a public-safe path, verify release evidence, build a release witness pack, classify recovery paths, answer long-lived-workspace durability questions, publish a public-safe recovery replay pack, choose rollback paths, build a public-safe issue kit, produce one machine-readable validation handoff, assemble one public review dossier, interpret support artifacts, and close out a sprint using only repo docs and scripts.
 
 ## First Command
 
@@ -140,6 +140,24 @@ Receipt routing should always answer:
 - does the receipt point at repo-owned proof surfaces rather than vague prose?
 - are environment-specific caveats explicit instead of implied?
 
+### 8. Review Dossier Route
+
+1. Run `npm run maintainer:review:dossier -- --validation-receipt <path> --issue-kit-dir <dir> --output-dir <dir>` when the handoff spans more than one evidence family.
+2. Read [Review dossier pack](../process/review-dossier-pack.md).
+3. Confirm the dossier records:
+   - the validation receipt that anchors the review claim
+   - exactly one primary context (`issue-kit` or `fixture-family`)
+   - copied evidence entries, linked `source_workspace_relative_path` values, missing evidence, and not-included optional evidence
+   - `review-dossier.json` and `review-dossier.md` as the handoff outputs
+4. Treat the dossier as a public-safe composition layer over reviewed evidence, not as a new release, recovery, or product runner.
+5. If the dossier would need private workspace content to explain the bug, stop and fix the public-safe evidence lane itself instead of widening the dossier.
+
+Dossier routing should always answer:
+
+- can a reviewer audit the claim from one folder instead of several detached artifacts?
+- does every copied repo-owned entry still point back to its linked source path?
+- are missing or intentionally omitted evidence families explicit instead of implied?
+
 ## Success Criteria
 
 The rotation drill is successful only when a maintainer can:
@@ -152,6 +170,7 @@ The rotation drill is successful only when a maintainer can:
 - classify whether a recovery route is deterministic, blocked, or manual-only
 - answer long-lived-workspace backup, restore, and retention questions without private shell notes
 - hand over one machine-readable validation receipt without inventing telemetry or hiding caveats
+- assemble one public review dossier without private workspace leakage or ad hoc copying
 - publish a drill-derived recovery replay pack without private workspace leakage
 - choose a rollback path without inventing new release steps
 - generate a public-safe issue kit from a reviewed support bundle
@@ -162,5 +181,5 @@ The rotation drill is successful only when a maintainer can:
 
 - `npm run maintainer:rotation:drill` is the repo-owned surface check for this drill.
 - `npm run maintainer:evidence:freshness` should be rerun whenever the maintainer docs or evidence paths change.
-- The drill intentionally routes through `./scripts/verify-local.sh`, `npm run contributor:starter:check`, `npm run contributor:validation:sandbox`, `npm run maintainer:issue-kit`, `npm run maintainer:recovery:drill`, `npm run maintainer:durability:check`, `npm run maintainer:validation:receipt`, `npm run maintainer:provenance:ledger`, `npm run maintainer:recovery:fixtures`, `npm run fixtures:transfer:smoke`, `npm run compatibility:matrix:run`, `npm run release:boundary`, `npm run release:witness`, `npm run release:verify:publish`, and `./scripts/merge-sprint-pr.sh`.
+- The drill intentionally routes through `./scripts/verify-local.sh`, `npm run contributor:starter:check`, `npm run contributor:validation:sandbox`, `npm run maintainer:issue-kit`, `npm run maintainer:recovery:drill`, `npm run maintainer:durability:check`, `npm run maintainer:validation:receipt`, `npm run maintainer:provenance:ledger`, `npm run maintainer:review:dossier`, `npm run maintainer:recovery:fixtures`, `npm run fixtures:transfer:smoke`, `npm run compatibility:matrix:run`, `npm run release:boundary`, `npm run release:witness`, `npm run release:verify:publish`, and `./scripts/merge-sprint-pr.sh`.
 - Use [Maintainer ops kit](ops-kit.md) as the symptom-first quick reference during the drill.

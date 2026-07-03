@@ -11,8 +11,9 @@ This plan turns the remaining extension lane after Sprint 43 into an execution-r
 - Sprint 54 is complete.
 - Sprint 55 is complete.
 - Sprint 56 is complete.
-- Sprint 58 is the active continuation slice.
-- Remaining ordered continuation after Sprint 58: Sprint 59.
+- Sprint 58 is complete.
+- Sprint 59 is the active continuation slice.
+- Remaining ordered continuation after Sprint 59: none in the committed lane.
 
 ## Entry Assumptions
 
@@ -206,13 +207,11 @@ These sprints stay downstream of the issue-kit lane and should reuse the repo-ow
 
 ## Active Continuation Beyond Sprint 52
 
-Sprint 50 through Sprint 57 now form the proven continuation baseline. Sprint 58 is the active bounded continuation slice that turns the current public-safe fixture and generated evidence surface into one explicit ownership map before dossier packaging lands on top.
+Sprint 50 through Sprint 58 now form the proven continuation baseline. Sprint 59 is the active bounded continuation slice that composes the current public-safe validation, provenance, issue-kit, recovery, release, compatibility, and performance evidence surface into one reviewer-ready dossier.
 
-## Ordered Candidate Tail After Sprint 58
+## Final Continuation Slice
 
-- Sprint 58 active now:
-  - document provenance and refresh ownership for public fixtures and generated evidence before multi-surface packaging depends on them
-- Sprint 59 last:
+- Sprint 59 active now:
   - compose the larger async reviewer dossier only after receipts and provenance are both stable
 
 ### Sprint 53: Evidence Freshness Guard
@@ -268,34 +267,7 @@ Sprint 50 through Sprint 57 now form the proven continuation baseline. Sprint 58
 - Review gate:
   - maintainers can answer long-lived-workspace durability questions from repo docs and generated evidence instead of private shell notes
 
-## Active Sprint 58 And Remaining Continuation
-
-### Sprint 58: Fixture Provenance Ledger
-
-- Primary outputs:
-  - one repo-owned provenance ledger for public fixtures and generated evidence
-  - owner-command, synthetic-versus-copied, refresh-cadence, and safe-retention notes for each maintained artifact family
-- Artifact families that the ledger should cover first:
-  - `artifacts/transfer-fixtures/` plus `artifacts/transfer-fixtures/catalog.json`
-  - `artifacts/performance-gates/catalog.json` plus `artifacts/performance-gates/report.json`
-  - `artifacts/compatibility-matrix/report.json`
-  - `artifacts/recovery-drill/report.json` plus `artifacts/recovery-drill/compatibility-matrix/report.json`
-  - `artifacts/recovery-incident-fixtures/report.json`
-  - `release-publish/release-evidence-ledger.json`
-  - `release-witness/release-witness.json` plus copied `release-witness/evidence/`
-  - `artifacts/validation-receipts/*.json`
-- Ledger fields that should be explicit for every family:
-  - canonical owner command
-  - whether the artifact is synthetic, derived locally, or copied from another repo-owned surface
-  - refresh trigger and rerun cadence
-  - canonical process docs and sprint context
-  - safe-retention and safe-deletion boundary
-- Required inputs:
-  - Sprint 40 transfer fixtures
-  - Sprint 42 performance gates
-  - Sprint 54 recovery incident fixture pack
-- Review gate:
-  - contributors can refresh or replace a public fixture without guessing which artifact is authoritative or how it was produced
+## Active Sprint 59
 
 ### Sprint 59: Public Review Dossier Pack
 
