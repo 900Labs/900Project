@@ -20,6 +20,8 @@ const REQUIRED_SHELL_SCRIPTS = Object.freeze([
 ]);
 
 const REQUIRED_PACKAGE_SCRIPTS = Object.freeze([
+  "contributor:starter:check",
+  "contributor:validation:sandbox",
   "maintainer:issue-kit",
   "maintainer:recovery:drill",
   "maintainer:recovery:fixtures",
@@ -36,6 +38,8 @@ const REQUIRED_PACKAGE_SCRIPTS = Object.freeze([
 ]);
 
 const REQUIRED_DOC_FILES = Object.freeze([
+  "docs/contributors/starter-kit.md",
+  "docs/contributors/validation-sandbox.md",
   "docs/maintainers/handoff-pack.md",
   "docs/maintainers/issue-reproduction-kits.md",
   "docs/maintainers/issue-triage.md",
@@ -48,6 +52,7 @@ const REQUIRED_DOC_FILES = Object.freeze([
   "docs/sprints/sprint-50-release-witness-and-provenance-pack.md",
   "docs/sprints/sprint-51-recovery-and-durability-drill.md",
   "docs/sprints/sprint-54-recovery-incident-fixture-pack.md",
+  "docs/sprints/sprint-55-contributor-validation-sandbox.md",
   "docs/sprints/sprint-48-maintainer-rotation-drill-and-ops-kit.md",
   "docs/process/local-validation.md",
   "docs/process/transfer-fixtures.md",
@@ -64,6 +69,8 @@ const REQUIRED_DOC_FILES = Object.freeze([
 
 const OPS_KIT_REQUIRED_TOKENS = Object.freeze([
   "./scripts/verify-local.sh",
+  "npm run contributor:starter:check",
+  "npm run contributor:validation:sandbox",
   "npm run maintainer:issue-kit",
   "npm run maintainer:recovery:drill",
   "npm run maintainer:recovery:fixtures",
@@ -75,6 +82,7 @@ const OPS_KIT_REQUIRED_TOKENS = Object.freeze([
   "npm run release:verify:publish",
   "./scripts/merge-sprint-pr.sh",
   "Issue reproduction kits",
+  "Contributor validation sandbox",
   "Support bundles",
   "Workspace integrity audits",
   "Recovery and durability drill",
@@ -87,6 +95,8 @@ const OPS_KIT_REQUIRED_TOKENS = Object.freeze([
 
 const ROTATION_DRILL_REQUIRED_TOKENS = Object.freeze([
   "npm run maintainer:rotation:drill",
+  "npm run contributor:starter:check",
+  "npm run contributor:validation:sandbox",
   "npm run maintainer:issue-kit",
   "npm run maintainer:recovery:drill",
   "npm run maintainer:recovery:fixtures",
@@ -98,6 +108,7 @@ const ROTATION_DRILL_REQUIRED_TOKENS = Object.freeze([
   "npm run release:verify:publish",
   "./scripts/merge-sprint-pr.sh",
   "post-merge `main` CI",
+  "contributor validation sandbox",
   "support bundle",
   "integrity audit",
   "artifacts/recovery-drill/report.json",
@@ -121,6 +132,20 @@ const ROTATION_SCENARIOS = Object.freeze([
       "docs/process/sprint-workflow.md"
     ],
     commands: [{ kind: "shell", value: "./scripts/verify-local.sh" }],
+    artifactPaths: []
+  },
+  {
+    id: "contributor-validation",
+    title: "Contributor-safe validation routing",
+    docs: [
+      "docs/contributors/starter-kit.md",
+      "docs/contributors/validation-sandbox.md",
+      "docs/maintainers/handoff-pack.md"
+    ],
+    commands: [
+      { kind: "package", value: "contributor:starter:check" },
+      { kind: "package", value: "contributor:validation:sandbox" }
+    ],
     artifactPaths: []
   },
   {

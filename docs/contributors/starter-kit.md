@@ -18,19 +18,22 @@ This is not a release-operator guide, not a private-workspace debugging guide, a
 1. Read [CONTRIBUTING](../../CONTRIBUTING.md).
 2. Read [Maintainer handoff pack](../maintainers/handoff-pack.md) for repo orientation.
 3. Read this starter kit before choosing commands.
-4. Run the narrowest repo-owned command that matches the change you want to make.
+4. Read [Contributor validation sandbox](validation-sandbox.md) before choosing the exact validation profile.
+5. Run the narrowest repo-owned command set that matches the change you want to make.
 
 ## Contributor-Safe Commands
 
-Start with the smallest command set that proves your change:
+Start with the smallest command set that proves your change. When you know the lane already, choose the matching validation profile in [Contributor validation sandbox](validation-sandbox.md). The exact profile matrix lives in `docs/contributors/validation-sandbox.md`.
 
 | Need | Command | Evidence path |
 | --- | --- | --- |
 | Baseline repo contract | `./scripts/verify-local.sh` | command output, failing step name, local notes |
+| Check the contributor validation sandbox itself | `npm run contributor:validation:sandbox` | JSON printed to stdout |
 | Refresh public transfer fixtures | `npm run fixtures:transfer:refresh` | `artifacts/transfer-fixtures/` |
 | Prove transfer-fixture behavior still works | `npm run fixtures:transfer:smoke` | `artifacts/transfer-fixtures/catalog.json` |
 | Rerun supported workspace or bundle compatibility | `npm run compatibility:matrix:run` | `artifacts/compatibility-matrix/report.json` |
 | Rerun public performance evidence | `npm run performance:gates:run` | `artifacts/performance-gates/report.json` |
+| Rerun drill-derived public-safe recovery evidence | `npm run maintainer:recovery:fixtures` | `artifacts/recovery-incident-fixtures/report.json` |
 | Check the contributor starter surface itself | `npm run contributor:starter:check` | JSON printed to stdout |
 | Package one public-safe issue handoff after a maintainer exported a support bundle | `npm run maintainer:issue-kit -- --support-bundle <path> --output-dir <dir>` | `issue-summary.md`, `issue-reproduction-kit.json`, copied repo-owned evidence under `evidence/` |
 
@@ -48,9 +51,10 @@ Use this checklist before you open a PR:
 3. Record the artifact path that proves the result.
 4. Update the owning docs in the same branch if the command surface or artifact contract changed.
 5. Update [LEARNINGS.md](../../LEARNINGS.md) if you learned something a later contributor should not have to rediscover.
-6. Run `npm run contributor:starter:check`.
-7. Run any narrower proof command that matches your change.
-8. Run `./scripts/verify-local.sh` before closeout unless the change is explicitly scoped narrower and the maintainer reviewing your work agreed on that reduced scope.
+6. Run `npm run contributor:validation:sandbox`.
+7. Run `npm run contributor:starter:check`.
+8. Run any narrower validation profile from [Contributor validation sandbox](validation-sandbox.md) that matches your change.
+9. Run `./scripts/verify-local.sh` before closeout unless the change is explicitly scoped narrower and the maintainer reviewing your work agreed on that reduced scope.
 
 ## Safe Issue Handoff Rules
 
@@ -99,6 +103,7 @@ This starter kit is not the right lane for:
 - notarization or signing work
 - private workspace forensics
 - ad hoc recovery against real user data
+- `maintainer:recovery:drill` and release-prefixed commands
 - widening Tauri capabilities or adding convenience shell powers
 
 Those remain maintainer-only until the repo documents a narrower public-safe contract.

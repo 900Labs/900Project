@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository is in active delivery across the committed Sprint 36 through Sprint 54 post-v1.1 polish lane. Sprint 54 is the active slice. The current product slice includes the completed Sprint 36 through Sprint 53 baseline plus the active Sprint 54 recovery-incident-fixture lane:
+The repository is in active delivery across the committed Sprint 36 through Sprint 55 post-v1.1 polish lane. Sprint 55 is the active slice. The current product slice includes the completed Sprint 36 through Sprint 54 baseline plus the active Sprint 55 contributor-validation-sandbox lane:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -81,6 +81,7 @@ The repository is in active delivery across the committed Sprint 36 through Spri
 64. A contributor-safe starter lane that routes first contributions through repo-owned fixture, validation, and public-safe issue-handoff paths while making maintainer-only trust boundaries explicit.
 65. A maintainer evidence freshness guard that drift-checks the handoff, ops, validation, issue-kit, release-witness, recovery, and roadmap docs against the current repo-owned command surface and artifact paths.
 66. A repo-owned recovery incident fixture pack that turns Sprint 51 drill outcomes into public-safe recoverable, blocked, and manual-intervention replay cases under `artifacts/recovery-incident-fixtures/`.
+67. A repo-owned contributor validation sandbox that maps docs-only, fixture-refresh, evidence-rerun, and baseline-closeout work onto exact public-safe commands and artifact paths.
 
 ## Core Decisions Already Locked
 
@@ -114,6 +115,7 @@ The repository is in active delivery across the committed Sprint 36 through Spri
 
 - [Contribution guide](CONTRIBUTING.md)
 - [Community contributor starter kit](docs/contributors/starter-kit.md)
+- [Contributor validation sandbox](docs/contributors/validation-sandbox.md)
 - [Learnings log](LEARNINGS.md)
 - [Architecture overview](docs/architecture/overview.md)
 - [Core entities and search architecture](docs/architecture/core-entities-and-search.md)
@@ -200,13 +202,14 @@ The repository is in active delivery across the committed Sprint 36 through Spri
 - [Sprint 52 implementation notes](docs/sprints/sprint-52-community-contributor-starter-kit.md)
 - [Sprint 53 implementation notes](docs/sprints/sprint-53-evidence-freshness-guard.md)
 - [Sprint 54 implementation notes](docs/sprints/sprint-54-recovery-incident-fixture-pack.md)
+- [Sprint 55 implementation notes](docs/sprints/sprint-55-contributor-validation-sandbox.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
 
 ## Near-Term Milestones
 
-- Post-v1.1 polish now has an explicit roadmap, execution plan, implementation map, and additional-scope continuation plan in `docs/roadmaps/`, covering the completed Sprint 36 through Sprint 53 release, attachment, accessibility, transfer-fixture, release-evidence, performance-gate, maintainer-handoff, support-bundle, workspace-health, compatibility, maintainer-ops, issue-kit, release-witness, recovery-drill, contributor-starter, and evidence-freshness slices, plus the active Sprint 54 recovery-incident-fixture slice. After Sprint 54, the remaining continuation work is Sprint 55 and Sprint 56.
+- Post-v1.1 polish now has an explicit roadmap, execution plan, implementation map, and additional-scope continuation plan in `docs/roadmaps/`, covering the completed Sprint 36 through Sprint 54 release, attachment, accessibility, transfer-fixture, release-evidence, performance-gate, maintainer-handoff, support-bundle, workspace-health, compatibility, maintainer-ops, issue-kit, release-witness, recovery-drill, contributor-starter, evidence-freshness, and recovery-incident slices, plus the active Sprint 55 contributor-validation-sandbox slice. After Sprint 55, the remaining continuation work is Sprint 56. The candidate continuation after that is Sprint 57 through Sprint 59 stewardship extension.
 
 ## Delivery Workflow
 

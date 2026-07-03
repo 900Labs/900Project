@@ -53,7 +53,7 @@ The default script path runs:
 - `./node_modules/.bin/svelte-check --tsconfig ./tsconfig.json`
 - `./node_modules/.bin/eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js scripts/release/*.js scripts/maintainers/*.js scripts/contributors/*.js`
 - `./node_modules/.bin/vitest run`
-- `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js scripts/release/release-witness-pack.test.js scripts/maintainers/rotation-drill.test.js scripts/maintainers/issue-reproduction-kit.test.js scripts/contributors/starter-kit.test.js`
+- `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js scripts/release/release-witness-pack.test.js scripts/maintainers/rotation-drill.test.js scripts/maintainers/issue-reproduction-kit.test.js scripts/maintainers/evidence-freshness.test.js scripts/maintainers/recovery-incident-fixtures.test.js scripts/contributors/starter-kit.test.js scripts/contributors/validation-sandbox.test.js`
 - `./node_modules/.bin/vite build`
 - `cargo fmt --check --manifest-path src-tauri/Cargo.toml`
 - `cargo check --manifest-path src-tauri/Cargo.toml`
@@ -71,7 +71,7 @@ With `VERIFY_FRONTEND_RUNNER=npm-exec`, the frontend half uses:
 - `npm exec -- svelte-check --tsconfig ./tsconfig.json`
 - `npm exec -- eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js scripts/release/*.js scripts/maintainers/*.js scripts/contributors/*.js`
 - `npm exec -- vitest run`
-- `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js scripts/release/release-witness-pack.test.js scripts/maintainers/rotation-drill.test.js scripts/maintainers/issue-reproduction-kit.test.js scripts/contributors/starter-kit.test.js`
+- `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js scripts/release/release-witness-pack.test.js scripts/maintainers/rotation-drill.test.js scripts/maintainers/issue-reproduction-kit.test.js scripts/maintainers/evidence-freshness.test.js scripts/maintainers/recovery-incident-fixtures.test.js scripts/contributors/starter-kit.test.js scripts/contributors/validation-sandbox.test.js`
 - `npm exec -- vite build`
 
 ## Transfer Fixture Validation
@@ -383,6 +383,29 @@ The broader validation path is:
 
 The checker prints one machine-readable JSON report to stdout on both success and failure. Treat that JSON plus the process exit status as the source of truth for whether the contributor-safe command and guardrail surface still matches the documented first-contribution lane.
 
+## Contributor Validation Sandbox
+
+Sprint 55 adds one repo-owned contributor validation sandbox checker:
+
+```bash
+npm run contributor:validation:sandbox
+```
+
+Focused command-level coverage lives in:
+
+```bash
+node --test scripts/contributors/validation-sandbox.test.js
+```
+
+The broader validation path is:
+
+- focused command contract: `npm run contributor:validation:sandbox`
+- focused test coverage: `node --test scripts/contributors/validation-sandbox.test.js`
+- contributor starter boundary: `npm run contributor:starter:check`
+- baseline repo verifier: `./scripts/verify-local.sh`
+
+The checker prints one machine-readable JSON report to stdout on both success and failure. Treat that JSON plus the process exit status as the source of truth for whether the contributor-safe validation profiles, evidence paths, and maintainer-only stop boundaries still match the documented sandbox.
+
 ## Recovery And Durability Drill Validation
 
 Sprint 51 adds a repo-owned recovery composition command:
@@ -469,7 +492,7 @@ find node_modules -flags +dataless -print0 | xargs -0 brctl download
 Before merging a sprint branch:
 
 1. Run the baseline verification script.
-2. Run any sprint-specific checks introduced by the sprint, such as `pnpm run fixtures:transfer:smoke` for Sprint 40, `pnpm run release:ledger ...` for Sprint 41 release drill work, `npm run performance:gates:refresh` plus `npm run performance:gates:run` for Sprint 42, `CARGO_TARGET_DIR=/tmp/900project-sprint44-cargo cargo test --manifest-path src-tauri/Cargo.toml support_bundle -- --nocapture` for Sprint 44, `CARGO_TARGET_DIR=/tmp/900project-sprint45-cargo cargo test --manifest-path src-tauri/Cargo.toml audits_ -- --nocapture` for Sprint 45, `npm run compatibility:matrix:run` for Sprint 46, `npm run release:boundary` for Sprint 47, `npm run maintainer:rotation:drill` for Sprint 48, `npm run maintainer:issue-kit -- --support-bundle <path> --output-dir <dir>` for Sprint 49, `npm run release:witness -- --ledger-path <path> --output-dir <dir>` for Sprint 50, `npm run maintainer:recovery:drill` for Sprint 51, `npm run contributor:starter:check` for Sprint 52, `npm run maintainer:evidence:freshness` for Sprint 53, or `npm run maintainer:recovery:fixtures` for Sprint 54.
+2. Run any sprint-specific checks introduced by the sprint, such as `pnpm run fixtures:transfer:smoke` for Sprint 40, `pnpm run release:ledger ...` for Sprint 41 release drill work, `npm run performance:gates:refresh` plus `npm run performance:gates:run` for Sprint 42, `CARGO_TARGET_DIR=/tmp/900project-sprint44-cargo cargo test --manifest-path src-tauri/Cargo.toml support_bundle -- --nocapture` for Sprint 44, `CARGO_TARGET_DIR=/tmp/900project-sprint45-cargo cargo test --manifest-path src-tauri/Cargo.toml audits_ -- --nocapture` for Sprint 45, `npm run compatibility:matrix:run` for Sprint 46, `npm run release:boundary` for Sprint 47, `npm run maintainer:rotation:drill` for Sprint 48, `npm run maintainer:issue-kit -- --support-bundle <path> --output-dir <dir>` for Sprint 49, `npm run release:witness -- --ledger-path <path> --output-dir <dir>` for Sprint 50, `npm run maintainer:recovery:drill` for Sprint 51, `npm run contributor:starter:check` for Sprint 52, `npm run maintainer:evidence:freshness` for Sprint 53, `npm run maintainer:recovery:fixtures` for Sprint 54, or `npm run contributor:validation:sandbox` for Sprint 55.
 3. Update the relevant docs.
 4. Add new learnings to `LEARNINGS.md`.
 5. Record any validation exceptions explicitly in the sprint notes.

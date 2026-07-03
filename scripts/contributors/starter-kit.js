@@ -48,7 +48,9 @@ const PRIMARY_CONTRIBUTOR_DOC_REQUIREMENTS = Object.freeze([
     path: "CONTRIBUTING.md",
     requiredTokens: Object.freeze([
       "docs/contributors/starter-kit.md",
+      "docs/contributors/validation-sandbox.md",
       "./scripts/verify-local.sh",
+      "npm run contributor:validation:sandbox",
       "signing, notarization, publish, or release-secret workflows",
       "private user workspaces, private `.900proj` bundles, or attachment blobs",
       "runtime capability scope, updater gating, or workflow secret boundaries"
@@ -57,6 +59,9 @@ const PRIMARY_CONTRIBUTOR_DOC_REQUIREMENTS = Object.freeze([
   {
     path: "docs/contributors/starter-kit.md",
     requiredTokens: Object.freeze([
+      "docs/contributors/validation-sandbox.md",
+      "npm run contributor:validation:sandbox",
+      "validation profile",
       "./scripts/verify-local.sh",
       "npm run fixtures:transfer:refresh",
       "npm run fixtures:transfer:smoke",

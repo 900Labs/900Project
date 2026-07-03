@@ -24,10 +24,11 @@ import {
 } from "./recovery-incident-fixtures.js";
 
 const PACKAGE_JSON_PATH = "package.json";
-const ACTIVE_SPRINT_NOTE_PATH = "docs/sprints/sprint-54-recovery-incident-fixture-pack.md";
+const ACTIVE_SPRINT_NOTE_PATH = "docs/sprints/sprint-55-contributor-validation-sandbox.md";
 
 const REQUIRED_TEXT_FILES = Object.freeze([
   "README.md",
+  "docs/contributors/validation-sandbox.md",
   "docs/maintainers/evidence-freshness.md",
   "docs/maintainers/handoff-pack.md",
   "docs/maintainers/ops-kit.md",
@@ -56,6 +57,8 @@ const REQUIRED_PATHS = Object.freeze([
 ]);
 
 const ROTATION_OPS_KIT_PACKAGE_SCRIPTS = Object.freeze({
+  "contributor:starter:check": "node scripts/contributors/starter-kit.js",
+  "contributor:validation:sandbox": "node scripts/contributors/validation-sandbox.js",
   "maintainer:rotation:drill": "node scripts/maintainers/rotation-drill.js",
   "maintainer:issue-kit": "node scripts/maintainers/issue-reproduction-kit.js",
   "maintainer:recovery:drill":
@@ -84,6 +87,8 @@ const ROTATION_OPS_KIT_DOC_TOKENS = Object.freeze({
     "./scripts/verify-local.sh",
     "npm run maintainer:evidence:freshness",
     "evidence-freshness.md",
+    "npm run contributor:starter:check",
+    "npm run contributor:validation:sandbox",
     "./scripts/merge-sprint-pr.sh",
     "npm run fixtures:transfer:smoke",
     "npm run performance:gates:run",
@@ -111,6 +116,8 @@ const ROTATION_OPS_KIT_DOC_TOKENS = Object.freeze({
   "docs/maintainers/rotation-drill.md": Object.freeze([
     "npm run maintainer:rotation:drill",
     "npm run maintainer:evidence:freshness",
+    "npm run contributor:starter:check",
+    "npm run contributor:validation:sandbox",
     "./scripts/verify-local.sh",
     "./scripts/merge-sprint-pr.sh",
     "npm run fixtures:transfer:smoke",
@@ -141,6 +148,7 @@ const MAINTAINER_EVIDENCE_DOC_TOKENS = Object.freeze({
     "npm run maintainer:evidence:freshness",
     "node --test scripts/maintainers/evidence-freshness.test.js",
     "./scripts/verify-local.sh",
+    "docs/contributors/validation-sandbox.md",
     "docs/maintainers/ops-kit.md",
     "docs/maintainers/handoff-pack.md",
     "docs/maintainers/issue-reproduction-kits.md",
@@ -152,14 +160,15 @@ const MAINTAINER_EVIDENCE_DOC_TOKENS = Object.freeze({
     "Does the maintainer evidence map still match the repo-owned artifact paths?",
     "npm run maintainer:evidence:freshness",
     "evidence-freshness.md",
-    "Sprint 54",
-    "Remaining continuation after Sprint 54"
+    "Sprint 55",
+    "Remaining continuation after Sprint 55",
+    "npm run contributor:validation:sandbox"
   ]),
   "docs/process/local-validation.md": Object.freeze([
     "npm run maintainer:evidence:freshness",
     "node --test scripts/maintainers/evidence-freshness.test.js",
     "baseline repo verifier: `./scripts/verify-local.sh`",
-    "or `npm run maintainer:recovery:fixtures` for Sprint 54"
+    "or `npm run contributor:validation:sandbox` for Sprint 55"
   ])
 });
 
@@ -241,35 +250,35 @@ const RECOVERY_INCIDENT_FIXTURE_SOURCE_TOKENS = Object.freeze([
 
 const CONTINUATION_STATUS_DOC_TOKENS = Object.freeze({
   "README.md": Object.freeze([
-    "Sprint 54 is the active slice.",
-    "active Sprint 54 recovery-incident-fixture lane",
-    "docs/process/recovery-incident-fixtures.md",
+    "Sprint 55 is the active slice.",
+    "active Sprint 55 contributor-validation-sandbox lane",
+    "docs/contributors/validation-sandbox.md",
     ACTIVE_SPRINT_NOTE_PATH,
-    "After Sprint 54, the remaining continuation work is Sprint 55 and Sprint 56."
+    "After Sprint 55, the remaining continuation work is Sprint 56."
   ]),
   "docs/roadmaps/post-v1.1-polish.md": Object.freeze([
-    "Current status: Sprint 53 is complete, Sprint 54 is the active post-v1.1 continuation slice, and Sprint 55 through Sprint 56 remain the follow-on continuation work.",
-    "Sprint 54 is active first"
+    "Current status: Sprint 54 is complete, Sprint 55 is the active post-v1.1 continuation slice, and Sprint 56 remains the follow-on continuation work.",
+    "Sprint 55 is active now"
   ]),
   "docs/roadmaps/post-v1.1-execution-plan.md": Object.freeze([
-    "Current entry point: Sprint 54 is the active recovery-incident-fixture slice.",
-    "Remaining active lane: Sprint 54 through Sprint 56.",
-    "Recommended order after Sprint 54 starts:",
-    "Sprint 54 is now active; Sprint 55 and Sprint 56 remain queued behind it."
+    "Current entry point: Sprint 55 is the active contributor-validation-sandbox slice.",
+    "Remaining active lane: Sprint 55 through Sprint 56.",
+    "Recommended order after Sprint 55 starts:",
+    "Sprint 55 is now active; Sprint 56 remains queued behind it."
   ]),
   "docs/roadmaps/post-v1.1-implementation-map.md": Object.freeze([
-    "Sprint 54 is the active slice.",
-    "Remaining active lane: Sprint 54 through Sprint 56.",
-    "Sprint 54 is now the active lane. Sprint 55 and Sprint 56 remain the next continuation artifacts after it."
+    "Sprint 55 is the active slice.",
+    "Remaining active lane: Sprint 55 through Sprint 56.",
+    "Sprint 55 is now the active lane. Sprint 56 remains the next continuation artifact after it."
   ]),
   "docs/roadmaps/post-v1.1-additional-scope-plan.md": Object.freeze([
-    "Sprint 54 is the active continuation slice.",
-    "Remaining active lane: Sprint 54 through Sprint 56.",
-    "## Active Ordered Wave After Sprint 53"
+    "Sprint 55 is the active continuation slice.",
+    "Remaining active lane: Sprint 55 through Sprint 56.",
+    "## Active Ordered Wave After Sprint 54"
   ]),
   [ACTIVE_SPRINT_NOTE_PATH]: Object.freeze([
-    "npm run maintainer:recovery:fixtures",
-    "docs/process/recovery-incident-fixtures.md"
+    "npm run contributor:validation:sandbox",
+    "docs/contributors/validation-sandbox.md"
   ])
 });
 

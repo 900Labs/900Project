@@ -49,6 +49,7 @@ Start with the narrowest command that can answer the question.
 | "Did this sprint break the normal repo contract?" | `./scripts/verify-local.sh` | See [Local validation](../process/local-validation.md) for runner fallbacks, Cargo target isolation, and known Codex-local Node stalls. |
 | "Does the maintainer evidence map still match the repo-owned artifact paths?" | `npm run maintainer:evidence:freshness` | Inspect [Maintainer evidence freshness](evidence-freshness.md), [Local validation](../process/local-validation.md), and the JSON report printed by the command. |
 | "Does the contributor-safe first-change lane still match the docs?" | `npm run contributor:starter:check` | Inspect [Community contributor starter kit](../contributors/starter-kit.md), [Local validation](../process/local-validation.md), and the JSON report printed by the command. |
+| "Does the contributor validation sandbox still match the docs?" | `npm run contributor:validation:sandbox` | Inspect [Contributor validation sandbox](../contributors/validation-sandbox.md), [Local validation](../process/local-validation.md), and the JSON report printed by the command. |
 | "Does the full maintainer route still hang together?" | `npm run maintainer:rotation:drill` | Inspect [Maintainer rotation drill](rotation-drill.md), [Maintainer ops kit](ops-kit.md), and the JSON report printed by the command. |
 | "Did import/export or attachment-review behavior regress?" | `pnpm run fixtures:transfer:smoke` | Inspect [Transfer fixtures](../process/transfer-fixtures.md) and `artifacts/transfer-fixtures/catalog.json`. |
 | "Did a scale-sensitive backend path regress?" | `npm run performance:gates:run` | Inspect [Performance gates](../process/performance-gates.md) and `artifacts/performance-gates/report.json`. |
@@ -89,8 +90,9 @@ Use this when deciding whether to stay in normal validation, enter release rehea
 - Release provenance handoff: [Release witness pack](../process/release-witness-pack.md)
 - Recovery classification drill: [Recovery and durability drill](../process/recovery-durability-drill.md)
 - Repo-only takeover drill: [Maintainer rotation drill](rotation-drill.md)
-- Active continuation sprint note: [Sprint 54](../sprints/sprint-54-recovery-incident-fixture-pack.md)
-- Remaining continuation after Sprint 54: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
+- Contributor validation sandbox: [Contributor validation sandbox](../contributors/validation-sandbox.md)
+- Active continuation sprint note: [Sprint 55](../sprints/sprint-55-contributor-validation-sandbox.md)
+- Remaining continuation after Sprint 55: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
 - Previous maintainer baseline: [Sprint 43](../sprints/sprint-43-open-source-maintainer-handoff-pack.md)
 
 ## Operating Rules

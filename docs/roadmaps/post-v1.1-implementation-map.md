@@ -8,8 +8,8 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 - Sprint 51 is merged.
 - Sprint 52 is merged.
 - Sprint 53 is merged.
-- Sprint 54 is the active slice.
-- Remaining active lane: Sprint 54 through Sprint 56.
+- Sprint 55 is the active slice.
+- Remaining active lane: Sprint 55 through Sprint 56.
 
 ## Sprint 40: Import and Transfer Fixture Library
 
@@ -176,7 +176,7 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 
 ## Active Continuation Map
 
-Sprint 54 is now the active lane. Sprint 55 and Sprint 56 remain the next continuation artifacts after it.
+Sprint 55 is now the active lane. Sprint 56 remains the next continuation artifact after it.
 
 ## Sprint 54: Recovery Incident Fixture Pack
 
@@ -210,3 +210,38 @@ Sprint 54 is now the active lane. Sprint 55 and Sprint 56 remain the next contin
 - Out of scope:
   - cloud backup features
   - speculative sync architecture
+
+## Candidate Continuation Map After Sprint 56
+
+### Sprint 57: Validation Profiles And Evidence Receipts
+
+- Primary artifacts:
+  - one repo-owned validation receipt format
+  - profile-aware command and artifact recording guidance for contributors and maintainers
+- Validation anchor:
+  - a reviewer should be able to see what was actually run without reconstructing it from chat, CI, or oral history
+- Out of scope:
+  - telemetry or remote reporting
+  - replacing the underlying repo-owned validation commands
+
+### Sprint 58: Fixture Provenance Ledger
+
+- Primary artifacts:
+  - one repo-owned ledger for public fixtures and generated evidence
+  - provenance, owner-command, and refresh-cadence notes for the maintained artifact surface
+- Validation anchor:
+  - contributors should be able to tell which fixture is authoritative and how to refresh it from repo docs alone
+- Out of scope:
+  - generic artifact management
+  - private workspace archives
+
+### Sprint 59: Public Review Dossier Pack
+
+- Primary artifacts:
+  - one repo-owned public-safe dossier command or pack format for multi-surface reviewer handoff
+  - explicit copied-versus-missing evidence reporting across issue-kit, recovery, release, compatibility, and performance inputs
+- Validation anchor:
+  - one cross-surface bug or change should be handoff-ready without private workspace content or ad hoc copying
+- Out of scope:
+  - private data packaging
+  - new runtime authority

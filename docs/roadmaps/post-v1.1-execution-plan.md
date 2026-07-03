@@ -14,8 +14,8 @@ This plan turns the remaining post-v1.1 polish lane into a maintainer-operable s
 - Sprint 43 then consolidated those architecture, validation, release, rollback, and issue-triage entrypoints into the maintainer handoff pack.
 - Sprint 44 then added the public-safe support bundle and diagnostics contract on top of that maintainer baseline.
 - Sprint 53 then locked the maintainer evidence map, artifact names, and active-sprint status together.
-- Current entry point: Sprint 54 is the active recovery-incident-fixture slice.
-- Remaining active lane: Sprint 54 through Sprint 56.
+- Current entry point: Sprint 55 is the active contributor-validation-sandbox slice.
+- Remaining active lane: Sprint 55 through Sprint 56.
 
 ## Immediate Sprint Plan
 
@@ -65,8 +65,10 @@ This plan turns the remaining post-v1.1 polish lane into a maintainer-operable s
 - Sprint 53 now starts the continuation wave with:
   - one repo-owned checker for maintainer docs, artifact names, and active-sprint status
   - explicit reuse of script-owned issue-kit and release-witness filenames instead of a second doc-only copy
-- Sprint 54 now continues that wave with:
+- Sprint 54 completed that wave with:
   - one repo-owned replay-pack command that derives public-safe recoverable, blocked, and manual-intervention incidents from the maintained recovery drill output
+- Sprint 55 now continues that wave with:
+  - one repo-owned contributor validation sandbox that maps public-safe proof commands onto exact evidence paths and maintainer-only stop boundaries
   - explicit provenance notes for synthetic damage cases so contributors know which evidence is generated and which evidence is copied from the drill
 
 ## Additional Scope Continuation
@@ -93,22 +95,34 @@ For the detailed continuation plan, see [Post-v1.1 additional scope plan](post-v
 
 ## Active Continuation After Sprint 53
 
-The active continuation lane now stays focused on replayable recovery states, contributor-safe validation boundaries, and durability stewardship:
+The active continuation lane now stays focused on contributor-safe validation boundaries and durability stewardship on top of the now-stable recovery replay surface:
 
-- Sprint 54: recovery incident fixture pack
-  - reuse the recovery drill to publish replayable recoverable, blocked, and manual-intervention cases
 - Sprint 55: contributor validation sandbox
   - keep a smallest-useful public contribution lane separate from maintainer-only release work
 - Sprint 56: durability stewardship guide
   - turn recovery drill outputs into long-lived-workspace retention and restore-verification guidance
 
-Recommended order after Sprint 54 starts:
+Recommended order after Sprint 55 starts:
 
-1. Keep Sprint 54 narrowly focused on replayable recovery states against the stabilized evidence surface.
-2. Run Sprint 55 to expose a smallest-useful contributor validation lane against the stabilized fixture and evidence map.
-3. Run Sprint 56 to turn the proven recovery and validation contracts into durable stewardship guidance.
+1. Keep Sprint 55 narrowly focused on public-safe validation profiles against the stabilized fixture and evidence map.
+2. Run Sprint 56 to turn the proven recovery and validation contracts into durable stewardship guidance.
+3. Only after Sprint 56 lands, consider the candidate Sprint 57 through Sprint 59 wave for validation receipts, fixture provenance, and cross-surface handoff packaging.
 
-Sprint 54 is now active; Sprint 55 and Sprint 56 remain queued behind it.
+Sprint 55 is now active; Sprint 56 remains queued behind it.
+
+## Candidate Wave After Sprint 56
+
+If the repo needs more post-polish continuity work after Sprint 56, keep it in this order:
+
+1. Sprint 57: validation profiles and evidence receipts
+2. Sprint 58: fixture provenance ledger
+3. Sprint 59: public review dossier pack
+
+Rationale:
+
+- validation receipts should land first so later fixture or dossier work can point at one machine-readable record of what was run
+- fixture provenance should land before dossier composition so the larger handoff pack reuses a documented artifact ownership map
+- the dossier pack should stay last because it depends on the narrower issue-kit, recovery, release-witness, compatibility, and performance evidence contracts already being stable
 
 ## Execution Waves
 

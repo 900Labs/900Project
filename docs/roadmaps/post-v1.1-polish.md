@@ -4,7 +4,7 @@ The v1.1 product scope is already broad. Additional scope should now tighten rev
 
 For execution order, sprint gates, and maintainer handoff rules, see [Post-v1.1 execution plan](post-v1.1-execution-plan.md). For execution-ready deliverables by sprint, see the [Post-v1.1 implementation map](post-v1.1-implementation-map.md).
 
-Current status: Sprint 53 is complete, Sprint 54 is the active post-v1.1 continuation slice, and Sprint 55 through Sprint 56 remain the follow-on continuation work.
+Current status: Sprint 54 is complete, Sprint 55 is the active post-v1.1 continuation slice, and Sprint 56 remains the follow-on continuation work.
 
 ## Guardrails
 
@@ -170,13 +170,13 @@ These additional scopes continue the same philosophy after Sprint 43: make suppo
 
 ## Active Continuation And Candidate Follow-On
 
-These scopes stay intentionally narrower than the product-build sprints that came before them. Sprint 54 is the active continuation slice; Sprint 55 and Sprint 56 remain the follow-on work after it.
+These scopes stay intentionally narrower than the product-build sprints that came before them. Sprint 55 is the active continuation slice; Sprint 56 remains the follow-on work after it.
 
 ### Recommended Start Order
 
-- Sprint 54 is active first because Sprint 53 already stabilized the maintainer evidence map and the recovery-state fixtures should publish against that locked surface instead of drifting prose.
-- Then run Sprint 55 so contributor-safe validation boundaries point at the real evidence map and recovery fixtures rather than an intermediate draft.
-- Close with Sprint 56 so stewardship guidance cites the finished recovery drill, incident fixtures, and contributor-safe validation lane instead of predicting them.
+- Sprint 54 landed first because Sprint 53 already stabilized the maintainer evidence map and the recovery-state fixtures needed to publish against that locked surface instead of drifting prose.
+- Sprint 55 is active now so contributor-safe validation boundaries point at the real evidence map and recovery fixtures rather than an intermediate draft.
+- Close this continuation lane with Sprint 56 so stewardship guidance cites the finished recovery drill, incident fixtures, and contributor-safe validation lane instead of predicting them.
 
 ### Sprint 53: Evidence Freshness Guard
 
@@ -201,6 +201,28 @@ These scopes stay intentionally narrower than the product-build sprints that cam
 - Add explicit backup rotation, restore-verification cadence, and exported-bundle retention guidance grounded in the repo-owned recovery drill.
 - Keep the output evidence-first and local-first. This is a stewardship contract for long-lived offline workspaces, not a cloud backup feature.
 - Target use case: community maintainers can give durable operational guidance for long-lived workspaces without inventing policy ad hoc.
+
+## Candidate Continuation After Sprint 56
+
+If the repo keeps extending the post-polish lane after Sprint 56, the next candidate wave should stay evidence-first and maintainer-operable:
+
+### Sprint 57: Validation Profiles And Evidence Receipts
+
+- Add one repo-owned receipt format that records the exact validation profile, commands, artifacts, and environment caveats used for a change.
+- Keep the output local and machine-readable. This is for PR and issue handoff clarity, not a telemetry feed.
+- Target use case: maintainers and contributors can hand over what was actually run without reconstructing it from chat or CI summaries.
+
+### Sprint 58: Fixture Provenance Ledger
+
+- Add one repo-owned ledger for public fixtures and generated evidence that records owner command, synthetic-versus-copied provenance, refresh cadence, and safe retention expectations.
+- Keep the ledger narrow and repo-native. It should explain the fixture surface already in the repo, not become a generic asset manager.
+- Target use case: future contributors can refresh, replace, or retire public fixtures without guessing which artifact is authoritative.
+
+### Sprint 59: Public Review Dossier Pack
+
+- Add one repo-owned handoff pack that composes issue-kit, recovery-incident, release-witness, compatibility, and performance pointers into one public-safe dossier when a change or bug crosses multiple evidence surfaces.
+- Keep copied-versus-missing inputs explicit and refuse private workspace content by default.
+- Target use case: async reviewer handoff stays deterministic when one bug spans release, recovery, and fixture evidence at the same time.
 
 ## Execution Checkpoints
 

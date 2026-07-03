@@ -22,7 +22,11 @@ const REQUIRED_CLASSIFICATIONS = Object.freeze([
 ]);
 const MISSING_AFTER_STEP_IDS = new Set(["prune_orphan_attachment_blobs"]);
 const POSIX_ABSOLUTE_PATH_PATTERN = /(^|[\s([{"'])\/[^\s)>"']+/;
-const WINDOWS_ABSOLUTE_PATH_PATTERN = /(^|[\s([{"'])[A-Za-z]:[\\/][^\s)>"']+/;
+const WINDOWS_DRIVE_ABSOLUTE_PATH_PATTERN = /(^|[\s([{"'])[A-Za-z]:[\\/][^\s)>"']+/;
+const WINDOWS_UNC_ABSOLUTE_PATH_PATTERN =
+  /(^|[\s([{"'])\\\\[^\\/\s)>"']+[\\/][^\s)>"']+/;
+const WINDOWS_ROOTED_ABSOLUTE_PATH_PATTERN =
+  /(^|[\s([{"'])\\[^\\/\s)>"']+(?:[\\/][^\s)>"']+)+/;
 
 function fail(message) {
   throw new Error(message);
@@ -100,7 +104,9 @@ function sha256File(filePath) {
 function containsAbsolutePathFragment(value) {
   return (
     POSIX_ABSOLUTE_PATH_PATTERN.test(value) ||
-    WINDOWS_ABSOLUTE_PATH_PATTERN.test(value)
+    WINDOWS_DRIVE_ABSOLUTE_PATH_PATTERN.test(value) ||
+    WINDOWS_UNC_ABSOLUTE_PATH_PATTERN.test(value) ||
+    WINDOWS_ROOTED_ABSOLUTE_PATH_PATTERN.test(value)
   );
 }
 

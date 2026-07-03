@@ -308,6 +308,38 @@ test("buildRecoveryIncidentFixturePack rejects generic absolute path leaks in de
   );
 });
 
+test("buildRecoveryIncidentFixturePack rejects Windows UNC absolute path leaks in detail strings", () => {
+  const fixture = createRecoveryDrillFixtureRepo();
+  const reportPath = path.join(fixture.drillRoot, "report.json");
+  const report = JSON.parse(fs.readFileSync(reportPath, "utf8"));
+  report.scenarios[0].details.push(String.raw`manual note: \\server\share\secret.txt`);
+  writeJson(reportPath, report);
+
+  assert.throws(
+    () =>
+      buildRecoveryIncidentFixturePack({
+        repoRoot: fixture.root
+      }),
+    /must not contain absolute filesystem paths/
+  );
+});
+
+test("buildRecoveryIncidentFixturePack rejects rooted Windows absolute path leaks in detail strings", () => {
+  const fixture = createRecoveryDrillFixtureRepo();
+  const reportPath = path.join(fixture.drillRoot, "report.json");
+  const report = JSON.parse(fs.readFileSync(reportPath, "utf8"));
+  report.scenarios[0].details.push(String.raw`manual note: \Users\sam\secret.txt`);
+  writeJson(reportPath, report);
+
+  assert.throws(
+    () =>
+      buildRecoveryIncidentFixturePack({
+        repoRoot: fixture.root
+      }),
+    /must not contain absolute filesystem paths/
+  );
+});
+
 test("buildRecoveryIncidentFixturePack fails when the drill report misses a required classification", () => {
   const fixture = createRecoveryDrillFixtureRepo();
   const reportPath = path.join(fixture.drillRoot, "report.json");
