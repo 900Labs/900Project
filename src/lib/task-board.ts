@@ -29,6 +29,21 @@ export interface TaskMovePatch {
   position: number;
 }
 
+export type TaskBoardDropPlacement = "before" | "after";
+
+export interface TaskBoardTaskDropTarget {
+  kind: "task";
+  taskId: string;
+  placement: TaskBoardDropPlacement;
+}
+
+export interface TaskBoardLaneDropTarget {
+  kind: "lane";
+  status: string;
+}
+
+export type TaskBoardDropTarget = TaskBoardTaskDropTarget | TaskBoardLaneDropTarget;
+
 export function getTaskStatusLabel(
   status: string,
   locale: SupportedLocale = "en"
@@ -135,6 +150,51 @@ export function planTaskMove(
   return planLaneReorder(ordered, task, direction);
 }
 
+export function planTaskPointerDrop(
+  tasks: TaskSummary[],
+  taskId: string,
+  target: TaskBoardDropTarget
+): TaskMovePatch[] {
+  const ordered = sortTasksByPosition(tasks);
+  const task = ordered.find((candidate) => candidate.id === taskId);
+
+  if (!task) {
+    return [];
+  }
+
+  if (target.kind === "task" && target.taskId === taskId) {
+    return [];
+  }
+
+  const withoutTask = ordered.filter((candidate) => candidate.id !== taskId);
+  const nextStatus =
+    target.kind === "lane"
+      ? target.status
+      : (withoutTask.find((candidate) => candidate.id === target.taskId)?.status ?? null);
+
+  if (!nextStatus) {
+    return [];
+  }
+
+  const movedTask: TaskSummary = { ...task, status: nextStatus };
+  const insertAt =
+    target.kind === "lane"
+      ? findStatusInsertIndex(withoutTask, nextStatus)
+      : findTaskInsertIndex(withoutTask, target);
+
+  if (insertAt === -1) {
+    return [];
+  }
+
+  const reordered = [
+    ...withoutTask.slice(0, insertAt),
+    movedTask,
+    ...withoutTask.slice(insertAt)
+  ];
+
+  return buildMovePatches(ordered, reordered);
+}
+
 function planStatusShift(
   ordered: TaskSummary[],
   task: TaskSummary,
@@ -234,6 +294,16 @@ function findStatusInsertIndex(tasks: TaskSummary[], status: string): number {
   const firstLaterIndex = tasks.findIndex((task) => statusRank(task.status) > targetRank);
 
   return firstLaterIndex === -1 ? tasks.length : firstLaterIndex;
+}
+
+function findTaskInsertIndex(tasks: TaskSummary[], target: TaskBoardTaskDropTarget): number {
+  const targetIndex = tasks.findIndex((task) => task.id === target.taskId);
+
+  if (targetIndex === -1) {
+    return -1;
+  }
+
+  return target.placement === "before" ? targetIndex : targetIndex + 1;
 }
 
 function findLastIndex<T>(items: T[], predicate: (item: T) => boolean): number {

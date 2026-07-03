@@ -158,6 +158,128 @@ describe("buildGanttModel", () => {
 
     expect(model.dependencies).toHaveLength(1);
     expect(model.rows.every((row) => row.isCritical)).toBe(true);
+    expect(model.dependencies[0]).toMatchObject({
+      dependencyType: "finish_to_start",
+      dependencyTypeCode: "FS",
+      dependencyTypeLabel: "Finish to start",
+      lagMinutes: 0,
+      lagLabel: "No lag",
+      strokeDasharray: null,
+      isCritical: true
+    });
+  });
+
+  it("adds visual metadata for non-default dependency types and lag", () => {
+    const model = buildGanttModel(
+      [
+        makeTask({
+          id: "task-1",
+          title: "Start",
+          status: "todo",
+          start_date: "2026-03-01",
+          due_date: "2026-03-02"
+        }),
+        makeTask({
+          id: "task-2",
+          title: "Follow",
+          status: "todo",
+          start_date: "2026-03-03",
+          due_date: "2026-03-05"
+        })
+      ],
+      [],
+      [
+        makeDependency({
+          id: "dep-1",
+          predecessor_id: "task-1",
+          successor_id: "task-2",
+          dependency_type: "start_to_start",
+          lag_minutes: 2880
+        })
+      ],
+      filters,
+      "day"
+    );
+
+    expect(model.dependencies[0]).toMatchObject({
+      predecessorTitle: "Pred",
+      successorTitle: "Succ",
+      dependencyType: "start_to_start",
+      dependencyTypeCode: "SS",
+      dependencyTypeLabel: "Start to start",
+      lagMinutes: 2880,
+      lagLabel: "Lag 2d",
+      strokeDasharray: "8 4"
+    });
+  });
+
+  it("anchors dependency paths according to dependency type geometry", () => {
+    const model = buildGanttModel(
+      [
+        makeTask({
+          id: "task-1",
+          title: "Plan",
+          status: "todo",
+          start_date: "2026-03-01",
+          due_date: "2026-03-03"
+        }),
+        makeTask({
+          id: "task-2",
+          title: "Build",
+          status: "todo",
+          start_date: "2026-03-04",
+          due_date: "2026-03-06"
+        })
+      ],
+      [],
+      [
+        makeDependency({
+          id: "dep-ss",
+          predecessor_id: "task-1",
+          successor_id: "task-2",
+          dependency_type: "start_to_start"
+        }),
+        makeDependency({
+          id: "dep-ff",
+          predecessor_id: "task-1",
+          successor_id: "task-2",
+          dependency_type: "finish_to_finish"
+        }),
+        makeDependency({
+          id: "dep-sf",
+          predecessor_id: "task-1",
+          successor_id: "task-2",
+          dependency_type: "start_to_finish"
+        })
+      ],
+      filters,
+      "day"
+    );
+
+    const predecessor = model.rows.find((row) => row.id === "task-1");
+    const successor = model.rows.find((row) => row.id === "task-2");
+    const startToStart = model.dependencies.find((dependency) => dependency.id === "dep-ss");
+    const finishToFinish = model.dependencies.find((dependency) => dependency.id === "dep-ff");
+    const startToFinish = model.dependencies.find((dependency) => dependency.id === "dep-sf");
+
+    expect(predecessor).toBeDefined();
+    expect(successor).toBeDefined();
+    expect(startToStart).toBeDefined();
+    expect(finishToFinish).toBeDefined();
+    expect(startToFinish).toBeDefined();
+
+    expect(startToStart).toMatchObject({
+      startX: predecessor!.x,
+      endX: successor!.x
+    });
+    expect(finishToFinish).toMatchObject({
+      startX: predecessor!.x + predecessor!.width,
+      endX: successor!.x + successor!.width
+    });
+    expect(startToFinish).toMatchObject({
+      startX: predecessor!.x,
+      endX: successor!.x + successor!.width
+    });
   });
 
   it("adjusts task dates for move and resize interactions", () => {

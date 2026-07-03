@@ -1,0 +1,655 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mount, tick, unmount } from "svelte";
+
+import App from "./App.svelte";
+import type {
+  AppOverview,
+  AppSettingEntry,
+  ProjectBudgetSnapshot,
+  ProjectDashboard,
+  ProjectReportSnapshot,
+  ProjectScheduleSummary,
+  ProjectSummary,
+  ProjectTemplateSummary,
+  TaskDependencySummary,
+  TaskSummary,
+  TaskTreeNode,
+  UpdaterStatusSummary,
+  WorkspaceStatus,
+} from "./lib/types";
+
+const mocks = vi.hoisted(() => ({
+  invoke: vi.fn(),
+  dialogOpen: vi.fn(),
+  dialogSave: vi.fn(),
+}));
+
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: mocks.invoke,
+}));
+
+vi.mock("@tauri-apps/plugin-dialog", () => ({
+  open: mocks.dialogOpen,
+  save: mocks.dialogSave,
+}));
+
+function makeTask(
+  overrides: Partial<TaskSummary> & Pick<TaskSummary, "id" | "status" | "title">,
+): TaskSummary {
+  return {
+    id: overrides.id,
+    project_id: overrides.project_id ?? "project-1",
+    parent_id: overrides.parent_id ?? null,
+    title: overrides.title,
+    description: overrides.description ?? null,
+    status: overrides.status,
+    priority: overrides.priority ?? "medium",
+    position: overrides.position ?? 1_000,
+    assignee_id: overrides.assignee_id ?? null,
+    start_date: overrides.start_date ?? null,
+    due_date: overrides.due_date ?? null,
+    estimated_minutes: overrides.estimated_minutes ?? null,
+    created_at: overrides.created_at ?? 1,
+    updated_at: overrides.updated_at ?? 1,
+  };
+}
+
+function makeTreeRow(task: TaskSummary): TaskTreeNode {
+  return {
+    id: task.id,
+    project_id: task.project_id,
+    parent_id: task.parent_id,
+    title: task.title,
+    status: task.status,
+    priority: task.priority,
+    position: task.position,
+    assignee_id: task.assignee_id,
+    due_date: task.due_date,
+    depth: 0,
+    path: String(task.position).padStart(20, "0"),
+  };
+}
+
+function makeProjectSchedule(): ProjectScheduleSummary {
+  return {
+    project_id: "project-1",
+    work_calendar: {
+      id: null,
+      project_id: "project-1",
+      name: "Default calendar",
+      working_weekdays: [0, 1, 2, 3, 4],
+      holiday_dates: [],
+      default_daily_capacity_minutes: 480,
+      is_default: true,
+      created_at: null,
+      updated_at: null,
+    },
+    capacity_profiles: [],
+    utilization_window_start: "2026-07-01",
+    utilization_window_end: "2026-07-28",
+    working_day_count: 20,
+    window_holiday_dates: [],
+  };
+}
+
+function makeBudgetSnapshot(): ProjectBudgetSnapshot {
+  return {
+    project_id: "project-1",
+    budget_amount: null,
+    budget_currency: null,
+    category_total_minor: 0,
+    allocation_total_minor: 0,
+    actual_total_minor: 0,
+    donor_linked_actual_total_minor: 0,
+    unlinked_actual_total_minor: 0,
+    unassigned_minor: null,
+    budget_variance_minor: null,
+    funding_variance_minor: 0,
+    categories: [],
+    allocations: [],
+    expenses: [],
+  };
+}
+
+function makeReportSnapshot(
+  dashboard: ProjectDashboard,
+  budget: ProjectBudgetSnapshot,
+): ProjectReportSnapshot {
+  return {
+    project_id: "project-1",
+    project_name: "Community rollout",
+    project_status: "active",
+    generated_at: 1,
+    dashboard,
+    budget_amount: null,
+    budget_currency: null,
+    funded_minor: 0,
+    actual_minor: 0,
+    budget_variance_minor: null,
+    funding_variance_minor: 0,
+    budget,
+    burndown: [],
+    burnup: [],
+    velocity: [],
+    schedule: makeProjectSchedule(),
+    utilization: [],
+    calendar_events: [],
+    whatsapp_share_text: "",
+  };
+}
+
+function makeRect(top: number, height: number): DOMRect {
+  return {
+    x: 0,
+    y: top,
+    top,
+    bottom: top + height,
+    left: 0,
+    right: 320,
+    width: 320,
+    height,
+    toJSON() {
+      return this;
+    },
+  } as DOMRect;
+}
+
+type Scenario = ReturnType<typeof buildScenario>;
+
+function buildScenario(options?: {
+  tasks?: TaskSummary[];
+  dependencies?: TaskDependencySummary[];
+  searchResults?: TaskSummary[];
+}) {
+  const project: ProjectSummary = {
+    id: "project-1",
+    name: "Community rollout",
+    description: "Offline planning",
+    status: "active",
+    template_id: "blank",
+    budget_amount: null,
+    budget_currency: null,
+    created_at: 1,
+    updated_at: 1,
+  };
+  const workspaceStatus: WorkspaceStatus = {
+    is_open: true,
+    workspace_path: "/tmp/community.sqlite",
+    workspace_name: "Community workspace",
+    encrypted: false,
+    device_id: "device-1",
+    project_count: 1,
+    task_count: 3,
+  };
+  const overview: AppOverview = {
+    total_projects: 1,
+    active_projects: 1,
+    total_tasks: 3,
+    overdue_tasks: 0,
+  };
+  const template: ProjectTemplateSummary = {
+    id: "blank",
+    name: "Blank",
+    description: "Blank project",
+    sector: null,
+    columns_json: "[]",
+    default_labels_json: null,
+  };
+  const appSettings: AppSettingEntry[] = [{ key: "locale", value: "en" }];
+  const updaterStatus: UpdaterStatusSummary = {
+    current_version: "0.1.0",
+    platform: "darwin-aarch64",
+    enabled: false,
+    disabled_reason: "missing_public_key",
+  };
+  const tasks =
+    options?.tasks?.map((task) => ({ ...task })) ??
+    [
+      makeTask({
+        id: "backlog-1",
+        title: "Backlog intake",
+        status: "backlog",
+        position: 1_000,
+        start_date: "2026-07-01",
+        due_date: "2026-07-03",
+      }),
+      makeTask({
+        id: "backlog-2",
+        title: "Field visit",
+        status: "backlog",
+        position: 2_000,
+        start_date: "2026-07-04",
+        due_date: "2026-07-05",
+      }),
+      makeTask({
+        id: "todo-1",
+        title: "Review signoff",
+        status: "todo",
+        position: 3_000,
+        start_date: "2026-07-06",
+        due_date: "2026-07-08",
+      }),
+    ];
+  const dependencies =
+    options?.dependencies?.map((dependency) => ({ ...dependency })) ??
+    [
+      {
+        id: "dep-1",
+        predecessor_id: "backlog-1",
+        predecessor_title: "Backlog intake",
+        successor_id: "todo-1",
+        successor_title: "Review signoff",
+        dependency_type: "start_to_start",
+        lag_minutes: 120,
+        version: 1,
+      },
+    ];
+  const taskTree = tasks.map((task) => makeTreeRow(task));
+  const dashboard: ProjectDashboard = {
+    project_id: "project-1",
+    total_tasks: tasks.length,
+    completed_tasks: 0,
+    in_progress_tasks: 0,
+    overdue_tasks: 0,
+    milestone_count: 0,
+    tracked_duration_ms: 0,
+  };
+  const budget = makeBudgetSnapshot();
+  const report = makeReportSnapshot(dashboard, budget);
+  const searchResults = options?.searchResults?.map((task) => ({ ...task })) ?? [];
+  const updateRequests: Array<{ id: string; status: string; position: number }> = [];
+
+  return {
+    project,
+    workspaceStatus,
+    overview,
+    template,
+    appSettings,
+    updaterStatus,
+    tasks,
+    dependencies,
+    taskTree,
+    dashboard,
+    budget,
+    report,
+    searchResults,
+    updateRequests,
+  };
+}
+
+function installScenario(scenario: Scenario) {
+  mocks.invoke.mockImplementation(
+    async (command: string, payload?: Record<string, unknown>) => {
+      switch (command) {
+        case "workspace_status":
+          return scenario.workspaceStatus;
+        case "updater_status":
+          return scenario.updaterStatus;
+        case "app_lock_status":
+          return { enabled: false, locked: false };
+        case "workspace_overview":
+          return scenario.overview;
+        case "project_list":
+          return [scenario.project];
+        case "template_list":
+          return [scenario.template];
+        case "settings_list":
+          return scenario.appSettings;
+        case "time_timer_state":
+          return null;
+        case "team_member_list":
+        case "label_list":
+        case "milestone_list":
+          return [];
+        case "task_list":
+          return scenario.tasks.map((task) => ({ ...task }));
+        case "dependency_list":
+          return scenario.dependencies.map((dependency) => ({ ...dependency }));
+        case "task_tree":
+          return scenario.taskTree.map((row) => ({ ...row }));
+        case "project_dashboard":
+          return scenario.dashboard;
+        case "report_project_snapshot":
+          return scenario.report;
+        case "project_budget_snapshot":
+          return scenario.budget;
+        case "task_recurrence_list":
+        case "time_entry_list":
+        case "attachment_list":
+          return [];
+        case "task_search":
+          return scenario.searchResults.map((task) => ({ ...task }));
+        case "task_update": {
+          const request = payload?.request as {
+            id: string;
+            status: string;
+            position: number;
+          };
+          scenario.updateRequests.push({
+            id: request.id,
+            status: request.status,
+            position: request.position,
+          });
+          scenario.tasks = scenario.tasks.map((task) =>
+            task.id === request.id
+              ? {
+                  ...task,
+                  ...request,
+                }
+              : task,
+          );
+          scenario.taskTree = scenario.tasks.map((task) => makeTreeRow(task));
+          scenario.dashboard.total_tasks = scenario.tasks.length;
+          return scenario.tasks.find((task) => task.id === request.id) ?? null;
+        }
+        default:
+          throw new Error(`Unhandled invoke command in App test: ${command}`);
+      }
+    },
+  );
+}
+
+async function settle(cycles = 4) {
+  for (let index = 0; index < cycles; index += 1) {
+    await Promise.resolve();
+    await tick();
+  }
+
+  await new Promise((resolve) => window.setTimeout(resolve, 0));
+}
+
+function findButton(container: HTMLElement, label: string): HTMLButtonElement {
+  const button = Array.from(container.querySelectorAll("button")).find(
+    (candidate) => candidate.textContent?.replace(/\s+/g, " ").trim() === label,
+  );
+  if (!(button instanceof HTMLButtonElement)) {
+    throw new Error(`Unable to find button: ${label}`);
+  }
+
+  return button;
+}
+
+function findField<TField extends HTMLElement>(
+  container: HTMLElement,
+  label: string,
+  selector: string,
+): TField {
+  const field = Array.from(container.querySelectorAll("label"))
+    .find((candidate) => candidate.textContent?.includes(label))
+    ?.querySelector(selector);
+
+  if (!(field instanceof HTMLElement)) {
+    throw new Error(`Unable to find field for label: ${label}`);
+  }
+
+  return field as TField;
+}
+
+describe("App sprint 65 wiring", () => {
+  let target: HTMLDivElement | null = null;
+  let app: Record<string, unknown> | null = null;
+
+  beforeEach(() => {
+    mocks.invoke.mockReset();
+    mocks.dialogOpen.mockReset();
+    mocks.dialogSave.mockReset();
+    document.body.innerHTML = "";
+
+    if (!("PointerEvent" in window)) {
+      Object.defineProperty(window, "PointerEvent", {
+        configurable: true,
+        value: MouseEvent,
+      });
+    }
+  });
+
+  afterEach(async () => {
+    if (app) {
+      await unmount(app);
+      app = null;
+    }
+
+    target?.remove();
+    target = null;
+    document.body.innerHTML = "";
+    vi.restoreAllMocks();
+  });
+
+  async function renderWithScenario(options?: Parameters<typeof buildScenario>[0]) {
+    const scenario = buildScenario(options);
+    installScenario(scenario);
+    target = document.createElement("div");
+    document.body.append(target);
+    app = mount(App, { target });
+    await settle();
+    return { scenario, target };
+  }
+
+  it("replays deterministic task patches through the pointer drag lifecycle", async () => {
+    const { scenario, target } = await renderWithScenario();
+    const sourceCard = target.querySelector<HTMLElement>(
+      '[data-board-task-id="backlog-1"]',
+    );
+    const targetCard = target.querySelector<HTMLElement>(
+      '[data-board-task-id="backlog-2"]',
+    );
+
+    expect(sourceCard).not.toBeNull();
+    expect(targetCard).not.toBeNull();
+
+    const sourceDragHandle =
+      sourceCard?.querySelector<HTMLButtonElement>(".drag-handle") ?? null;
+    expect(sourceDragHandle).not.toBeNull();
+
+    let dropElement: Element | null = null;
+    Object.defineProperty(document, "elementFromPoint", {
+      configurable: true,
+      value: vi.fn(() => dropElement),
+    });
+    vi.spyOn(targetCard!, "getBoundingClientRect").mockReturnValue(
+      makeRect(100, 40),
+    );
+
+    sourceDragHandle!.dispatchEvent(
+      new window.PointerEvent("pointerdown", {
+        bubbles: true,
+        clientX: 12,
+        clientY: 12,
+      }),
+    );
+    await settle();
+
+    dropElement = targetCard;
+    window.dispatchEvent(
+      new window.PointerEvent("pointermove", {
+        bubbles: true,
+        clientX: 24,
+        clientY: 136,
+      }),
+    );
+    await settle();
+
+    expect(targetCard?.classList.contains("drop-after")).toBe(true);
+
+    window.dispatchEvent(
+      new window.PointerEvent("pointerup", {
+        bubbles: true,
+      }),
+    );
+    await settle();
+
+    expect(scenario.updateRequests).toEqual([
+      { id: "backlog-2", status: "backlog", position: 1_000 },
+      { id: "backlog-1", status: "backlog", position: 2_000 },
+    ]);
+  });
+
+  it("clears pointer drag state on pointercancel without persisting a move", async () => {
+    const { scenario, target } = await renderWithScenario();
+    const sourceCard = target.querySelector<HTMLElement>(
+      '[data-board-task-id="backlog-1"]',
+    );
+    const targetCard = target.querySelector<HTMLElement>(
+      '[data-board-task-id="backlog-2"]',
+    );
+    const sourceDragHandle =
+      sourceCard?.querySelector<HTMLButtonElement>(".drag-handle") ?? null;
+
+    expect(sourceDragHandle).not.toBeNull();
+    expect(sourceDragHandle?.className).toContain("drag-handle");
+
+    let dropElement: Element | null = null;
+    Object.defineProperty(document, "elementFromPoint", {
+      configurable: true,
+      value: vi.fn(() => dropElement),
+    });
+    vi.spyOn(targetCard!, "getBoundingClientRect").mockReturnValue(
+      makeRect(100, 40),
+    );
+
+    sourceDragHandle!.dispatchEvent(
+      new window.PointerEvent("pointerdown", {
+        bubbles: true,
+        clientX: 12,
+        clientY: 12,
+      }),
+    );
+    await settle();
+
+    dropElement = targetCard;
+    window.dispatchEvent(
+      new window.PointerEvent("pointermove", {
+        bubbles: true,
+        clientX: 24,
+        clientY: 136,
+      }),
+    );
+    await settle();
+
+    expect(targetCard?.classList.contains("drop-after")).toBe(true);
+
+    window.dispatchEvent(
+      new window.PointerEvent("pointercancel", {
+        bubbles: true,
+      }),
+    );
+    await settle();
+
+    expect(targetCard?.classList.contains("drop-after")).toBe(false);
+    expect(scenario.updateRequests).toEqual([]);
+  });
+
+  it("disables pointer drag when board filters hide part of the persisted order", async () => {
+    const { target } = await renderWithScenario();
+    const statusFilter = findField<HTMLSelectElement>(
+      target,
+      "Status filter",
+      "select",
+    );
+
+    statusFilter.value = "backlog";
+    statusFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+
+    expect(target.textContent).toContain(
+      "Clear search and board filters to enable pointer drag.",
+    );
+
+    const dragHandles = Array.from(
+      target.querySelectorAll<HTMLButtonElement>(".drag-handle"),
+    );
+    expect(dragHandles.length).toBeGreaterThan(0);
+    expect(dragHandles.every((button) => button.disabled)).toBe(true);
+  });
+
+  it("selects dependency details from the gantt SVG hitbox and syncs the side panel", async () => {
+    const { target } = await renderWithScenario();
+
+    findButton(target, "Gantt").click();
+    await settle();
+
+    const dependencyHitbox = target.querySelector<SVGPathElement>(
+      '[aria-label="Select dependency Backlog intake to Review signoff, Start to start, Lag 2h"]',
+    );
+    expect(dependencyHitbox).not.toBeNull();
+
+    dependencyHitbox!.dispatchEvent(
+      new MouseEvent("click", { bubbles: true }),
+    );
+    await settle();
+
+    const dependencyTypeField = findField<HTMLSelectElement>(
+      target,
+      "Type",
+      "select",
+    );
+    const dependencyLagField = findField<HTMLInputElement>(
+      target,
+      "Lag minutes",
+      "input",
+    );
+    const selectionAudit = target.querySelector<HTMLElement>(".selection-audit");
+
+    expect(dependencyTypeField.value).toBe("start_to_start");
+    expect(dependencyLagField.value).toBe("120");
+    expect(selectionAudit?.textContent).toContain(
+      "Backlog intake -> Review signoff",
+    );
+    expect(selectionAudit?.textContent).toContain("Start to start");
+    expect(selectionAudit?.textContent).toContain("Lag 2h");
+
+    const selectedRow = Array.from(target.querySelectorAll(".task-row.selected")).find(
+      (row) => row.textContent?.includes("Backlog intake -> Review signoff"),
+    );
+    expect(selectedRow?.textContent).toContain("Selected");
+  });
+
+  it("preserves selected dependency endpoints when gantt filters hide one side of the link", async () => {
+    const { target } = await renderWithScenario();
+
+    findButton(target, "Gantt").click();
+    await settle();
+
+    const dependencyHitbox = target.querySelector<SVGPathElement>(
+      '[aria-label="Select dependency Backlog intake to Review signoff, Start to start, Lag 2h"]',
+    );
+    expect(dependencyHitbox).not.toBeNull();
+
+    dependencyHitbox!.dispatchEvent(
+      new MouseEvent("click", { bubbles: true }),
+    );
+    await settle();
+
+    const statusFilter = findField<HTMLSelectElement>(
+      target,
+      "Status filter",
+      "select",
+    );
+    statusFilter.value = "backlog";
+    statusFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+
+    const predecessorField = findField<HTMLSelectElement>(
+      target,
+      "Predecessor",
+      "select",
+    );
+    const successorField = findField<HTMLSelectElement>(
+      target,
+      "Successor",
+      "select",
+    );
+    const selectionAudit = target.querySelector<HTMLElement>(".selection-audit");
+
+    expect(predecessorField.value).toBe("backlog-1");
+    expect(successorField.value).toBe("todo-1");
+    expect(
+      Array.from(successorField.options).some(
+        (option) => option.value === "todo-1" && option.textContent === "Review signoff",
+      ),
+    ).toBe(true);
+    expect(selectionAudit?.textContent).toContain(
+      "Backlog intake -> Review signoff",
+    );
+  });
+});

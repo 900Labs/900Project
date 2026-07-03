@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   buildBoardColumns,
   buildVisibleTaskTree,
+  planTaskPointerDrop,
   planTaskMove,
+  type TaskBoardDropTarget,
   type TaskFilters
 } from "./task-board";
 import type { TaskSummary, TaskTreeNode } from "./types";
@@ -145,5 +147,56 @@ describe("planTaskMove", () => {
 
     expect(planTaskMove(tasks, "done-1", "right")).toEqual([]);
     expect(planTaskMove(tasks, "done-1", "down")).toEqual([]);
+  });
+});
+
+describe("planTaskPointerDrop", () => {
+  it("appends to the full target lane instead of using only visible filtered tasks", () => {
+    const tasks = [
+      makeTask({ id: "todo-visible", status: "todo", position: 1000, assignee_id: "alice" }),
+      makeTask({ id: "todo-hidden", status: "todo", position: 2000, assignee_id: "bob" }),
+      makeTask({ id: "backlog-1", status: "backlog", position: 3000, assignee_id: "alice" })
+    ];
+
+    const target: TaskBoardDropTarget = { kind: "lane", status: "todo" };
+
+    expect(planTaskPointerDrop(tasks, "backlog-1", target)).toEqual([
+      { id: "backlog-1", status: "todo", position: 3000 }
+    ]);
+  });
+
+  it("uses full-order task anchors so hidden tasks keep their relative order", () => {
+    const tasks = [
+      makeTask({ id: "todo-a", status: "todo", position: 1000 }),
+      makeTask({ id: "todo-hidden", status: "todo", position: 2000, assignee_id: "bob" }),
+      makeTask({ id: "todo-b", status: "todo", position: 3000 }),
+      makeTask({ id: "backlog-1", status: "backlog", position: 4000 })
+    ];
+
+    const target: TaskBoardDropTarget = {
+      kind: "task",
+      taskId: "todo-b",
+      placement: "before"
+    };
+
+    expect(planTaskPointerDrop(tasks, "backlog-1", target)).toEqual([
+      { id: "backlog-1", status: "todo", position: 3000 },
+      { id: "todo-b", status: "todo", position: 4000 }
+    ]);
+  });
+
+  it("returns no patches when dropping onto the same task anchor", () => {
+    const tasks = [
+      makeTask({ id: "todo-1", status: "todo", position: 1000 }),
+      makeTask({ id: "todo-2", status: "todo", position: 2000 })
+    ];
+
+    const target: TaskBoardDropTarget = {
+      kind: "task",
+      taskId: "todo-2",
+      placement: "after"
+    };
+
+    expect(planTaskPointerDrop(tasks, "todo-2", target)).toEqual([]);
   });
 });

@@ -4,7 +4,7 @@ The v1.1 product scope is already broad. Additional scope should now tighten rev
 
 For execution order, sprint gates, and maintainer handoff rules, see [Post-v1.1 execution plan](post-v1.1-execution-plan.md). For execution-ready deliverables by sprint, see the [Post-v1.1 implementation map](post-v1.1-implementation-map.md).
 
-Current status: Sprint 63 is complete. Sprint 64 is the active budget-actuals and expense-tracking slice. Remaining ordered continuation after Sprint 64: Sprint 65 through Sprint 66.
+Current status: Sprint 64 is complete. Sprint 65 is the active pointer drag/drop and dependency-visuals slice. Remaining ordered continuation after Sprint 65: Sprint 66.
 
 ## Guardrails
 
@@ -204,9 +204,9 @@ These scopes stay intentionally narrower than the product-build sprints that cam
 - Keep the output evidence-first and local-first. This is a stewardship contract for long-lived offline workspaces, not a cloud backup feature.
 - Target use case: community maintainers can give durable operational guidance for long-lived workspaces without inventing policy ad hoc.
 
-## Active Sprint 64 And Ordered Additional Scope Lane
+## Active Sprint 65 And Ordered Additional Scope Lane
 
-Sprint 64 is now the active post-polish budget-actuals and expense-tracking slice. Remaining ordered continuation after Sprint 64: Sprint 65 through Sprint 66.
+Sprint 65 is now the active post-polish pointer drag/drop and dependency-visuals slice. Remaining ordered continuation after Sprint 65: Sprint 66.
 
 ### Sprint 60: Post-Polish Lane Reset And Additional-Scope Planning
 
@@ -239,13 +239,15 @@ Sprint 64 is now the active post-polish budget-actuals and expense-tracking slic
 - Keep monetary math integer-exact and portable through export/import, CSV, and PDF handoff surfaces.
 - Target use case: NGOs and contractors can compare planned versus actual spend without leaving the offline workspace.
 - Carry-forward rule: land actual-versus-plan outputs on the existing report snapshot, CSV sections, and bundle-transfer surfaces created by Sprint 63 rather than creating a second reporting path.
-- This slice is the current entry point for the remaining lane. Sprint 65 and Sprint 66 should build on the same portable budget-actual payload instead of reopening budget data semantics.
+- This slice is the completed entry point for the remaining lane. Sprint 65 and Sprint 66 should build on the same portable budget-actual payload instead of reopening budget data semantics.
 
 ### Sprint 65: Pointer Drag/Drop And Dependency Visuals
 
 - Add optional pointer drag/drop for Kanban on top of the current keyboard-first workflow and improve dependency visuals in the Gantt surface without changing the underlying task and dependency contracts.
 - Keep accessible keyboard flows as the baseline. Pointer ergonomics should layer on top of the reviewed ordering and dependency model, not replace it.
 - Target use case: teams get faster direct-manipulation planning while keeping the deterministic backend history model intact.
+- Execution checkpoint: keep pointer drag unavailable whenever search or board filters would hide project tasks from persisted ordering decisions.
+- Execution checkpoint: derive richer Gantt dependency cues from the existing dependency type, lag, and critical-path facts instead of adding a second authoring or persistence contract.
 - Carry-forward rule: reuse the existing ordering, dependency, and `change_log` contracts after Sprint 64 stabilizes the remaining reporting surfaces; do not add pointer-only mutations or a second task-move API.
 
 ### Sprint 66: Print-Ready PDF Layout System

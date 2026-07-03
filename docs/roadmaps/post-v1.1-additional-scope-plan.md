@@ -18,8 +18,8 @@ This plan turns the remaining extension lane after Sprint 43 into an execution-r
 - Sprint 61 is complete.
 - Sprint 62 is complete.
 - Sprint 63 is complete.
-- Sprint 64 is the active continuation slice.
-- Remaining ordered continuation after Sprint 64: Sprint 65 through Sprint 66.
+- Sprint 65 is the active continuation slice.
+- Remaining ordered continuation after Sprint 65: Sprint 66.
 
 ## Entry Assumptions
 
@@ -213,7 +213,7 @@ These sprints stay downstream of the issue-kit lane and should reuse the repo-ow
 
 ## Post-Sprint-59 Additional Scope Lane
 
-Sprint 50 through Sprint 59 now form the proven continuation baseline. Sprint 60 is complete as the first additional-scope slice after that lane, Sprint 61 is complete as the maintainer frontend-coverage slice, Sprint 62 is complete as the macOS release-variant slice, Sprint 63 is complete as the portable schedule slice, Sprint 64 is the active continuation slice, and the ordered continuation now runs through Sprint 66.
+Sprint 50 through Sprint 59 now form the proven continuation baseline. Sprint 60 is complete as the first additional-scope slice after that lane, Sprint 61 is complete as the maintainer frontend-coverage slice, Sprint 62 is complete as the macOS release-variant slice, Sprint 63 is complete as the portable schedule slice, Sprint 64 is complete as the budget-actual slice, Sprint 65 is the active continuation slice, and the ordered continuation now runs through Sprint 66.
 
 ### Wave E: Lane Reset And Maintainer-Surface Coverage
 
@@ -327,12 +327,17 @@ Rationale:
   - optional pointer drag/drop for Kanban on top of the current keyboard flow
   - richer dependency rendering and direct-manipulation cues in the Gantt surface
   - focused regression and accessibility notes
+  - App-level regression coverage for window pointer lifecycle and SVG dependency selection
 - Required inputs:
   - Sprint 3 ordering model
   - Sprint 8 dependency authoring and interactive Gantt contract
   - Sprint 39 accessibility baseline
 - Review gate:
   - pointer ergonomics do not replace the existing accessible baseline or create a second backend mutation model
+- Execution checkpoint:
+  - if board filters or search hide project tasks, the shell should disable pointer drag rather than pretending a partial visible subset is safe to persist as global order
+- Execution checkpoint:
+  - Gantt dependency visuals should derive from existing dependency type, lag, and critical-path facts so Sprint 66 can print the same semantics without a second visual-only data model
 - Carry-forward requirement:
   - keep board and Gantt presentation layered on the same ordering, dependency, and history contracts that Sprint 66 will later print from Rust-owned layouts
 
@@ -346,6 +351,7 @@ Rationale:
   - Sprint 5 Rust PDF exporter
   - current report and export surfaces
   - Sprint 59 review-dossier and Sprint 50 witness-pack evidence expectations for PDF handoff
+  - Sprint 65 App-level board and dependency regression coverage
 - Review gate:
   - PDF output becomes materially closer to the original print-ready goal without introducing WebView printing or network dependence
 - Carry-forward requirement:

@@ -23,6 +23,7 @@ The helper module in `src/lib/task-board.ts` derives the view state that both li
 - visible hierarchy rows
 - board columns in the canonical status order
 - persisted move plans for lane and status transitions
+- pointer-drop plans that still compute from the full project task order
 
 ## Persisted Ordering
 
@@ -40,7 +41,10 @@ This keeps the IPC boundary stable while the product is still young, and it pres
 - The default status order is `backlog -> todo -> in_progress -> review -> done`.
 - Moving left or right changes `status` and recalculates project ordering.
 - Moving up or down reorders tasks within the current lane while preserving the relative order of other lanes.
-- Board controls are button-driven and keyboard reachable. Full pointer drag/drop remains future work.
+- Board controls remain button-driven and keyboard reachable.
+- Pointer drag/drop is now available from explicit card handles and still persists through the same `task_update` replay path.
+- The pointer lifecycle is intentionally handle-scoped, touch-safe, and cancel-safe so interrupted gestures clear drag state instead of persisting partial moves.
+- When search or board filters would hide project tasks, pointer drag is intentionally disabled so global persisted order is never recomputed from a partial visible subset.
 
 ## Hierarchy Rules
 
@@ -53,5 +57,4 @@ This keeps the IPC boundary stable while the product is still young, and it pres
 
 - There is no bulk reorder IPC endpoint yet, so complex moves replay multiple updates.
 - The list view is not virtualized yet.
-- Kanban does not yet use pointer drag/drop.
 - Position ordering is project-scoped rather than parent-scoped, which is acceptable for the current slice but should be revisited before large-scale reordering and sync merge work.
