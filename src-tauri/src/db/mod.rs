@@ -38,7 +38,8 @@ use crate::{
         TaskRecord, TaskSearchRequest, TaskSummary, TaskTreeNode, TaskUpdateRequest,
         TeamMemberCreateRequest, TeamMemberRecord, TeamMemberSummary, TimeEntryRecord,
         TimeEntrySummary, TimerStartRequest, TimerStateSummary, TimerStopRequest,
-        UtilizationSummary, VelocityBucket, WorkspaceBackupRequest,
+        UtilizationSummary, VelocityBucket, WorkspaceBackupRequest, WorkspaceIntegrityAuditReport,
+        WorkspaceIntegrityFinding, WorkspaceIntegrityFindingEvidence,
     },
 };
 
@@ -1525,6 +1526,10 @@ impl WorkspaceDatabase {
     }
 
     pub fn prune_orphan_attachment_blobs(&self) -> Result<(), AppError> {
+        self.prune_orphan_attachment_blobs_with_count().map(|_| ())
+    }
+
+    pub fn prune_orphan_attachment_blobs_with_count(&self) -> Result<usize, AppError> {
         let connection = self.open_read_connection()?;
         let mut statement = connection.prepare(
             "SELECT DISTINCT sha256
@@ -1536,9 +1541,10 @@ impl WorkspaceDatabase {
 
         let blobs_root = attachment_storage_root(&self.path).join("blobs");
         if !blobs_root.exists() {
-            return Ok(());
+            return Ok(0);
         }
 
+        let mut removed_count = 0usize;
         for prefix_entry in fs::read_dir(&blobs_root)? {
             let prefix_entry = prefix_entry?;
             let prefix_path = prefix_entry.path();
@@ -1556,7 +1562,9 @@ impl WorkspaceDatabase {
                 let sha256 = blob_entry.file_name().to_string_lossy().to_string();
                 if !live_hashes.contains(&sha256) {
                     match fs::remove_file(&blob_path) {
-                        Ok(()) => {}
+                        Ok(()) => {
+                            removed_count += 1;
+                        }
                         Err(error) if error.kind() == ErrorKind::NotFound => {}
                         Err(error) => return Err(error.into()),
                     }
@@ -1567,7 +1575,7 @@ impl WorkspaceDatabase {
         }
 
         remove_empty_dir_if_exists(&blobs_root)?;
-        Ok(())
+        Ok(removed_count)
     }
 
     pub fn project_dashboard(&self, project_id: &str) -> Result<ProjectDashboard, AppError> {
@@ -2593,6 +2601,30 @@ impl WorkspaceDatabase {
         Ok(ExportArtifact {
             path: output_path.display().to_string(),
             bytes_written: fs::metadata(&output_path)?.len() as usize,
+        })
+    }
+
+    pub fn workspace_integrity_audit(&self) -> Result<WorkspaceIntegrityAuditReport, AppError> {
+        let connection = self.open_read_connection()?;
+        let mut findings = Vec::new();
+        collect_task_workspace_reference_findings(&connection, &mut findings)?;
+        collect_task_hierarchy_cycle_findings(&connection, &mut findings)?;
+        collect_dependency_workspace_reference_findings(&connection, &mut findings)?;
+        collect_dependency_cycle_findings(&connection, &mut findings)?;
+        collect_attachment_workspace_reference_findings(&connection, &mut findings)?;
+        collect_attachment_blob_findings(&connection, &self.path, &mut findings)?;
+        collect_time_entry_workspace_reference_findings(&connection, &mut findings)?;
+        collect_timer_workspace_reference_findings(&connection, &mut findings)?;
+        findings.sort_by(|left, right| left.code.cmp(&right.code));
+
+        Ok(WorkspaceIntegrityAuditReport {
+            format_version: 1,
+            generated_at: now_ms(),
+            healthy: findings.is_empty(),
+            total_findings: findings.len(),
+            blocking_finding_count: findings.iter().filter(|finding| finding.blocking).count(),
+            repairable_finding_count: findings.iter().filter(|finding| finding.repairable).count(),
+            findings,
         })
     }
 
@@ -8490,6 +8522,608 @@ fn business_day_count(start: NaiveDate, end: NaiveDate) -> i64 {
     count
 }
 
+fn integrity_evidence(
+    subject_type: &str,
+    subject_id: impl Into<String>,
+    detail: impl Into<String>,
+) -> WorkspaceIntegrityFindingEvidence {
+    WorkspaceIntegrityFindingEvidence {
+        subject_type: subject_type.into(),
+        subject_id: subject_id.into(),
+        detail: detail.into(),
+    }
+}
+
+fn push_integrity_finding(
+    findings: &mut Vec<WorkspaceIntegrityFinding>,
+    code: &str,
+    level: &str,
+    blocking: bool,
+    repair_action: Option<&str>,
+    message: &str,
+    evidence: Vec<WorkspaceIntegrityFindingEvidence>,
+) {
+    if evidence.is_empty() {
+        return;
+    }
+
+    findings.push(WorkspaceIntegrityFinding {
+        code: code.into(),
+        level: level.into(),
+        blocking,
+        repairable: repair_action.is_some(),
+        repair_action: repair_action.map(str::to_string),
+        message: message.into(),
+        evidence,
+    });
+}
+
+fn collect_task_workspace_reference_findings(
+    connection: &Connection,
+    findings: &mut Vec<WorkspaceIntegrityFinding>,
+) -> Result<(), AppError> {
+    let mut project_statement = connection.prepare(
+        "SELECT t.id, t.project_id
+         FROM tasks t
+         LEFT JOIN projects p ON p.id = t.project_id AND p.deleted_at IS NULL
+         WHERE t.deleted_at IS NULL
+           AND p.id IS NULL
+         ORDER BY t.id ASC",
+    )?;
+    let deleted_project = project_statement.query_map([], |row| {
+        let task_id = row.get::<_, String>(0)?;
+        let project_id = row.get::<_, String>(1)?;
+        Ok(integrity_evidence(
+            "task",
+            task_id,
+            format!("live task references missing or deleted project {project_id}"),
+        ))
+    })?;
+    push_integrity_finding(
+        findings,
+        "task_project_missing_or_deleted",
+        "error",
+        true,
+        None,
+        "Live tasks reference a missing or deleted project.",
+        deleted_project.collect::<Result<Vec<_>, _>>()?,
+    );
+
+    let mut parent_statement = connection.prepare(
+        "SELECT child.id, child.parent_id
+         FROM tasks child
+         LEFT JOIN tasks parent ON parent.id = child.parent_id AND parent.deleted_at IS NULL
+         WHERE child.deleted_at IS NULL
+           AND child.parent_id IS NOT NULL
+           AND parent.id IS NULL
+         ORDER BY child.id ASC",
+    )?;
+    let missing_parent = parent_statement.query_map([], |row| {
+        let task_id = row.get::<_, String>(0)?;
+        let parent_id = row.get::<_, String>(1)?;
+        Ok(integrity_evidence(
+            "task",
+            task_id,
+            format!("parent task {parent_id} is missing or deleted"),
+        ))
+    })?;
+    push_integrity_finding(
+        findings,
+        "task_parent_missing_or_deleted",
+        "error",
+        true,
+        None,
+        "Live tasks reference a missing or deleted parent task.",
+        missing_parent.collect::<Result<Vec<_>, _>>()?,
+    );
+
+    let mut parent_project_statement = connection.prepare(
+        "SELECT child.id, child.project_id, parent.id, parent.project_id
+         FROM tasks child
+         INNER JOIN tasks parent ON parent.id = child.parent_id AND parent.deleted_at IS NULL
+         WHERE child.deleted_at IS NULL
+           AND child.parent_id IS NOT NULL
+           AND child.project_id != parent.project_id
+         ORDER BY child.id ASC",
+    )?;
+    let cross_project_parent = parent_project_statement.query_map([], |row| {
+        let task_id = row.get::<_, String>(0)?;
+        let child_project_id = row.get::<_, String>(1)?;
+        let parent_id = row.get::<_, String>(2)?;
+        let parent_project_id = row.get::<_, String>(3)?;
+        Ok(integrity_evidence(
+            "task",
+            task_id,
+            format!(
+                "task project {child_project_id} points at parent task {parent_id} in project {parent_project_id}"
+            ),
+        ))
+    })?;
+    push_integrity_finding(
+        findings,
+        "task_parent_cross_project",
+        "error",
+        true,
+        None,
+        "Live tasks point at parent tasks in another project.",
+        cross_project_parent.collect::<Result<Vec<_>, _>>()?,
+    );
+
+    Ok(())
+}
+
+fn collect_task_hierarchy_cycle_findings(
+    connection: &Connection,
+    findings: &mut Vec<WorkspaceIntegrityFinding>,
+) -> Result<(), AppError> {
+    let mut project_statement = connection.prepare(
+        "SELECT DISTINCT project_id
+         FROM tasks
+         WHERE deleted_at IS NULL
+         ORDER BY project_id ASC",
+    )?;
+    let project_rows = project_statement.query_map([], |row| row.get::<_, String>(0))?;
+    let mut evidence = Vec::new();
+    for project_id in project_rows.collect::<Result<Vec<_>, _>>()? {
+        if validate_task_parent_graph(connection, &project_id).is_err() {
+            evidence.push(integrity_evidence(
+                "project",
+                project_id,
+                "live task hierarchy contains a cycle",
+            ));
+        }
+    }
+    push_integrity_finding(
+        findings,
+        "task_hierarchy_cycle",
+        "error",
+        true,
+        None,
+        "One or more project task trees contain a cycle.",
+        evidence,
+    );
+    Ok(())
+}
+
+fn collect_dependency_workspace_reference_findings(
+    connection: &Connection,
+    findings: &mut Vec<WorkspaceIntegrityFinding>,
+) -> Result<(), AppError> {
+    let mut missing_statement = connection.prepare(
+        "SELECT td.id, td.predecessor_id, td.successor_id
+         FROM task_dependencies td
+         LEFT JOIN tasks predecessor ON predecessor.id = td.predecessor_id AND predecessor.deleted_at IS NULL
+         LEFT JOIN tasks successor ON successor.id = td.successor_id AND successor.deleted_at IS NULL
+         WHERE td.deleted_at IS NULL
+           AND (predecessor.id IS NULL OR successor.id IS NULL)
+         ORDER BY td.id ASC",
+    )?;
+    let missing_dependency = missing_statement.query_map([], |row| {
+        let dependency_id = row.get::<_, String>(0)?;
+        let predecessor_id = row.get::<_, String>(1)?;
+        let successor_id = row.get::<_, String>(2)?;
+        Ok(integrity_evidence(
+            "task_dependency",
+            dependency_id,
+            format!(
+                "dependency references missing or deleted task(s): predecessor {predecessor_id}, successor {successor_id}"
+            ),
+        ))
+    })?;
+    push_integrity_finding(
+        findings,
+        "task_dependency_missing_or_deleted",
+        "error",
+        true,
+        None,
+        "Live task dependencies reference a missing or deleted task.",
+        missing_dependency.collect::<Result<Vec<_>, _>>()?,
+    );
+
+    let mut project_statement = connection.prepare(
+        "SELECT td.id, td.predecessor_id, predecessor.project_id, td.successor_id, successor.project_id
+         FROM task_dependencies td
+         INNER JOIN tasks predecessor ON predecessor.id = td.predecessor_id AND predecessor.deleted_at IS NULL
+         INNER JOIN tasks successor ON successor.id = td.successor_id AND successor.deleted_at IS NULL
+         WHERE td.deleted_at IS NULL
+           AND predecessor.project_id != successor.project_id
+         ORDER BY td.id ASC",
+    )?;
+    let cross_project_dependency = project_statement.query_map([], |row| {
+        let dependency_id = row.get::<_, String>(0)?;
+        let predecessor_id = row.get::<_, String>(1)?;
+        let predecessor_project = row.get::<_, String>(2)?;
+        let successor_id = row.get::<_, String>(3)?;
+        let successor_project = row.get::<_, String>(4)?;
+        Ok(integrity_evidence(
+            "task_dependency",
+            dependency_id,
+            format!(
+                "dependency links predecessor {predecessor_id} in project {predecessor_project} to successor {successor_id} in project {successor_project}"
+            ),
+        ))
+    })?;
+    push_integrity_finding(
+        findings,
+        "task_dependency_cross_project",
+        "error",
+        true,
+        None,
+        "Live task dependencies span more than one project.",
+        cross_project_dependency.collect::<Result<Vec<_>, _>>()?,
+    );
+
+    Ok(())
+}
+
+fn collect_dependency_cycle_findings(
+    connection: &Connection,
+    findings: &mut Vec<WorkspaceIntegrityFinding>,
+) -> Result<(), AppError> {
+    let mut project_statement = connection.prepare(
+        "SELECT DISTINCT predecessor.project_id
+         FROM task_dependencies td
+         INNER JOIN tasks predecessor ON predecessor.id = td.predecessor_id AND predecessor.deleted_at IS NULL
+         WHERE td.deleted_at IS NULL
+         ORDER BY predecessor.project_id ASC",
+    )?;
+    let project_rows = project_statement.query_map([], |row| row.get::<_, String>(0))?;
+    let mut evidence = Vec::new();
+    for project_id in project_rows.collect::<Result<Vec<_>, _>>()? {
+        if validate_task_dependency_graph(connection, &project_id).is_err() {
+            evidence.push(integrity_evidence(
+                "project",
+                project_id,
+                "live task dependency graph contains a cycle",
+            ));
+        }
+    }
+    push_integrity_finding(
+        findings,
+        "task_dependency_cycle",
+        "error",
+        true,
+        None,
+        "One or more project dependency graphs contain a cycle.",
+        evidence,
+    );
+    Ok(())
+}
+
+fn collect_attachment_workspace_reference_findings(
+    connection: &Connection,
+    findings: &mut Vec<WorkspaceIntegrityFinding>,
+) -> Result<(), AppError> {
+    let mut project_statement = connection.prepare(
+        "SELECT a.id, a.project_id
+         FROM attachments a
+         LEFT JOIN projects p ON p.id = a.project_id AND p.deleted_at IS NULL
+         WHERE a.deleted_at IS NULL
+           AND p.id IS NULL
+         ORDER BY a.id ASC",
+    )?;
+    let deleted_project = project_statement.query_map([], |row| {
+        let attachment_id = row.get::<_, String>(0)?;
+        let project_id = row.get::<_, String>(1)?;
+        Ok(integrity_evidence(
+            "attachment",
+            attachment_id,
+            format!("live attachment references missing or deleted project {project_id}"),
+        ))
+    })?;
+    push_integrity_finding(
+        findings,
+        "attachment_project_missing_or_deleted",
+        "error",
+        true,
+        None,
+        "Live attachments reference a missing or deleted project.",
+        deleted_project.collect::<Result<Vec<_>, _>>()?,
+    );
+
+    let mut task_statement = connection.prepare(
+        "SELECT a.id, a.task_id
+         FROM attachments a
+         LEFT JOIN tasks t ON t.id = a.task_id AND t.deleted_at IS NULL
+         WHERE a.deleted_at IS NULL
+           AND a.task_id IS NOT NULL
+           AND t.id IS NULL
+         ORDER BY a.id ASC",
+    )?;
+    let missing_task = task_statement.query_map([], |row| {
+        let attachment_id = row.get::<_, String>(0)?;
+        let task_id = row.get::<_, String>(1)?;
+        Ok(integrity_evidence(
+            "attachment",
+            attachment_id,
+            format!("attachment references missing or deleted task {task_id}"),
+        ))
+    })?;
+    push_integrity_finding(
+        findings,
+        "attachment_task_missing_or_deleted",
+        "error",
+        true,
+        None,
+        "Live attachments reference a missing or deleted task.",
+        missing_task.collect::<Result<Vec<_>, _>>()?,
+    );
+
+    let mut task_project_statement = connection.prepare(
+        "SELECT a.id, a.project_id, a.task_id, t.project_id
+         FROM attachments a
+         INNER JOIN tasks t ON t.id = a.task_id AND t.deleted_at IS NULL
+         WHERE a.deleted_at IS NULL
+           AND a.task_id IS NOT NULL
+           AND a.project_id != t.project_id
+         ORDER BY a.id ASC",
+    )?;
+    let cross_project_task = task_project_statement.query_map([], |row| {
+        let attachment_id = row.get::<_, String>(0)?;
+        let attachment_project_id = row.get::<_, String>(1)?;
+        let task_id = row.get::<_, String>(2)?;
+        let task_project_id = row.get::<_, String>(3)?;
+        Ok(integrity_evidence(
+            "attachment",
+            attachment_id,
+            format!(
+                "attachment project {attachment_project_id} does not match task {task_id} project {task_project_id}"
+            ),
+        ))
+    })?;
+    push_integrity_finding(
+        findings,
+        "attachment_task_cross_project",
+        "error",
+        true,
+        None,
+        "Live attachments point at tasks in another project.",
+        cross_project_task.collect::<Result<Vec<_>, _>>()?,
+    );
+
+    Ok(())
+}
+
+fn collect_attachment_blob_findings(
+    connection: &Connection,
+    workspace_path: &Path,
+    findings: &mut Vec<WorkspaceIntegrityFinding>,
+) -> Result<(), AppError> {
+    let mut statement = connection.prepare(
+        "SELECT id, file_name, sha256
+         FROM attachments
+         WHERE deleted_at IS NULL
+         ORDER BY id ASC",
+    )?;
+    let rows = statement.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?,
+        ))
+    })?;
+
+    let attachment_root = attachment_storage_root(workspace_path);
+    let mut missing_blob_evidence = Vec::new();
+    let mut checksum_mismatch_evidence = Vec::new();
+    let mut live_hashes = HashSet::new();
+
+    for row in rows.collect::<Result<Vec<_>, _>>()? {
+        let (attachment_id, file_name, sha256) = row;
+        live_hashes.insert(sha256.clone());
+        let blob_path = attachment_blob_path(&attachment_root, &sha256);
+        match fs::read(&blob_path) {
+            Ok(bytes) => {
+                if sha256_hex(&bytes) != sha256 {
+                    checksum_mismatch_evidence.push(integrity_evidence(
+                        "attachment",
+                        attachment_id,
+                        format!("blob checksum mismatch for {file_name} ({sha256})"),
+                    ));
+                }
+            }
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                missing_blob_evidence.push(integrity_evidence(
+                    "attachment",
+                    attachment_id,
+                    format!("blob {sha256} is missing from the workspace attachment store"),
+                ));
+            }
+            Err(error) => {
+                missing_blob_evidence.push(integrity_evidence(
+                    "attachment",
+                    attachment_id,
+                    format!("blob {sha256} could not be read: {error}"),
+                ));
+            }
+        }
+    }
+
+    push_integrity_finding(
+        findings,
+        "attachment_blob_missing",
+        "error",
+        true,
+        None,
+        "Live attachments reference blobs that are missing from the workspace attachment store.",
+        missing_blob_evidence,
+    );
+    push_integrity_finding(
+        findings,
+        "attachment_blob_checksum_mismatch",
+        "error",
+        true,
+        None,
+        "Live attachments reference blobs whose bytes no longer match the recorded SHA-256.",
+        checksum_mismatch_evidence,
+    );
+
+    let blobs_root = attachment_root.join("blobs");
+    let mut orphaned_blob_evidence = Vec::new();
+    if blobs_root.exists() {
+        for prefix_entry in fs::read_dir(&blobs_root)? {
+            let prefix_entry = prefix_entry?;
+            let prefix_path = prefix_entry.path();
+            if !prefix_path.is_dir() {
+                continue;
+            }
+
+            for blob_entry in fs::read_dir(&prefix_path)? {
+                let blob_entry = blob_entry?;
+                let blob_path = blob_entry.path();
+                if !blob_path.is_file() {
+                    continue;
+                }
+
+                let sha256 = blob_entry.file_name().to_string_lossy().to_string();
+                if !live_hashes.contains(&sha256) {
+                    orphaned_blob_evidence.push(integrity_evidence(
+                        "attachment_blob",
+                        sha256.clone(),
+                        "blob exists in the workspace store but no live attachment references it",
+                    ));
+                }
+            }
+        }
+    }
+
+    push_integrity_finding(
+        findings,
+        "orphaned_attachment_blob",
+        "warning",
+        false,
+        Some("prune_orphan_attachment_blobs"),
+        "The workspace attachment store contains blobs with no live attachment rows.",
+        orphaned_blob_evidence,
+    );
+
+    Ok(())
+}
+
+fn collect_time_entry_workspace_reference_findings(
+    connection: &Connection,
+    findings: &mut Vec<WorkspaceIntegrityFinding>,
+) -> Result<(), AppError> {
+    let mut task_statement = connection.prepare(
+        "SELECT te.id, te.task_id
+         FROM time_entries te
+         LEFT JOIN tasks t ON t.id = te.task_id AND t.deleted_at IS NULL
+         WHERE te.deleted_at IS NULL
+           AND t.id IS NULL
+         ORDER BY te.id ASC",
+    )?;
+    let missing_task = task_statement.query_map([], |row| {
+        let time_entry_id = row.get::<_, String>(0)?;
+        let task_id = row.get::<_, String>(1)?;
+        Ok(integrity_evidence(
+            "time_entry",
+            time_entry_id,
+            format!("time entry references missing or deleted task {task_id}"),
+        ))
+    })?;
+    push_integrity_finding(
+        findings,
+        "time_entry_task_missing_or_deleted",
+        "error",
+        true,
+        None,
+        "Live time entries reference a missing or deleted task.",
+        missing_task.collect::<Result<Vec<_>, _>>()?,
+    );
+
+    let mut project_statement = connection.prepare(
+        "SELECT te.id, te.task_id, t.project_id
+         FROM time_entries te
+         INNER JOIN tasks t ON t.id = te.task_id AND t.deleted_at IS NULL
+         LEFT JOIN projects p ON p.id = t.project_id AND p.deleted_at IS NULL
+         WHERE te.deleted_at IS NULL
+           AND p.id IS NULL
+         ORDER BY te.id ASC",
+    )?;
+    let deleted_project = project_statement.query_map([], |row| {
+        let time_entry_id = row.get::<_, String>(0)?;
+        let task_id = row.get::<_, String>(1)?;
+        let project_id = row.get::<_, String>(2)?;
+        Ok(integrity_evidence(
+            "time_entry",
+            time_entry_id,
+            format!("time entry task {task_id} belongs to missing or deleted project {project_id}"),
+        ))
+    })?;
+    push_integrity_finding(
+        findings,
+        "time_entry_project_missing_or_deleted",
+        "error",
+        true,
+        None,
+        "Live time entries belong to a missing or deleted project.",
+        deleted_project.collect::<Result<Vec<_>, _>>()?,
+    );
+
+    Ok(())
+}
+
+fn collect_timer_workspace_reference_findings(
+    connection: &Connection,
+    findings: &mut Vec<WorkspaceIntegrityFinding>,
+) -> Result<(), AppError> {
+    let mut task_statement = connection.prepare(
+        "SELECT ts.id, ts.task_id
+         FROM timer_state ts
+         LEFT JOIN tasks t ON t.id = ts.task_id AND t.deleted_at IS NULL
+         WHERE t.id IS NULL
+         ORDER BY ts.id ASC",
+    )?;
+    let missing_task = task_statement.query_map([], |row| {
+        let timer_id = row.get::<_, String>(0)?;
+        let task_id = row.get::<_, String>(1)?;
+        Ok(integrity_evidence(
+            "timer_state",
+            timer_id,
+            format!("timer references missing or deleted task {task_id}"),
+        ))
+    })?;
+    push_integrity_finding(
+        findings,
+        "timer_state_task_missing_or_deleted",
+        "error",
+        true,
+        None,
+        "The active timer state references a missing or deleted task.",
+        missing_task.collect::<Result<Vec<_>, _>>()?,
+    );
+
+    let mut project_statement = connection.prepare(
+        "SELECT ts.id, ts.task_id, t.project_id
+         FROM timer_state ts
+         INNER JOIN tasks t ON t.id = ts.task_id AND t.deleted_at IS NULL
+         LEFT JOIN projects p ON p.id = t.project_id AND p.deleted_at IS NULL
+         WHERE p.id IS NULL
+         ORDER BY ts.id ASC",
+    )?;
+    let deleted_project = project_statement.query_map([], |row| {
+        let timer_id = row.get::<_, String>(0)?;
+        let task_id = row.get::<_, String>(1)?;
+        let project_id = row.get::<_, String>(2)?;
+        Ok(integrity_evidence(
+            "timer_state",
+            timer_id,
+            format!("timer task {task_id} belongs to missing or deleted project {project_id}"),
+        ))
+    })?;
+    push_integrity_finding(
+        findings,
+        "timer_state_project_missing_or_deleted",
+        "error",
+        true,
+        None,
+        "The active timer state belongs to a missing or deleted project.",
+        deleted_project.collect::<Result<Vec<_>, _>>()?,
+    );
+
+    Ok(())
+}
+
 fn apply_pragmas(connection: &Connection) -> Result<(), AppError> {
     connection.pragma_update(None, "foreign_keys", "ON")?;
     connection.pragma_update(None, "busy_timeout", 5000_i64)?;
@@ -11377,6 +12011,320 @@ mod tests {
         assert!(error
             .to_string()
             .contains("attachment hybrid resolution requires"));
+    }
+
+    #[test]
+    fn audits_healthy_workspace_as_clean() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("healthy.sqlite");
+        let database = WorkspaceDatabase::create(&workspace_path, false, None).expect("database");
+
+        let project = database
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Healthy workspace".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-a",
+            )
+            .expect("project");
+        let task = database
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Healthy task".into(),
+                    description: None,
+                    status: Some("todo".into()),
+                    priority: Some("medium".into()),
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-a",
+            )
+            .expect("task");
+        database
+            .start_timer(
+                TimerStartRequest {
+                    task_id: task.id,
+                    member_id: None,
+                },
+                "device-a",
+            )
+            .expect("start timer");
+        database
+            .stop_timer(
+                TimerStopRequest {
+                    description: Some("Healthy timing".into()),
+                },
+                "device-a",
+            )
+            .expect("stop timer");
+
+        let report = database
+            .workspace_integrity_audit()
+            .expect("integrity audit");
+
+        assert!(report.healthy);
+        assert_eq!(report.total_findings, 0);
+        assert!(report.findings.is_empty());
+    }
+
+    #[test]
+    fn audits_corrupt_workspace_and_repairs_orphaned_blobs() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("corrupt.sqlite");
+        let database = WorkspaceDatabase::create(&workspace_path, false, None).expect("database");
+
+        let project_a = database
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Project A".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-a",
+            )
+            .expect("project a");
+        let project_b = database
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Project B".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-a",
+            )
+            .expect("project b");
+
+        let task_a = database
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project_a.id.clone(),
+                    parent_id: None,
+                    title: "Attachment anchor".into(),
+                    description: None,
+                    status: Some("todo".into()),
+                    priority: Some("medium".into()),
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-a",
+            )
+            .expect("task a");
+        let task_b = database
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project_b.id.clone(),
+                    parent_id: None,
+                    title: "Other project task".into(),
+                    description: None,
+                    status: Some("todo".into()),
+                    priority: Some("medium".into()),
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-a",
+            )
+            .expect("task b");
+        let task_c = database
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project_a.id.clone(),
+                    parent_id: None,
+                    title: "Cycle source".into(),
+                    description: None,
+                    status: Some("todo".into()),
+                    priority: Some("medium".into()),
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-a",
+            )
+            .expect("task c");
+        let task_d = database
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project_a.id.clone(),
+                    parent_id: None,
+                    title: "Cycle target".into(),
+                    description: None,
+                    status: Some("todo".into()),
+                    priority: Some("medium".into()),
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-a",
+            )
+            .expect("task d");
+
+        let attachment_source = temp_dir.path().join("audit-attachment.txt");
+        fs::write(&attachment_source, "workspace integrity attachment")
+            .expect("write attachment source");
+        let attachment = database
+            .create_attachment(
+                AttachmentCreateRequest {
+                    project_id: project_a.id.clone(),
+                    task_id: Some(task_a.id.clone()),
+                    source_path: attachment_source.display().to_string(),
+                    file_name: Some("audit-attachment.txt".into()),
+                },
+                "device-a",
+            )
+            .expect("attachment");
+
+        let orphan_sha = "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef";
+        let orphan_blob_path = super::attachment_blob_path(
+            &super::attachment_storage_root(&workspace_path),
+            orphan_sha,
+        );
+        fs::create_dir_all(
+            orphan_blob_path
+                .parent()
+                .expect("orphan blob parent directory"),
+        )
+        .expect("create orphan blob directory");
+        fs::write(&orphan_blob_path, b"orphaned attachment blob").expect("write orphan blob");
+
+        fs::remove_file(&attachment.storage_path).expect("remove live attachment blob");
+
+        let now = super::now_ms();
+        let connection = database.writer.lock().expect("writer mutex");
+        connection
+            .execute(
+                "UPDATE tasks SET parent_id = ?1 WHERE id = ?2",
+                params![task_b.id, task_c.id],
+            )
+            .expect("cross-project parent");
+        connection
+            .execute(
+                "UPDATE tasks SET parent_id = ?1 WHERE id = ?1",
+                [task_d.id.as_str()],
+            )
+            .expect("self cycle");
+        connection
+            .execute(
+                "INSERT INTO task_dependencies (
+                    id, predecessor_id, successor_id, dependency_type, lag_minutes,
+                    device_id, version, deleted_at, created_by, updated_by
+                ) VALUES (?1, ?2, ?3, 'finish_to_start', 0, 'device-a', 1, NULL, NULL, NULL)",
+                params!["dep-cross-project", task_c.id, task_b.id],
+            )
+            .expect("cross-project dependency");
+        connection
+            .execute(
+                "INSERT INTO task_dependencies (
+                    id, predecessor_id, successor_id, dependency_type, lag_minutes,
+                    device_id, version, deleted_at, created_by, updated_by
+                ) VALUES (?1, ?2, ?3, 'finish_to_start', 0, 'device-a', 1, NULL, NULL, NULL)",
+                params!["dep-cycle-1", task_c.id, task_d.id],
+            )
+            .expect("cycle dependency 1");
+        connection
+            .execute(
+                "INSERT INTO task_dependencies (
+                    id, predecessor_id, successor_id, dependency_type, lag_minutes,
+                    device_id, version, deleted_at, created_by, updated_by
+                ) VALUES (?1, ?2, ?3, 'finish_to_start', 0, 'device-a', 1, NULL, NULL, NULL)",
+                params!["dep-cycle-2", task_d.id, task_c.id],
+            )
+            .expect("cycle dependency 2");
+        connection
+            .execute(
+                "INSERT INTO time_entries (
+                    id, task_id, member_id, started_at, ended_at, duration_ms, description,
+                    metadata, device_id, version, deleted_at, created_by, updated_by
+                ) VALUES (?1, ?2, NULL, ?3, ?4, ?5, ?6, '{}', 'device-a', 1, NULL, NULL, NULL)",
+                params![
+                    "time-entry-corrupt",
+                    task_a.id,
+                    now - 3_600_000_i64,
+                    now - 3_000_000_i64,
+                    600_000_i64,
+                    "Corrupt timing",
+                ],
+            )
+            .expect("time entry");
+        connection
+            .execute(
+                "INSERT INTO timer_state (
+                    id, task_id, member_id, state, started_at, paused_at, accumulated_ms
+                ) VALUES ('workspace-active', ?1, NULL, 'running', ?2, NULL, 0)",
+                params![task_a.id, now - 120_000_i64],
+            )
+            .expect("timer state");
+        connection
+            .execute(
+                "UPDATE tasks SET deleted_at = ?1 WHERE id = ?2",
+                params![now, task_a.id],
+            )
+            .expect("soft delete task a");
+        drop(connection);
+
+        let report = database
+            .workspace_integrity_audit()
+            .expect("integrity audit");
+        let codes = report
+            .findings
+            .iter()
+            .map(|finding| finding.code.as_str())
+            .collect::<Vec<_>>();
+
+        assert!(!report.healthy);
+        assert!(codes.contains(&"task_parent_cross_project"));
+        assert!(codes.contains(&"task_hierarchy_cycle"));
+        assert!(codes.contains(&"task_dependency_cross_project"));
+        assert!(codes.contains(&"task_dependency_cycle"));
+        assert!(codes.contains(&"attachment_task_missing_or_deleted"));
+        assert!(codes.contains(&"attachment_blob_missing"));
+        assert!(codes.contains(&"time_entry_task_missing_or_deleted"));
+        assert!(codes.contains(&"timer_state_task_missing_or_deleted"));
+        assert!(codes.contains(&"orphaned_attachment_blob"));
+        let repairable = report
+            .findings
+            .iter()
+            .find(|finding| finding.code == "orphaned_attachment_blob")
+            .expect("repairable orphan finding");
+        assert!(repairable.repairable);
+        assert_eq!(
+            repairable.repair_action.as_deref(),
+            Some("prune_orphan_attachment_blobs")
+        );
+
+        let repaired = database
+            .prune_orphan_attachment_blobs_with_count()
+            .expect("prune orphan blobs");
+        assert_eq!(repaired, 1);
+        assert!(!orphan_blob_path.exists());
+
+        let repaired_report = database
+            .workspace_integrity_audit()
+            .expect("integrity audit after repair");
+        assert!(!repaired_report
+            .findings
+            .iter()
+            .any(|finding| finding.code == "orphaned_attachment_blob"));
+        assert!(repaired_report
+            .findings
+            .iter()
+            .any(|finding| finding.code == "attachment_blob_missing"));
     }
 }
 

@@ -30,8 +30,9 @@ use crate::{
         TaskCreateRequest, TaskDependencyCreateRequest, TaskDependencySummary, TaskSearchRequest,
         TaskSummary, TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberSummary,
         TimeEntrySummary, TimerStartRequest, TimerStateSummary, TimerStopRequest,
-        UpdaterStatusSummary, WorkspaceBackupRequest, WorkspaceCreateRequest, WorkspaceOpenRequest,
-        WorkspaceStatus,
+        UpdaterStatusSummary, WorkspaceBackupRequest, WorkspaceCreateRequest,
+        WorkspaceIntegrityAuditReport, WorkspaceIntegrityRepairRequest,
+        WorkspaceIntegrityRepairResult, WorkspaceOpenRequest, WorkspaceStatus,
     },
     state::{AppState, WorkspaceContext},
     updater::summarize_available_update,
@@ -113,6 +114,34 @@ pub fn workspace_backup(
 ) -> Result<ExportArtifact, ErrorPayload> {
     state
         .with_workspace(|db| db.workspace_backup(request))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn workspace_integrity_audit(
+    state: State<'_, AppState>,
+) -> Result<WorkspaceIntegrityAuditReport, ErrorPayload> {
+    state
+        .with_workspace(|db| db.workspace_integrity_audit())
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn workspace_integrity_repair(
+    state: State<'_, AppState>,
+    request: WorkspaceIntegrityRepairRequest,
+) -> Result<WorkspaceIntegrityRepairResult, ErrorPayload> {
+    state
+        .with_workspace(|db| match request.action.as_str() {
+            "prune_orphan_attachment_blobs" => Ok(WorkspaceIntegrityRepairResult {
+                action: request.action.clone(),
+                repaired_count: db.prune_orphan_attachment_blobs_with_count()?,
+            }),
+            _ => Err(AppError::InvalidInput(format!(
+                "unsupported integrity repair action: {}",
+                request.action
+            ))),
+        })
         .map_err(ErrorPayload::from)
 }
 

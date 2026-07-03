@@ -593,6 +593,46 @@ pub struct ExportSupportBundleRequest {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct WorkspaceIntegrityAuditReport {
+    pub format_version: u32,
+    pub generated_at: i64,
+    pub healthy: bool,
+    pub total_findings: usize,
+    pub blocking_finding_count: usize,
+    pub repairable_finding_count: usize,
+    pub findings: Vec<WorkspaceIntegrityFinding>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct WorkspaceIntegrityFinding {
+    pub code: String,
+    pub level: String,
+    pub blocking: bool,
+    pub repairable: bool,
+    pub repair_action: Option<String>,
+    pub message: String,
+    pub evidence: Vec<WorkspaceIntegrityFindingEvidence>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct WorkspaceIntegrityFindingEvidence {
+    pub subject_type: String,
+    pub subject_id: String,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct WorkspaceIntegrityRepairRequest {
+    pub action: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct WorkspaceIntegrityRepairResult {
+    pub action: String,
+    pub repaired_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SupportBundleArtifact {
     pub format_version: u32,
     pub app: SupportBundleAppSummary,

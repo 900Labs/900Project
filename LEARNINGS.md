@@ -319,3 +319,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Missing or unparseable repo evidence should become explicit warning diagnostics in the bundle. Silent omission makes support artifacts look clean when they are actually incomplete.
 - Keep the support bundle separate from backup and `.900proj` semantics. It is a diagnostic export, not a portable data transfer artifact, and it should remain backend-owned and non-importable.
 - When GitHub Actions jobs fail before any steps run and `gh run view --log-failed` returns no logs, inspect the check-run annotations directly. GitHub may surface account-level billing or spending-limit blockers there even though the run log is empty.
+
+## Sprint 45 Workspace Integrity Audit and Repair Drill
+
+- Integrity audit is most useful when it reports grouped findings, not a raw SQL dump. Maintainers need stable codes, blocking versus repairable classification, and small evidence samples before they need every row.
+- Keep explicit repair power narrower than audit visibility. For Sprint 45, orphaned attachment blobs are deterministic to prune; task, dependency, timer, and live-row corruption are not.
+- Orphaned blob cleanup should be rechecked immediately by rerunning the same audit. A repair action without a same-surface verification path just turns invisible state changes into a new support problem.
