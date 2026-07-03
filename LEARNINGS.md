@@ -433,3 +433,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 
 - Maintainer-facing Svelte flows are easier to keep reviewable when path-derivation, validation, and formatting rules move into a small pure helper module first. Test the helper contract directly instead of trying to cover every transfer-panel branch through full-component integration.
 - Additional-scope roadmap wording must follow the surface that actually exists. If issue-kit or review-dossier handoff remains script-owned, do not describe a frontend-coverage sprint as if it added or validated new in-app UI for those flows.
+
+## Sprint 62 macOS Release Variant Expansion
+
+- Release-variant expansion is safer when `RELEASE_VARIANTS`, staged fixture generation, publish verification, and witness-pack expectations all derive from the same variant catalog. If one layer still hard-codes the old variant count, the regression usually shows up first in evidence-pack tests rather than the build helper itself.
+- `latest.json` generation must iterate every maintained updater signature pair, not assume one updater artifact per platform family. As soon as macOS has both Apple Silicon and Intel lanes, collapsing Darwin into a single pair silently drops one valid updater target.
+- When post-polish CI fails in a few seconds with empty step lists and the billing annotation, record the run ID and check-run IDs in the active sprint note before merging. That keeps the branch history truthful and avoids treating a runner-never-started failure as evidence of a repo regression.

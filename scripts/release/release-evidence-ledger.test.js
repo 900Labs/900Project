@@ -30,7 +30,7 @@ test("buildReleaseEvidenceLedger describes staged and published release evidence
       signUpdater: true
     });
 
-    assert.equal(ledger.verification_summary.variantCount, 4);
+    assert.equal(ledger.verification_summary.variantCount, 5);
     assert.equal(ledger.publish_evidence.latest_json?.workspace_relative_path.endsWith("latest.json"), true);
     assert.equal(ledger.rollback_scenarios.length, 3);
     assert.equal(ledger.variant_evidence[0].artifacts.length > 0, true);

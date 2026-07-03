@@ -4,7 +4,7 @@ The v1.1 product scope is already broad. Additional scope should now tighten rev
 
 For execution order, sprint gates, and maintainer handoff rules, see [Post-v1.1 execution plan](post-v1.1-execution-plan.md). For execution-ready deliverables by sprint, see the [Post-v1.1 implementation map](post-v1.1-implementation-map.md).
 
-Current status: Sprint 60 is complete. Sprint 61 is the active maintainer-surface frontend coverage slice. Remaining ordered continuation after Sprint 61: Sprint 62 through Sprint 66.
+Current status: Sprint 61 is complete. Sprint 62 is the active macOS release variant expansion slice. Remaining ordered continuation after Sprint 62: Sprint 63 through Sprint 66.
 
 ## Guardrails
 
@@ -204,9 +204,9 @@ These scopes stay intentionally narrower than the product-build sprints that cam
 - Keep the output evidence-first and local-first. This is a stewardship contract for long-lived offline workspaces, not a cloud backup feature.
 - Target use case: community maintainers can give durable operational guidance for long-lived workspaces without inventing policy ad hoc.
 
-## Active Sprint 61 And Ordered Additional Scope Lane
+## Active Sprint 62 And Ordered Additional Scope Lane
 
-Sprint 61 is now the active post-polish maintainer-surface frontend coverage slice. Remaining ordered continuation after Sprint 61: Sprint 62 through Sprint 66.
+Sprint 62 is now the active post-polish macOS release variant expansion slice. Remaining ordered continuation after Sprint 62: Sprint 63 through Sprint 66.
 
 ### Sprint 60: Post-Polish Lane Reset And Additional-Scope Planning
 
@@ -222,9 +222,9 @@ Sprint 61 is now the active post-polish maintainer-surface frontend coverage sli
 
 ### Sprint 62: macOS Release Variant Expansion
 
-- Add an explicit additional macOS release variant contract so Intel-specific or universal macOS distribution is handled deliberately rather than hidden behind the current `macos-15` arm64 path.
-- Update publish verification, release witness packaging, and release docs so maintainers can reason about the extra macOS artifact family without ad hoc naming rules.
-- Target use case: the release lane can support the next macOS distribution requirement without weakening the current verification discipline.
+- Add an explicit `macos-intel` release variant on `macos-13` so Intel distribution is handled deliberately rather than hidden behind the current Apple Silicon `macos-15` path.
+- Update publish verification, release witness packaging, `latest.json`, and release docs so maintainers can reason about the extra macOS artifact family and both Darwin updater targets without ad hoc naming rules.
+- Target use case: the release lane can support Intel and Apple Silicon macOS distribution without weakening the current verification discipline.
 
 ### Sprint 63: Work Calendars And Capacity Profiles
 

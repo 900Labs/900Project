@@ -98,14 +98,14 @@ const REQUIRED_WORKFLOW_STEPS = Object.freeze({
 });
 const REQUIRED_WORKFLOW_IF_CONDITIONS = Object.freeze({
   standard:
-    "${{ (matrix.variant == 'linux' && !inputs.sign_updater) || (matrix.variant == 'macos' && !inputs.notarize_macos && !inputs.sign_updater) || (matrix.variant == 'windows-online' && !inputs.sign_updater) }}",
+    "${{ (matrix.variant == 'linux' && !inputs.sign_updater) || ((matrix.variant == 'macos' || matrix.variant == 'macos-intel') && !inputs.notarize_macos && !inputs.sign_updater) || (matrix.variant == 'windows-online' && !inputs.sign_updater) }}",
   updater:
-    "${{ inputs.sign_updater && (matrix.variant == 'linux' || (matrix.variant == 'macos' && !inputs.notarize_macos) || matrix.variant == 'windows-online') }}",
+    "${{ inputs.sign_updater && (matrix.variant == 'linux' || ((matrix.variant == 'macos' || matrix.variant == 'macos-intel') && !inputs.notarize_macos) || matrix.variant == 'windows-online') }}",
   offline: "${{ matrix.variant == 'windows-offline' }}",
   notarized:
-    "${{ matrix.variant == 'macos' && inputs.notarize_macos && !inputs.sign_updater }}",
+    "${{ (matrix.variant == 'macos' || matrix.variant == 'macos-intel') && inputs.notarize_macos && !inputs.sign_updater }}",
   notarizedUpdater:
-    "${{ matrix.variant == 'macos' && inputs.notarize_macos && inputs.sign_updater }}"
+    "${{ (matrix.variant == 'macos' || matrix.variant == 'macos-intel') && inputs.notarize_macos && inputs.sign_updater }}"
 });
 const APPLE_API_KEY_CONTENT_FIXTURE =
   "-----BEGIN PRIVATE KEY-----\nfixture\n-----END PRIVATE KEY-----\n";
@@ -503,6 +503,17 @@ export function verifyUpdaterGating(inputs) {
     },
     platform: "win32"
   });
+  const signedMacosIntelInvocation = resolveTauriBuildInvocation({
+    variant: "macos-intel",
+    signUpdater: true,
+    env: {
+      TAURI_SIGNING_PRIVATE_KEY: "private-key",
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: "private-password",
+      NINE_HUNDRED_PROJECT_UPDATER_PUBLIC_KEY: "public-key",
+      GITHUB_REPOSITORY: "900Labs/900Project"
+    },
+    platform: "darwin"
+  });
 
   try {
     withInvocation(unsignedLinuxInvocation, (invocation) => {
@@ -549,10 +560,27 @@ export function verifyUpdaterGating(inputs) {
         "windows-offline Tauri invocation env"
       );
     });
+    withInvocation(signedMacosIntelInvocation, (invocation) => {
+      ensure(
+        invocation.args.includes("src-tauri/tauri.release-updater.conf.json"),
+        "signed macos-intel build invocation must load the updater config file"
+      );
+      assertEnvKeysPresent(
+        invocation.spawnOptions.env,
+        UPDATER_BUILD_ENV_KEYS,
+        "signed macos-intel Tauri invocation env"
+      );
+      ensure(
+        invocation.spawnOptions.env.NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS ===
+          "https://github.com/900Labs/900Project/releases/latest/download/latest.json",
+        "signed macos-intel build invocation must derive the default latest.json endpoint"
+      );
+    });
   } finally {
     unsignedLinuxInvocation.prepared.cleanup();
     signedLinuxInvocation.prepared.cleanup();
     signedOfflineInvocation.prepared.cleanup();
+    signedMacosIntelInvocation.prepared.cleanup();
   }
 
   expectThrows(
@@ -571,11 +599,12 @@ export function verifyUpdaterGating(inputs) {
   );
 
   return {
-    updaterEnabledVariants: ["linux", "macos", "windows-online"],
+    updaterEnabledVariants: ["linux", "macos", "macos-intel", "windows-online"],
     updaterDisabledVariants: ["windows-offline"],
     invocationChecks: [
       "unsigned-linux-strips-updater-env",
       "signed-linux-loads-updater-config",
+      "signed-macos-intel-loads-updater-config",
       "signed-misconfigured-no-endpoints-fails",
       "windows-offline-strips-updater-env"
     ]
@@ -766,8 +795,48 @@ export function verifyChildBuildEnvScope() {
     },
     platform: "darwin"
   });
+  const notarizedIntelInvocation = resolveTauriBuildInvocation({
+    variant: "macos-intel",
+    signUpdater: false,
+    env: {
+      NOTARIZE_MACOS: "true",
+      APPLE_CERTIFICATE: "certificate",
+      APPLE_CERTIFICATE_PASSWORD: "password",
+      APPLE_API_KEY: "ABC123XYZ",
+      APPLE_API_ISSUER: "issuer-id",
+      APPLE_API_KEY_CONTENT: APPLE_API_KEY_CONTENT_FIXTURE,
+      APPLE_SIGNING_IDENTITY: "Developer ID Application: 900 Labs",
+      APPLE_PROVIDER_SHORT_NAME: "NINELABS",
+      TAURI_SIGNING_PRIVATE_KEY: "private-key",
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: "private-password",
+      NINE_HUNDRED_PROJECT_UPDATER_PUBLIC_KEY: "public-key",
+      NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS: "https://updates.example.com/latest.json"
+    },
+    platform: "darwin"
+  });
+  const notarizedIntelUpdaterInvocation = resolveTauriBuildInvocation({
+    variant: "macos-intel",
+    signUpdater: true,
+    env: {
+      NOTARIZE_MACOS: "true",
+      APPLE_CERTIFICATE: "certificate",
+      APPLE_CERTIFICATE_PASSWORD: "password",
+      APPLE_API_KEY: "ABC123XYZ",
+      APPLE_API_ISSUER: "issuer-id",
+      APPLE_API_KEY_CONTENT: APPLE_API_KEY_CONTENT_FIXTURE,
+      APPLE_SIGNING_IDENTITY: "Developer ID Application: 900 Labs",
+      APPLE_PROVIDER_SHORT_NAME: "NINELABS",
+      TAURI_SIGNING_PRIVATE_KEY: "private-key",
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: "private-password",
+      NINE_HUNDRED_PROJECT_UPDATER_PUBLIC_KEY: "public-key",
+      NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS: "https://updates.example.com/latest.json"
+    },
+    platform: "darwin"
+  });
   let notarizedKeyPath;
   let notarizedUpdaterKeyPath;
+  let notarizedIntelKeyPath;
+  let notarizedIntelUpdaterKeyPath;
 
   try {
     withInvocation(standardInvocation, (invocation) => {
@@ -864,12 +933,83 @@ export function verifyChildBuildEnvScope() {
         "notarized updater macOS child build APPLE_API_KEY_PATH must contain the provided API key content"
       );
     });
+
+    withInvocation(notarizedIntelInvocation, (invocation) => {
+      assertEnvKeysPresent(
+        invocation.spawnOptions.env,
+        [
+          "APPLE_CERTIFICATE",
+          "APPLE_CERTIFICATE_PASSWORD",
+          "APPLE_API_KEY",
+          "APPLE_API_ISSUER",
+          "APPLE_API_KEY_PATH",
+          "APPLE_SIGNING_IDENTITY",
+          "APPLE_PROVIDER_SHORT_NAME"
+        ],
+        "notarized Intel macOS child build env"
+      );
+      assertEnvKeysAbsent(
+        invocation.spawnOptions.env,
+        [...UPDATER_BUILD_ENV_KEYS, "APPLE_API_KEY_CONTENT"],
+        "notarized Intel macOS child build env"
+      );
+      notarizedIntelKeyPath = invocation.spawnOptions.env.APPLE_API_KEY_PATH;
+      ensure(
+        notarizedIntelKeyPath,
+        "notarized Intel macOS child build must materialize APPLE_API_KEY_PATH"
+      );
+      ensure(
+        fs.existsSync(notarizedIntelKeyPath),
+        "notarized Intel macOS child build APPLE_API_KEY_PATH must exist before cleanup"
+      );
+      ensure(
+        fs.readFileSync(notarizedIntelKeyPath, "utf8") === APPLE_API_KEY_CONTENT_FIXTURE,
+        "notarized Intel macOS child build APPLE_API_KEY_PATH must contain the provided API key content"
+      );
+    });
+
+    withInvocation(notarizedIntelUpdaterInvocation, (invocation) => {
+      assertEnvKeysPresent(
+        invocation.spawnOptions.env,
+        [
+          ...UPDATER_BUILD_ENV_KEYS,
+          "APPLE_CERTIFICATE",
+          "APPLE_CERTIFICATE_PASSWORD",
+          "APPLE_API_KEY",
+          "APPLE_API_ISSUER",
+          "APPLE_API_KEY_PATH",
+          "APPLE_SIGNING_IDENTITY",
+          "APPLE_PROVIDER_SHORT_NAME"
+        ],
+        "notarized updater Intel macOS child build env"
+      );
+      assertEnvKeysAbsent(
+        invocation.spawnOptions.env,
+        ["APPLE_API_KEY_CONTENT"],
+        "notarized updater Intel macOS child build env"
+      );
+      notarizedIntelUpdaterKeyPath = invocation.spawnOptions.env.APPLE_API_KEY_PATH;
+      ensure(
+        notarizedIntelUpdaterKeyPath,
+        "notarized updater Intel macOS child build must materialize APPLE_API_KEY_PATH"
+      );
+      ensure(
+        fs.existsSync(notarizedIntelUpdaterKeyPath),
+        "notarized updater Intel macOS child build APPLE_API_KEY_PATH must exist before cleanup"
+      );
+      ensure(
+        fs.readFileSync(notarizedIntelUpdaterKeyPath, "utf8") === APPLE_API_KEY_CONTENT_FIXTURE,
+        "notarized updater Intel macOS child build APPLE_API_KEY_PATH must contain the provided API key content"
+      );
+    });
   } finally {
     standardInvocation.prepared.cleanup();
     updaterInvocation.prepared.cleanup();
     offlineInvocation.prepared.cleanup();
     notarizedInvocation.prepared.cleanup();
     notarizedUpdaterInvocation.prepared.cleanup();
+    notarizedIntelInvocation.prepared.cleanup();
+    notarizedIntelUpdaterInvocation.prepared.cleanup();
   }
 
   if (notarizedKeyPath && fs.existsSync(path.dirname(notarizedKeyPath))) {
@@ -879,6 +1019,15 @@ export function verifyChildBuildEnvScope() {
   if (notarizedUpdaterKeyPath && fs.existsSync(path.dirname(notarizedUpdaterKeyPath))) {
     fail("notarized updater macOS child build temp API key directory survived cleanup");
   }
+  if (notarizedIntelKeyPath && fs.existsSync(path.dirname(notarizedIntelKeyPath))) {
+    fail("notarized Intel macOS child build temp API key directory survived cleanup");
+  }
+  if (
+    notarizedIntelUpdaterKeyPath &&
+    fs.existsSync(path.dirname(notarizedIntelUpdaterKeyPath))
+  ) {
+    fail("notarized updater Intel macOS child build temp API key directory survived cleanup");
+  }
 
   return {
     scenarios: [
@@ -886,7 +1035,9 @@ export function verifyChildBuildEnvScope() {
       "updater-enabled-windows-online",
       "windows-offline",
       "notarized-macos",
-      "notarized-updater-macos"
+      "notarized-updater-macos",
+      "notarized-macos-intel",
+      "notarized-updater-macos-intel"
     ],
     updaterBuildEnvKeys: UPDATER_BUILD_ENV_KEYS,
     appleSecretEnvKeys: APPLE_SECRET_ENV_KEYS,

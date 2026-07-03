@@ -15,8 +15,9 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 - Sprint 58 is merged.
 - Sprint 59 is merged.
 - Sprint 60 is merged.
-- Sprint 61 is the active slice.
-- Remaining ordered continuation after Sprint 61: Sprint 62 through Sprint 66.
+- Sprint 61 is merged.
+- Sprint 62 is the active slice.
+- Remaining ordered continuation after Sprint 62: Sprint 63 through Sprint 66.
 
 ## Sprint 40: Import and Transfer Fixture Library
 
@@ -234,7 +235,7 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 
 ## Active Additional-Scope Map
 
-Sprint 59 is complete. Sprint 60 is complete. Sprint 61 now carries the active frontend-coverage slice in the ordered additional-scope lane.
+Sprint 59 is complete. Sprint 60 is complete. Sprint 61 is complete. Sprint 62 now carries the active release-variant slice in the ordered additional-scope lane.
 
 ## Sprint 60: Post-Polish Lane Reset And Additional-Scope Planning
 
@@ -264,11 +265,11 @@ Sprint 59 is complete. Sprint 60 is complete. Sprint 61 now carries the active f
 ## Sprint 62: macOS Release Variant Expansion
 
 - Primary artifacts:
-  - explicit additional macOS release variant contract
-  - updated publish verification and witness packaging for the new variant
-  - release docs and evidence paths that make the variant auditable
+  - explicit `macos-intel` release variant contract on `macos-13`
+  - updated publish verification, `latest.json`, and witness packaging for the new variant
+  - release docs and evidence paths that make the Intel and Apple Silicon macOS lanes auditable
 - Validation anchor:
-  - maintainers should be able to prove which macOS variant was staged, verified, and published from repo-owned artifacts alone
+  - maintainers should be able to prove which macOS variant was staged, verified, and published from repo-owned artifacts alone, including both maintained Darwin updater targets
 - Out of scope:
   - unverified ad hoc artifact renaming
   - secret-bearing local signing shortcuts

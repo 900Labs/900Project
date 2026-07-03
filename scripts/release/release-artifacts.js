@@ -20,6 +20,14 @@ export const RELEASE_VARIANTS = Object.freeze({
     supportsUpdaterArtifacts: true,
     configFiles: []
   },
+  "macos-intel": {
+    variant: "macos-intel",
+    platform: "macos",
+    updaterTarget: "darwin-x86_64",
+    windowsFlavor: null,
+    supportsUpdaterArtifacts: true,
+    configFiles: []
+  },
   "windows-online": {
     variant: "windows-online",
     platform: "windows",
@@ -617,52 +625,52 @@ export function createUpdaterReleaseManifest(
     }))
   );
 
-  const findUpdaterPair = (matcher) => {
-    const signature = allArtifacts.find(
-      (artifact) => artifact.kind === "updater-signature" && matcher(artifact.subject_staged_file_name)
+  const collectUpdaterPairs = (matcher) => {
+    const signatures = allArtifacts.filter(
+      (artifact) =>
+        artifact.kind === "updater-signature" &&
+        matcher(artifact.subject_staged_file_name)
     );
 
-    if (!signature) {
-      return null;
-    }
+    return signatures
+      .map((signature) => ({
+        subjectFileName: signature.subject_staged_file_name,
+        signatureFileName: signature.staged_file_name,
+        target: signature.updater_target
+      }))
+      .filter(
+        (pair) =>
+          typeof pair.subjectFileName === "string" &&
+          typeof pair.signatureFileName === "string" &&
+          typeof pair.target === "string"
+      )
+      .sort((left, right) => left.target.localeCompare(right.target));
+  };
 
-    return {
-      subjectFileName: signature.subject_staged_file_name,
-      signatureFileName: signature.staged_file_name,
-      target: signature.updater_target
+  const addUpdaterPair = (pair) => {
+    platforms[pair.target] = {
+      signature: fs
+        .readFileSync(path.join(assetDirectory, pair.signatureFileName), "utf8")
+        .trim(),
+      url: `https://github.com/${repo}/releases/download/${releaseTag}/${encodeURIComponent(pair.subjectFileName)}`
     };
   };
 
-  const linuxPair = findUpdaterPair((subject) => subject?.endsWith(".AppImage"));
-  if (linuxPair) {
-    platforms[linuxPair.target] = {
-      signature: fs
-        .readFileSync(path.join(assetDirectory, linuxPair.signatureFileName), "utf8")
-        .trim(),
-      url: `https://github.com/${repo}/releases/download/${releaseTag}/${encodeURIComponent(linuxPair.subjectFileName)}`
-    };
+  const linuxPairs = collectUpdaterPairs((subject) => subject?.endsWith(".AppImage"));
+  for (const pair of linuxPairs) {
+    addUpdaterPair(pair);
   }
 
-  const macPair = findUpdaterPair((subject) => subject?.endsWith(".app.tar.gz"));
-  if (macPair) {
-    platforms[macPair.target] = {
-      signature: fs
-        .readFileSync(path.join(assetDirectory, macPair.signatureFileName), "utf8")
-        .trim(),
-      url: `https://github.com/${repo}/releases/download/${releaseTag}/${encodeURIComponent(macPair.subjectFileName)}`
-    };
+  const macPairs = collectUpdaterPairs((subject) => subject?.endsWith(".app.tar.gz"));
+  for (const pair of macPairs) {
+    addUpdaterPair(pair);
   }
 
-  const windowsPair =
-    findUpdaterPair((subject) => subject?.endsWith(".exe")) ||
-    findUpdaterPair((subject) => subject?.endsWith(".msi"));
+  const windowsExePairs = collectUpdaterPairs((subject) => subject?.endsWith(".exe"));
+  const windowsMsiPairs = collectUpdaterPairs((subject) => subject?.endsWith(".msi"));
+  const windowsPair = windowsExePairs[0] ?? windowsMsiPairs[0] ?? null;
   if (windowsPair) {
-    platforms[windowsPair.target] = {
-      signature: fs
-        .readFileSync(path.join(assetDirectory, windowsPair.signatureFileName), "utf8")
-        .trim(),
-      url: `https://github.com/${repo}/releases/download/${releaseTag}/${encodeURIComponent(windowsPair.subjectFileName)}`
-    };
+    addUpdaterPair(windowsPair);
   }
 
   if (Object.keys(platforms).length === 0) {

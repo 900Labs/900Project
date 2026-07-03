@@ -20,11 +20,12 @@ test("verifyPublishedRelease accepts unsigned published assets", () => {
       signUpdater: false
     });
 
-    assert.equal(result.variantCount, 4);
+    assert.equal(result.variantCount, 5);
     assert.equal(result.updaterEnabled, false);
     assert.deepEqual(result.variants, [
       "linux",
       "macos",
+      "macos-intel",
       "windows-offline",
       "windows-online"
     ]);
@@ -42,10 +43,11 @@ test("verifyPublishedRelease accepts signed updater assets", () => {
       signUpdater: true
     });
 
-    assert.equal(result.variantCount, 4);
+    assert.equal(result.variantCount, 5);
     assert.equal(result.updaterEnabled, true);
     assert.deepEqual(result.updaterTargets, [
       "darwin-aarch64",
+      "darwin-x86_64",
       "linux-x86_64",
       "windows-x86_64"
     ]);

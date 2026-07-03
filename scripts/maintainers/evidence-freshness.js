@@ -40,11 +40,11 @@ import {
 
 const PACKAGE_JSON_PATH = "package.json";
 const CURRENT_CONTINUATION = Object.freeze({
-  completedSprint: 60,
-  activeSprint: 61,
-  remainingOrderedContinuation: "Sprint 62 through Sprint 66",
+  completedSprint: 61,
+  activeSprint: 62,
+  remainingOrderedContinuation: "Sprint 63 through Sprint 66",
   activeSprintNotePath:
-    "docs/sprints/sprint-61-maintainer-surface-frontend-regression-coverage.md"
+    "docs/sprints/sprint-62-macos-release-variant-expansion.md"
 });
 const ACTIVE_SPRINT_NOTE_PATH = CURRENT_CONTINUATION.activeSprintNotePath;
 const ACTIVE_SPRINT_LABEL = `Sprint ${CURRENT_CONTINUATION.activeSprint}`;
@@ -239,6 +239,7 @@ const MAINTAINER_EVIDENCE_DOC_TOKENS = Object.freeze({
     "run `npm run maintainer:provenance:ledger` for Sprint 58",
     "run `npm run maintainer:review:dossier -- --validation-receipt <path> --issue-kit-dir <dir> --output-dir <dir>` for Sprint 59",
     "run `./node_modules/.bin/vitest run src/lib/maintainer-panel.test.ts src/lib/file-dialog.test.ts` for Sprint 61",
+    "run `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js scripts/release/release-witness-pack.test.js` plus `npm run release:boundary` for Sprint 62",
     "add `--caveat ci-billing-blocked`",
     "focused command contract: `npm run maintainer:durability:check`",
     "focused command contract: `npm run maintainer:validation:receipt -- --profile <id> --output-path <path>`",
@@ -427,7 +428,7 @@ const REVIEW_DOSSIER_SOURCE_TOKENS = Object.freeze([
 const CONTINUATION_STATUS_DOC_TOKENS = Object.freeze({
   "README.md": Object.freeze([
     `${ACTIVE_SPRINT_LABEL} is the active slice.`,
-    `active ${ACTIVE_SPRINT_LABEL} maintainer-surface frontend regression coverage slice`,
+    `active ${ACTIVE_SPRINT_LABEL} macOS release variant expansion slice`,
     "docs/contributors/validation-sandbox.md",
     "docs/process/durability-stewardship.md",
     "docs/process/fixture-provenance-ledger.md",
@@ -438,11 +439,11 @@ const CONTINUATION_STATUS_DOC_TOKENS = Object.freeze({
   ]),
   "docs/roadmaps/post-v1.1-polish.md": Object.freeze([
     `${COMPLETED_SPRINT_LABEL} is complete.`,
-    `Current status: ${COMPLETED_SPRINT_LABEL} is complete. ${ACTIVE_SPRINT_LABEL} is the active maintainer-surface frontend coverage slice. Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`,
-    `${ACTIVE_SPRINT_LABEL} is now the active post-polish maintainer-surface frontend coverage slice.`
+    `Current status: ${COMPLETED_SPRINT_LABEL} is complete. ${ACTIVE_SPRINT_LABEL} is the active macOS release variant expansion slice. Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`,
+    `${ACTIVE_SPRINT_LABEL} is now the active post-polish macOS release variant expansion slice.`
   ]),
   "docs/roadmaps/post-v1.1-execution-plan.md": Object.freeze([
-    `Current entry point: ${ACTIVE_SPRINT_LABEL} is the active maintainer-surface frontend regression coverage slice.`,
+    `Current entry point: ${ACTIVE_SPRINT_LABEL} is the active macOS release variant expansion slice.`,
     `Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`,
     `${COMPLETED_SPRINT_LABEL} is complete.`,
     `After ${ACTIVE_SPRINT_LABEL} lands, continue through ${REMAINING_ORDERED_CONTINUATION} before treating this ordered lane as complete.`
@@ -450,7 +451,7 @@ const CONTINUATION_STATUS_DOC_TOKENS = Object.freeze({
   "docs/roadmaps/post-v1.1-implementation-map.md": Object.freeze([
     `${ACTIVE_SPRINT_LABEL} is the active slice.`,
     `Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`,
-    `${COMPLETED_SPRINT_LABEL} is complete. ${ACTIVE_SPRINT_LABEL} now carries the active frontend-coverage slice in the ordered additional-scope lane.`
+    `${COMPLETED_SPRINT_LABEL} is complete. ${ACTIVE_SPRINT_LABEL} now carries the active release-variant slice in the ordered additional-scope lane.`
   ]),
   "docs/roadmaps/post-v1.1-additional-scope-plan.md": Object.freeze([
     `${ACTIVE_SPRINT_LABEL} is the active continuation slice.`,
@@ -458,9 +459,9 @@ const CONTINUATION_STATUS_DOC_TOKENS = Object.freeze({
     "## Post-Sprint-59 Additional Scope Lane"
   ]),
   [ACTIVE_SPRINT_NOTE_PATH]: Object.freeze([
-    "docs/roadmaps/post-v1.1-additional-scope-plan.md",
-    "scripts/maintainers/evidence-freshness.js",
-    "node --test scripts/maintainers/evidence-freshness.test.js",
+    "docs/process/release.md",
+    "scripts/release/release-artifacts.js",
+    "node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js scripts/release/release-witness-pack.test.js",
     `Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}`
   ])
 });
