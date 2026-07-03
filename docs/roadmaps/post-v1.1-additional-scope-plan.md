@@ -11,8 +11,8 @@ This plan turns the remaining extension lane after Sprint 43 into an execution-r
 - Sprint 54 is complete.
 - Sprint 55 is complete.
 - Sprint 56 is complete.
-- Sprint 57 is the active continuation slice.
-- Remaining ordered continuation after Sprint 57: Sprint 58 through Sprint 59.
+- Sprint 58 is the active continuation slice.
+- Remaining ordered continuation after Sprint 58: Sprint 59.
 
 ## Entry Assumptions
 
@@ -206,13 +206,11 @@ These sprints stay downstream of the issue-kit lane and should reuse the repo-ow
 
 ## Active Continuation Beyond Sprint 52
 
-Sprint 50 through Sprint 56 now form the proven continuation baseline. Sprint 57 is the active bounded continuation slice that turns the current contributor and maintainer validation surface into one machine-readable handoff contract before provenance and dossier packaging land on top.
+Sprint 50 through Sprint 57 now form the proven continuation baseline. Sprint 58 is the active bounded continuation slice that turns the current public-safe fixture and generated evidence surface into one explicit ownership map before dossier packaging lands on top.
 
-## Ordered Candidate Wave After Sprint 57
+## Ordered Candidate Tail After Sprint 58
 
-- Sprint 57 active now:
-  - record what validation profile, commands, artifacts, and caveats were actually used before later handoff surfaces try to summarize them
-- Sprint 58 next:
+- Sprint 58 active now:
   - document provenance and refresh ownership for public fixtures and generated evidence before multi-surface packaging depends on them
 - Sprint 59 last:
   - compose the larger async reviewer dossier only after receipts and provenance are both stable
@@ -270,19 +268,7 @@ Sprint 50 through Sprint 56 now form the proven continuation baseline. Sprint 57
 - Review gate:
   - maintainers can answer long-lived-workspace durability questions from repo docs and generated evidence instead of private shell notes
 
-## Active Sprint 57 And Remaining Continuation
-
-### Sprint 57: Validation Profiles And Evidence Receipts
-
-- Primary outputs:
-  - one repo-owned receipt format for contributor and maintainer validation work
-  - explicit mapping from validation profiles to recorded commands, artifacts, and environment caveats
-- Required inputs:
-  - Sprint 55 contributor validation sandbox
-  - Sprint 48 maintainer ops kit
-  - Sprint 53 evidence freshness guard
-- Review gate:
-  - a reviewer can see exactly what was run, what artifact proved it, and what environment caveat applied without reconstructing the answer from chat
+## Active Sprint 58 And Remaining Continuation
 
 ### Sprint 58: Fixture Provenance Ledger
 

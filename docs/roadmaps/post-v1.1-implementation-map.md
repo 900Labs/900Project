@@ -11,8 +11,8 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 - Sprint 54 is merged.
 - Sprint 55 is merged.
 - Sprint 56 is merged.
-- Sprint 57 is the active slice.
-- Remaining ordered continuation after Sprint 57: Sprint 58 through Sprint 59.
+- Sprint 58 is the active slice.
+- Remaining ordered continuation after Sprint 58: Sprint 59.
 
 ## Sprint 40: Import and Transfer Fixture Library
 
@@ -179,7 +179,7 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 
 ## Active Continuation Map
 
-Sprint 57 is now the active lane. Sprint 58 through Sprint 59 remain the ordered candidate continuation after it.
+Sprint 58 is now the active lane. Sprint 59 remains the ordered candidate continuation after it.
 
 ## Sprint 54: Recovery Incident Fixture Pack
 
@@ -214,18 +214,7 @@ Sprint 57 is now the active lane. Sprint 58 through Sprint 59 remain the ordered
   - cloud backup features
   - speculative sync architecture
 
-## Candidate Continuation Map After Sprint 57
-
-### Sprint 57: Validation Profiles And Evidence Receipts
-
-- Primary artifacts:
-  - one repo-owned validation receipt format
-  - profile-aware command and artifact recording guidance for contributors and maintainers
-- Validation anchor:
-  - a reviewer should be able to see what was actually run without reconstructing it from chat, CI, or oral history
-- Out of scope:
-  - telemetry or remote reporting
-  - replacing the underlying repo-owned validation commands
+## Candidate Continuation Map After Sprint 58
 
 ### Sprint 58: Fixture Provenance Ledger
 

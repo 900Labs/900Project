@@ -16,7 +16,8 @@ This pack is the repo-native starting point for a fresh maintainer. Use it to or
 10. [Recovery and durability drill](../process/recovery-durability-drill.md)
 11. [Durability stewardship guide](../process/durability-stewardship.md)
 12. [Validation receipts](../process/validation-receipts.md)
-13. [Maintainer rotation drill](rotation-drill.md)
+13. [Fixture provenance ledger](../process/fixture-provenance-ledger.md)
+14. [Maintainer rotation drill](rotation-drill.md)
 
 ## Architecture Map
 
@@ -42,6 +43,7 @@ Use these docs as the system map instead of trying to infer ownership from file 
 | Sprint 50 release-provenance handoff packager | [Release witness pack](../process/release-witness-pack.md) | Defines the repo-owned command that turns release evidence, publish deltas, updater provenance, and optional GitHub release state into one auditable witness folder. |
 | Sprint 51 end-to-end recovery classifier | [Recovery and durability drill](../process/recovery-durability-drill.md) | Defines the repo-owned command that chains backup, import, integrity audit, compatibility validation, and explicit repair boundaries into one drill report. |
 | Sprint 56 long-lived workspace stewardship contract | [Durability stewardship guide](../process/durability-stewardship.md) | Defines the repo-owned backup rotation, restore-verification cadence, `.900proj` retention, and issue-safe recovery evidence rules for long-lived offline workspaces. |
+| Sprint 58 public artifact ownership map | [Fixture provenance ledger](../process/fixture-provenance-ledger.md) | Defines which repo-owned command owns each public-safe fixture or generated evidence family, how it is refreshed, and what is safe to retain. |
 
 ## Validation Entrypoints
 
@@ -66,9 +68,10 @@ Start with the narrowest command that can answer the question.
 | "Which recovery path is still safe, deterministic, and repo-owned?" | `npm run maintainer:recovery:drill` | Inspect [Recovery and durability drill](../process/recovery-durability-drill.md), then attach `artifacts/recovery-drill/report.json` and the scenario artifacts referenced by that report. |
 | "What is the current durable retention and restore-verification contract for long-lived workspaces?" | `npm run maintainer:durability:check` | Inspect [Durability stewardship guide](../process/durability-stewardship.md), [Recovery and durability drill](../process/recovery-durability-drill.md), and `artifacts/recovery-drill/report.json` before widening the answer beyond repo-owned evidence. |
 | "Do I need one machine-readable record of what validation profile and evidence were actually used?" | `npm run maintainer:validation:receipt -- --profile <id> --output-path <path>` | Inspect [Validation receipts](../process/validation-receipts.md), then attach the generated receipt JSON alongside the validation artifacts it names. |
+| "Which repo-owned artifact family owns this public-safe path and how do I refresh it?" | `npm run maintainer:provenance:ledger` | Inspect [Fixture provenance ledger](../process/fixture-provenance-ledger.md), then attach `artifacts/fixture-provenance-ledger/report.json` when ownership or retention is part of the handoff. |
 | "Do I need a drill-derived public-safe recovery replay pack?" | `npm run maintainer:recovery:fixtures` | Inspect [Recovery incident fixtures](../process/recovery-incident-fixtures.md), then attach `artifacts/recovery-incident-fixtures/report.json` and the listed incident metadata instead of copying private workspace state. |
 | "Do I need the full release or rollback operator path?" | [Release process](../process/release.md) | Use [Release rollback drill](../process/release-rollback-drill.md) for recovery or rehearsal. |
-| "What sprint context explains this behavior?" | `docs/sprints/` | Start with [Sprint 57](../sprints/sprint-57-validation-profiles-and-evidence-receipts.md), [Sprint 56](../sprints/sprint-56-durability-stewardship-guide.md), [Sprint 55](../sprints/sprint-55-contributor-validation-sandbox.md), and [Sprint 51](../sprints/sprint-51-recovery-and-durability-drill.md). |
+| "What sprint context explains this behavior?" | `docs/sprints/` | Start with [Sprint 58](../sprints/sprint-58-fixture-provenance-ledger.md), [Sprint 57](../sprints/sprint-57-validation-profiles-and-evidence-receipts.md), [Sprint 56](../sprints/sprint-56-durability-stewardship-guide.md), and [Sprint 51](../sprints/sprint-51-recovery-and-durability-drill.md). |
 
 ## Release Decision Tree
 
@@ -96,10 +99,11 @@ Use this when deciding whether to stay in normal validation, enter release rehea
 - Recovery classification drill: [Recovery and durability drill](../process/recovery-durability-drill.md)
 - Long-lived workspace stewardship contract: [Durability stewardship guide](../process/durability-stewardship.md)
 - Validation handoff contract: [Validation receipts](../process/validation-receipts.md)
+- Fixture and evidence ownership map: [Fixture provenance ledger](../process/fixture-provenance-ledger.md)
 - Repo-only takeover drill: [Maintainer rotation drill](rotation-drill.md)
 - Contributor validation sandbox: [Contributor validation sandbox](../contributors/validation-sandbox.md)
-- Active continuation sprint note: [Sprint 57](../sprints/sprint-57-validation-profiles-and-evidence-receipts.md)
-- Ordered continuation after Sprint 57: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
+- Active continuation sprint note: [Sprint 58](../sprints/sprint-58-fixture-provenance-ledger.md)
+- Ordered continuation after Sprint 58: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
 - Previous maintainer baseline: [Sprint 43](../sprints/sprint-43-open-source-maintainer-handoff-pack.md)
 
 ## Operating Rules

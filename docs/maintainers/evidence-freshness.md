@@ -1,6 +1,6 @@
 # Maintainer Evidence Freshness
 
-Sprint 53 adds the repo-owned drift checker, Sprint 54 extends that checker over the recovery-incident fixture surface, Sprint 55 extends it again over the contributor validation sandbox, Sprint 56 extends it over the durability stewardship route, and Sprint 57 extends it over the validation-receipt route so the maintainer evidence map stays aligned with the repo-owned commands and artifact names it advertises.
+Sprint 53 adds the repo-owned drift checker, Sprint 54 extends that checker over the recovery-incident fixture surface, Sprint 55 extends it again over the contributor validation sandbox, Sprint 56 extends it over the durability stewardship route, Sprint 57 extends it over the validation-receipt route, and Sprint 58 extends it over the fixture-provenance route so the maintainer evidence map stays aligned with the repo-owned commands and artifact names it advertises.
 
 ## Purpose
 
@@ -33,6 +33,7 @@ The checker currently keeps these contracts aligned:
 - recovery-drill artifact paths from `docs/process/recovery-durability-drill.md`
 - durability stewardship routing from `docs/process/durability-stewardship.md`
 - validation-receipt routing from `docs/process/validation-receipts.md`
+- fixture-provenance routing from `docs/process/fixture-provenance-ledger.md`
 - recovery-incident fixture pack artifact paths from `docs/process/recovery-incident-fixtures.md`
 - contributor validation sandbox routing from `docs/contributors/validation-sandbox.md`
 - validation routing in `docs/process/local-validation.md`
@@ -56,6 +57,7 @@ The checker fails if the maintainer docs stop advertising the current repo-owned
 - `artifacts/recovery-drill/compatibility-matrix/report.json`
 - `docs/process/durability-stewardship.md`
 - `docs/process/validation-receipts.md`
+- `artifacts/fixture-provenance-ledger/report.json`
 - `artifacts/recovery-incident-fixtures/report.json`
 
 ## Update Rule

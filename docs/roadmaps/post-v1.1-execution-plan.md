@@ -14,8 +14,8 @@ This plan turns the remaining post-v1.1 polish lane into a maintainer-operable s
 - Sprint 43 then consolidated those architecture, validation, release, rollback, and issue-triage entrypoints into the maintainer handoff pack.
 - Sprint 44 then added the public-safe support bundle and diagnostics contract on top of that maintainer baseline.
 - Sprint 53 then locked the maintainer evidence map, artifact names, and active-sprint status together.
-- Current entry point: Sprint 57 is the active validation-receipt slice.
-- Remaining ordered continuation after Sprint 57: Sprint 58 through Sprint 59.
+- Current entry point: Sprint 58 is the active fixture-provenance slice.
+- Remaining ordered continuation after Sprint 58: Sprint 59.
 
 ## Immediate Sprint Plan
 
@@ -102,25 +102,23 @@ The active continuation lane now stays focused on contributor-safe validation bo
 - Sprint 56: durability stewardship guide
   - turn recovery drill outputs into long-lived-workspace retention and restore-verification guidance
 
-Recommended order after Sprint 57 starts:
+Recommended order after Sprint 58 starts:
 
-1. Keep Sprint 57 narrowly focused on one repo-owned receipt format that records exact validation profiles, commands, artifacts, and environment caveats without implying execution telemetry.
-2. Run Sprint 58 after that so public fixtures and generated evidence inherit one explicit provenance and refresh ledger before larger handoff packaging depends on them.
-3. Keep Sprint 59 last so dossier composition stays downstream of the narrower receipt, provenance, issue-kit, recovery, release-witness, compatibility, and performance contracts.
+1. Keep Sprint 58 narrowly focused on one repo-owned ownership map for public fixtures and generated evidence instead of widening into a generic artifact manager.
+2. Keep Sprint 59 last so dossier composition stays downstream of the narrower receipt, provenance, issue-kit, recovery, release-witness, compatibility, and performance contracts.
 
-Sprint 57 is now active; Sprint 58 through Sprint 59 remain queued as the ordered candidate wave.
+Sprint 58 is now active; Sprint 59 remains queued as the ordered candidate tail.
 
-## Candidate Wave After Sprint 57
+## Candidate Tail After Sprint 58
 
-If the repo needs more post-polish continuity work after Sprint 57, keep it in this order:
+If the repo needs more post-polish continuity work after Sprint 58, keep it in this order:
 
-1. Sprint 57: validation profiles and evidence receipts
-2. Sprint 58: fixture provenance ledger
-3. Sprint 59: public review dossier pack
+1. Sprint 58: fixture provenance ledger
+2. Sprint 59: public review dossier pack
 
 Rationale:
 
-- validation receipts should land first so later fixture or dossier work can point at one machine-readable record of what was run
+- validation receipts already landed first so later fixture or dossier work can point at one machine-readable record of what was run
 - fixture provenance should land before dossier composition so the larger handoff pack reuses a documented artifact ownership map
 - the dossier pack should stay last because it depends on the narrower issue-kit, recovery, release-witness, compatibility, and performance evidence contracts already being stable
 
