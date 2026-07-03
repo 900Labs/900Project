@@ -4,7 +4,7 @@ The v1.1 product scope is already broad. Additional scope should now tighten rev
 
 For execution order, sprint gates, and maintainer handoff rules, see [Post-v1.1 execution plan](post-v1.1-execution-plan.md). For execution-ready deliverables by sprint, see the [Post-v1.1 implementation map](post-v1.1-implementation-map.md).
 
-Current status: Sprint 48 is complete and Sprint 49 is the active post-v1.1 polish slice.
+Current status: Sprint 49 is complete and Sprint 50 is the active post-v1.1 polish slice.
 
 ## Guardrails
 
@@ -150,24 +150,23 @@ These additional scopes continue the same philosophy after Sprint 43: make suppo
 - Leave behind one maintainer-facing command and issue-template guidance instead of ad hoc repro recipes.
 - Keep the output public-safe and grounded in the repo-owned evidence already built across Sprint 40 through Sprint 48.
 
-## Post-Polish Follow-On Candidates
+### Sprint 50: Release Witness and Provenance Pack
 
-These are the next additional-scope candidates after Sprint 49 closes the current lane. They are planned so maintainers can see the likely follow-on work, but they are not yet sprint-committed:
+- Package the release evidence ledger, staged manifests, publish-manifest deltas, updater provenance, and boundary-regression output into one auditable witness folder.
+- Keep the pack repo-owned, machine-readable, and public-safe. No live network requests or secret-bearing environment state should be needed to explain release provenance.
+- Accept optional supplied GitHub release snapshot JSON so maintainers can compare published external state without turning the command into a network client.
 
-### Candidate Sprint 50: Release Witness and Provenance Pack
+### Sprint 51: Recovery and Durability Drill
 
-- capture signed-release witness artifacts, publish-manifest deltas, and updater provenance in one auditable pack
-- keep the pack repo-owned and machine-readable so future release ownership does not regress into oral history
+- Run one repo-owned drill that chains backup, import, integrity audit, compatibility validation, and explicit repair boundaries together.
+- Keep the drill evidence-first and deterministic so maintainers can tell whether a workspace is recoverable, blocked, or manually irreparable without inventing new authority.
+- Reuse the existing support bundle, issue-kit, integrity-audit, compatibility, and release witness surfaces instead of widening runtime power.
 
-### Candidate Sprint 51: Recovery and Durability Drill
+### Sprint 52: Community Contributor Starter Kit
 
-- run one repo-owned drill that chains backup, import, integrity audit, compatibility validation, and repair boundaries together
-- focus on proving that maintainer recovery paths compose cleanly without adding new runtime authority
-
-### Candidate Sprint 52: Community Contributor Starter Kit
-
-- package fixture authoring, validation entrypoints, and maintainer boundary rules into a first-contribution lane
-- keep the output public-safe and grounded in the repo-owned evidence already built across Sprint 40 through Sprint 48
+- Package fixture authoring, validation entrypoints, and maintainer boundary rules into a first-contribution lane.
+- Keep the output public-safe and grounded in the repo-owned evidence already built across Sprint 40 through Sprint 51.
+- End the current post-polish lane with one contributor path that does not require private chat history or maintainer-specific shell rituals.
 
 ## Execution Checkpoints
 
@@ -262,3 +261,21 @@ These checkpoints turn the remaining polish lane into a repeatable maintainer pl
 - Package one exported support bundle plus one public-safe allowlist of repo evidence into a machine-readable issue kit and human-readable issue summary.
 - Record missing or mismatched repo evidence explicitly instead of silently skipping it.
 - Update maintainer docs, issue-template guidance, and sprint status markers so the active public-safe handoff path is obvious.
+
+### Sprint 50: Release Witness and Provenance Pack
+
+- Generate one deterministic release witness folder from `release-evidence-ledger.json`, the current publish directory, the maintained boundary-regression command, and optional supplied GitHub release snapshot JSON.
+- Keep the contract public-safe and explicit about what was copied locally, what was derived locally, what is missing, and what was not provided externally.
+- Update release, maintainer, and roadmap docs so future release review routes through the witness pack instead of workflow-log archaeology.
+
+### Sprint 51: Recovery and Durability Drill
+
+- Prove that backup, import, integrity audit, compatibility validation, and explicit repair boundaries compose cleanly as one maintainer recovery drill.
+- Leave behind drill artifacts that classify success, blocked recovery, and manual-intervention cases without widening runtime authority.
+- Update the maintainer continuity docs and `LEARNINGS.md` with the exact recovery sequence that later maintainers should repeat.
+
+### Sprint 52: Community Contributor Starter Kit
+
+- Publish one first-contribution path for fixture authoring, validation reruns, and maintainer-safe issue handoff.
+- Keep the starter kit grounded in repo-owned scripts and public-safe artifacts, not on maintainer-local setup lore.
+- End the lane with a documented contributor takeover path that can survive normal open-source turnover.

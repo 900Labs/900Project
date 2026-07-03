@@ -354,3 +354,11 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Issue-ready public-safe artifacts should record copied, missing, and mismatched evidence explicitly, and they should never leak absolute local paths into the generated JSON or Markdown outputs.
 - When a candidate sprint becomes active, update the README, roadmap files, handoff pack, ops kit, issue template, and sprint note in the same branch so contributors are not left with contradictory maintainer guidance.
 - If PR CI is blocked before jobs even start, capture the exact run ID and the GitHub annotation in the sprint note before merging. For Sprint 49, run `28640644452` failed because account payments or spending limits blocked both `Frontend` and `Rust`, which is an external-state exception rather than a repo regression.
+
+## Sprint 50 Release Witness and Provenance Pack
+
+- Release witness packs should treat `release-evidence-ledger.json` as the root contract and derive everything else from repo-owned files or an explicit supplied GitHub snapshot. Do not add live network fetches or secret-bearing environment capture just to make the witness feel more complete.
+- Witness output must never live inside `release-publish/`. Recovery evidence and publish assets are different responsibilities, and mixing them invites self-overwrite and stale provenance.
+- When a maintainer-facing artifact can be rerun into the same directory, add a regression test for stale optional evidence removal, not just for the happy path. The failure mode is usually a narrower rerun that silently leaves broader prior evidence behind.
+- When adding a new maintainer command, update the maintainer routing docs and the repo-owned rotation drill in the same sprint so open-source takeover paths do not lag the actual command surface.
+- Repeated `./scripts/verify-local.sh` runs can leave multi-gigabyte `900project-verify-*` Cargo target dirs under `${TMPDIR}`. If a later sprint suddenly cannot write `.git/index.lock` or link Rust crates, check those temp targets and clean them with `cargo clean --manifest-path src-tauri/Cargo.toml --target-dir <path>` before treating the failure as a repo regression.

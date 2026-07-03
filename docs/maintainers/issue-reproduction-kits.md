@@ -56,6 +56,7 @@ The command prints one machine-readable JSON report to stdout and writes:
 - copied repo-owned evidence under `evidence/` for the requested categories that exist in the current checkout
 
 The copied support-bundle filename is fixed so maintainer-local filenames do not leak into issues.
+The command also validates that the supplied JSON actually matches the reviewed support-bundle contract. A random `{"format_version":1}` file is rejected instead of being treated as a public-safe support artifact.
 
 ## Evidence Rules
 
@@ -77,6 +78,7 @@ It does not:
 If a requested allowlisted repo artifact is absent, the kit records that explicitly in both `issue-summary.md` and `issue-reproduction-kit.json`.
 
 If the support bundle and current checkout disagree about evidence availability, the kit records the mismatch instead of hiding it.
+If you rerun the command into the same output directory, it clears only its own managed output files first so broader previous runs do not leave stale evidence behind.
 
 ## Category Guidance
 
@@ -101,6 +103,10 @@ Use the smallest category set that answers the report:
 4. Add the exact reproduction steps, expected behavior, actual behavior, and whether the result reproduced locally, in PR CI, or in post-merge `main` CI.
 
 If private workspace content is still required after generating the issue kit, stop and document that the current public-safe evidence boundary is insufficient for the case.
+
+## Determinism
+
+For the same support bundle and the same current-checkout evidence state, the machine-readable issue-kit manifest should be byte-stable across reruns. This lets maintainers compare outputs without timestamp noise and makes contract drift easier to catch in review.
 
 ## Validation
 

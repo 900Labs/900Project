@@ -13,8 +13,8 @@ This plan turns the remaining post-v1.1 polish lane into a maintainer-operable s
 - Completed baseline: Sprint 36 through Sprint 42 retired the first notarized-release, release-recovery, attachment-preview diagnostics, import-review accessibility gaps, public transfer-fixture groundwork, release-evidence-ledger groundwork, and scale/performance evidence groundwork.
 - Sprint 43 then consolidated those architecture, validation, release, rollback, and issue-triage entrypoints into the maintainer handoff pack.
 - Sprint 44 then added the public-safe support bundle and diagnostics contract on top of that maintainer baseline.
-- Current entry point: Sprint 49 is the active issue-reproduction-kit slice.
-- Remaining committed lane: Sprint 49.
+- Current entry point: Sprint 50 is the active release-witness slice.
+- Remaining committed lane: Sprint 50 through Sprint 52.
 
 ## Immediate Sprint Plan
 
@@ -51,6 +51,16 @@ This plan turns the remaining post-v1.1 polish lane into a maintainer-operable s
   - one repo-owned command that takes a support bundle path plus output directory
   - a machine-readable issue kit, a human-readable issue summary, and copied public-safe repo evidence when present
   - explicit missing-evidence and mismatch reporting instead of silent omissions
+- Sprint 50 now packages release provenance with:
+  - one repo-owned witness command rooted in `release-evidence-ledger.json`
+  - copied local release evidence plus derived publish-manifest, updater, and boundary facts
+  - optional supplied GitHub release snapshot comparison without live network requirements
+- Sprint 51 should then prove recovery-path composition with:
+  - one repo-owned drill that chains backup, import, integrity audit, compatibility validation, and explicit repair boundaries
+  - explicit drill artifacts that classify recoverable versus blocked cases
+- Sprint 52 should then close the lane with:
+  - one contributor starter path for public fixtures, validation entrypoints, and maintainer-safe handoff rules
+  - explicit stop-and-ask guardrails for contributors before local authority widens
 
 ## Additional Scope Continuation
 
@@ -68,10 +78,11 @@ After Sprint 43 closes the core polish lane, the remaining additional scopes sho
 - Sprint 49: issue reproduction kits
   - this should consume the support-bundle contract plus the repo-owned evidence set from transfer fixtures, performance gates, release evidence, and compatibility reports
   - keep the output public-safe and evidence-first instead of turning the maintainer lane into a generic file-packaging flow
+- Sprint 50 through Sprint 52: release provenance, recovery composition, and contributor takeover
+  - keep these slices downstream of the issue-kit lane and reuse the existing maintainer evidence surface
+  - do not widen runtime authority or reintroduce chat-history dependence just to make the follow-on tooling feel more convenient
 
 For the detailed continuation plan, see [Post-v1.1 additional scope plan](post-v1.1-additional-scope-plan.md).
-
-After Sprint 49 closes the current lane, the next uncommitted candidate wave is release provenance witness packs, recovery/durability drills, and a community contributor starter kit. Those candidates are documented in the additional-scope plan and should only be promoted into sprint work after the issue-kit lane lands cleanly.
 
 ## Execution Waves
 
@@ -120,6 +131,16 @@ After Sprint 49 closes the current lane, the next uncommitted candidate wave is 
   - a maintainer can turn one support bundle plus repo-owned safe evidence into one public-safe issue handoff folder,
   - missing evidence is explicit instead of implicit.
 
+### Wave 6: Release Provenance, Recovery Composition, and Contributor Takeover
+
+- Sprint 50: release witness and provenance pack.
+- Sprint 51: recovery and durability drill.
+- Sprint 52: community contributor starter kit.
+- Exit condition:
+  - release provenance can be packaged into one auditable witness folder,
+  - maintainer recovery routes compose cleanly across backup, import, integrity, compatibility, and repair boundaries,
+  - a fresh contributor can add or validate one public-safe maintainer artifact without private chat history.
+
 ## Sprint Definition of Done
 
 Every remaining post-v1.1 sprint should close only when all of the following are true:
@@ -160,3 +181,6 @@ Every remaining post-v1.1 sprint should close only when all of the following are
 - Sprint 47 should leave behind repeatable boundary checks in CI or local maintainer scripts.
 - Sprint 48 should leave behind a maintainer rotation drill and an operations kit that points future work back to a documented baseline.
 - Sprint 49 should leave behind one repo-owned issue handoff command, issue-template guidance, and explicit public-safe evidence packaging rules.
+- Sprint 50 should leave behind one repo-owned release witness command, a deterministic witness manifest, and maintainer docs that distinguish local copied evidence from optional external release state.
+- Sprint 51 should leave behind one recovery-and-durability drill plus explicit recoverable-versus-blocked artifact output.
+- Sprint 52 should leave behind one contributor starter lane with first-contribution rules tied to repo-owned scripts, fixtures, and handoff artifacts.

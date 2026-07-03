@@ -53,7 +53,7 @@ The default script path runs:
 - `./node_modules/.bin/svelte-check --tsconfig ./tsconfig.json`
 - `./node_modules/.bin/eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js scripts/release/*.js`
 - `./node_modules/.bin/vitest run`
-- `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js scripts/maintainers/rotation-drill.test.js scripts/maintainers/issue-reproduction-kit.test.js`
+- `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js scripts/release/release-witness-pack.test.js scripts/maintainers/rotation-drill.test.js scripts/maintainers/issue-reproduction-kit.test.js`
 - `./node_modules/.bin/vite build`
 - `cargo fmt --check --manifest-path src-tauri/Cargo.toml`
 - `cargo check --manifest-path src-tauri/Cargo.toml`
@@ -71,7 +71,7 @@ With `VERIFY_FRONTEND_RUNNER=npm-exec`, the frontend half uses:
 - `npm exec -- svelte-check --tsconfig ./tsconfig.json`
 - `npm exec -- eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js scripts/release/*.js`
 - `npm exec -- vitest run`
-- `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js scripts/maintainers/rotation-drill.test.js scripts/maintainers/issue-reproduction-kit.test.js`
+- `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js scripts/release/release-witness-pack.test.js scripts/maintainers/rotation-drill.test.js scripts/maintainers/issue-reproduction-kit.test.js`
 - `npm exec -- vite build`
 
 ## Transfer Fixture Validation
@@ -265,7 +265,7 @@ This drill proves:
 
 - the required maintainer docs and shell/package entrypoints still exist together
 - issue intake, fixture selection, validation entrypoints, release lookup, rollback choice, and support interpretation still route through repo-owned docs and commands
-- the current maintainer surface still points at the active Sprint 49 issue-kit lane instead of private handoff context
+- the current maintainer surface still points at the active Sprint 50 release-witness lane instead of private handoff context
 
 ## Issue Reproduction Kit Validation
 
@@ -290,6 +290,31 @@ The broader validation path is:
 - baseline repo verifier: `./scripts/verify-local.sh`
 
 The command prints one machine-readable JSON report to stdout on both success and failure. Treat that JSON plus the process exit status as the source of truth for whether the issue-kit contract succeeded.
+Focused coverage now also proves that malformed support-bundle JSON is rejected, same-directory reruns do not leak stale broader evidence, and the manifest stays deterministic for the same input state.
+
+## Release Witness Pack Validation
+
+Sprint 50 adds a repo-owned release provenance command:
+
+```bash
+npm run release:witness -- \
+  --ledger-path release-publish/release-evidence-ledger.json \
+  --output-dir release-witness
+```
+
+Focused command-level coverage lives in:
+
+```bash
+node --test scripts/release/release-witness-pack.test.js
+```
+
+The broader validation path is:
+
+- focused command contract: `node --test scripts/release/release-witness-pack.test.js`
+- release-script suite: `npm run test:release`
+- baseline repo verifier: `./scripts/verify-local.sh`
+
+Focused coverage now also proves that witness output cannot be written into the publish directory and that reruns clear stale managed optional evidence before rewriting the witness pack.
 
 ## Rust Validation Notes
 
@@ -345,7 +370,7 @@ find node_modules -flags +dataless -print0 | xargs -0 brctl download
 Before merging a sprint branch:
 
 1. Run the baseline verification script.
-2. Run any sprint-specific checks introduced by the sprint, such as `pnpm run fixtures:transfer:smoke` for Sprint 40, `pnpm run release:ledger ...` for Sprint 41 release drill work, `npm run performance:gates:refresh` plus `npm run performance:gates:run` for Sprint 42, `CARGO_TARGET_DIR=/tmp/900project-sprint44-cargo cargo test --manifest-path src-tauri/Cargo.toml support_bundle -- --nocapture` for Sprint 44, `CARGO_TARGET_DIR=/tmp/900project-sprint45-cargo cargo test --manifest-path src-tauri/Cargo.toml audits_ -- --nocapture` for Sprint 45, `npm run compatibility:matrix:run` for Sprint 46, `npm run release:boundary` for Sprint 47, `npm run maintainer:rotation:drill` for Sprint 48, or `npm run maintainer:issue-kit -- --support-bundle <path> --output-dir <dir>` for Sprint 49.
+2. Run any sprint-specific checks introduced by the sprint, such as `pnpm run fixtures:transfer:smoke` for Sprint 40, `pnpm run release:ledger ...` for Sprint 41 release drill work, `npm run performance:gates:refresh` plus `npm run performance:gates:run` for Sprint 42, `CARGO_TARGET_DIR=/tmp/900project-sprint44-cargo cargo test --manifest-path src-tauri/Cargo.toml support_bundle -- --nocapture` for Sprint 44, `CARGO_TARGET_DIR=/tmp/900project-sprint45-cargo cargo test --manifest-path src-tauri/Cargo.toml audits_ -- --nocapture` for Sprint 45, `npm run compatibility:matrix:run` for Sprint 46, `npm run release:boundary` for Sprint 47, `npm run maintainer:rotation:drill` for Sprint 48, `npm run maintainer:issue-kit -- --support-bundle <path> --output-dir <dir>` for Sprint 49, or `npm run release:witness -- --ledger-path <path> --output-dir <dir>` for Sprint 50.
 3. Update the relevant docs.
 4. Add new learnings to `LEARNINGS.md`.
 5. Record any validation exceptions explicitly in the sprint notes.

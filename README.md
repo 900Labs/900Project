@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository is in active delivery and has completed the Sprint 48 maintainer-rotation-and-ops-kit slice. Sprint 49 is the active post-v1.1 polish target. The current product slice includes:
+The repository is in active delivery and has completed the Sprint 49 issue-reproduction-kit slice. Sprint 50 is the active post-v1.1 polish target. The current product slice includes:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -76,6 +76,7 @@ The repository is in active delivery and has completed the Sprint 48 maintainer-
 59. A workspace-integrity audit that reports structural task, dependency, attachment, timer, and time-entry issues while exposing only one explicit deterministic repair path for orphaned attachment blobs.
 60. A repo-owned compatibility matrix that validates workspace schema versions 1 through 3, bundle schema versions 1 through 3, and the one explicit unsupported schema-1 legacy recurring-rule migration case.
 61. A repo-owned issue reproduction kit command that packages one public-safe support bundle, copied public-safe repo evidence, and explicit missing-evidence notes into issue-ready JSON and Markdown artifacts.
+62. A repo-owned release witness pack command that packages the release evidence ledger, staged manifests, publish-manifest deltas, updater provenance, a derived boundary report, and optional supplied GitHub release state into one auditable folder.
 
 ## Core Decisions Already Locked
 
@@ -135,6 +136,7 @@ The repository is in active delivery and has completed the Sprint 48 maintainer-
 - [Maintainer issue reproduction kits](docs/maintainers/issue-reproduction-kits.md)
 - [Maintainer issue triage guide](docs/maintainers/issue-triage.md)
 - [Release process](docs/process/release.md)
+- [Release witness pack](docs/process/release-witness-pack.md)
 - [Release rollback drill](docs/process/release-rollback-drill.md)
 - [Sprint workflow](docs/process/sprint-workflow.md)
 - [Sprint 2 implementation notes](docs/sprints/sprint-2-core-entities-search.md)
@@ -185,13 +187,14 @@ The repository is in active delivery and has completed the Sprint 48 maintainer-
 - [Sprint 47 implementation notes](docs/sprints/sprint-47-capability-and-secret-boundary-regression-pack.md)
 - [Sprint 48 implementation notes](docs/sprints/sprint-48-maintainer-rotation-drill-and-ops-kit.md)
 - [Sprint 49 implementation notes](docs/sprints/sprint-49-issue-reproduction-kits.md)
+- [Sprint 50 implementation notes](docs/sprints/sprint-50-release-witness-and-provenance-pack.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
 
 ## Near-Term Milestones
 
-- Post-v1.1 polish now has an explicit roadmap, execution plan, implementation map, and additional-scope continuation plan in `docs/roadmaps/`, covering the completed Sprint 36 through Sprint 48 release, attachment, accessibility, transfer-fixture, release-evidence, performance-gate, maintainer-handoff, support-bundle, workspace-health, compatibility, and maintainer-ops slices plus the active Sprint 49 issue reproduction kit lane and the documented follow-on candidates beyond it.
+- Post-v1.1 polish now has an explicit roadmap, execution plan, implementation map, and additional-scope continuation plan in `docs/roadmaps/`, covering the completed Sprint 36 through Sprint 49 release, attachment, accessibility, transfer-fixture, release-evidence, performance-gate, maintainer-handoff, support-bundle, workspace-health, compatibility, maintainer-ops, and issue-kit slices plus the active Sprint 50 release-witness lane and the committed Sprint 51 through Sprint 52 continuation plan.
 
 ## Delivery Workflow
 

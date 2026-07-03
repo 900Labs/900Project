@@ -1,9 +1,18 @@
 #!/usr/bin/env node
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+
+import {
+  buildIssueReproductionKit,
+  DEFAULT_EVIDENCE_CATEGORIES,
+  ISSUE_KIT_FILE_NAME,
+  ISSUE_SUMMARY_FILE_NAME,
+  SUPPORT_BUNDLE_COPY_NAME
+} from "./issue-reproduction-kit.js";
 
 const REQUIRED_SHELL_SCRIPTS = Object.freeze([
   "scripts/verify-local.sh",
@@ -20,7 +29,8 @@ const REQUIRED_PACKAGE_SCRIPTS = Object.freeze([
   "release:boundary",
   "release:ledger",
   "release:publish:assets",
-  "release:verify:publish"
+  "release:verify:publish",
+  "release:witness"
 ]);
 
 const REQUIRED_DOC_FILES = Object.freeze([
@@ -29,7 +39,9 @@ const REQUIRED_DOC_FILES = Object.freeze([
   "docs/maintainers/issue-triage.md",
   "docs/maintainers/ops-kit.md",
   "docs/maintainers/rotation-drill.md",
+  "docs/process/release-witness-pack.md",
   "docs/sprints/sprint-49-issue-reproduction-kits.md",
+  "docs/sprints/sprint-50-release-witness-and-provenance-pack.md",
   "docs/sprints/sprint-48-maintainer-rotation-drill-and-ops-kit.md",
   "docs/process/local-validation.md",
   "docs/process/transfer-fixtures.md",
@@ -51,12 +63,14 @@ const OPS_KIT_REQUIRED_TOKENS = Object.freeze([
   "npm run performance:gates:run",
   "npm run compatibility:matrix:run",
   "npm run release:boundary",
+  "npm run release:witness",
   "npm run release:verify:publish",
   "./scripts/merge-sprint-pr.sh",
   "Issue reproduction kits",
   "Support bundles",
   "Workspace integrity audits",
-  "release-publish/release-evidence-ledger.json"
+  "release-publish/release-evidence-ledger.json",
+  "release-witness/release-witness.json"
 ]);
 
 const ROTATION_DRILL_REQUIRED_TOKENS = Object.freeze([
@@ -66,6 +80,7 @@ const ROTATION_DRILL_REQUIRED_TOKENS = Object.freeze([
   "npm run fixtures:transfer:smoke",
   "npm run compatibility:matrix:run",
   "npm run release:boundary",
+  "npm run release:witness",
   "npm run release:verify:publish",
   "./scripts/merge-sprint-pr.sh",
   "post-merge `main` CI",
@@ -139,24 +154,28 @@ const ROTATION_SCENARIOS = Object.freeze([
     title: "Release evidence lookup and rollback choice",
     docs: [
       "docs/process/release.md",
+      "docs/process/release-witness-pack.md",
       "docs/process/release-rollback-drill.md",
       "docs/process/sprint-workflow.md"
     ],
     commands: [
       { kind: "package", value: "release:ledger" },
+      { kind: "package", value: "release:witness" },
       { kind: "package", value: "release:verify:publish" },
       { kind: "package", value: "release:publish:assets" },
       { kind: "shell", value: "./scripts/merge-sprint-pr.sh" }
     ],
     artifactPaths: [
       "release-publish/release-evidence-ledger.json",
-      "release-publish/release-index.json"
+      "release-publish/release-index.json",
+      "release-witness/release-witness.json"
     ]
   }
 ]);
 
 const CHECKED_FILES = Object.freeze([
   "package.json",
+  "scripts/maintainers/issue-reproduction-kit.js",
   "scripts/maintainers/rotation-drill.js",
   ...REQUIRED_SHELL_SCRIPTS,
   ...REQUIRED_DOC_FILES
@@ -194,6 +213,79 @@ function assertTextIncludes(text, token, label) {
   if (!text.includes(token)) {
     fail(`${label} is missing required reference: ${token}`);
   }
+}
+
+function writeJson(filePath, payload) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, `${JSON.stringify(payload, null, 2)}\n`);
+}
+
+function createIssueKitFixtureRoot() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "maintainer-issue-kit-"));
+  const supportBundlePath = path.join(root, "fixtures", "sample.support-bundle.json");
+  const outputDir = path.join(root, "issue-kit-output");
+
+  writeJson(
+    path.join(root, "release-publish", "release-evidence-ledger.json"),
+    { release_tag: "v0.1.0" }
+  );
+  writeJson(
+    path.join(root, "artifacts", "transfer-fixtures", "catalog.json"),
+    { scenarios: [{ id: "round-trip" }] }
+  );
+  writeJson(
+    path.join(root, "artifacts", "performance-gates", "report.json"),
+    { status: "ok" }
+  );
+  writeJson(
+    path.join(root, "artifacts", "compatibility-matrix", "report.json"),
+    { status: "ok", supported_workspace_schema_versions: [1, 2, 3] }
+  );
+  writeJson(supportBundlePath, {
+    format_version: 1,
+    app: {
+      version: "0.1.0",
+      platform: "darwin",
+      arch: "aarch64",
+      updater: {
+        enabled: false,
+        current_version: "0.1.0",
+        platform: "darwin-aarch64",
+        disabled_reason: null
+      }
+    },
+    workspace: {
+      encrypted: true,
+      lock_enabled: true,
+      lock_session_locked: false,
+      total_projects: 1,
+      active_projects: 1,
+      total_tasks: 2,
+      overdue_tasks: 0
+    },
+    settings: {
+      total_settings: 1,
+      included_settings: [{ key: "locale", value: "en" }],
+      redacted_keys: ["app_lock.pin_hash"]
+    },
+    repo_evidence: {
+      transfer_fixture_catalog: {
+        available: true,
+        workspace_relative_path: "artifacts/transfer-fixtures/catalog.json",
+        size_bytes: 28,
+        sha256: "placeholder",
+        facts: [{ key: "scenario_count", value: "1" }]
+      }
+    },
+    diagnostics: [],
+    redactions: ["absolute_workspace_paths", "workspace_rows"]
+  });
+
+  return {
+    root,
+    supportBundlePath,
+    outputDir
+  };
 }
 
 export function loadMaintainerRotationInputs({ repoRoot = process.cwd() } = {}) {
@@ -309,6 +401,91 @@ export function verifyMaintainerDocs(inputs) {
   };
 }
 
+export function verifyIssueKitContract() {
+  const fixture = createIssueKitFixtureRoot();
+
+  try {
+    buildIssueReproductionKit({
+      repoRoot: fixture.root,
+      supportBundlePath: fixture.supportBundlePath,
+      outputDir: fixture.outputDir,
+      includeCategories: "all"
+    });
+
+    const keepPath = path.join(fixture.outputDir, "keep.txt");
+    fs.writeFileSync(keepPath, "keep\n");
+
+    const rerun = buildIssueReproductionKit({
+      repoRoot: fixture.root,
+      supportBundlePath: fixture.supportBundlePath,
+      outputDir: fixture.outputDir
+    });
+    const manifestPath = path.join(fixture.outputDir, ISSUE_KIT_FILE_NAME);
+    const manifestText = readText(manifestPath);
+
+    ensure(
+      JSON.stringify(rerun.requested_repo_evidence_categories) ===
+        JSON.stringify(DEFAULT_EVIDENCE_CATEGORIES),
+      "Issue-kit default evidence categories drifted from the maintained narrow contract."
+    );
+    ensure(
+      rerun.output_files.issue_reproduction_kit === ISSUE_KIT_FILE_NAME &&
+        rerun.output_files.issue_summary === ISSUE_SUMMARY_FILE_NAME &&
+        rerun.output_files.support_bundle_copy ===
+          `evidence/support-bundle/${SUPPORT_BUNDLE_COPY_NAME}`,
+      "Issue-kit output filenames drifted from the maintained contract."
+    );
+    ensure(
+      rerun.skipped_repo_evidence.some(
+        (record) => record.id === "release_evidence_ledger" && record.category === "release-evidence"
+      ) &&
+        rerun.skipped_repo_evidence.some(
+          (record) => record.id === "performance_report" && record.category === "performance"
+        ),
+      "Issue-kit rerun no longer skips the non-default evidence categories."
+    );
+    ensure(
+      !fs.existsSync(
+        path.join(fixture.outputDir, "evidence", "release-publish", "release-evidence-ledger.json")
+      ) &&
+        !fs.existsSync(
+          path.join(
+            fixture.outputDir,
+            "evidence",
+            "artifacts",
+            "performance-gates",
+            "report.json"
+          )
+        ),
+      "Issue-kit rerun leaked stale broader evidence into the managed output directory."
+    );
+    ensure(
+      fs.existsSync(keepPath),
+      "Issue-kit rerun removed unrelated files instead of only resetting managed output paths."
+    );
+
+    const comparisonDir = path.join(fixture.root, "issue-kit-compare");
+    buildIssueReproductionKit({
+      repoRoot: fixture.root,
+      supportBundlePath: fixture.supportBundlePath,
+      outputDir: comparisonDir
+    });
+
+    ensure(
+      manifestText === readText(path.join(comparisonDir, ISSUE_KIT_FILE_NAME)),
+      "Issue-kit manifest is no longer deterministic for the same input state."
+    );
+
+    return {
+      outputFiles: rerun.output_files,
+      requestedEvidenceCategories: rerun.requested_repo_evidence_categories,
+      skippedEvidenceIds: rerun.skipped_repo_evidence.map((record) => record.id).sort()
+    };
+  } finally {
+    fs.rmSync(fixture.root, { force: true, recursive: true });
+  }
+}
+
 export function runMaintainerRotationDrill({
   repoRoot = process.cwd(),
   inputs = loadMaintainerRotationInputs({ repoRoot })
@@ -316,7 +493,8 @@ export function runMaintainerRotationDrill({
   const verifiers = [
     ["maintainer-command-surface", () => verifyMaintainerCommandSurface(inputs)],
     ["maintainer-scenario-catalog", () => verifyMaintainerScenarioCatalog(inputs)],
-    ["maintainer-doc-links", () => verifyMaintainerDocs(inputs)]
+    ["maintainer-doc-links", () => verifyMaintainerDocs(inputs)],
+    ["maintainer-issue-kit-contract", () => verifyIssueKitContract()]
   ];
   const checks = [];
 

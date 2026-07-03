@@ -1,6 +1,6 @@
 # Maintainer Rotation Drill
 
-Sprint 48 adds one repo-only rotation drill so a fresh maintainer can prove they know how to route issues, choose fixtures, verify release evidence, choose rollback paths, build a public-safe issue kit, interpret support artifacts, and close out a sprint using only repo docs and scripts.
+Sprint 48 adds one repo-only rotation drill so a fresh maintainer can prove they know how to route issues, choose fixtures, verify release evidence, build a release witness pack, choose rollback paths, build a public-safe issue kit, interpret support artifacts, and close out a sprint using only repo docs and scripts.
 
 ## First Command
 
@@ -42,14 +42,16 @@ Stop and route the issue only after you know whether it is a fixture-backed regr
 1. Run `npm run release:boundary` when the report is about capabilities, updater build gating, workflow secret scope, or child-build env scope.
 2. Read [Release process](../process/release.md).
 3. Use `npm run release:verify:publish` when a staged release set needs verification.
-4. Use [Release rollback drill](../process/release-rollback-drill.md) to choose the recovery path before rerunning `npm run release:publish:assets`.
-5. Use `./scripts/merge-sprint-pr.sh` or an equivalent wait-first flow when practicing merge closeout.
+4. Use `npm run release:witness -- --ledger-path <path> --output-dir <dir>` when the handoff needs one auditable release-provenance folder.
+5. Use [Release rollback drill](../process/release-rollback-drill.md) to choose the recovery path before rerunning `npm run release:publish:assets`.
+6. Use `./scripts/merge-sprint-pr.sh` or an equivalent wait-first flow when practicing merge closeout.
 
 Evidence to record:
 
 - the JSON output from `npm run release:boundary`
 - `release-publish/release-evidence-ledger.json`
 - `release-publish/release-index.json`
+- `release-witness/release-witness.json` when release provenance is in scope
 - `release-publish/latest.json` when updater publication is in scope
 
 ### 4. Support, Issue-Kit, And Integrity Route
@@ -57,8 +59,10 @@ Evidence to record:
 1. Export a support bundle when the issue needs a public-safe handoff artifact.
 2. Run `npm run maintainer:issue-kit -- --support-bundle /absolute/path/to/exported.support-bundle.json --output-dir /tmp/900project-issue-kit`.
 3. Keep the default issue-kit evidence set narrow unless the symptom explicitly needs more than transfer fixtures and compatibility history.
-4. Run the integrity audit before debugging higher-level behavior.
-5. Use the issue kit, integrity audit, compatibility matrix, and fixture catalog together before filing a repo issue.
+4. Treat malformed or non-support-bundle JSON as a contract failure, not as a valid public-safe handoff artifact.
+5. Reusing the same output directory is allowed only because the command resets its own managed output paths before writing the new kit.
+6. Run the integrity audit before debugging higher-level behavior.
+7. Use the issue kit, integrity audit, compatibility matrix, and fixture catalog together before filing a repo issue.
 
 Support routing should always answer:
 
@@ -83,4 +87,5 @@ The rotation drill is successful only when a maintainer can:
 
 - `npm run maintainer:rotation:drill` is the repo-owned surface check for this drill.
 - The drill intentionally routes through `./scripts/verify-local.sh`, `npm run maintainer:issue-kit`, `npm run fixtures:transfer:smoke`, `npm run compatibility:matrix:run`, `npm run release:boundary`, `npm run release:verify:publish`, and `./scripts/merge-sprint-pr.sh`.
+- The drill intentionally routes through `./scripts/verify-local.sh`, `npm run maintainer:issue-kit`, `npm run fixtures:transfer:smoke`, `npm run compatibility:matrix:run`, `npm run release:boundary`, `npm run release:witness`, `npm run release:verify:publish`, and `./scripts/merge-sprint-pr.sh`.
 - Use [Maintainer ops kit](ops-kit.md) as the symptom-first quick reference during the drill.

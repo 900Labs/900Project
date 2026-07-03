@@ -227,6 +227,69 @@ test("buildIssueReproductionKit defaults to transfer-fixture and compatibility e
   );
 });
 
+test("buildIssueReproductionKit reuses an output directory without leaking stale evidence", () => {
+  const fixture = createFixtureRepo();
+  const keepPath = path.join(fixture.outputDir, "keep.txt");
+
+  buildIssueReproductionKit({
+    repoRoot: fixture.root,
+    supportBundlePath: fixture.supportBundlePath,
+    outputDir: fixture.outputDir,
+    includeCategories: "all"
+  });
+  fs.writeFileSync(keepPath, "keep\n");
+
+  const result = buildIssueReproductionKit({
+    repoRoot: fixture.root,
+    supportBundlePath: fixture.supportBundlePath,
+    outputDir: fixture.outputDir
+  });
+
+  assert.deepEqual(result.requested_repo_evidence_categories, [
+    "transfer-fixtures",
+    "compatibility"
+  ]);
+  assert.ok(fs.existsSync(keepPath));
+  assert.ok(
+    !fs.existsSync(
+      path.join(fixture.outputDir, "evidence", "release-publish", "release-evidence-ledger.json")
+    )
+  );
+  assert.ok(
+    !fs.existsSync(
+      path.join(
+        fixture.outputDir,
+        "evidence",
+        "artifacts",
+        "performance-gates",
+        "report.json"
+      )
+    )
+  );
+});
+
+test("buildIssueReproductionKit emits deterministic JSON for the same input state", () => {
+  const fixture = createFixtureRepo();
+  const outputDirA = path.join(fixture.root, "issue-kit-a");
+  const outputDirB = path.join(fixture.root, "issue-kit-b");
+
+  buildIssueReproductionKit({
+    repoRoot: fixture.root,
+    supportBundlePath: fixture.supportBundlePath,
+    outputDir: outputDirA
+  });
+  buildIssueReproductionKit({
+    repoRoot: fixture.root,
+    supportBundlePath: fixture.supportBundlePath,
+    outputDir: outputDirB
+  });
+
+  const manifestA = fs.readFileSync(path.join(outputDirA, "issue-reproduction-kit.json"), "utf8");
+  const manifestB = fs.readFileSync(path.join(outputDirB, "issue-reproduction-kit.json"), "utf8");
+
+  assert.equal(manifestA, manifestB);
+});
+
 test("issue reproduction kit CLI prints a machine-readable ok report", () => {
   const fixture = createFixtureRepo();
   const output = execFileSync(
@@ -269,6 +332,21 @@ test("runIssueReproductionKitCommand returns a machine-readable failure report",
 
   assert.equal(result.status, "failed");
   assert.match(result.message, /Support bundle not found/);
+});
+
+test("runIssueReproductionKitCommand rejects malformed support-bundle payloads", () => {
+  const fixture = createFixtureRepo();
+  const invalidSupportBundlePath = path.join(fixture.root, "fixtures", "invalid.support-bundle.json");
+  writeJson(invalidSupportBundlePath, { format_version: 1 });
+
+  const result = runIssueReproductionKitCommand({
+    repoRoot: fixture.root,
+    supportBundlePath: invalidSupportBundlePath,
+    outputDir: fixture.outputDir
+  });
+
+  assert.equal(result.status, "failed");
+  assert.match(result.message, /app summary is required/i);
 });
 
 test("runIssueReproductionKitCommand rejects unsupported evidence categories", () => {
