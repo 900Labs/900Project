@@ -33,6 +33,11 @@ Focused validation for this sprint should include:
 - `npm run maintainer:evidence:freshness`
 - `git diff --check`
 
+GitHub Actions note:
+
+- PR `#66` run `28677423789` failed before runner start because GitHub reported account billing/spending-limit problems, not because of a repo regression.
+- Blocked jobs: `Rust` job `85053642579`, `Frontend` job `85053642607`; `Tauri Smoke` job `85053649697` stayed skipped.
+
 ## Contract To Preserve
 
 This sprint stays narrow:
