@@ -31,6 +31,22 @@ What should have happened?
 
 What happened instead?
 
+## Issue Reproduction Kit
+
+If you exported a support bundle, prefer attaching the repo-owned issue kit:
+
+```bash
+npm run maintainer:issue-kit -- \
+  --support-bundle /path/to/exported.support-bundle.json \
+  --output-dir /path/to/issue-kit
+```
+
+- [ ] Attached `issue-summary.md`
+- [ ] Attached `issue-reproduction-kit.json`
+- [ ] Attached copied evidence files from `evidence/` when present
+- [ ] Recorded any non-default `--include` categories that were needed
+- [ ] No private workspace rows, attachment blobs, or secrets were added manually
+
 ## Impact Area
 
 - [ ] Offline workflow

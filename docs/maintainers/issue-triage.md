@@ -19,6 +19,7 @@ Use this guide when a fresh maintainer needs to decide whether a report is a loc
 | Release verification or publish-asset mismatch | [Release process](../process/release.md), `npm run release:verify:publish -- ...`, `npm run release:publish:assets -- ...` | Release tag, variant affected, manifest mismatch or checksum error, whether the issue is staged-artifact, updater-manifest, or upload-path specific, and `release-publish/release-evidence-ledger.json` | The verified publish path fails with a reproducible asset or manifest mismatch that is not caused by missing credentials or an intentionally partial recovery run |
 | Release recovery question after one bad artifact or interrupted publish | [Release rollback drill](../process/release-rollback-drill.md) | Which rollback path you chose, whether `release-downloads/` and `release-publish/` are intact, and what changed after the rerun | The documented rollback paths cannot recover a reproducible case without undocumented manual surgery |
 | Need a public-safe support artifact for an issue or maintainer handoff | [Support bundles](../process/support-bundles.md) | The exported support-bundle JSON, any warning diagnostics, the exact repo-evidence pointers it reports, and the manual reproduction steps that still matter outside the bundle | The bundle contract itself is wrong, unexpectedly includes private content, or points at missing repo-owned evidence that should exist in a healthy clone |
+| Need one issue-ready public-safe handoff folder | [Issue reproduction kits](issue-reproduction-kits.md), `npm run maintainer:issue-kit -- --support-bundle <path> --output-dir <dir>` | `issue-summary.md`, `issue-reproduction-kit.json`, the requested evidence categories, copied repo-owned evidence, and any explicit missing-evidence entries | The issue kit widens beyond the public-safe contract, omits requested safe evidence, or still cannot capture the bug without private workspace content |
 | Need to prove the workspace itself is healthy before debugging higher-level behavior | [Workspace integrity audits](../process/workspace-integrity-audits.md) | Integrity status, finding codes, evidence counts, and whether the explicit orphan-blob repair action changed the report | The same structural finding reappears after the documented repair path, or the audit reports corruption that the current docs do not explain or route |
 | Older workspace or `.900proj` bundle no longer opens or imports | [Compatibility matrix](../process/compatibility-matrix.md), `npm run compatibility:matrix:run` | `artifacts/compatibility-matrix/report.json`, failing schema version, whether the case is supported or explicitly unsupported, and the exact migration/import error text | A supported workspace or bundle schema case now fails, or the repo no longer explains an expected unsupported case clearly |
 | Import-review handoff or reviewed-selection confusion | [Sprint 35](../sprints/sprint-35-import-review-handoff-export.md), [Backup, export, import, and merge](../architecture/backup-export-import-and-merge.md) | Whether the issue is shell summary, exported JSON, or retry-payload alignment; the reviewed conflict identifiers involved; and the expected vs actual selected-action summary | The exported handoff artifact or visible summary diverges from the retry payload derived from the same selection state |
@@ -32,6 +33,7 @@ Before filing a repo issue, try to include:
 - exact command(s) run
 - doc or sprint note already consulted
 - fixture or artifact path when applicable
+- requested issue-kit evidence categories when `maintainer:issue-kit` was used
 - expected behavior
 - actual behavior
 - whether the result reproduces in CI, a normal terminal, or only one environment
@@ -40,6 +42,6 @@ Before filing a repo issue, try to include:
 
 - The problem is already a documented environment limitation in [Local validation](../process/local-validation.md) and you have not checked a healthier runner.
 - The failure is caused by missing external credentials or permissions for release/notarization/publish work.
-- The report depends on private workspace data and no public fixture or sanitized reproduction exists yet.
+- The report depends on private workspace data and no public fixture, support bundle, or sanitized issue kit exists yet.
 
 In those cases, record the blocked condition and either switch to a healthier validation path or create the missing sanitized reproduction first.

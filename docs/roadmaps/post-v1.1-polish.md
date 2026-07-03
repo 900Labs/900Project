@@ -4,7 +4,7 @@ The v1.1 product scope is already broad. Additional scope should now tighten rev
 
 For execution order, sprint gates, and maintainer handoff rules, see [Post-v1.1 execution plan](post-v1.1-execution-plan.md). For execution-ready deliverables by sprint, see the [Post-v1.1 implementation map](post-v1.1-implementation-map.md).
 
-Current status: Sprint 47 is complete and Sprint 48 is the active post-v1.1 polish slice.
+Current status: Sprint 48 is complete and Sprint 49 is the active post-v1.1 polish slice.
 
 ## Guardrails
 
@@ -142,14 +142,17 @@ These additional scopes continue the same philosophy after Sprint 43: make suppo
 - Sprint 47 locks down capability and secret boundaries after the new support and compatibility tooling exists, so the added operability surface does not widen trust assumptions by accident.
 - Sprint 48 closes the loop by proving a fresh maintainer can operate the whole lane using only repo-owned materials.
 
+## Post-Polish Active Continuation
+
+### Sprint 49: Issue Reproduction Kits
+
+- Turn support bundles, transfer fixtures, release evidence, performance reports, and compatibility artifacts into one issue-ready reproduction kit path.
+- Leave behind one maintainer-facing command and issue-template guidance instead of ad hoc repro recipes.
+- Keep the output public-safe and grounded in the repo-owned evidence already built across Sprint 40 through Sprint 48.
+
 ## Post-Polish Follow-On Candidates
 
-These are the next additional-scope candidates after Sprint 48 closes the current lane. They are planned so maintainers can see the likely follow-on work, but they are not yet sprint-committed:
-
-### Candidate Sprint 49: Issue Reproduction Kits
-
-- turn support bundles, transfer fixtures, and compatibility artifacts into one issue-ready reproduction kit path
-- leave behind one maintainer-facing command and issue-template guidance instead of ad hoc repro recipes
+These are the next additional-scope candidates after Sprint 49 closes the current lane. They are planned so maintainers can see the likely follow-on work, but they are not yet sprint-committed:
 
 ### Candidate Sprint 50: Release Witness and Provenance Pack
 
@@ -253,3 +256,9 @@ These checkpoints turn the remaining polish lane into a repeatable maintainer pl
 - Run a repo-only maintainer drill that covers issue triage, fixture selection, validation, release evidence lookup, rollback choice, and support-bundle interpretation.
 - Consolidate the resulting scripts, docs, and decision trees into one operations kit that survives contributor turnover.
 - End the extension by refreshing the roadmap and README so the next work lane clearly starts from a verified maintainer-ops baseline.
+
+### Sprint 49: Issue Reproduction Kits
+
+- Package one exported support bundle plus one public-safe allowlist of repo evidence into a machine-readable issue kit and human-readable issue summary.
+- Record missing or mismatched repo evidence explicitly instead of silently skipping it.
+- Update maintainer docs, issue-template guidance, and sprint status markers so the active public-safe handoff path is obvious.

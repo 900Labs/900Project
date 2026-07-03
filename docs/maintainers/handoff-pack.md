@@ -10,7 +10,8 @@ This pack is the repo-native starting point for a fresh maintainer. Use it to or
 4. [Local validation](../process/local-validation.md)
 5. [Issue triage guide](issue-triage.md)
 6. [Maintainer ops kit](ops-kit.md)
-7. [Maintainer rotation drill](rotation-drill.md)
+7. [Issue reproduction kits](issue-reproduction-kits.md)
+8. [Maintainer rotation drill](rotation-drill.md)
 
 ## Architecture Map
 
@@ -29,7 +30,8 @@ Use these docs as the system map instead of trying to infer ownership from file 
 | Scale evidence and backend-owned performance scope | [Performance gates](../process/performance-gates.md) | Defines the current scale harness, artifact outputs, and what the performance claims do and do not prove. |
 | Capability and release-secret regression contract | [Release boundary regressions](../process/release-boundary-regressions.md) | Defines the Sprint 47 command that proves capability scope, updater build gating, and workflow/child-build secret boundaries. |
 | Sprint 48 symptom-first maintainer router | [Maintainer ops kit](ops-kit.md) | Routes issue intake, validation, release evidence lookup, rollback choice, and support interpretation through repo-owned docs and commands. |
-| Sprint 48 repo-only takeover rehearsal | [Maintainer rotation drill](rotation-drill.md) | Exercises the current maintainer surface in one repeatable drill before the candidate lane after Sprint 48 begins. |
+| Sprint 48 repo-only takeover rehearsal | [Maintainer rotation drill](rotation-drill.md) | Exercises the current maintainer surface in one repeatable drill before the Sprint 49 issue-kit lane begins. |
+| Sprint 49 public-safe issue handoff packager | [Issue reproduction kits](issue-reproduction-kits.md) | Defines the repo-owned command that turns one support bundle plus public-safe repo evidence into one issue-ready attachment set. |
 
 ## Validation Entrypoints
 
@@ -45,9 +47,10 @@ Start with the narrowest command that can answer the question.
 | "Did a capability, updater, or release-secret boundary drift?" | `npm run release:boundary` | Inspect [Release boundary regressions](../process/release-boundary-regressions.md) and the JSON report printed by the command, especially `status`, `checks`, and `checkedFiles`. |
 | "Did release artifact structure or updater manifests drift?" | `npm run release:verify:publish -- ...` | Use [Release process](../process/release.md) and `release-publish/release-evidence-ledger.json`. |
 | "Do I need a public-safe issue artifact or support snapshot?" | [Support bundles](../process/support-bundles.md) | Export a support bundle from the app and capture the resulting JSON plus any referenced repo-evidence files. |
+| "Do I need one issue-ready public-safe handoff folder?" | `npm run maintainer:issue-kit -- --support-bundle <path> --output-dir <dir>` | Inspect [Issue reproduction kits](issue-reproduction-kits.md), then attach `issue-summary.md`, `issue-reproduction-kit.json`, the copied support bundle, and any copied repo-owned evidence under `evidence/`. |
 | "Is this workspace structurally healthy before I debug anything else?" | [Workspace integrity audits](../process/workspace-integrity-audits.md) | Run the in-app integrity audit and collect the finding codes, evidence counts, and any explicit repair action you used. |
 | "Do I need the full release or rollback operator path?" | [Release process](../process/release.md) | Use [Release rollback drill](../process/release-rollback-drill.md) for recovery or rehearsal. |
-| "What sprint context explains this behavior?" | `docs/sprints/` | Start with [Sprint 48](../sprints/sprint-48-maintainer-rotation-drill-and-ops-kit.md), [Sprint 47](../sprints/sprint-47-capability-and-secret-boundary-regression-pack.md), [Sprint 46](../sprints/sprint-46-schema-evolution-and-compatibility-matrix.md), and [Sprint 43](../sprints/sprint-43-open-source-maintainer-handoff-pack.md). |
+| "What sprint context explains this behavior?" | `docs/sprints/` | Start with [Sprint 49](../sprints/sprint-49-issue-reproduction-kits.md), [Sprint 48](../sprints/sprint-48-maintainer-rotation-drill-and-ops-kit.md), [Sprint 47](../sprints/sprint-47-capability-and-secret-boundary-regression-pack.md), and [Sprint 46](../sprints/sprint-46-schema-evolution-and-compatibility-matrix.md). |
 
 ## Release Decision Tree
 
@@ -67,16 +70,17 @@ Use this when deciding whether to stay in normal validation, enter release rehea
 - Sprint-by-sprint deliverables: [Post-v1.1 implementation map](../roadmaps/post-v1.1-implementation-map.md)
 - Next-scope boundary after this pack: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
 - Maintainer operations router: [Maintainer ops kit](ops-kit.md)
+- Issue-ready public-safe handoff: [Issue reproduction kits](issue-reproduction-kits.md)
 - Repo-only takeover drill: [Maintainer rotation drill](rotation-drill.md)
-- Active continuation sprint note: [Sprint 48](../sprints/sprint-48-maintainer-rotation-drill-and-ops-kit.md)
-- Next continuation lane after Sprint 48: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
+- Active continuation sprint note: [Sprint 49](../sprints/sprint-49-issue-reproduction-kits.md)
+- Next continuation lane after Sprint 49: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
 - Previous maintainer baseline: [Sprint 43](../sprints/sprint-43-open-source-maintainer-handoff-pack.md)
 
 ## Operating Rules
 
 - Prefer repo-owned scripts, fixtures, and generated evidence over maintainer memory.
 - Keep diagnostics public-release-safe. Do not copy workspace data, attachments, secrets, or local absolute paths into issues by default.
-- Prefer the support bundle over ad hoc screenshots or copied logs when a public-safe issue artifact is sufficient.
+- Prefer the support bundle plus `npm run maintainer:issue-kit -- --support-bundle ... --output-dir ...` over ad hoc screenshots or copied logs when a public-safe issue artifact is sufficient.
 - Treat Codex-desktop, dataless-placeholder, or one-machine `node_modules` recovery notes in [Local validation](../process/local-validation.md) as environment-specific troubleshooting, not as the default maintainer contract.
 - When the environment itself is suspect, record the exact command, runner path, and symptom instead of claiming the repo is broken from a stalled local session alone.
 - When a problem crosses validation, release, or fixture boundaries, collect the smallest reproducible evidence set first and then use [Issue triage guide](issue-triage.md).

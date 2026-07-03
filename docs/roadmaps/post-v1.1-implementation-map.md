@@ -4,9 +4,9 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 
 ## Current Entry
 
-- Sprint 47 is merged.
-- Sprint 48 is the active slice.
-- Remaining committed lane: Sprint 48.
+- Sprint 48 is merged.
+- Sprint 49 is the active slice.
+- Remaining committed lane: Sprint 49.
 
 ## Sprint 40: Import and Transfer Fixture Library
 
@@ -112,12 +112,22 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 - Out of scope:
   - any step that still depends on private chat history to explain the repo
 
+## Sprint 49: Issue Reproduction Kits
+
+- Primary artifacts:
+  - repo-owned issue reproduction kit command
+  - issue-template guidance plus maintainer issue-kit docs
+  - machine-readable and human-readable issue handoff outputs with explicit missing-evidence reporting
+- Validation anchor:
+  - the command should emit one machine-readable status report and deterministic issue-kit artifacts from a supplied support bundle plus the current checkout
+- Out of scope:
+  - widening the support-bundle contract into a generic archive format
+  - copying private workspace content or arbitrary support-bundle paths
+
 ## Post-Polish Candidate Lane
 
-These candidate scopes are next only after Sprint 48 closes:
+These candidate scopes are next only after Sprint 49 closes:
 
-- Sprint 49 candidate:
-  - issue reproduction kit command and issue-template integration
 - Sprint 50 candidate:
   - release witness and provenance pack
 - Sprint 51 candidate:
@@ -125,4 +135,4 @@ These candidate scopes are next only after Sprint 48 closes:
 - Sprint 52 candidate:
   - community contributor starter kit
 
-They are roadmap candidates, not active sprint commitments, until Sprint 48 proves the maintainer-ops baseline.
+They are roadmap candidates, not active sprint commitments, once Sprint 49 closes the current issue-kit lane.

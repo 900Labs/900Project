@@ -11,6 +11,7 @@ const REQUIRED_SHELL_SCRIPTS = Object.freeze([
 ]);
 
 const REQUIRED_PACKAGE_SCRIPTS = Object.freeze([
+  "maintainer:issue-kit",
   "maintainer:rotation:drill",
   "fixtures:transfer:refresh",
   "fixtures:transfer:smoke",
@@ -24,9 +25,11 @@ const REQUIRED_PACKAGE_SCRIPTS = Object.freeze([
 
 const REQUIRED_DOC_FILES = Object.freeze([
   "docs/maintainers/handoff-pack.md",
+  "docs/maintainers/issue-reproduction-kits.md",
   "docs/maintainers/issue-triage.md",
   "docs/maintainers/ops-kit.md",
   "docs/maintainers/rotation-drill.md",
+  "docs/sprints/sprint-49-issue-reproduction-kits.md",
   "docs/sprints/sprint-48-maintainer-rotation-drill-and-ops-kit.md",
   "docs/process/local-validation.md",
   "docs/process/transfer-fixtures.md",
@@ -43,12 +46,14 @@ const REQUIRED_DOC_FILES = Object.freeze([
 
 const OPS_KIT_REQUIRED_TOKENS = Object.freeze([
   "./scripts/verify-local.sh",
+  "npm run maintainer:issue-kit",
   "npm run fixtures:transfer:smoke",
   "npm run performance:gates:run",
   "npm run compatibility:matrix:run",
   "npm run release:boundary",
   "npm run release:verify:publish",
   "./scripts/merge-sprint-pr.sh",
+  "Issue reproduction kits",
   "Support bundles",
   "Workspace integrity audits",
   "release-publish/release-evidence-ledger.json"
@@ -56,6 +61,7 @@ const OPS_KIT_REQUIRED_TOKENS = Object.freeze([
 
 const ROTATION_DRILL_REQUIRED_TOKENS = Object.freeze([
   "npm run maintainer:rotation:drill",
+  "npm run maintainer:issue-kit",
   "./scripts/verify-local.sh",
   "npm run fixtures:transfer:smoke",
   "npm run compatibility:matrix:run",
@@ -101,13 +107,14 @@ const ROTATION_SCENARIOS = Object.freeze([
   },
   {
     id: "support-and-integrity",
-    title: "Support artifact and workspace-health interpretation",
+    title: "Support artifact, issue-kit, and workspace-health interpretation",
     docs: [
+      "docs/maintainers/issue-reproduction-kits.md",
       "docs/process/support-bundles.md",
       "docs/process/workspace-integrity-audits.md",
       "docs/maintainers/issue-triage.md"
     ],
-    commands: [],
+    commands: [{ kind: "package", value: "maintainer:issue-kit" }],
     manualEntrypoints: [
       "Transfer panel -> Export support bundle",
       "Transfer panel -> Run integrity audit"
@@ -275,7 +282,7 @@ export function verifyMaintainerScenarioCatalog(inputs) {
 }
 
 export function verifyMaintainerDocs(inputs) {
-  for (const token of ["ops-kit.md", "rotation-drill.md"]) {
+  for (const token of ["ops-kit.md", "issue-reproduction-kits.md", "rotation-drill.md"]) {
     assertTextIncludes(
       inputs.handoffPackText,
       token,
@@ -296,7 +303,7 @@ export function verifyMaintainerDocs(inputs) {
   }
 
   return {
-    handoffLinks: ["ops-kit.md", "rotation-drill.md"],
+    handoffLinks: ["ops-kit.md", "issue-reproduction-kits.md", "rotation-drill.md"],
     opsKitTokens: OPS_KIT_REQUIRED_TOKENS,
     rotationDrillTokens: ROTATION_DRILL_REQUIRED_TOKENS
   };
