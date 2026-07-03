@@ -18,8 +18,9 @@ This plan turns the remaining extension lane after Sprint 43 into an execution-r
 - Sprint 61 is complete.
 - Sprint 62 is complete.
 - Sprint 63 is complete.
-- Sprint 65 is the active continuation slice.
-- Remaining ordered continuation after Sprint 65: Sprint 66.
+- Sprint 65 is complete.
+- Sprint 66 is the active continuation slice.
+- Remaining ordered continuation after Sprint 66: none.
 
 ## Entry Assumptions
 
@@ -213,7 +214,7 @@ These sprints stay downstream of the issue-kit lane and should reuse the repo-ow
 
 ## Post-Sprint-59 Additional Scope Lane
 
-Sprint 50 through Sprint 59 now form the proven continuation baseline. Sprint 60 is complete as the first additional-scope slice after that lane, Sprint 61 is complete as the maintainer frontend-coverage slice, Sprint 62 is complete as the macOS release-variant slice, Sprint 63 is complete as the portable schedule slice, Sprint 64 is complete as the budget-actual slice, Sprint 65 is the active continuation slice, and the ordered continuation now runs through Sprint 66.
+Sprint 50 through Sprint 59 now form the proven continuation baseline. Sprint 60 is complete as the first additional-scope slice after that lane, Sprint 61 is complete as the maintainer frontend-coverage slice, Sprint 62 is complete as the macOS release-variant slice, Sprint 63 is complete as the portable schedule slice, Sprint 64 is complete as the budget-actual slice, Sprint 65 is complete as the pointer/dependency slice, Sprint 66 is the active continuation slice, and no additional ordered continuation remains after Sprint 66.
 
 ### Wave E: Lane Reset And Maintainer-Surface Coverage
 

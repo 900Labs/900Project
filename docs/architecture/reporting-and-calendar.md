@@ -95,7 +95,8 @@ Using discrete dated events instead of span rendering keeps the month grid under
   - utilization
   - calendar
   - WhatsApp share text
-- `export_project_pdf` and `report_project_pdf_export` both produce Rust-rendered PDF output using the same report snapshot foundation.
+- `report_project_pdf_export` now produces the report-only PDF from the shared Rust print-layout engine and the current report snapshot.
+- `export_project_pdf` now produces the full project PDF pack from that same report snapshot plus the live task, dependency, milestone, and team-member records already used by the app.
 - No network calls or browser print pipeline are required.
 
 ## Command Surface Added In Sprint 10
@@ -123,6 +124,12 @@ Using discrete dated events instead of span rendering keeps the month grid under
 - The WhatsApp summary, CSV output, and Rust-rendered PDF report all consume that same snapshot so budget actual evidence stays portable and reviewable offline.
 - Donor-linked actual totals are computed from allocation-backed donor names. Expense rows with unmatched donor strings still render as expenses, but they remain part of the unlinked actual total.
 - Report exports still surface funded-versus-spent and funding variance data even when a project has no top-level `budget_amount` or `budget_currency` configured.
+
+## Sprint 66 Extension: Print-Ready PDF Packs
+
+- Sprint 66 keeps report facts on the existing `ProjectReportSnapshot` contract rather than recalculating them inside a second print-only model.
+- The full project PDF pack layers task-list, board, and timeline pages on top of that snapshot by deriving from existing persisted task, dependency, milestone, and team-member records.
+- The report-only PDF and the full project pack now share one backend print-layout engine and one offline rendering philosophy.
 
 ## Known Limits
 

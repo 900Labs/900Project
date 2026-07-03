@@ -4,7 +4,7 @@ The v1.1 product scope is already broad. Additional scope should now tighten rev
 
 For execution order, sprint gates, and maintainer handoff rules, see [Post-v1.1 execution plan](post-v1.1-execution-plan.md). For execution-ready deliverables by sprint, see the [Post-v1.1 implementation map](post-v1.1-implementation-map.md).
 
-Current status: Sprint 64 is complete. Sprint 65 is the active pointer drag/drop and dependency-visuals slice. Remaining ordered continuation after Sprint 65: Sprint 66.
+Current status: Sprint 65 is complete. Sprint 66 is the active print-ready PDF-layout slice. Remaining ordered continuation after Sprint 66: none.
 
 ## Guardrails
 
@@ -204,9 +204,9 @@ These scopes stay intentionally narrower than the product-build sprints that cam
 - Keep the output evidence-first and local-first. This is a stewardship contract for long-lived offline workspaces, not a cloud backup feature.
 - Target use case: community maintainers can give durable operational guidance for long-lived workspaces without inventing policy ad hoc.
 
-## Active Sprint 65 And Ordered Additional Scope Lane
+## Active Sprint 66 And Ordered Additional Scope Lane
 
-Sprint 65 is now the active post-polish pointer drag/drop and dependency-visuals slice. Remaining ordered continuation after Sprint 65: Sprint 66.
+Sprint 66 is now the active post-polish print-ready PDF-layout slice. Remaining ordered continuation after Sprint 66: none.
 
 ### Sprint 60: Post-Polish Lane Reset And Additional-Scope Planning
 
@@ -256,6 +256,7 @@ Sprint 65 is now the active post-polish pointer drag/drop and dependency-visuals
 - Keep rendering Rust-owned and deterministic across platforms; do not backslide into WebView printing or network-dependent export.
 - Target use case: the repo can meet the "print-ready workflows" product promise more completely without breaking the current offline contract.
 - Carry-forward rule: consume the now-stable schedule, budget-actual, and richer Gantt/report surfaces from Sprint 63 through Sprint 65 so print-ready output closes the lane instead of racing still-moving payloads.
+- Lane closeout rule: once Sprint 66 lands, the committed post-polish additional-scope lane is complete.
 
 ## Execution Checkpoints
 

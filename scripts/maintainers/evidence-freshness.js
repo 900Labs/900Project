@@ -40,19 +40,16 @@ import {
 
 const PACKAGE_JSON_PATH = "package.json";
 const CURRENT_CONTINUATION = Object.freeze({
-  completedSprint: 64,
-  activeSprint: 65,
-  remainingOrderedContinuation: "Sprint 66",
-  remainingOrderedContinuationSentence: "Sprint 66",
+  completedSprint: 65,
+  activeSprint: 66,
+  remainingOrderedContinuation: "none",
   activeSprintNotePath:
-    "docs/sprints/sprint-65-pointer-drag-drop-and-dependency-visuals.md"
+    "docs/sprints/sprint-66-print-ready-pdf-layout-system.md"
 });
 const ACTIVE_SPRINT_NOTE_PATH = CURRENT_CONTINUATION.activeSprintNotePath;
 const ACTIVE_SPRINT_LABEL = `Sprint ${CURRENT_CONTINUATION.activeSprint}`;
 const COMPLETED_SPRINT_LABEL = `Sprint ${CURRENT_CONTINUATION.completedSprint}`;
 const REMAINING_ORDERED_CONTINUATION = CURRENT_CONTINUATION.remainingOrderedContinuation;
-const REMAINING_ORDERED_CONTINUATION_SENTENCE =
-  CURRENT_CONTINUATION.remainingOrderedContinuationSentence;
 
 const REQUIRED_TEXT_FILES = Object.freeze([
   "README.md",
@@ -70,6 +67,7 @@ const REQUIRED_TEXT_FILES = Object.freeze([
   "docs/process/release-witness-pack.md",
   "docs/process/recovery-durability-drill.md",
   "docs/process/recovery-incident-fixtures.md",
+  "docs/architecture/print-ready-pdf-layouts.md",
   "docs/roadmaps/post-v1.1-polish.md",
   "docs/roadmaps/post-v1.1-execution-plan.md",
   "docs/roadmaps/post-v1.1-implementation-map.md",
@@ -243,7 +241,7 @@ const MAINTAINER_EVIDENCE_DOC_TOKENS = Object.freeze({
     "run `npm run maintainer:review:dossier -- --validation-receipt <path> --issue-kit-dir <dir> --output-dir <dir>` for Sprint 59",
     "run `./node_modules/.bin/vitest run src/lib/maintainer-panel.test.ts src/lib/file-dialog.test.ts` for Sprint 61",
     "run `CARGO_TARGET_DIR=/tmp/900project-sprint63-cargo cargo test --manifest-path src-tauri/Cargo.toml --lib --bins --tests` plus `./node_modules/.bin/vitest run src/lib/schedule.test.ts src/lib/calendar.test.ts` for Sprint 63",
-    "run `./node_modules/.bin/vitest run src/App.test.ts src/lib/task-board.test.ts src/lib/gantt.test.ts` plus `./node_modules/.bin/svelte-check --tsconfig ./tsconfig.json` plus `npm run maintainer:evidence:freshness` plus `node --test scripts/maintainers/evidence-freshness.test.js` for Sprint 65",
+    "run `cargo fmt --manifest-path src-tauri/Cargo.toml` plus `CARGO_TARGET_DIR=/var/folders/tx/vv_6yygx00j3t0__17dxt9c00000gn/T/900project-verify-65b cargo test --lib --bins --tests --manifest-path src-tauri/Cargo.toml` plus `npm run check` for Sprint 66",
     "add `--caveat ci-billing-blocked`",
     "focused command contract: `npm run maintainer:durability:check`",
     "focused command contract: `npm run maintainer:validation:receipt -- --profile <id> --output-path <path>`",
@@ -432,7 +430,7 @@ const REVIEW_DOSSIER_SOURCE_TOKENS = Object.freeze([
 const CONTINUATION_STATUS_DOC_TOKENS = Object.freeze({
   "README.md": Object.freeze([
     `${ACTIVE_SPRINT_LABEL} is the active slice.`,
-    `active ${ACTIVE_SPRINT_LABEL} pointer drag/drop and dependency-visuals slice`,
+    `active ${ACTIVE_SPRINT_LABEL} print-ready PDF-layout slice`,
     "docs/contributors/validation-sandbox.md",
     "docs/process/durability-stewardship.md",
     "docs/process/fixture-provenance-ledger.md",
@@ -443,19 +441,19 @@ const CONTINUATION_STATUS_DOC_TOKENS = Object.freeze({
   ]),
   "docs/roadmaps/post-v1.1-polish.md": Object.freeze([
     `${COMPLETED_SPRINT_LABEL} is complete.`,
-    `Current status: ${COMPLETED_SPRINT_LABEL} is complete. ${ACTIVE_SPRINT_LABEL} is the active pointer drag/drop and dependency-visuals slice. Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`,
-    `${ACTIVE_SPRINT_LABEL} is now the active post-polish pointer drag/drop and dependency-visuals slice.`
+    `Current status: ${COMPLETED_SPRINT_LABEL} is complete. ${ACTIVE_SPRINT_LABEL} is the active print-ready PDF-layout slice. Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`,
+    `${ACTIVE_SPRINT_LABEL} is now the active post-polish print-ready PDF-layout slice.`
   ]),
   "docs/roadmaps/post-v1.1-execution-plan.md": Object.freeze([
-    `Current entry point: ${ACTIVE_SPRINT_LABEL} is the active pointer drag/drop and dependency-visuals slice.`,
+    `Current entry point: ${ACTIVE_SPRINT_LABEL} is the active print-ready PDF-layout slice.`,
     `Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`,
     `${COMPLETED_SPRINT_LABEL} is complete.`,
-    `After ${ACTIVE_SPRINT_LABEL} lands, continue through ${REMAINING_ORDERED_CONTINUATION_SENTENCE} before treating this ordered lane as complete.`
+    `After ${ACTIVE_SPRINT_LABEL} lands, this ordered lane is complete.`
   ]),
   "docs/roadmaps/post-v1.1-implementation-map.md": Object.freeze([
     `${ACTIVE_SPRINT_LABEL} is the active slice.`,
     `Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`,
-    `${COMPLETED_SPRINT_LABEL} is complete. ${ACTIVE_SPRINT_LABEL} now carries the active pointer-and-dependency slice in the ordered additional-scope lane.`
+    `${COMPLETED_SPRINT_LABEL} is complete. ${ACTIVE_SPRINT_LABEL} now carries the active print-ready PDF slice in the ordered additional-scope lane.`
   ]),
   "docs/roadmaps/post-v1.1-additional-scope-plan.md": Object.freeze([
     `${ACTIVE_SPRINT_LABEL} is the active continuation slice.`,
@@ -463,11 +461,11 @@ const CONTINUATION_STATUS_DOC_TOKENS = Object.freeze({
     "## Post-Sprint-59 Additional Scope Lane"
   ]),
   [ACTIVE_SPRINT_NOTE_PATH]: Object.freeze([
-    "docs/architecture/task-list-and-kanban.md",
-    "docs/architecture/interactive-gantt-and-dependencies.md",
-    "src/lib/task-board.ts",
-    "src/lib/gantt.ts",
-    "./node_modules/.bin/vitest run src/App.test.ts src/lib/task-board.test.ts src/lib/gantt.test.ts",
+    "docs/architecture/print-ready-pdf-layouts.md",
+    "src-tauri/src/pdf.rs",
+    "src-tauri/src/db/mod.rs",
+    "cargo fmt --manifest-path src-tauri/Cargo.toml",
+    "CARGO_TARGET_DIR=/var/folders/tx/vv_6yygx00j3t0__17dxt9c00000gn/T/900project-verify-65b cargo test --lib --bins --tests --manifest-path src-tauri/Cargo.toml",
     `Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}`
   ])
 });

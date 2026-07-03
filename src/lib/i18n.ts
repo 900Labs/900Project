@@ -90,6 +90,9 @@ type MessageKey =
   | "exports.outputPath"
   | "exports.pdfButton"
   | "exports.pdfNote"
+  | "exports.pdfPlaceholder"
+  | "exports.pdfProjectRequired"
+  | "exports.pdfPathRequired"
   | "exports.reportCsvPath"
   | "exports.reportCsvButton"
   | "exports.reportNote"
@@ -299,11 +302,15 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "attachments.previewBinaryText":
       "This text preview includes replacement characters because the file is not valid UTF-8.",
     "attachments.previewTruncated": "Preview truncated to the first 128 KB.",
-    "exports.pdfTitle": "Project report PDF",
-    "exports.outputPath": "Output path",
-    "exports.pdfButton": "Export project report PDF",
+    "exports.pdfTitle": "Project PDF pack",
+    "exports.outputPath": "PDF pack path",
+    "exports.pdfButton": "Export project PDF pack",
     "exports.pdfNote":
-      "Generates the offline Rust-rendered project PDF without a browser print pipeline.",
+      "Exports the offline Rust-rendered project PDF pack with report, list, board, and timeline views.",
+    "exports.pdfPlaceholder": "/path/to/export/project-pdf-pack.pdf",
+    "exports.pdfProjectRequired":
+      "Select a project before exporting the PDF pack.",
+    "exports.pdfPathRequired": "PDF pack output path is required.",
     "exports.reportCsvPath": "Report CSV path",
     "exports.reportCsvButton": "Export report CSV",
     "exports.reportNote":
@@ -416,7 +423,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "dialog.workspaceCreate": "Choose a new workspace file",
     "dialog.workspaceOpen": "Choose an existing workspace file",
     "dialog.attachmentOpen": "Choose a source file to attach",
-    "dialog.pdfSave": "Choose a PDF export path",
+    "dialog.pdfSave": "Choose a project PDF pack path",
     "dialog.reportCsvSave": "Choose a CSV export path",
     "dialog.backupSave": "Choose a workspace backup path",
     "dialog.supportBundleSave": "Choose a support bundle path",
@@ -525,11 +532,15 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "attachments.previewBinaryText":
       "Cet apercu texte contient des caracteres de remplacement car le fichier n'est pas en UTF-8 valide.",
     "attachments.previewTruncated": "Apercu tronque aux 128 Ko initiaux.",
-    "exports.pdfTitle": "PDF du rapport projet",
-    "exports.outputPath": "Chemin de sortie",
-    "exports.pdfButton": "Exporter le PDF du projet",
+    "exports.pdfTitle": "Pack PDF du projet",
+    "exports.outputPath": "Chemin du pack PDF",
+    "exports.pdfButton": "Exporter le pack PDF du projet",
     "exports.pdfNote":
-      "Genere le PDF hors ligne en Rust sans pipeline d'impression navigateur.",
+      "Exporte le pack PDF du projet rendu hors ligne par Rust avec les vues rapport, liste, tableau et chronologie.",
+    "exports.pdfPlaceholder": "/path/to/export/project-pdf-pack.pdf",
+    "exports.pdfProjectRequired":
+      "Selectionnez un projet avant d'exporter le pack PDF.",
+    "exports.pdfPathRequired": "Le chemin du pack PDF est obligatoire.",
     "exports.reportCsvPath": "Chemin du CSV rapport",
     "exports.reportCsvButton": "Exporter le CSV rapport",
     "exports.reportNote":
@@ -646,7 +657,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "dialog.workspaceCreate": "Choisir un nouveau fichier workspace",
     "dialog.workspaceOpen": "Choisir un fichier workspace existant",
     "dialog.attachmentOpen": "Choisir un fichier source a joindre",
-    "dialog.pdfSave": "Choisir un chemin PDF",
+    "dialog.pdfSave": "Choisir un chemin de pack PDF du projet",
     "dialog.reportCsvSave": "Choisir un chemin CSV",
     "dialog.backupSave": "Choisir un chemin de sauvegarde",
     "dialog.supportBundleSave": "Choisir un chemin pour le bundle support",
@@ -757,11 +768,16 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
       "Esta vista previa de texto incluye caracteres de reemplazo porque el archivo no es UTF-8 valido.",
     "attachments.previewTruncated":
       "Vista previa truncada a los primeros 128 KB.",
-    "exports.pdfTitle": "PDF del reporte del proyecto",
-    "exports.outputPath": "Ruta de salida",
-    "exports.pdfButton": "Exportar PDF del proyecto",
+    "exports.pdfTitle": "Paquete PDF del proyecto",
+    "exports.outputPath": "Ruta del paquete PDF",
+    "exports.pdfButton": "Exportar paquete PDF del proyecto",
     "exports.pdfNote":
-      "Genera el PDF offline en Rust sin depender de impresion del navegador.",
+      "Exporta el paquete PDF del proyecto renderizado offline en Rust con vistas de reporte, lista, tablero y cronograma.",
+    "exports.pdfPlaceholder": "/path/to/export/project-pdf-pack.pdf",
+    "exports.pdfProjectRequired":
+      "Selecciona un proyecto antes de exportar el paquete PDF.",
+    "exports.pdfPathRequired":
+      "La ruta del paquete PDF es obligatoria.",
     "exports.reportCsvPath": "Ruta del CSV del reporte",
     "exports.reportCsvButton": "Exportar CSV del reporte",
     "exports.reportNote":
@@ -878,7 +894,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "dialog.workspaceCreate": "Elegir un nuevo archivo de espacio",
     "dialog.workspaceOpen": "Elegir un archivo de espacio existente",
     "dialog.attachmentOpen": "Elegir un archivo fuente para adjuntar",
-    "dialog.pdfSave": "Elegir una ruta PDF",
+    "dialog.pdfSave": "Elegir una ruta del paquete PDF del proyecto",
     "dialog.reportCsvSave": "Elegir una ruta CSV",
     "dialog.backupSave": "Elegir una ruta de respaldo",
     "dialog.supportBundleSave": "Elegir una ruta para el bundle de soporte",
@@ -984,11 +1000,15 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "attachments.previewBinaryText":
       "تحتوي معاينة النص هذه على محارف بديلة لأن الملف ليس UTF-8 صالحا.",
     "attachments.previewTruncated": "تم اقتطاع المعاينة إلى أول 128 كيلوبايت.",
-    "exports.pdfTitle": "PDF تقرير المشروع",
-    "exports.outputPath": "مسار الاخراج",
-    "exports.pdfButton": "تصدير PDF تقرير المشروع",
+    "exports.pdfTitle": "حزمة PDF للمشروع",
+    "exports.outputPath": "مسار حزمة PDF",
+    "exports.pdfButton": "تصدير حزمة PDF للمشروع",
     "exports.pdfNote":
-      "ينشئ ملف PDF محليا عبر Rust بدون الاعتماد على طباعة المتصفح.",
+      "يصدر حزمة PDF للمشروع المولدة محليا عبر Rust مع طرق عرض التقرير والقائمة واللوحة والمخطط الزمني.",
+    "exports.pdfPlaceholder": "/path/to/export/project-pdf-pack.pdf",
+    "exports.pdfProjectRequired":
+      "اختر مشروعا قبل تصدير حزمة PDF.",
+    "exports.pdfPathRequired": "مسار حزمة PDF مطلوب.",
     "exports.reportCsvPath": "مسار CSV التقرير",
     "exports.reportCsvButton": "تصدير CSV التقرير",
     "exports.reportNote":
@@ -1096,7 +1116,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "dialog.workspaceCreate": "اختر ملف مساحة عمل جديدا",
     "dialog.workspaceOpen": "اختر ملف مساحة عمل موجودا",
     "dialog.attachmentOpen": "اختر ملفا لاضافته كمرفق",
-    "dialog.pdfSave": "اختر مسار PDF",
+    "dialog.pdfSave": "اختر مسار حزمة PDF للمشروع",
     "dialog.reportCsvSave": "اختر مسار CSV",
     "dialog.backupSave": "اختر مسار النسخة الاحتياطية",
     "dialog.supportBundleSave": "اختر مسار حزمة الدعم",
@@ -1204,11 +1224,16 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "attachments.previewBinaryText":
       "Hakiki hii ya maandishi ina herufi mbadala kwa sababu faili si UTF-8 halali.",
     "attachments.previewTruncated": "Hakiki imekatwa hadi KB 128 za kwanza.",
-    "exports.pdfTitle": "PDF ya ripoti ya mradi",
-    "exports.outputPath": "Njia ya matokeo",
-    "exports.pdfButton": "Hamisha PDF ya mradi",
+    "exports.pdfTitle": "Kifurushi cha PDF cha mradi",
+    "exports.outputPath": "Njia ya kifurushi cha PDF",
+    "exports.pdfButton": "Hamisha kifurushi cha PDF cha mradi",
     "exports.pdfNote":
-      "Huzalisha PDF ya ndani kwa Rust bila kutegemea uchapishaji wa kivinjari.",
+      "Husafirisha kifurushi cha PDF cha mradi kinachorendewa nje ya mtandao kwa Rust chenye mwonekano wa ripoti, orodha, bodi, na ratiba.",
+    "exports.pdfPlaceholder": "/path/to/export/project-pdf-pack.pdf",
+    "exports.pdfProjectRequired":
+      "Chagua mradi kabla ya kuhamisha kifurushi cha PDF.",
+    "exports.pdfPathRequired":
+      "Njia ya kifurushi cha PDF inahitajika.",
     "exports.reportCsvPath": "Njia ya CSV ya ripoti",
     "exports.reportCsvButton": "Hamisha CSV ya ripoti",
     "exports.reportNote":
@@ -1327,7 +1352,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "dialog.workspaceCreate": "Chagua faili mpya ya workspace",
     "dialog.workspaceOpen": "Chagua faili iliyopo ya workspace",
     "dialog.attachmentOpen": "Chagua faili chanzo cha kuambatisha",
-    "dialog.pdfSave": "Chagua njia ya PDF",
+    "dialog.pdfSave": "Chagua njia ya kifurushi cha PDF cha mradi",
     "dialog.reportCsvSave": "Chagua njia ya CSV",
     "dialog.backupSave": "Chagua njia ya backup",
     "dialog.supportBundleSave": "Chagua njia ya bundle ya msaada",
@@ -1434,11 +1459,15 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "attachments.previewBinaryText":
       "इस टेक्स्ट पूर्वावलोकन में replacement characters हैं क्योंकि फाइल वैध UTF-8 नहीं है।",
     "attachments.previewTruncated": "पूर्वावलोकन पहले 128 KB तक सीमित है।",
-    "exports.pdfTitle": "प्रोजेक्ट रिपोर्ट PDF",
-    "exports.outputPath": "आउटपुट पथ",
-    "exports.pdfButton": "प्रोजेक्ट रिपोर्ट PDF एक्सपोर्ट करें",
+    "exports.pdfTitle": "प्रोजेक्ट PDF पैक",
+    "exports.outputPath": "PDF पैक पथ",
+    "exports.pdfButton": "प्रोजेक्ट PDF पैक एक्सपोर्ट करें",
     "exports.pdfNote":
-      "ब्राउजर प्रिंट पाइपलाइन के बिना ऑफलाइन Rust PDF बनाता है।",
+      "रिपोर्ट, सूची, बोर्ड और टाइमलाइन व्यू के साथ ऑफलाइन Rust-rendered प्रोजेक्ट PDF पैक एक्सपोर्ट करता है।",
+    "exports.pdfPlaceholder": "/path/to/export/project-pdf-pack.pdf",
+    "exports.pdfProjectRequired":
+      "PDF पैक एक्सपोर्ट करने से पहले कोई प्रोजेक्ट चुनें।",
+    "exports.pdfPathRequired": "PDF पैक आउटपुट पथ आवश्यक है।",
     "exports.reportCsvPath": "रिपोर्ट CSV पथ",
     "exports.reportCsvButton": "रिपोर्ट CSV एक्सपोर्ट करें",
     "exports.reportNote":
@@ -1550,7 +1579,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "dialog.workspaceCreate": "नई workspace फाइल चुनें",
     "dialog.workspaceOpen": "मौजूदा workspace फाइल चुनें",
     "dialog.attachmentOpen": "अटैच करने के लिए स्रोत फाइल चुनें",
-    "dialog.pdfSave": "PDF पथ चुनें",
+    "dialog.pdfSave": "प्रोजेक्ट PDF पैक पथ चुनें",
     "dialog.reportCsvSave": "CSV पथ चुनें",
     "dialog.backupSave": "बैकअप पथ चुनें",
     "dialog.supportBundleSave": "सपोर्ट बंडल पथ चुनें",

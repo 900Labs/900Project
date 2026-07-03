@@ -2090,12 +2090,12 @@
 
   async function handleExportPdf() {
     if (!selectedProjectId) {
-      error = "Select a project before exporting a PDF.";
+      error = t("exports.pdfProjectRequired");
       return;
     }
 
     if (!pdfOutputPath.trim()) {
-      error = "PDF output path is required.";
+      error = t("exports.pdfPathRequired");
       return;
     }
 
@@ -3067,7 +3067,7 @@
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "");
-    return `${workspacePath}.${slug || "project"}-report.pdf`;
+    return `${workspacePath}.${slug || "project"}-pdf-pack.pdf`;
   }
 
   function buildReportCsvOutputPath(
@@ -5734,7 +5734,7 @@
             <div class="path-picker">
               <input
                 bind:value={pdfOutputPath}
-                placeholder="/path/to/export/project-report.pdf"
+                placeholder={t("exports.pdfPlaceholder")}
               />
               <button
                 class="secondary-button"

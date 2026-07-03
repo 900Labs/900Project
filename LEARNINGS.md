@@ -467,3 +467,11 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Pointer drag on shared desktop/mobile surfaces needs both `touch-action: none` on the handle and explicit `pointercancel` cleanup. A `pointerup`-only lifecycle is not enough once touch scrolling or gesture interruption is possible.
 - Gantt dependency edit controls should be sourced from the full ordered task set, not only the currently filtered visible slice. Otherwise selecting a dependency and then applying a task filter can blank one endpoint out of the form even though the selected dependency still exists.
 - On a nearly full macOS disk, fresh Rust verifier target dirs under `/var/folders/.../T` can fail with `No space left on device` and mimic a repo regression. Check `df -h`, clean stale temp verifier targets, and reuse a previously successful `CARGO_TARGET_DIR` before debugging code that did not touch Rust.
+
+## Sprint 66 Print-Ready PDF Layout System
+
+- Keep report-only and full-project PDF export on one backend layout engine. If `export_project_pdf` and `report_project_pdf_export` diverge into separate renderers again, pagination, theme, and validation drift becomes inevitable.
+- Derive printed task lists, boards, and timelines from the same persisted task, dependency, milestone, and report contracts the app already owns. Do not treat frontend view helpers or WebView capture as the source of truth for printable state.
+- A presentation-ready PDF contract still needs explicit limitations. If the renderer uses built-in PDF base fonts instead of an embedded multilingual font set, document that clearly in the architecture and sprint note rather than quietly implying arbitrary non-Latin text coverage.
+- Base-font PDF output needs an explicit text-normalization strategy, not just careful English copy. Normalize emitted strings to an ASCII-safe fallback in the renderer so generated PDFs remain valid even when user-entered text includes unsupported glyphs.
+- Timeline export should follow the live Gantt scheduling contract exactly for partial date data. Due-date-only tasks still count as scheduled, and milestone-only projects still need timeline pages instead of falling through pagination assumptions.

@@ -50,14 +50,12 @@ These features intentionally share the existing task and project model instead o
 ## PDF Export Model
 
 - PDF export is implemented in Rust, not through the WebView.
-- The current exporter writes a minimal project summary document containing:
-  - project identity and status
-  - budget summary
-  - dashboard totals
-  - milestone snapshot
-  - top task snapshot
-- The first exporter was intentionally simple but cross-platform deterministic.
-- Sprint 10 keeps the same Rust-first export philosophy while layering fuller report content, CSV export, and calendar/reporting flows in a separate architecture slice rather than rewriting timer or dashboard storage.
+- Sprint 5 introduced a deliberately simple cross-platform PDF summary path.
+- Sprint 66 upgrades that path into a shared Rust print-layout engine with two deliberate modes:
+  - report-only PDF export for the stable report snapshot path
+  - full project PDF pack export with report, task-list, board, and timeline pages
+- The engine still stays backend-owned and offline; it does not depend on browser print output or shell-state capture.
+- Detailed layout rules now live in [Print-ready PDF layouts](print-ready-pdf-layouts.md).
 
 ## Command Surface Added In Sprint 5
 
@@ -77,5 +75,5 @@ These features intentionally share the existing task and project model instead o
 
 - Recovery dialogs and crash-state messaging need deeper UX refinement.
 - Template creation/editing is still static and local; user-authored templates come later.
-- PDF output is summary-oriented and not yet the full print-ready document system described in the longer roadmap.
+- The print-ready pack still uses built-in PDF base fonts and does not yet embed a multilingual custom font set for arbitrary non-Latin task or project text.
 - Timer conflict and merge semantics for future sync/import need to continue treating `timer_state` as local-only while keeping `time_entries` portable.
