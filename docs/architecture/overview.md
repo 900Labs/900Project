@@ -90,3 +90,4 @@ The application follows a three-layer desktop architecture:
 - Sprint 42: scale and performance gates with generated fixtures and a machine-readable report for large workspace, import-conflict, preview, and export paths.
 - Sprint 43: an open-source maintainer handoff pack that routes fresh contributors to architecture, validation, release, rollback, and issue-triage entrypoints.
 - Sprint 44: a backend-owned safe support-bundle export with deterministic summaries, repo-evidence pointers, and warning diagnostics that remain public-issue-safe by default.
+- Sprint 45: a workspace-integrity audit plus explicit orphan-blob repair action that turn hidden corruption checks into a maintainer-facing health report without adding silent auto-heal behavior.

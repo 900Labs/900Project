@@ -22,6 +22,7 @@ Use these docs as the system map instead of trying to infer ownership from file 
 | Attachment preview and localized shell behavior | [Attachments and globalization](../architecture/attachments-and-globalization.md) | Useful when a report involves preview behavior, fallback reasons, locale regressions, or attachment-open/reveal flows. |
 | Release and hardening architecture | [MVP hardening and release](../architecture/mvp-hardening-and-release.md) | Connects the release workflow, updater/notarization constraints, evidence ledger, and maintainer-side release discipline. |
 | Public-safe diagnostics and support artifacts | [Support bundles](../process/support-bundles.md) | Defines what the Sprint 44 support bundle includes, what it excludes, and how repo-evidence pointers and warning diagnostics should be interpreted. |
+| Workspace-health review and repair boundary | [Workspace integrity audits](../process/workspace-integrity-audits.md) | Explains the Sprint 45 audit report, the current finding taxonomy, and why orphan-blob pruning is the only explicit repair action. |
 | Scale evidence and backend-owned performance scope | [Performance gates](../process/performance-gates.md) | Defines the current scale harness, artifact outputs, and what the performance claims do and do not prove. |
 
 ## Validation Entrypoints
@@ -35,8 +36,9 @@ Start with the narrowest command that can answer the question.
 | "Did a scale-sensitive backend path regress?" | `npm run performance:gates:run` | Inspect [Performance gates](../process/performance-gates.md) and `artifacts/performance-gates/report.json`. |
 | "Did release artifact structure or updater manifests drift?" | `npm run release:verify:publish -- ...` | Use [Release process](../process/release.md) and `release-publish/release-evidence-ledger.json`. |
 | "Do I need a public-safe issue artifact or support snapshot?" | [Support bundles](../process/support-bundles.md) | Export a support bundle from the app and capture the resulting JSON plus any referenced repo-evidence files. |
+| "Is this workspace structurally healthy before I debug anything else?" | [Workspace integrity audits](../process/workspace-integrity-audits.md) | Run the in-app integrity audit and collect the finding codes, evidence counts, and any explicit repair action you used. |
 | "Do I need the full release or rollback operator path?" | [Release process](../process/release.md) | Use [Release rollback drill](../process/release-rollback-drill.md) for recovery or rehearsal. |
-| "What sprint context explains this behavior?" | `docs/sprints/` | Start with [Sprint 44](../sprints/sprint-44-safe-support-bundle-and-diagnostics.md), [Sprint 43](../sprints/sprint-43-open-source-maintainer-handoff-pack.md), [Sprint 42](../sprints/sprint-42-scale-performance-gates.md), and [Sprint 41](../sprints/sprint-41-release-evidence-ledger-and-rollback-drill.md). |
+| "What sprint context explains this behavior?" | `docs/sprints/` | Start with [Sprint 45](../sprints/sprint-45-workspace-integrity-audit-and-repair-drill.md), [Sprint 44](../sprints/sprint-44-safe-support-bundle-and-diagnostics.md), [Sprint 43](../sprints/sprint-43-open-source-maintainer-handoff-pack.md), and [Sprint 42](../sprints/sprint-42-scale-performance-gates.md). |
 
 ## Release Decision Tree
 
@@ -55,7 +57,7 @@ Use this when deciding whether to stay in normal validation, enter release rehea
 - Current continuation lane: [Post-v1.1 execution plan](../roadmaps/post-v1.1-execution-plan.md)
 - Sprint-by-sprint deliverables: [Post-v1.1 implementation map](../roadmaps/post-v1.1-implementation-map.md)
 - Next-scope boundary after this pack: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
-- Active continuation sprint note: [Sprint 44](../sprints/sprint-44-safe-support-bundle-and-diagnostics.md)
+- Active continuation sprint note: [Sprint 45](../sprints/sprint-45-workspace-integrity-audit-and-repair-drill.md)
 - This sprint's handoff note: [Sprint 43](../sprints/sprint-43-open-source-maintainer-handoff-pack.md)
 
 ## Operating Rules

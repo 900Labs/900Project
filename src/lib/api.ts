@@ -52,6 +52,9 @@ import type {
   UpdaterStatusSummary,
   WorkspaceBackupRequest,
   WorkspaceCreateRequest,
+  WorkspaceIntegrityAuditReport,
+  WorkspaceIntegrityRepairRequest,
+  WorkspaceIntegrityRepairResult,
   WorkspaceOpenRequest,
   WorkspaceStatus,
 } from "./types";
@@ -86,6 +89,16 @@ export async function exportSupportBundle(
   request: ExportSupportBundleRequest,
 ): Promise<ExportArtifact> {
   return invoke("export_support_bundle", { request });
+}
+
+export async function workspaceIntegrityAudit(): Promise<WorkspaceIntegrityAuditReport> {
+  return invoke("workspace_integrity_audit");
+}
+
+export async function repairWorkspaceIntegrity(
+  request: WorkspaceIntegrityRepairRequest,
+): Promise<WorkspaceIntegrityRepairResult> {
+  return invoke("workspace_integrity_repair", { request });
 }
 
 export async function listProjects(): Promise<ProjectSummary[]> {

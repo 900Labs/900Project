@@ -55,6 +55,7 @@
     previewImportConflictAttachment,
     projectDashboard,
     projectReportSnapshot,
+    repairWorkspaceIntegrity,
     revealAttachment,
     revealImportConflictAttachment,
     restartForUpdate,
@@ -72,6 +73,7 @@
     updateProject,
     updateTask,
     upsertAppSetting,
+    workspaceIntegrityAudit,
     workspaceOverview,
     workspaceStatus,
   } from "./lib/api";
@@ -203,6 +205,9 @@
     TimerStateSummary,
     TimeEntrySummary,
     UpdaterStatusSummary,
+    WorkspaceIntegrityAuditReport,
+    WorkspaceIntegrityFinding,
+    WorkspaceIntegrityRepairResult,
     WorkspaceStatus,
   } from "./lib/types";
 
@@ -325,6 +330,8 @@
   let reportCsvOutputPath = "";
   let backupOutputPath = "";
   let supportBundleOutputPath = "";
+  let workspaceIntegrityReport: WorkspaceIntegrityAuditReport | null = null;
+  let lastWorkspaceIntegrityRepair: WorkspaceIntegrityRepairResult | null = null;
   let bundleOutputPath = "";
   let bundleInputPath = "";
   let importReviewHandoffOutputPath = "";
@@ -978,6 +985,8 @@
 
     if (!status?.is_open) {
       overview = null;
+      workspaceIntegrityReport = null;
+      lastWorkspaceIntegrityRepair = null;
       projects = [];
       projectTemplates = [];
       appSettings = [];
@@ -1005,6 +1014,8 @@
 
     if (appLockStatus.locked) {
       overview = null;
+      workspaceIntegrityReport = null;
+      lastWorkspaceIntegrityRepair = null;
       projects = [];
       projectTemplates = [];
       appSettings = [];
@@ -1132,6 +1143,8 @@
       });
       openPath = createPath;
       openEncrypted = createEncrypted;
+      workspaceIntegrityReport = null;
+      lastWorkspaceIntegrityRepair = null;
       await refreshWorkspaceData();
     });
   }
@@ -1143,6 +1156,8 @@
         encrypted: openEncrypted,
         passphrase: openEncrypted ? openPassphrase : null,
       });
+      workspaceIntegrityReport = null;
+      lastWorkspaceIntegrityRepair = null;
       await refreshWorkspaceData();
     });
   }
@@ -1929,6 +1944,26 @@
       await exportSupportBundle({
         output_path: supportBundleOutputPath.trim(),
       });
+    });
+  }
+
+  async function handleRunWorkspaceIntegrityAudit() {
+    await run(async () => {
+      workspaceIntegrityReport = await workspaceIntegrityAudit();
+    });
+  }
+
+  async function handleRepairOrphanAttachmentBlobs() {
+    if (!canRepairOrphanAttachmentBlobs()) {
+      error = "No deterministic integrity repair is available.";
+      return;
+    }
+
+    await run(async () => {
+      lastWorkspaceIntegrityRepair = await repairWorkspaceIntegrity({
+        action: "prune_orphan_attachment_blobs",
+      });
+      workspaceIntegrityReport = await workspaceIntegrityAudit();
     });
   }
 
@@ -2957,6 +2992,39 @@
     }
 
     return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  function formatIntegrityFindingCode(code: string) {
+    return code
+      .split("_")
+      .map((segment) => segment[0]?.toUpperCase() + segment.slice(1))
+      .join(" ");
+  }
+
+  function formatIntegrityRepairAction(action: string | null) {
+    switch (action) {
+      case "prune_orphan_attachment_blobs":
+        return "Prune orphan attachment blobs";
+      case null:
+        return "Report only";
+      default:
+        return action.replaceAll("_", " ");
+    }
+  }
+
+  function canRepairOrphanAttachmentBlobs() {
+    return (
+      workspaceIntegrityReport?.findings.some(
+        (finding) => finding.repair_action === "prune_orphan_attachment_blobs",
+      ) ?? false
+    );
+  }
+
+  function summarizedIntegrityEvidence(
+    finding: WorkspaceIntegrityFinding,
+    limit = 3,
+  ) {
+    return finding.evidence.slice(0, limit);
   }
 
   function attachmentPreviewReasonLabel(preview: AttachmentPreview) {
@@ -4839,6 +4907,100 @@
           >
             {t("transfer.supportBundleButton")}
           </button>
+          <button
+            class="secondary-button"
+            disabled={loading || !status?.is_open}
+            on:click={handleRunWorkspaceIntegrityAudit}
+          >
+            Run integrity audit
+          </button>
+          {#if canRepairOrphanAttachmentBlobs()}
+            <button
+              class="secondary-button"
+              disabled={loading || !status?.is_open}
+              on:click={handleRepairOrphanAttachmentBlobs}
+            >
+              Prune orphan attachment blobs
+            </button>
+          {/if}
+          {#if workspaceIntegrityReport}
+            <div class="metric-grid">
+              <div class="metric-tile">
+                <span>Integrity status</span>
+                <strong>{workspaceIntegrityReport.healthy
+                    ? "Healthy"
+                    : "Issues found"}</strong
+                >
+              </div>
+              <div class="metric-tile">
+                <span>Blocking findings</span>
+                <strong
+                  >{formatLocalizedNumber(
+                    workspaceIntegrityReport.blocking_finding_count,
+                  )}</strong
+                >
+              </div>
+              <div class="metric-tile">
+                <span>Repairable findings</span>
+                <strong
+                  >{formatLocalizedNumber(
+                    workspaceIntegrityReport.repairable_finding_count,
+                  )}</strong
+                >
+              </div>
+            </div>
+            <p class="panel-note">
+              Generated {formatLocalizedDateTime(
+                workspaceIntegrityReport.generated_at,
+              )}. This audit is read-only; only deterministic orphan-blob cleanup
+              is surfaced as an explicit repair action.
+            </p>
+            {#if lastWorkspaceIntegrityRepair}
+              <p class="panel-note">
+                Last repair ran `{lastWorkspaceIntegrityRepair.action}` and
+                changed {formatLocalizedNumber(
+                  lastWorkspaceIntegrityRepair.repaired_count,
+                )} blob(s).
+              </p>
+            {/if}
+            <div class="task-list compact">
+              {#if workspaceIntegrityReport.findings.length === 0}
+                <p class="empty">No integrity findings were detected.</p>
+              {:else}
+                {#each workspaceIntegrityReport.findings as finding}
+                  <div class="task-row">
+                    <div>
+                      <strong>{formatIntegrityFindingCode(finding.code)}</strong>
+                      <p>{finding.message}</p>
+                      <p>
+                        {finding.level} · {finding.blocking
+                          ? "blocking"
+                          : "advisory"} · {formatIntegrityRepairAction(
+                            finding.repair_action,
+                          )}
+                      </p>
+                      <p>
+                        {formatLocalizedNumber(finding.evidence.length)} reference
+                        {finding.evidence.length === 1 ? "" : "s"}
+                      </p>
+                      {#each summarizedIntegrityEvidence(finding) as evidence}
+                        <p>
+                          {evidence.subject_type} {evidence.subject_id}: {evidence.detail}
+                        </p>
+                      {/each}
+                      {#if finding.evidence.length > 3}
+                        <p>
+                          Plus {formatLocalizedNumber(
+                            finding.evidence.length - 3,
+                          )} more references.
+                        </p>
+                      {/if}
+                    </div>
+                  </div>
+                {/each}
+              {/if}
+            </div>
+          {/if}
           <label>
             {t("transfer.bundleExportPath")}
             <div class="path-picker">

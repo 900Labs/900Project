@@ -520,6 +520,41 @@ export interface ExportSupportBundleRequest {
   output_path: string;
 }
 
+export interface WorkspaceIntegrityFindingEvidence {
+  subject_type: string;
+  subject_id: string;
+  detail: string;
+}
+
+export interface WorkspaceIntegrityFinding {
+  code: string;
+  level: string;
+  blocking: boolean;
+  repairable: boolean;
+  repair_action: string | null;
+  message: string;
+  evidence: WorkspaceIntegrityFindingEvidence[];
+}
+
+export interface WorkspaceIntegrityAuditReport {
+  format_version: number;
+  generated_at: number;
+  healthy: boolean;
+  total_findings: number;
+  blocking_finding_count: number;
+  repairable_finding_count: number;
+  findings: WorkspaceIntegrityFinding[];
+}
+
+export interface WorkspaceIntegrityRepairRequest {
+  action: string;
+}
+
+export interface WorkspaceIntegrityRepairResult {
+  action: string;
+  repaired_count: number;
+}
+
 export interface ExportProjectBundleRequest {
   project_id: string;
   output_path: string;
