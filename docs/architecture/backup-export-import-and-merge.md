@@ -212,6 +212,22 @@ This is the first concrete step from "sync-ready" architecture toward real multi
   - newer bundle schema versions are rejected before any write
   - older supported bundle schemas are accepted through serde-defaulted payload fields instead of a second import payload contract
 
+## Sprint 51 Extension: Recovery And Durability Drill
+
+- The repo now treats recovery composition as a maintained artifact instead of a maintainer thought exercise.
+- One repo-owned drill reruns compatibility validation and then materializes four recovery-state scenarios under `artifacts/recovery-drill/`:
+  - recoverable round-trip
+  - recoverable orphan-blob repair
+  - blocked newer-bundle import
+  - manual-intervention checksum mismatch
+- The primary report is `artifacts/recovery-drill/report.json`, and it points back to the scenario-local integrity artifacts plus the nested compatibility report.
+- Sprint 51 makes one durability boundary explicit:
+  - SQLite workspace backup validates the database file path only
+  - attachment durability is still proven through `.900proj` bundle export/import plus integrity-audit evidence
+- The repair boundary remains intentionally narrow:
+  - `prune_orphan_attachment_blobs` is still the only explicit repair action
+  - blocked or manual-intervention cases are recorded, not silently rewritten
+
 ## Sprint 28 Extension: Attachment Hybrid Resolutions
 
 - Attachment conflicts can now use two attachment-only hybrid strategies in addition to the existing keep-local and use-incoming paths:

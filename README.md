@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository is in active delivery and has completed the Sprint 49 issue-reproduction-kit slice. Sprint 50 is the active post-v1.1 polish target. The current product slice includes:
+The repository is in active delivery and has completed the Sprint 50 release-witness slice. Sprint 51 is the active post-v1.1 polish target. The current product slice includes:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -77,6 +77,7 @@ The repository is in active delivery and has completed the Sprint 49 issue-repro
 60. A repo-owned compatibility matrix that validates workspace schema versions 1 through 3, bundle schema versions 1 through 3, and the one explicit unsupported schema-1 legacy recurring-rule migration case.
 61. A repo-owned issue reproduction kit command that packages one public-safe support bundle, copied public-safe repo evidence, and explicit missing-evidence notes into issue-ready JSON and Markdown artifacts.
 62. A repo-owned release witness pack command that packages the release evidence ledger, staged manifests, publish-manifest deltas, updater provenance, a derived boundary report, and optional supplied GitHub release state into one auditable folder.
+63. A repo-owned recovery and durability drill command that reruns compatibility validation and then records recoverable, blocked, and manual-intervention recovery outcomes, including the explicit orphan-blob repair-bounded path, in `artifacts/recovery-drill/report.json`.
 
 ## Core Decisions Already Locked
 
@@ -130,6 +131,7 @@ The repository is in active delivery and has completed the Sprint 49 issue-repro
 - [Performance gate process notes](docs/process/performance-gates.md)
 - [Compatibility matrix process notes](docs/process/compatibility-matrix.md)
 - [Support bundle process notes](docs/process/support-bundles.md)
+- [Recovery and durability drill process notes](docs/process/recovery-durability-drill.md)
 - [Transfer fixture process notes](docs/process/transfer-fixtures.md)
 - [Workspace integrity audit process notes](docs/process/workspace-integrity-audits.md)
 - [Maintainer handoff pack](docs/maintainers/handoff-pack.md)
@@ -188,13 +190,14 @@ The repository is in active delivery and has completed the Sprint 49 issue-repro
 - [Sprint 48 implementation notes](docs/sprints/sprint-48-maintainer-rotation-drill-and-ops-kit.md)
 - [Sprint 49 implementation notes](docs/sprints/sprint-49-issue-reproduction-kits.md)
 - [Sprint 50 implementation notes](docs/sprints/sprint-50-release-witness-and-provenance-pack.md)
+- [Sprint 51 implementation notes](docs/sprints/sprint-51-recovery-and-durability-drill.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
 
 ## Near-Term Milestones
 
-- Post-v1.1 polish now has an explicit roadmap, execution plan, implementation map, and additional-scope continuation plan in `docs/roadmaps/`, covering the completed Sprint 36 through Sprint 49 release, attachment, accessibility, transfer-fixture, release-evidence, performance-gate, maintainer-handoff, support-bundle, workspace-health, compatibility, maintainer-ops, and issue-kit slices plus the active Sprint 50 release-witness lane and the committed Sprint 51 through Sprint 52 continuation plan.
+- Post-v1.1 polish now has an explicit roadmap, execution plan, implementation map, and additional-scope continuation plan in `docs/roadmaps/`, covering the completed Sprint 36 through Sprint 50 release, attachment, accessibility, transfer-fixture, release-evidence, performance-gate, maintainer-handoff, support-bundle, workspace-health, compatibility, maintainer-ops, issue-kit, and release-witness slices plus the active Sprint 51 recovery-and-durability lane, the committed Sprint 52 contributor-starter lane, and the candidate Sprint 53 through Sprint 56 continuation lane.
 
 ## Delivery Workflow
 

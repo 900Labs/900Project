@@ -29,6 +29,7 @@
     "release:verify:publish": "node scripts/release/verify-publish-assets.js",
     "release:witness": "node scripts/release/release-witness-pack.js",
     "maintainer:issue-kit": "node scripts/maintainers/issue-reproduction-kit.js",
+    "maintainer:recovery:drill": "cargo run --manifest-path src-tauri/Cargo.toml --bin recovery-drill -- run --force",
     "maintainer:rotation:drill": "node scripts/maintainers/rotation-drill.js",
     "release:build:linux": "node scripts/release/build-variant.js linux",
     "release:build:macos": "node scripts/release/build-variant.js macos",

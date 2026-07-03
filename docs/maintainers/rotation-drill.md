@@ -1,6 +1,6 @@
 # Maintainer Rotation Drill
 
-Sprint 48 adds one repo-only rotation drill so a fresh maintainer can prove they know how to route issues, choose fixtures, verify release evidence, build a release witness pack, choose rollback paths, build a public-safe issue kit, interpret support artifacts, and close out a sprint using only repo docs and scripts.
+Sprint 48 adds one repo-only rotation drill so a fresh maintainer can prove they know how to route issues, choose fixtures, verify release evidence, build a release witness pack, classify recovery paths, choose rollback paths, build a public-safe issue kit, interpret support artifacts, and close out a sprint using only repo docs and scripts.
 
 ## First Command
 
@@ -71,6 +71,23 @@ Support routing should always answer:
 - does the integrity audit show a structural blocker?
 - is the report already covered by fixtures, compatibility, or release evidence?
 
+### 5. Recovery And Durability Route
+
+1. Run `npm run maintainer:recovery:drill`.
+2. Read [Recovery and durability drill](../process/recovery-durability-drill.md).
+3. Record `artifacts/recovery-drill/report.json`.
+4. Use the report to separate:
+   - recoverable cases that stayed inside repo-owned deterministic steps
+   - blocked cases where the drill stopped before writes or before a trusted recovery claim
+   - manual-intervention cases where the audit found report-only corruption
+
+Recovery routing should always answer:
+
+- which step passed?
+- which step blocked?
+- which explicit repair action, if any, was used?
+- does the drill point back to compatibility and integrity evidence cleanly?
+
 ## Success Criteria
 
 The rotation drill is successful only when a maintainer can:
@@ -78,6 +95,7 @@ The rotation drill is successful only when a maintainer can:
 - route an issue without private workspace leakage
 - pick the right fixture or validation path
 - explain which artifact path is the source of truth
+- classify whether a recovery route is deterministic, blocked, or manual-only
 - choose a rollback path without inventing new release steps
 - generate a public-safe issue kit from a reviewed support bundle
 - interpret a support bundle and integrity audit together
@@ -86,6 +104,5 @@ The rotation drill is successful only when a maintainer can:
 ## Notes
 
 - `npm run maintainer:rotation:drill` is the repo-owned surface check for this drill.
-- The drill intentionally routes through `./scripts/verify-local.sh`, `npm run maintainer:issue-kit`, `npm run fixtures:transfer:smoke`, `npm run compatibility:matrix:run`, `npm run release:boundary`, `npm run release:verify:publish`, and `./scripts/merge-sprint-pr.sh`.
-- The drill intentionally routes through `./scripts/verify-local.sh`, `npm run maintainer:issue-kit`, `npm run fixtures:transfer:smoke`, `npm run compatibility:matrix:run`, `npm run release:boundary`, `npm run release:witness`, `npm run release:verify:publish`, and `./scripts/merge-sprint-pr.sh`.
+- The drill intentionally routes through `./scripts/verify-local.sh`, `npm run maintainer:issue-kit`, `npm run maintainer:recovery:drill`, `npm run fixtures:transfer:smoke`, `npm run compatibility:matrix:run`, `npm run release:boundary`, `npm run release:witness`, `npm run release:verify:publish`, and `./scripts/merge-sprint-pr.sh`.
 - Use [Maintainer ops kit](ops-kit.md) as the symptom-first quick reference during the drill.

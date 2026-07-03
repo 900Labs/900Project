@@ -92,7 +92,8 @@ Default workflow:
 2. Run `npm run maintainer:issue-kit -- --support-bundle /path/to/exported.support-bundle.json --output-dir /path/to/issue-kit`.
 3. Attach `issue-summary.md`, `issue-reproduction-kit.json`, the copied support bundle, and any copied repo-owned evidence under `evidence/`.
 4. Add manual reproduction steps and the exact app build or branch.
-5. Only attach a workspace, `.900proj`, or private file separately if the issue cannot be reproduced from public fixtures or the redacted bundle.
+5. If the maintainer also needs one end-to-end recovery answer, run [Recovery and durability drill](recovery-durability-drill.md) separately instead of widening the support bundle itself.
+6. Only attach a workspace, `.900proj`, or private file separately if the issue cannot be reproduced from public fixtures or the redacted bundle.
 
 Sprint 49 keeps the support-bundle JSON contract unchanged. The repo-owned issue kit command packages that bundle with one public-safe allowlist of repo evidence from the current checkout:
 

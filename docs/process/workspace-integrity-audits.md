@@ -95,5 +95,6 @@ Recommended sequence:
    - the evidence count
    - a few representative evidence rows
    - whether the workspace was imported, fixture-generated, or user-created
+6. If the question has expanded from "is this workspace healthy?" to "which recovery route is still safe end to end?", switch to [Recovery and durability drill](recovery-durability-drill.md).
 
 That gives the next maintainer a reproducible workspace-health snapshot without pretending the app has already auto-repaired ambiguous corruption.

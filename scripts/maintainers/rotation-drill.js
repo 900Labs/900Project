@@ -21,6 +21,7 @@ const REQUIRED_SHELL_SCRIPTS = Object.freeze([
 
 const REQUIRED_PACKAGE_SCRIPTS = Object.freeze([
   "maintainer:issue-kit",
+  "maintainer:recovery:drill",
   "maintainer:rotation:drill",
   "fixtures:transfer:refresh",
   "fixtures:transfer:smoke",
@@ -40,8 +41,10 @@ const REQUIRED_DOC_FILES = Object.freeze([
   "docs/maintainers/ops-kit.md",
   "docs/maintainers/rotation-drill.md",
   "docs/process/release-witness-pack.md",
+  "docs/process/recovery-durability-drill.md",
   "docs/sprints/sprint-49-issue-reproduction-kits.md",
   "docs/sprints/sprint-50-release-witness-and-provenance-pack.md",
+  "docs/sprints/sprint-51-recovery-and-durability-drill.md",
   "docs/sprints/sprint-48-maintainer-rotation-drill-and-ops-kit.md",
   "docs/process/local-validation.md",
   "docs/process/transfer-fixtures.md",
@@ -59,6 +62,7 @@ const REQUIRED_DOC_FILES = Object.freeze([
 const OPS_KIT_REQUIRED_TOKENS = Object.freeze([
   "./scripts/verify-local.sh",
   "npm run maintainer:issue-kit",
+  "npm run maintainer:recovery:drill",
   "npm run fixtures:transfer:smoke",
   "npm run performance:gates:run",
   "npm run compatibility:matrix:run",
@@ -69,13 +73,16 @@ const OPS_KIT_REQUIRED_TOKENS = Object.freeze([
   "Issue reproduction kits",
   "Support bundles",
   "Workspace integrity audits",
+  "Recovery and durability drill",
   "release-publish/release-evidence-ledger.json",
-  "release-witness/release-witness.json"
+  "release-witness/release-witness.json",
+  "artifacts/recovery-drill/report.json"
 ]);
 
 const ROTATION_DRILL_REQUIRED_TOKENS = Object.freeze([
   "npm run maintainer:rotation:drill",
   "npm run maintainer:issue-kit",
+  "npm run maintainer:recovery:drill",
   "./scripts/verify-local.sh",
   "npm run fixtures:transfer:smoke",
   "npm run compatibility:matrix:run",
@@ -85,7 +92,8 @@ const ROTATION_DRILL_REQUIRED_TOKENS = Object.freeze([
   "./scripts/merge-sprint-pr.sh",
   "post-merge `main` CI",
   "support bundle",
-  "integrity audit"
+  "integrity audit",
+  "artifacts/recovery-drill/report.json"
 ]);
 
 const ROTATION_SCENARIOS = Object.freeze([
@@ -135,6 +143,18 @@ const ROTATION_SCENARIOS = Object.freeze([
       "Transfer panel -> Run integrity audit"
     ],
     artifactPaths: []
+  },
+  {
+    id: "recovery-and-durability",
+    title: "End-to-end recovery and durability routing",
+    docs: [
+      "docs/process/recovery-durability-drill.md",
+      "docs/process/workspace-integrity-audits.md",
+      "docs/process/compatibility-matrix.md",
+      "docs/maintainers/ops-kit.md"
+    ],
+    commands: [{ kind: "package", value: "maintainer:recovery:drill" }],
+    artifactPaths: ["artifacts/recovery-drill/report.json"]
   },
   {
     id: "compatibility-and-boundary",
