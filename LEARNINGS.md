@@ -428,3 +428,8 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 
 - When a continuation sprint merges, advance `README.md`, the roadmap docs, maintainer continuity docs, and the evidence-freshness guard in the very next slice. Otherwise the repo keeps advertising the merged sprint as active even though `main` already moved on.
 - Centralize active-sprint note paths and continuation-status phrases in `scripts/maintainers/evidence-freshness.js` once the repo starts relying on status drift checks. Future additional-scope lanes should update one maintained token block instead of hunting hard-coded sprint numbers across the checker.
+
+## Sprint 61 Maintainer-Surface Frontend Regression Coverage
+
+- Maintainer-facing Svelte flows are easier to keep reviewable when path-derivation, validation, and formatting rules move into a small pure helper module first. Test the helper contract directly instead of trying to cover every transfer-panel branch through full-component integration.
+- Additional-scope roadmap wording must follow the surface that actually exists. If issue-kit or review-dossier handoff remains script-owned, do not describe a frontend-coverage sprint as if it added or validated new in-app UI for those flows.

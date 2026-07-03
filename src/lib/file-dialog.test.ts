@@ -44,4 +44,12 @@ describe("file-dialog helpers", () => {
       { name: "Import review handoff", extensions: ["json"] }
     ]);
   });
+
+  it("exposes the support bundle save filter", async () => {
+    const { SUPPORT_BUNDLE_DIALOG_FILTERS } = await import("./file-dialog");
+
+    expect(SUPPORT_BUNDLE_DIALOG_FILTERS).toEqual([
+      { name: "Support bundle", extensions: ["json"] }
+    ]);
+  });
 });

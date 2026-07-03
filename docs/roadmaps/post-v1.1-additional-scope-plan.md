@@ -14,8 +14,9 @@ This plan turns the remaining extension lane after Sprint 43 into an execution-r
 - Sprint 57 is complete.
 - Sprint 58 is complete.
 - Sprint 59 is complete.
-- Sprint 60 is the active continuation slice.
-- Remaining ordered continuation after Sprint 60: Sprint 61 through Sprint 66.
+- Sprint 60 is complete.
+- Sprint 61 is the active continuation slice.
+- Remaining ordered continuation after Sprint 61: Sprint 62 through Sprint 66.
 
 ## Entry Assumptions
 
@@ -209,7 +210,7 @@ These sprints stay downstream of the issue-kit lane and should reuse the repo-ow
 
 ## Post-Sprint-59 Additional Scope Lane
 
-Sprint 50 through Sprint 59 now form the proven continuation baseline. Sprint 60 is the active first additional-scope slice after that lane, and the ordered continuation now runs through Sprint 66.
+Sprint 50 through Sprint 59 now form the proven continuation baseline. Sprint 60 is complete as the first additional-scope slice after that lane, Sprint 61 is the active continuation slice, and the ordered continuation now runs through Sprint 66.
 
 ### Wave E: Lane Reset And Maintainer-Surface Coverage
 
@@ -258,15 +259,17 @@ Rationale:
 ## Sprint 61: Maintainer-Surface Frontend Regression Coverage
 
 - Primary outputs:
-  - dedicated frontend regression coverage for support-bundle export, workspace-integrity audit, and issue-kit or review-dossier affordances
+  - dedicated frontend regression coverage for support-bundle export path validation and suggestion behavior
+  - import-review handoff output-path derivation coverage
+  - workspace-integrity audit display and repair helper coverage
   - any minimal helper extraction required to keep those flows testable
   - validation docs that name the focused coverage clearly
 - Required inputs:
   - Sprint 44 support-bundle route
   - Sprint 45 integrity-audit shell surface
-  - Sprint 49 issue-kit and Sprint 59 review-dossier shell affordances
+  - Sprint 35 import-review handoff export contract
 - Review gate:
-  - maintainer-facing shell flows no longer rely only on global typecheck/build coverage to claim stability
+  - maintainer-facing transfer and integrity flows no longer rely only on global typecheck/build coverage to claim stability
 
 ## Sprint 62: macOS Release Variant Expansion
 

@@ -4,7 +4,7 @@ The v1.1 product scope is already broad. Additional scope should now tighten rev
 
 For execution order, sprint gates, and maintainer handoff rules, see [Post-v1.1 execution plan](post-v1.1-execution-plan.md). For execution-ready deliverables by sprint, see the [Post-v1.1 implementation map](post-v1.1-implementation-map.md).
 
-Current status: Sprint 59 is complete. Sprint 60 is the active first post-polish additional-scope slice. Remaining ordered continuation after Sprint 60: Sprint 61 through Sprint 66.
+Current status: Sprint 60 is complete. Sprint 61 is the active maintainer-surface frontend coverage slice. Remaining ordered continuation after Sprint 61: Sprint 62 through Sprint 66.
 
 ## Guardrails
 
@@ -204,9 +204,9 @@ These scopes stay intentionally narrower than the product-build sprints that cam
 - Keep the output evidence-first and local-first. This is a stewardship contract for long-lived offline workspaces, not a cloud backup feature.
 - Target use case: community maintainers can give durable operational guidance for long-lived workspaces without inventing policy ad hoc.
 
-## Active Sprint 60 And Ordered Additional Scope Lane
+## Active Sprint 61 And Ordered Additional Scope Lane
 
-Sprint 60 is now the active post-polish additional-scope slice. Remaining ordered continuation after Sprint 60: Sprint 61 through Sprint 66.
+Sprint 61 is now the active post-polish maintainer-surface frontend coverage slice. Remaining ordered continuation after Sprint 61: Sprint 62 through Sprint 66.
 
 ### Sprint 60: Post-Polish Lane Reset And Additional-Scope Planning
 
@@ -216,9 +216,9 @@ Sprint 60 is now the active post-polish additional-scope slice. Remaining ordere
 
 ### Sprint 61: Maintainer-Surface Frontend Regression Coverage
 
-- Add dedicated frontend regression coverage for the support-bundle export path, workspace-integrity audit panel, and issue-kit or review-dossier maintainer affordances that currently rely mostly on general typecheck/build coverage.
-- Keep the work shell-local and route-driven. This is about proving current maintainer UX contracts, not adding browser-only infrastructure or widening backend authority.
-- Target use case: maintainer-facing shell surfaces become testable public contracts instead of "covered indirectly" flows.
+- Add dedicated frontend regression coverage for support-bundle export path validation and suggestion behavior, import-review handoff output-path derivation, and workspace-integrity audit display and repair affordances that currently rely mostly on general typecheck and build coverage.
+- Keep the work shell-local and helper-driven. This is about proving the current transfer-panel UX contract, not inventing new maintainer UI for script-owned issue-kit or review-dossier flows or widening backend authority.
+- Target use case: maintainer-facing transfer and integrity surfaces become testable public contracts instead of "covered indirectly" flows.
 
 ### Sprint 62: macOS Release Variant Expansion
 

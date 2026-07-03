@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository has completed the ordered Sprint 36 through Sprint 59 post-v1.1 polish and continuation baseline, and is now in the Sprint 60 through Sprint 66 post-polish additional-scope lane. Sprint 60 is the active slice. Remaining ordered continuation after Sprint 60: Sprint 61 through Sprint 66. The current product and maintainer surface includes the completed Sprint 36 through Sprint 59 baseline plus the active Sprint 60 lane-reset and additional-scope planning slice:
+The repository has completed the ordered Sprint 36 through Sprint 59 post-v1.1 polish and continuation baseline, and is now in the Sprint 60 through Sprint 66 post-polish additional-scope lane. Sprint 60 is complete. Sprint 61 is the active slice. Remaining ordered continuation after Sprint 61: Sprint 62 through Sprint 66. The current product and maintainer surface includes the completed Sprint 36 through Sprint 60 baseline plus the active Sprint 61 maintainer-surface frontend regression coverage slice:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -87,6 +87,7 @@ The repository has completed the ordered Sprint 36 through Sprint 59 post-v1.1 p
 70. A repo-owned fixture provenance ledger so contributors and maintainers can see which command owns each public-safe artifact family before dossier packaging builds on top of it.
 71. A repo-owned public review dossier pack that composes validation receipts, issue-kit or fixture-family context, compatibility, performance, release, and recovery evidence into one public-safe reviewer handoff without widening runtime authority.
 72. A repo-owned continuation-status contract and post-polish additional-scope roadmap that advances the active sprint note, roadmap status markers, and maintainer evidence-freshness guard together.
+73. Focused frontend helper coverage for support-bundle output validation, import-review handoff path derivation, and workspace-integrity audit display and repair affordances inside the maintainer-facing transfer surface.
 
 ## Core Decisions Already Locked
 
@@ -217,13 +218,14 @@ The repository has completed the ordered Sprint 36 through Sprint 59 post-v1.1 p
 - [Sprint 58 implementation notes](docs/sprints/sprint-58-fixture-provenance-ledger.md)
 - [Sprint 59 implementation notes](docs/sprints/sprint-59-public-review-dossier-pack.md)
 - [Sprint 60 implementation notes](docs/sprints/sprint-60-post-polish-lane-reset.md)
+- [Sprint 61 implementation notes](docs/sprints/sprint-61-maintainer-surface-frontend-regression-coverage.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
 
 ## Near-Term Milestones
 
-- Post-v1.1 polish now has an explicit roadmap, execution plan, implementation map, and additional-scope continuation plan in `docs/roadmaps/`, covering the completed Sprint 36 through Sprint 59 release, attachment, accessibility, transfer-fixture, release-evidence, performance-gate, maintainer-handoff, support-bundle, workspace-health, compatibility, maintainer-ops, issue-kit, release-witness, recovery-drill, contributor-starter, evidence-freshness, recovery-incident, contributor-validation, durability, validation-receipt, fixture-provenance, and review-dossier slices, plus the active Sprint 60 lane-reset and additional-scope planning slice. Remaining ordered continuation after Sprint 60: Sprint 61 through Sprint 66.
+- Post-v1.1 polish now has an explicit roadmap, execution plan, implementation map, and additional-scope continuation plan in `docs/roadmaps/`, covering the completed Sprint 36 through Sprint 60 release, attachment, accessibility, transfer-fixture, release-evidence, performance-gate, maintainer-handoff, support-bundle, workspace-health, compatibility, maintainer-ops, issue-kit, release-witness, recovery-drill, contributor-starter, evidence-freshness, recovery-incident, contributor-validation, durability, validation-receipt, fixture-provenance, review-dossier, and continuity-lane-reset slices, plus the active Sprint 61 maintainer-surface frontend regression coverage slice. Remaining ordered continuation after Sprint 61: Sprint 62 through Sprint 66.
 
 ## Delivery Workflow
 
