@@ -400,3 +400,12 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Portable-state durability and local machine troubleshooting need separate maintained routes. If backup rotation, `.900proj` retention, disk pressure, and stalled toolchains all land in one bucket, maintainers start misclassifying one-machine environment problems as product durability regressions.
 - Durable rotation guidance is only reviewable when it stays evidence-backed. Keep the current known-good workspace backup and the matching `.900proj` bundle together until newer compatibility, recovery-drill, and integrity-audit evidence proves the replacement set.
 - Public-safe troubleshooting artifacts are not backups. Support bundles, issue kits, and recovery incident packs should keep only the narrow copied evidence needed for a report and must not accumulate live workspace databases, attachment blobs, or retained `.900proj` bundles by convenience.
+
+## Sprint 57 Validation Profiles and Evidence Receipts
+
+- Validation profiles should have one shared machine-readable owner. The contributor sandbox docs already required `npm run contributor:validation:sandbox` ahead of fixture refresh and evidence rerun, while the previous script-owned profile list had drifted and omitted that command from two profiles.
+- A validation receipt must stay declarative. Record the reviewed profile, repo-owned proof surfaces, and selected environment caveat IDs, but do not imply that the receipt generator executed the validation commands itself.
+- Environment caveats are part of the maintained contract once reviewer handoff depends on them. If a caveat matters often enough to show up in sprint notes, add it to the repo-owned caveat catalog and docs instead of leaving the next maintainer to restate it from memory.
+- If a closeout caveat matters on the merge path, cover the exact CLI handoff route in docs and tests instead of only proving the lower-level receipt builder. Otherwise the caveat looks documented but the closeout path is still unproven.
+- Keep `docs/process/local-validation.md` as the canonical merge-closeout checklist, and add new sprint-specific gates there as soon as they become required for branch closeout.
+- When the next continuation wave is already known, name the exact artifact families and packaging boundaries before starting the next sprint. Status-only roadmap markers leave too much room for the next maintainer to widen scope by guesswork.

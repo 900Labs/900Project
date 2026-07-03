@@ -22,9 +22,13 @@ import {
   RECOVERY_INCIDENT_FIXTURE_INCIDENTS_DIRECTORY,
   RECOVERY_INCIDENT_FIXTURE_PACK_FILE_NAME
 } from "./recovery-incident-fixtures.js";
+import {
+  VALIDATION_RECEIPT_FORMAT_VERSION,
+  VALIDATION_RECEIPT_GUIDE_PATH
+} from "./validation-receipts.js";
 
 const PACKAGE_JSON_PATH = "package.json";
-const ACTIVE_SPRINT_NOTE_PATH = "docs/sprints/sprint-56-durability-stewardship-guide.md";
+const ACTIVE_SPRINT_NOTE_PATH = "docs/sprints/sprint-57-validation-profiles-and-evidence-receipts.md";
 
 const REQUIRED_TEXT_FILES = Object.freeze([
   "README.md",
@@ -36,6 +40,7 @@ const REQUIRED_TEXT_FILES = Object.freeze([
   "docs/maintainers/issue-reproduction-kits.md",
   "docs/process/local-validation.md",
   "docs/process/durability-stewardship.md",
+  VALIDATION_RECEIPT_GUIDE_PATH,
   "docs/process/release-witness-pack.md",
   "docs/process/recovery-durability-drill.md",
   "docs/process/recovery-incident-fixtures.md",
@@ -47,7 +52,9 @@ const REQUIRED_TEXT_FILES = Object.freeze([
   "scripts/maintainers/durability-stewardship.js",
   "scripts/maintainers/issue-reproduction-kit.js",
   "scripts/maintainers/recovery-incident-fixtures.js",
+  "scripts/maintainers/validation-receipts.js",
   "scripts/release/release-witness-pack.js",
+  "scripts/validation-profiles.js",
   "src-tauri/src/recovery_drill.rs"
 ]);
 
@@ -63,6 +70,7 @@ const ROTATION_OPS_KIT_PACKAGE_SCRIPTS = Object.freeze({
   "contributor:validation:sandbox": "node scripts/contributors/validation-sandbox.js",
   "maintainer:durability:check": "node scripts/maintainers/durability-stewardship.js",
   "maintainer:rotation:drill": "node scripts/maintainers/rotation-drill.js",
+  "maintainer:validation:receipt": "node scripts/maintainers/validation-receipts.js",
   "maintainer:issue-kit": "node scripts/maintainers/issue-reproduction-kit.js",
   "maintainer:recovery:drill":
     "cargo run --manifest-path src-tauri/Cargo.toml --bin recovery-drill -- run --force",
@@ -102,6 +110,7 @@ const ROTATION_OPS_KIT_DOC_TOKENS = Object.freeze({
     "npm run release:witness -- --ledger-path <path> --output-dir <dir>",
     "npm run maintainer:recovery:drill",
     "npm run maintainer:durability:check",
+    "npm run maintainer:validation:receipt -- --profile <id> --output-path <path>",
     "npm run maintainer:recovery:fixtures",
     "npm run maintainer:issue-kit -- --support-bundle <path> --output-dir <dir>",
     "artifacts/transfer-fixtures/catalog.json",
@@ -112,6 +121,7 @@ const ROTATION_OPS_KIT_DOC_TOKENS = Object.freeze({
     "release-publish/latest.json",
     "release-witness/release-witness.json",
     "artifacts/recovery-drill/report.json",
+    "../process/validation-receipts.md",
     "artifacts/recovery-incident-fixtures/report.json",
     "issue-summary.md",
     "issue-reproduction-kit.json",
@@ -133,6 +143,7 @@ const ROTATION_OPS_KIT_DOC_TOKENS = Object.freeze({
     "npm run maintainer:issue-kit -- --support-bundle /absolute/path/to/exported.support-bundle.json --output-dir /tmp/900project-issue-kit",
     "npm run maintainer:recovery:drill",
     "npm run maintainer:durability:check",
+    "npm run maintainer:validation:receipt",
     "npm run maintainer:recovery:fixtures",
     "artifacts/transfer-fixtures/catalog.json",
     "artifacts/compatibility-matrix/report.json",
@@ -140,6 +151,7 @@ const ROTATION_OPS_KIT_DOC_TOKENS = Object.freeze({
     "release-witness/release-witness.json",
     "release-publish/latest.json",
     "artifacts/recovery-drill/report.json",
+    "../process/validation-receipts.md",
     "artifacts/recovery-incident-fixtures/report.json"
   ])
 });
@@ -155,6 +167,7 @@ const MAINTAINER_EVIDENCE_DOC_TOKENS = Object.freeze({
     "./scripts/verify-local.sh",
     "docs/contributors/validation-sandbox.md",
     "docs/process/durability-stewardship.md",
+    "docs/process/validation-receipts.md",
     "docs/maintainers/ops-kit.md",
     "docs/maintainers/handoff-pack.md",
     "docs/maintainers/issue-reproduction-kits.md",
@@ -162,21 +175,26 @@ const MAINTAINER_EVIDENCE_DOC_TOKENS = Object.freeze({
     "docs/process/recovery-durability-drill.md",
     "docs/process/recovery-incident-fixtures.md"
   ]),
-  "docs/maintainers/handoff-pack.md": Object.freeze([
+    "docs/maintainers/handoff-pack.md": Object.freeze([
     "Does the maintainer evidence map still match the repo-owned artifact paths?",
     "npm run maintainer:evidence:freshness",
     "evidence-freshness.md",
-    "Sprint 56",
-    "Ordered candidate continuation after Sprint 56",
+    "Sprint 57",
+    "Ordered continuation after Sprint 57",
     "npm run maintainer:durability:check",
+    "npm run maintainer:validation:receipt -- --profile <id> --output-path <path>",
     "npm run contributor:validation:sandbox"
   ]),
   "docs/process/local-validation.md": Object.freeze([
     "npm run maintainer:evidence:freshness",
     "node --test scripts/maintainers/evidence-freshness.test.js",
     "baseline repo verifier: `./scripts/verify-local.sh`",
-    "or `npm run contributor:validation:sandbox` for Sprint 55",
-    "focused command contract: `npm run maintainer:durability:check`"
+    "run `npm run contributor:validation:sandbox` for Sprint 55",
+    "run `npm run maintainer:durability:check` for Sprint 56",
+    "run `npm run maintainer:validation:receipt -- --profile closeout --output-path artifacts/validation-receipts/closeout.json` for Sprint 57",
+    "add `--caveat ci-billing-blocked`",
+    "focused command contract: `npm run maintainer:durability:check`",
+    "focused command contract: `npm run maintainer:validation:receipt -- --profile <id> --output-path <path>`"
   ])
 });
 
@@ -278,38 +296,63 @@ const DURABILITY_STEWARDSHIP_SOURCE_TOKENS = Object.freeze([
   '"issue-safe-artifact-retention"'
 ]);
 
+const VALIDATION_RECEIPT_DOC_TOKENS = Object.freeze([
+  "npm run maintainer:validation:receipt --",
+  "--profile maintainer-durability",
+  "--caveat codex-local-node-stall",
+  "--output-path artifacts/validation-receipts/maintainer-durability.json",
+  "--profile closeout",
+  "--caveat ci-billing-blocked",
+  "--output-path artifacts/validation-receipts/closeout.json",
+  "--list-profiles",
+  "node --test scripts/maintainers/validation-receipts.test.js",
+  "The receipt does not prove success by itself.",
+  "../contributors/validation-sandbox.md",
+  "local-validation.md"
+]);
+
+const VALIDATION_RECEIPT_SOURCE_TOKENS = Object.freeze([
+  'export const VALIDATION_RECEIPT_FORMAT_VERSION = 1;',
+  'export const VALIDATION_RECEIPT_GUIDE_PATH = "docs/process/validation-receipts.md";',
+  '"maintainer:validation:receipt"',
+  'receipt_type: "validation-receipt"',
+  '"scripts/validation-profiles.js"'
+]);
+
 const CONTINUATION_STATUS_DOC_TOKENS = Object.freeze({
   "README.md": Object.freeze([
-    "Sprint 56 is the active slice.",
-    "active Sprint 56 durability-stewardship lane",
+    "Sprint 57 is the active slice.",
+    "active Sprint 57 validation-receipt lane",
     "docs/contributors/validation-sandbox.md",
     "docs/process/durability-stewardship.md",
+    "docs/process/validation-receipts.md",
     ACTIVE_SPRINT_NOTE_PATH,
-    "After Sprint 56, the committed continuation lane is complete and the ordered candidate continuation is Sprint 57 through Sprint 59."
+    "After Sprint 57, the remaining ordered continuation is Sprint 58 through Sprint 59."
   ]),
   "docs/roadmaps/post-v1.1-polish.md": Object.freeze([
-    "Current status: Sprint 55 is complete, Sprint 56 is the active post-v1.1 continuation slice, and Sprint 57 through Sprint 59 are the ordered candidate continuation.",
-    "Sprint 56 is active now"
+    "Current status: Sprint 56 is complete, Sprint 57 is the active post-v1.1 continuation slice, and Sprint 58 through Sprint 59 are the ordered candidate continuation.",
+    "Sprint 57 is active now"
   ]),
   "docs/roadmaps/post-v1.1-execution-plan.md": Object.freeze([
-    "Current entry point: Sprint 56 is the active durability-stewardship slice.",
-    "Committed active lane ends with Sprint 56.",
-    "Recommended order after Sprint 56 starts:",
-    "Sprint 56 is now active; Sprint 57 through Sprint 59 remain queued as the ordered candidate wave."
+    "Current entry point: Sprint 57 is the active validation-receipt slice.",
+    "Remaining ordered continuation after Sprint 57: Sprint 58 through Sprint 59.",
+    "Recommended order after Sprint 57 starts:",
+    "Sprint 57 is now active; Sprint 58 through Sprint 59 remain queued as the ordered candidate wave.",
+    "If the repo needs more post-polish continuity work after Sprint 57, keep it in this order:"
   ]),
   "docs/roadmaps/post-v1.1-implementation-map.md": Object.freeze([
-    "Sprint 56 is the active slice.",
-    "Committed active lane ends with Sprint 56.",
-    "Sprint 56 is now the active lane. Sprint 57 through Sprint 59 remain the ordered candidate continuation after it."
+    "Sprint 57 is the active slice.",
+    "Remaining ordered continuation after Sprint 57: Sprint 58 through Sprint 59.",
+    "Sprint 57 is now the active lane. Sprint 58 through Sprint 59 remain the ordered candidate continuation after it."
   ]),
   "docs/roadmaps/post-v1.1-additional-scope-plan.md": Object.freeze([
-    "Sprint 56 is the active continuation slice.",
-    "Committed active lane ends with Sprint 56.",
-    "## Ordered Candidate Wave After Sprint 56"
+    "Sprint 57 is the active continuation slice.",
+    "Remaining ordered continuation after Sprint 57: Sprint 58 through Sprint 59.",
+    "## Ordered Candidate Wave After Sprint 57"
   ]),
   [ACTIVE_SPRINT_NOTE_PATH]: Object.freeze([
-    "npm run maintainer:durability:check",
-    "docs/process/durability-stewardship.md"
+    "npm run maintainer:validation:receipt",
+    "docs/process/validation-receipts.md"
   ])
 });
 
@@ -658,6 +701,50 @@ export function verifyDurabilityStewardshipSurface(inputs) {
   };
 }
 
+export function verifyValidationReceiptSurface(inputs) {
+  const doc = verifyTextContract(
+    inputs,
+    VALIDATION_RECEIPT_GUIDE_PATH,
+    VALIDATION_RECEIPT_DOC_TOKENS
+  );
+  const source = verifyTextContract(
+    inputs,
+    "scripts/maintainers/validation-receipts.js",
+    VALIDATION_RECEIPT_SOURCE_TOKENS
+  );
+  const profileCatalog = verifyTextContract(inputs, "scripts/validation-profiles.js", [
+    '"maintainer-durability"',
+    '"maintainer-rotation"',
+    '"docs-and-command-surface"',
+    '"codex-local-node-stall"'
+  ]);
+  const packageScript = verifyPackageScript(
+    inputs,
+    "maintainer:validation:receipt",
+    "node scripts/maintainers/validation-receipts.js"
+  );
+  const constants = [
+    verifyExactValue(
+      "VALIDATION_RECEIPT_FORMAT_VERSION",
+      VALIDATION_RECEIPT_FORMAT_VERSION,
+      1
+    ),
+    verifyExactValue(
+      "VALIDATION_RECEIPT_GUIDE_PATH",
+      VALIDATION_RECEIPT_GUIDE_PATH,
+      "docs/process/validation-receipts.md"
+    )
+  ];
+
+  return {
+    doc,
+    source,
+    profileCatalog,
+    packageScript,
+    constants
+  };
+}
+
 export function verifyContinuationStatusSurface(inputs) {
   const docs = Object.entries(CONTINUATION_STATUS_DOC_TOKENS).map(([relativePath, tokens]) =>
     verifyTextContract(inputs, relativePath, tokens)
@@ -679,6 +766,7 @@ export function runEvidenceFreshnessGuard({
     ["release-witness-artifact-map", () => verifyReleaseWitnessArtifactMap(inputs)],
     ["recovery-drill-artifact-map", () => verifyRecoveryDrillArtifactMap(inputs)],
     ["durability-stewardship-surface", () => verifyDurabilityStewardshipSurface(inputs)],
+    ["validation-receipt-surface", () => verifyValidationReceiptSurface(inputs)],
     ["recovery-incident-fixture-artifact-map", () =>
       verifyRecoveryIncidentFixtureArtifactMap(inputs)
     ],

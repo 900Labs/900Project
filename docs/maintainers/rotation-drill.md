@@ -1,6 +1,6 @@
 # Maintainer Rotation Drill
 
-Sprint 48 adds one repo-only rotation drill so a fresh maintainer can prove they know how to route issues, choose fixtures, verify contributor validation boundaries, verify release evidence, build a release witness pack, classify recovery paths, answer long-lived-workspace durability questions, publish a public-safe recovery replay pack, choose rollback paths, build a public-safe issue kit, interpret support artifacts, and close out a sprint using only repo docs and scripts.
+Sprint 48 adds one repo-only rotation drill so a fresh maintainer can prove they know how to route issues, choose fixtures, verify contributor validation boundaries, verify release evidence, build a release witness pack, classify recovery paths, answer long-lived-workspace durability questions, publish a public-safe recovery replay pack, choose rollback paths, build a public-safe issue kit, produce one machine-readable validation handoff, interpret support artifacts, and close out a sprint using only repo docs and scripts.
 
 ## First Command
 
@@ -120,6 +120,24 @@ Durability routing should always answer:
 - how often should that artifact be regenerated or rechecked?
 - when should the maintainer stop and route the problem to local-validation or machine-state troubleshooting instead?
 
+### 7. Validation Receipt Route
+
+1. Run `npm run maintainer:validation:receipt -- --profile <id> --output-path <path>`.
+2. Read [Validation receipts](../process/validation-receipts.md).
+3. Confirm the receipt records:
+   - the exact validation profile
+   - the exact repo-owned commands that were actually used
+   - the artifact paths or command-output proof surfaces that back the claim
+   - the environment caveats that still apply
+4. Treat the receipt as a local handoff artifact, not execution telemetry.
+5. If the receipt would need private workspace content, raw secrets, or invented command names to feel complete, stop and fix the validation route itself instead of widening the receipt.
+
+Receipt routing should always answer:
+
+- can a reviewer see what was run without reconstructing it from chat?
+- does the receipt point at repo-owned proof surfaces rather than vague prose?
+- are environment-specific caveats explicit instead of implied?
+
 ## Success Criteria
 
 The rotation drill is successful only when a maintainer can:
@@ -130,6 +148,7 @@ The rotation drill is successful only when a maintainer can:
 - explain which artifact path is the source of truth
 - classify whether a recovery route is deterministic, blocked, or manual-only
 - answer long-lived-workspace backup, restore, and retention questions without private shell notes
+- hand over one machine-readable validation receipt without inventing telemetry or hiding caveats
 - publish a drill-derived recovery replay pack without private workspace leakage
 - choose a rollback path without inventing new release steps
 - generate a public-safe issue kit from a reviewed support bundle
@@ -140,5 +159,5 @@ The rotation drill is successful only when a maintainer can:
 
 - `npm run maintainer:rotation:drill` is the repo-owned surface check for this drill.
 - `npm run maintainer:evidence:freshness` should be rerun whenever the maintainer docs or evidence paths change.
-- The drill intentionally routes through `./scripts/verify-local.sh`, `npm run contributor:starter:check`, `npm run contributor:validation:sandbox`, `npm run maintainer:issue-kit`, `npm run maintainer:recovery:drill`, `npm run maintainer:durability:check`, `npm run maintainer:recovery:fixtures`, `npm run fixtures:transfer:smoke`, `npm run compatibility:matrix:run`, `npm run release:boundary`, `npm run release:witness`, `npm run release:verify:publish`, and `./scripts/merge-sprint-pr.sh`.
+- The drill intentionally routes through `./scripts/verify-local.sh`, `npm run contributor:starter:check`, `npm run contributor:validation:sandbox`, `npm run maintainer:issue-kit`, `npm run maintainer:recovery:drill`, `npm run maintainer:durability:check`, `npm run maintainer:validation:receipt`, `npm run maintainer:recovery:fixtures`, `npm run fixtures:transfer:smoke`, `npm run compatibility:matrix:run`, `npm run release:boundary`, `npm run release:witness`, `npm run release:verify:publish`, and `./scripts/merge-sprint-pr.sh`.
 - Use [Maintainer ops kit](ops-kit.md) as the symptom-first quick reference during the drill.

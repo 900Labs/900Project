@@ -56,6 +56,16 @@ test("verifyContributorValidationCommandSurface fails when the sandbox entrypoin
   );
 });
 
+test("contributor validation profiles keep the sandbox command in fixture and evidence rerun lanes", () => {
+  const inputs = loadContributorValidationSandboxInputs({ repoRoot: process.cwd() });
+  const result = verifyContributorValidationCommandSurface(inputs);
+  const fixtureRefresh = result.validationProfiles.find((profile) => profile.id === "fixture-refresh");
+  const evidenceRerun = result.validationProfiles.find((profile) => profile.id === "evidence-rerun");
+
+  assert.ok(fixtureRefresh?.commands.includes("npm run contributor:validation:sandbox"));
+  assert.ok(evidenceRerun?.commands.includes("npm run contributor:validation:sandbox"));
+});
+
 test("verifyContributorValidationDocs fails when the sandbox loses the recovery fixture rerun lane", () => {
   const inputs = loadContributorValidationSandboxInputs({ repoRoot: process.cwd() });
   inputs.textByPath["docs/contributors/validation-sandbox.md"] = inputs.textByPath[
@@ -90,8 +100,8 @@ test("runContributorValidationSandboxCheck returns a machine-readable failure re
   inputs.textByPath["docs/process/local-validation.md"] = inputs.textByPath[
     "docs/process/local-validation.md"
   ].replaceAll(
-    "`npm run contributor:validation:sandbox` for Sprint 55",
-    "`npm run missing:validation:sandbox` for Sprint 55"
+    "`npm run maintainer:validation:receipt -- --profile closeout --output-path artifacts/validation-receipts/closeout.json` for Sprint 57",
+    "`npm run missing:validation:receipt -- --profile closeout --output-path artifacts/validation-receipts/closeout.json` for Sprint 57"
   );
 
   const result = runContributorValidationSandboxCheck({ inputs });
@@ -102,7 +112,7 @@ test("runContributorValidationSandboxCheck returns a machine-readable failure re
       (check) =>
         check.id === "contributor-validation-linked-doc-guardrails" &&
         check.status === "failed" &&
-        /contributor:validation:sandbox/.test(check.message)
+        /maintainer:validation:receipt/.test(check.message)
     )
   );
 });

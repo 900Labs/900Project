@@ -15,7 +15,8 @@ This pack is the repo-native starting point for a fresh maintainer. Use it to or
 9. [Release witness pack](../process/release-witness-pack.md)
 10. [Recovery and durability drill](../process/recovery-durability-drill.md)
 11. [Durability stewardship guide](../process/durability-stewardship.md)
-12. [Maintainer rotation drill](rotation-drill.md)
+12. [Validation receipts](../process/validation-receipts.md)
+13. [Maintainer rotation drill](rotation-drill.md)
 
 ## Architecture Map
 
@@ -64,9 +65,10 @@ Start with the narrowest command that can answer the question.
 | "Is this workspace structurally healthy before I debug anything else?" | [Workspace integrity audits](../process/workspace-integrity-audits.md) | Run the in-app integrity audit and collect the finding codes, evidence counts, and any explicit repair action you used. |
 | "Which recovery path is still safe, deterministic, and repo-owned?" | `npm run maintainer:recovery:drill` | Inspect [Recovery and durability drill](../process/recovery-durability-drill.md), then attach `artifacts/recovery-drill/report.json` and the scenario artifacts referenced by that report. |
 | "What is the current durable retention and restore-verification contract for long-lived workspaces?" | `npm run maintainer:durability:check` | Inspect [Durability stewardship guide](../process/durability-stewardship.md), [Recovery and durability drill](../process/recovery-durability-drill.md), and `artifacts/recovery-drill/report.json` before widening the answer beyond repo-owned evidence. |
+| "Do I need one machine-readable record of what validation profile and evidence were actually used?" | `npm run maintainer:validation:receipt -- --profile <id> --output-path <path>` | Inspect [Validation receipts](../process/validation-receipts.md), then attach the generated receipt JSON alongside the validation artifacts it names. |
 | "Do I need a drill-derived public-safe recovery replay pack?" | `npm run maintainer:recovery:fixtures` | Inspect [Recovery incident fixtures](../process/recovery-incident-fixtures.md), then attach `artifacts/recovery-incident-fixtures/report.json` and the listed incident metadata instead of copying private workspace state. |
 | "Do I need the full release or rollback operator path?" | [Release process](../process/release.md) | Use [Release rollback drill](../process/release-rollback-drill.md) for recovery or rehearsal. |
-| "What sprint context explains this behavior?" | `docs/sprints/` | Start with [Sprint 56](../sprints/sprint-56-durability-stewardship-guide.md), [Sprint 55](../sprints/sprint-55-contributor-validation-sandbox.md), [Sprint 54](../sprints/sprint-54-recovery-incident-fixture-pack.md), and [Sprint 51](../sprints/sprint-51-recovery-and-durability-drill.md). |
+| "What sprint context explains this behavior?" | `docs/sprints/` | Start with [Sprint 57](../sprints/sprint-57-validation-profiles-and-evidence-receipts.md), [Sprint 56](../sprints/sprint-56-durability-stewardship-guide.md), [Sprint 55](../sprints/sprint-55-contributor-validation-sandbox.md), and [Sprint 51](../sprints/sprint-51-recovery-and-durability-drill.md). |
 
 ## Release Decision Tree
 
@@ -93,10 +95,11 @@ Use this when deciding whether to stay in normal validation, enter release rehea
 - Release provenance handoff: [Release witness pack](../process/release-witness-pack.md)
 - Recovery classification drill: [Recovery and durability drill](../process/recovery-durability-drill.md)
 - Long-lived workspace stewardship contract: [Durability stewardship guide](../process/durability-stewardship.md)
+- Validation handoff contract: [Validation receipts](../process/validation-receipts.md)
 - Repo-only takeover drill: [Maintainer rotation drill](rotation-drill.md)
 - Contributor validation sandbox: [Contributor validation sandbox](../contributors/validation-sandbox.md)
-- Active continuation sprint note: [Sprint 56](../sprints/sprint-56-durability-stewardship-guide.md)
-- Ordered candidate continuation after Sprint 56: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
+- Active continuation sprint note: [Sprint 57](../sprints/sprint-57-validation-profiles-and-evidence-receipts.md)
+- Ordered continuation after Sprint 57: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
 - Previous maintainer baseline: [Sprint 43](../sprints/sprint-43-open-source-maintainer-handoff-pack.md)
 
 ## Operating Rules

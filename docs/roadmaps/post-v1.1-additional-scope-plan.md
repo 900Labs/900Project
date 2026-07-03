@@ -10,8 +10,9 @@ This plan turns the remaining extension lane after Sprint 43 into an execution-r
 - Sprint 53 is complete.
 - Sprint 54 is complete.
 - Sprint 55 is complete.
-- Sprint 56 is the active continuation slice.
-- Committed active lane ends with Sprint 56.
+- Sprint 56 is complete.
+- Sprint 57 is the active continuation slice.
+- Remaining ordered continuation after Sprint 57: Sprint 58 through Sprint 59.
 
 ## Entry Assumptions
 
@@ -205,15 +206,13 @@ These sprints stay downstream of the issue-kit lane and should reuse the repo-ow
 
 ## Active Continuation Beyond Sprint 52
 
-Sprint 50 through Sprint 55 now form the proven continuation baseline. Sprint 56 is the active bounded continuation slice that turns the recovery, compatibility, and contributor-validation evidence into one stewardship contract for long-lived offline workspaces.
+Sprint 50 through Sprint 56 now form the proven continuation baseline. Sprint 57 is the active bounded continuation slice that turns the current contributor and maintainer validation surface into one machine-readable handoff contract before provenance and dossier packaging land on top.
 
-## Ordered Candidate Wave After Sprint 56
+## Ordered Candidate Wave After Sprint 57
 
-- Sprint 56 active now:
-  - publish durability guidance only after the evidence, recovery, and contributor-validation owners are all stable
-- Sprint 57 next:
+- Sprint 57 active now:
   - record what validation profile, commands, artifacts, and caveats were actually used before later handoff surfaces try to summarize them
-- Sprint 58 after that:
+- Sprint 58 next:
   - document provenance and refresh ownership for public fixtures and generated evidence before multi-surface packaging depends on them
 - Sprint 59 last:
   - compose the larger async reviewer dossier only after receipts and provenance are both stable
@@ -271,7 +270,7 @@ Sprint 50 through Sprint 55 now form the proven continuation baseline. Sprint 56
 - Review gate:
   - maintainers can answer long-lived-workspace durability questions from repo docs and generated evidence instead of private shell notes
 
-## Candidate Continuation After Sprint 56
+## Active Sprint 57 And Remaining Continuation
 
 ### Sprint 57: Validation Profiles And Evidence Receipts
 
@@ -290,6 +289,21 @@ Sprint 50 through Sprint 55 now form the proven continuation baseline. Sprint 56
 - Primary outputs:
   - one repo-owned provenance ledger for public fixtures and generated evidence
   - owner-command, synthetic-versus-copied, refresh-cadence, and safe-retention notes for each maintained artifact family
+- Artifact families that the ledger should cover first:
+  - `artifacts/transfer-fixtures/` plus `artifacts/transfer-fixtures/catalog.json`
+  - `artifacts/performance-gates/catalog.json` plus `artifacts/performance-gates/report.json`
+  - `artifacts/compatibility-matrix/report.json`
+  - `artifacts/recovery-drill/report.json` plus `artifacts/recovery-drill/compatibility-matrix/report.json`
+  - `artifacts/recovery-incident-fixtures/report.json`
+  - `release-publish/release-evidence-ledger.json`
+  - `release-witness/release-witness.json` plus copied `release-witness/evidence/`
+  - `artifacts/validation-receipts/*.json`
+- Ledger fields that should be explicit for every family:
+  - canonical owner command
+  - whether the artifact is synthetic, derived locally, or copied from another repo-owned surface
+  - refresh trigger and rerun cadence
+  - canonical process docs and sprint context
+  - safe-retention and safe-deletion boundary
 - Required inputs:
   - Sprint 40 transfer fixtures
   - Sprint 42 performance gates
@@ -302,6 +316,18 @@ Sprint 50 through Sprint 55 now form the proven continuation baseline. Sprint 56
 - Primary outputs:
   - one repo-owned public-safe dossier that composes issue-kit, recovery-incident, release-witness, compatibility, and performance evidence pointers
   - explicit copied-versus-missing reporting for each evidence family included in the dossier
+- Evidence families that the dossier may compose:
+  - one issue-kit or support-bundle path when issue reproduction context is needed
+  - `artifacts/validation-receipts/*.json` for the exact validation story
+  - `artifacts/transfer-fixtures/catalog.json` for public reproduction context
+  - `artifacts/performance-gates/report.json` for scale claims
+  - `artifacts/compatibility-matrix/report.json` for schema and bundle support claims
+  - `artifacts/recovery-drill/report.json` and `artifacts/recovery-incident-fixtures/report.json` for recovery and durability claims
+  - `release-publish/release-evidence-ledger.json` and `release-witness/release-witness.json` when release or provenance is in scope
+- Packaging rules:
+  - copy only repo-owned public-safe evidence or generated dossier metadata
+  - report missing or stale evidence explicitly instead of silently omitting it
+  - refuse live workspace databases, attachment blobs, and secret-bearing environment material by default
 - Required inputs:
   - Sprint 49 issue reproduction kits
   - Sprint 50 release witness and provenance pack
