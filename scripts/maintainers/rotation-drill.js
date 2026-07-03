@@ -29,7 +29,8 @@ const REQUIRED_PACKAGE_SCRIPTS = Object.freeze([
   "release:boundary",
   "release:ledger",
   "release:publish:assets",
-  "release:verify:publish"
+  "release:verify:publish",
+  "release:witness"
 ]);
 
 const REQUIRED_DOC_FILES = Object.freeze([
@@ -38,7 +39,9 @@ const REQUIRED_DOC_FILES = Object.freeze([
   "docs/maintainers/issue-triage.md",
   "docs/maintainers/ops-kit.md",
   "docs/maintainers/rotation-drill.md",
+  "docs/process/release-witness-pack.md",
   "docs/sprints/sprint-49-issue-reproduction-kits.md",
+  "docs/sprints/sprint-50-release-witness-and-provenance-pack.md",
   "docs/sprints/sprint-48-maintainer-rotation-drill-and-ops-kit.md",
   "docs/process/local-validation.md",
   "docs/process/transfer-fixtures.md",
@@ -60,12 +63,14 @@ const OPS_KIT_REQUIRED_TOKENS = Object.freeze([
   "npm run performance:gates:run",
   "npm run compatibility:matrix:run",
   "npm run release:boundary",
+  "npm run release:witness",
   "npm run release:verify:publish",
   "./scripts/merge-sprint-pr.sh",
   "Issue reproduction kits",
   "Support bundles",
   "Workspace integrity audits",
-  "release-publish/release-evidence-ledger.json"
+  "release-publish/release-evidence-ledger.json",
+  "release-witness/release-witness.json"
 ]);
 
 const ROTATION_DRILL_REQUIRED_TOKENS = Object.freeze([
@@ -75,6 +80,7 @@ const ROTATION_DRILL_REQUIRED_TOKENS = Object.freeze([
   "npm run fixtures:transfer:smoke",
   "npm run compatibility:matrix:run",
   "npm run release:boundary",
+  "npm run release:witness",
   "npm run release:verify:publish",
   "./scripts/merge-sprint-pr.sh",
   "post-merge `main` CI",
@@ -148,18 +154,21 @@ const ROTATION_SCENARIOS = Object.freeze([
     title: "Release evidence lookup and rollback choice",
     docs: [
       "docs/process/release.md",
+      "docs/process/release-witness-pack.md",
       "docs/process/release-rollback-drill.md",
       "docs/process/sprint-workflow.md"
     ],
     commands: [
       { kind: "package", value: "release:ledger" },
+      { kind: "package", value: "release:witness" },
       { kind: "package", value: "release:verify:publish" },
       { kind: "package", value: "release:publish:assets" },
       { kind: "shell", value: "./scripts/merge-sprint-pr.sh" }
     ],
     artifactPaths: [
       "release-publish/release-evidence-ledger.json",
-      "release-publish/release-index.json"
+      "release-publish/release-index.json",
+      "release-witness/release-witness.json"
     ]
   }
 ]);

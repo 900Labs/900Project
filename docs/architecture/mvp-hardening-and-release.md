@@ -49,6 +49,10 @@ Sprint 7 adds the first hardening layer on top of the offline planning core.
   - maintainers can rerun one command to verify capability scope, updater build gating, workflow secret scoping, child-build env scoping, and the continued absence of generic Tauri plugin escape surfaces
   - the command proves the current capability baseline from capability JSON, `tauri.conf.json`, runtime plugin init, and dependency surface together instead of treating any one file as the whole contract
   - the command emits one machine-readable JSON report on both success and failure, so Sprint 47 leaves behind repeatable evidence instead of a prose-only trust review
+- Sprint 50 adds a repo-owned release witness pack:
+  - maintainers can turn `release-evidence-ledger.json`, staged manifests, publish inventory, updater provenance, the boundary report, and optional supplied GitHub release state into one auditable folder
+  - the witness contract stays public-safe and machine-readable instead of relying on workflow-log archaeology or maintainer oral history
+  - optional external release state is copied only from a reviewed JSON snapshot, not fetched live during witness generation
 
 ## Sprint 44 Supportability Boundary
 
@@ -65,6 +69,7 @@ Sprint 7 adds the first hardening layer on top of the offline planning core.
 - The updater client now depends on build-time public-key and endpoint configuration. Local dev builds or release variants that intentionally omit that config must keep surfacing a reviewed disabled state rather than pretending the updater is available.
 - The repo now represents the macOS signing/notarization credential contract in the release workflow, but the first maintainer-run notarized release still needs real Apple credentials and artifact verification outside CI.
 - Release evidence is now machine-readable, but it is only as trustworthy as the staged `release-downloads/` tree and the verified `release-publish/` directory it points to. Do not patch the flattened publish directory by hand and pretend the ledger is still authoritative.
+- Release witness generation should stay downstream of the verified ledger and publish directory. Do not point witness output into `release-publish/` or add live network fetches just to make the witness look more complete.
 - Sprint 15 refreshed the shared GitHub Actions dependencies onto current Node 24-based majors. Keep those action versions current whenever GitHub announces a runner-runtime deprecation cycle.
 - Sprint 16 added a maintainer-side merge guard because this repository's hosting plan does not enforce protected-branch checks on `main`. Workflow discipline has to be encoded in tooling, not just assumed from GitHub settings.
 - Sprint 11 later expanded the locale layer to Spanish, Arabic, Swahili, and Hindi, plus RTL document direction for Arabic. Some long-tail shell copy still falls back to English and should keep moving into the shared catalog instead of growing new hard-coded strings.

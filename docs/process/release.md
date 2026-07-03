@@ -46,6 +46,7 @@ Current behavior:
 8. When `publish_release=true`, downloads the staged artifacts and then runs the repo-owned `scripts/release/release-publish-assets.js` flow to collect `release-index.json`, optionally rebuild `latest.json`, verify the published asset set, and create or update the draft GitHub release with the exact verified files.
 9. The publish flow also writes `release-evidence-ledger.json`, which points back to the exact staged manifests, verified publish assets, rollback drill doc, and supporting transfer-fixture evidence used for the release rehearsal.
 10. Sprint 47 adds a repo-owned boundary regression pack that checks capability scope, updater build gating, workflow secret scoping, child-process env scoping, and the absence of generic Tauri plugin escape surfaces before a maintainer widens the release/tooling boundary by accident.
+11. Sprint 50 adds a repo-owned release witness pack that turns the release ledger, staged manifests, publish-manifest deltas, updater provenance, boundary report, and optional supplied GitHub release snapshot into one auditable handoff folder.
 
 ## Workflow Inputs
 
@@ -119,6 +120,29 @@ npm run release:verify:publish -- \
   --release-tag v0.1.0 \
   --sign-updater true \
   --repo 900Labs/900Project
+```
+
+## Release Witness Pack
+
+- Script: `node scripts/release/release-witness-pack.js`
+- Package alias: `npm run release:witness`
+- Process notes: [Release witness pack](release-witness-pack.md)
+
+The witness pack records:
+
+- copied local release evidence from the current checkout
+- explicit missing or not-applicable release evidence
+- publish-manifest deltas between staged manifests, `release-index.json`, and the current publish directory
+- updater provenance facts derived from manifests, `latest.json`, and the verified local publish assets
+- the current boundary-regression report
+- optional supplied GitHub release state copied from a reviewed JSON snapshot instead of a live network request
+
+Local example:
+
+```bash
+npm run release:witness -- \
+  --ledger-path release-publish/release-evidence-ledger.json \
+  --output-dir release-witness
 ```
 
 ## Release Publish and Recovery Script
@@ -213,6 +237,7 @@ Recommended GitHub Actions setup:
 - Keep `APPLE_API_KEY_PATH` for trusted local maintainer runs or self-hosted runners where the key already exists on disk.
 - Use `npm run release:verify:publish` after downloading workflow artifacts locally if a maintainer wants the same structural verification outside GitHub Actions.
 - Use `npm run release:ledger` when a maintainer needs to rebuild only the evidence file after a verified local recovery path or to inspect the release pointers before upload.
+- Use `npm run release:witness` when a maintainer or reviewer needs one auditable release-provenance folder instead of manually cross-referencing `release-evidence-ledger.json`, `release-index.json`, `latest.json`, and boundary output by hand.
 - Use `npm run release:publish:assets` for the actual release-recovery drills so the workflow publish path and the maintainer recovery path stay on the same script contract.
 
 ## Repo Variables and Build-Time Updater Inputs
@@ -242,6 +267,7 @@ Recommended GitHub Actions setup:
    - verify `release-index.json` matches the expected variant/file inventory
    - verify `latest.json` exists only when updater signing was enabled
    - inspect `release-evidence-ledger.json` and confirm it points at the expected manifests, publish assets, and rollback drill
+   - generate `release-witness/release-witness.json` and confirm the witness pack agrees with the local publish directory before reviewer handoff or release signoff
    - rerun `npm run release:publish:assets` locally if you downloaded the release artifacts outside the GitHub workflow and want the same collect, manifest, checksum, and draft-release logic before publication
    - if macOS notarization was enabled, validate the DMG or unpacked app with the usual maintainer-side Apple verification commands before public release
    - if a signed updater-capable build was produced, open the app and confirm the updater panel reports an enabled state instead of a missing-config reason

@@ -4,9 +4,9 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 
 ## Current Entry
 
-- Sprint 48 is merged.
-- Sprint 49 is the active slice.
-- Remaining committed lane: Sprint 49.
+- Sprint 49 is merged.
+- Sprint 50 is the active slice.
+- Remaining committed lane: Sprint 50 through Sprint 52.
 
 ## Sprint 40: Import and Transfer Fixture Library
 
@@ -124,15 +124,38 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
   - widening the support-bundle contract into a generic archive format
   - copying private workspace content or arbitrary support-bundle paths
 
-## Post-Polish Candidate Lane
+## Sprint 50: Release Witness and Provenance Pack
 
-These candidate scopes are next only after Sprint 49 closes:
+- Primary artifacts:
+  - repo-owned `release:witness` command
+  - deterministic `release-witness.json` manifest plus copied local evidence folder
+  - release docs and maintainer routing updates that make witness generation the normal provenance handoff
+- Validation anchor:
+  - the command should reject output directories inside the publish directory, clear stale managed outputs on rerun, and compare optional external release state without live network access
+- Out of scope:
+  - live GitHub API calls
+  - copying secrets, environment dumps, or generic filesystem state into the witness pack
 
-- Sprint 50 candidate:
-  - release witness and provenance pack
-- Sprint 51 candidate:
-  - combined recovery and durability drill
-- Sprint 52 candidate:
-  - community contributor starter kit
+## Sprint 51: Recovery and Durability Drill
 
-They are roadmap candidates, not active sprint commitments, once Sprint 49 closes the current issue-kit lane.
+- Primary artifacts:
+  - one repo-owned drill that chains backup, import, integrity audit, compatibility validation, and explicit repair boundaries
+  - drill artifacts that classify recoverable, blocked, and manual-intervention cases
+  - continuity docs that explain which recovery steps are deterministic and which are intentionally report-only
+- Validation anchor:
+  - one maintainer should be able to run the documented drill end to end and explain the outcome from repo-owned artifacts alone
+- Out of scope:
+  - new silent auto-heal behavior
+  - widening runtime authority to "make the drill pass"
+
+## Sprint 52: Community Contributor Starter Kit
+
+- Primary artifacts:
+  - one first-contribution lane for public fixture authoring, maintainer validation reruns, and safe issue handoff
+  - contributor docs that point at the owning scripts, evidence paths, and stop-and-ask guardrails
+  - roadmap and continuity updates that close the current post-polish lane cleanly
+- Validation anchor:
+  - a fresh contributor should be able to add or refresh one public-safe artifact using repo docs alone
+- Out of scope:
+  - maintainer-only credentialed release work
+  - contributor workflows that depend on private chat history

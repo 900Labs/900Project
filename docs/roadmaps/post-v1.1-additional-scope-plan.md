@@ -4,9 +4,9 @@ This plan turns the remaining extension lane after Sprint 43 into an execution-r
 
 ## Current Continuation Status
 
-- Sprint 48 is complete.
-- Sprint 49 is the active continuation slice.
-- Remaining active lane: Sprint 49, followed by candidate Sprints 50 through 52.
+- Sprint 49 is complete.
+- Sprint 50 is the active continuation slice.
+- Remaining active lane: Sprint 50 through Sprint 52.
 
 ## Entry Assumptions
 
@@ -151,18 +151,15 @@ The continuation lane is complete only when a new maintainer can:
 
 ## Post-Polish Follow-On Lane
 
-Once Sprint 49 lands, the likely next additional-scope lane should stay narrow and evidence-first:
+After Sprint 49, the next committed additional-scope lane stays narrow and evidence-first:
 
-- Candidate Sprint 50: release witness and provenance pack
-  - collect signed-release witness artifacts and verified publish deltas without widening the app shell
-- Candidate Sprint 51: recovery and durability drill
-  - exercise backup, import, integrity audit, compatibility validation, and repair boundaries as one maintainer flow
-- Candidate Sprint 52: community contributor starter kit
-  - package fixture-authoring and validation rules into a contributor takeover lane
+- Sprint 50: release witness and provenance pack
+- Sprint 51: recovery and durability drill
+- Sprint 52: community contributor starter kit
 
-These candidates are intentionally downstream of Sprint 49. They should start only after the current issue-kit lane proves that the repo-owned operations baseline and public-safe evidence path compose cleanly.
+These sprints stay downstream of the issue-kit lane and should reuse the repo-owned operations baseline rather than widening runtime authority.
 
-### Candidate Sprint 50: Release Witness And Provenance Pack
+### Sprint 50: Release Witness And Provenance Pack
 
 - Primary outputs:
   - one repo-owned witness pack that captures signed-release facts, publish-manifest deltas, and updater provenance in one machine-readable folder
@@ -175,7 +172,7 @@ These candidates are intentionally downstream of Sprint 49. They should start on
 - Review gate:
   - a maintainer can prove what was published, what changed, and which updater metadata was signed without reconstructing the answer from workflow logs or oral history
 
-### Candidate Sprint 51: Recovery And Durability Drill
+### Sprint 51: Recovery And Durability Drill
 
 - Primary outputs:
   - one repo-owned drill that chains backup, import, integrity audit, compatibility validation, and repair boundaries together
@@ -188,7 +185,7 @@ These candidates are intentionally downstream of Sprint 49. They should start on
 - Review gate:
   - a maintainer can run one documented recovery flow end to end and tell whether the workspace is recoverable, blocked, or requires manual data intervention without inventing new authority
 
-### Candidate Sprint 52: Community Contributor Starter Kit
+### Sprint 52: Community Contributor Starter Kit
 
 - Primary outputs:
   - one contributor-facing starter lane for fixture authoring, maintainer validation entrypoints, and safe issue handoff rules
@@ -200,3 +197,7 @@ These candidates are intentionally downstream of Sprint 49. They should start on
   - Sprint 49 issue reproduction kits
 - Review gate:
   - a new contributor can add or update one public fixture or maintainer-safe validation path using repo docs alone, without relying on private chat history or maintainer-specific machine state
+
+## Beyond Sprint 52
+
+Further additional scopes are intentionally uncommitted until Sprint 50 through Sprint 52 prove that release provenance, recovery composition, and contributor takeover all work from repo-owned materials alone.

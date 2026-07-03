@@ -31,7 +31,15 @@ npm run release:publish:assets -- \
    - confirm all four variants are present
    - confirm the `release_index`, optional `latest_json`, and per-variant manifests point at the expected files
    - confirm the rollback scenario list matches the recovery paths below
-7. If the release is meant to publish, rerun the verified upload path:
+7. Generate a release witness pack for reviewer handoff or release signoff:
+
+```bash
+npm run release:witness -- \
+  --ledger-path release-publish/release-evidence-ledger.json \
+  --output-dir release-witness
+```
+
+8. If the release is meant to publish, rerun the verified upload path:
 
 ```bash
 npm run release:publish:assets -- \
@@ -51,6 +59,7 @@ npm run release:publish:assets -- \
 - GitHub workflow run URL when available.
 - `release-publish/release-evidence-ledger.json`.
 - `release-publish/release-index.json`.
+- `release-witness/release-witness.json` when the witness pack was generated.
 - `release-publish/latest.json` when updater signing was enabled.
 - `artifacts/transfer-fixtures/catalog.json` or the explicit regeneration commands used before the drill.
 
@@ -71,7 +80,8 @@ npm run release:publish:assets -- \
 ```
 
 3. Reinspect `release-publish/release-evidence-ledger.json` to confirm the corrected manifest and artifact pointers changed together.
-4. Upload only after the rebuilt ledger and publish verification are clean.
+4. Rerun `npm run release:witness -- --ledger-path release-publish/release-evidence-ledger.json --output-dir release-witness`.
+5. Upload only after the rebuilt ledger, witness pack, and publish verification are clean.
 
 ### One failed updater manifest or note change
 
@@ -88,7 +98,7 @@ npm run release:publish:assets -- \
   --skip-collect true
 ```
 
-3. Confirm the regenerated `latest.json` and `release-evidence-ledger.json` now agree.
+3. Confirm the regenerated `latest.json`, `release-evidence-ledger.json`, and `release-witness/release-witness.json` now agree after rerunning `npm run release:witness -- --ledger-path release-publish/release-evidence-ledger.json --output-dir release-witness`.
 
 ### Interrupted draft release publish
 
@@ -107,7 +117,7 @@ npm run release:publish:assets -- \
   --skip-updater-manifest true
 ```
 
-3. Keep the existing `release-evidence-ledger.json` with the rehearsal notes for reviewer handoff.
+3. Keep the existing `release-evidence-ledger.json` and `release-witness/release-witness.json` with the rehearsal notes for reviewer handoff.
 
 ## Guardrails
 

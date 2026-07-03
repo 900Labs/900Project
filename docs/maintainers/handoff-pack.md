@@ -11,7 +11,8 @@ This pack is the repo-native starting point for a fresh maintainer. Use it to or
 5. [Issue triage guide](issue-triage.md)
 6. [Maintainer ops kit](ops-kit.md)
 7. [Issue reproduction kits](issue-reproduction-kits.md)
-8. [Maintainer rotation drill](rotation-drill.md)
+8. [Release witness pack](../process/release-witness-pack.md)
+9. [Maintainer rotation drill](rotation-drill.md)
 
 ## Architecture Map
 
@@ -30,8 +31,9 @@ Use these docs as the system map instead of trying to infer ownership from file 
 | Scale evidence and backend-owned performance scope | [Performance gates](../process/performance-gates.md) | Defines the current scale harness, artifact outputs, and what the performance claims do and do not prove. |
 | Capability and release-secret regression contract | [Release boundary regressions](../process/release-boundary-regressions.md) | Defines the Sprint 47 command that proves capability scope, updater build gating, and workflow/child-build secret boundaries. |
 | Sprint 48 symptom-first maintainer router | [Maintainer ops kit](ops-kit.md) | Routes issue intake, validation, release evidence lookup, rollback choice, and support interpretation through repo-owned docs and commands. |
-| Sprint 48 repo-only takeover rehearsal | [Maintainer rotation drill](rotation-drill.md) | Exercises the current maintainer surface in one repeatable drill before the Sprint 49 issue-kit lane begins. |
+| Sprint 48 repo-only takeover rehearsal | [Maintainer rotation drill](rotation-drill.md) | Exercises the current maintainer surface in one repeatable drill before later issue-handoff and release-witness lanes build on top of it. |
 | Sprint 49 public-safe issue handoff packager | [Issue reproduction kits](issue-reproduction-kits.md) | Defines the repo-owned command that turns one support bundle plus public-safe repo evidence into one issue-ready attachment set. |
+| Sprint 50 release-provenance handoff packager | [Release witness pack](../process/release-witness-pack.md) | Defines the repo-owned command that turns release evidence, publish deltas, updater provenance, and optional GitHub release state into one auditable witness folder. |
 
 ## Validation Entrypoints
 
@@ -46,11 +48,12 @@ Start with the narrowest command that can answer the question.
 | "Did a workspace schema or `.900proj` version contract regress?" | `npm run compatibility:matrix:run` | Inspect [Compatibility matrix](../process/compatibility-matrix.md) and `artifacts/compatibility-matrix/report.json`. |
 | "Did a capability, updater, or release-secret boundary drift?" | `npm run release:boundary` | Inspect [Release boundary regressions](../process/release-boundary-regressions.md) and the JSON report printed by the command, especially `status`, `checks`, and `checkedFiles`. |
 | "Did release artifact structure or updater manifests drift?" | `npm run release:verify:publish -- ...` | Use [Release process](../process/release.md) and `release-publish/release-evidence-ledger.json`. |
+| "Do I need one auditable release witness folder?" | `npm run release:witness -- --ledger-path <path> --output-dir <dir>` | Inspect [Release witness pack](../process/release-witness-pack.md), then attach `release-witness/release-witness.json` plus the copied `release-witness/evidence/` folder. |
 | "Do I need a public-safe issue artifact or support snapshot?" | [Support bundles](../process/support-bundles.md) | Export a support bundle from the app and capture the resulting JSON plus any referenced repo-evidence files. |
 | "Do I need one issue-ready public-safe handoff folder?" | `npm run maintainer:issue-kit -- --support-bundle <path> --output-dir <dir>` | Inspect [Issue reproduction kits](issue-reproduction-kits.md), then attach `issue-summary.md`, `issue-reproduction-kit.json`, the copied support bundle, and any copied repo-owned evidence under `evidence/`. |
 | "Is this workspace structurally healthy before I debug anything else?" | [Workspace integrity audits](../process/workspace-integrity-audits.md) | Run the in-app integrity audit and collect the finding codes, evidence counts, and any explicit repair action you used. |
 | "Do I need the full release or rollback operator path?" | [Release process](../process/release.md) | Use [Release rollback drill](../process/release-rollback-drill.md) for recovery or rehearsal. |
-| "What sprint context explains this behavior?" | `docs/sprints/` | Start with [Sprint 49](../sprints/sprint-49-issue-reproduction-kits.md), [Sprint 48](../sprints/sprint-48-maintainer-rotation-drill-and-ops-kit.md), [Sprint 47](../sprints/sprint-47-capability-and-secret-boundary-regression-pack.md), and [Sprint 46](../sprints/sprint-46-schema-evolution-and-compatibility-matrix.md). |
+| "What sprint context explains this behavior?" | `docs/sprints/` | Start with [Sprint 50](../sprints/sprint-50-release-witness-and-provenance-pack.md), [Sprint 49](../sprints/sprint-49-issue-reproduction-kits.md), [Sprint 48](../sprints/sprint-48-maintainer-rotation-drill-and-ops-kit.md), and [Sprint 47](../sprints/sprint-47-capability-and-secret-boundary-regression-pack.md). |
 
 ## Release Decision Tree
 
@@ -61,8 +64,9 @@ Use this when deciding whether to stay in normal validation, enter release rehea
 3. If the touched area includes large-workspace, preview, export, or conflict-generation performance claims, run `npm run performance:gates:run`.
 4. If the work is release-bound, read [Release process](../process/release.md) before touching workflow inputs or publish assets.
 5. If you only need to verify a staged release set, use `npm run release:verify:publish -- ...` rather than improvising manual checksum checks.
-6. If a draft release or one artifact is wrong, stop and switch to [Release rollback drill](../process/release-rollback-drill.md).
-7. If the issue depends on Apple credentials, signing secrets, or GitHub release permissions that are not available, stop and document the missing external dependency rather than widening local scripts or hard-coding maintainer-specific paths.
+6. If a reviewer needs one auditable provenance folder, run `npm run release:witness -- --ledger-path <path> --output-dir <dir>`.
+7. If a draft release or one artifact is wrong, stop and switch to [Release rollback drill](../process/release-rollback-drill.md).
+8. If the issue depends on Apple credentials, signing secrets, or GitHub release permissions that are not available, stop and document the missing external dependency rather than widening local scripts or hard-coding maintainer-specific paths.
 
 ## Continuity Map
 
@@ -71,9 +75,10 @@ Use this when deciding whether to stay in normal validation, enter release rehea
 - Next-scope boundary after this pack: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
 - Maintainer operations router: [Maintainer ops kit](ops-kit.md)
 - Issue-ready public-safe handoff: [Issue reproduction kits](issue-reproduction-kits.md)
+- Release provenance handoff: [Release witness pack](../process/release-witness-pack.md)
 - Repo-only takeover drill: [Maintainer rotation drill](rotation-drill.md)
-- Active continuation sprint note: [Sprint 49](../sprints/sprint-49-issue-reproduction-kits.md)
-- Next continuation lane after Sprint 49: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
+- Active continuation sprint note: [Sprint 50](../sprints/sprint-50-release-witness-and-provenance-pack.md)
+- Remaining continuation lane after Sprint 50: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
 - Previous maintainer baseline: [Sprint 43](../sprints/sprint-43-open-source-maintainer-handoff-pack.md)
 
 ## Operating Rules

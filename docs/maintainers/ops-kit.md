@@ -1,6 +1,6 @@
 # Maintainer Ops Kit
 
-Sprint 48 introduced this routing document, and Sprint 49 adds the issue reproduction kit command on top of it. Use this kit when you need to intake an issue, choose the right fixture or validation path, inspect release evidence, choose a rollback path, interpret support artifacts, or close out a merged sprint without relying on chat history.
+Sprint 48 introduced this routing document, Sprint 49 added the issue reproduction kit command, and Sprint 50 adds the release witness pack on top of that baseline. Use this kit when you need to intake an issue, choose the right fixture or validation path, inspect release evidence, build a release-provenance handoff, choose a rollback path, interpret support artifacts, or close out a merged sprint without relying on chat history.
 
 ## Start Here
 
@@ -19,6 +19,7 @@ Sprint 48 introduced this routing document, and Sprint 49 adds the issue reprodu
 | Older workspace or bundle compatibility | `npm run compatibility:matrix:run` | [Compatibility matrix](../process/compatibility-matrix.md) | `artifacts/compatibility-matrix/report.json` |
 | Capability, updater, or workflow-secret drift | `npm run release:boundary` | [Release boundary regressions](../process/release-boundary-regressions.md) | JSON report printed to stdout |
 | Release evidence lookup before publish or recovery | `npm run release:ledger`, `npm run release:verify:publish`, `npm run release:publish:assets` | [Release process](../process/release.md) | `release-publish/release-evidence-ledger.json`, `release-publish/release-index.json`, `release-publish/latest.json` |
+| Release provenance handoff for reviewer or maintainer audit | `npm run release:witness -- --ledger-path <path> --output-dir <dir>` | [Release witness pack](../process/release-witness-pack.md), [Release process](../process/release.md) | `release-witness/release-witness.json`, `release-witness/evidence/` |
 | Rollback choice after one bad artifact or interrupted publish | `npm run release:publish:assets`, `./scripts/merge-sprint-pr.sh` | [Release rollback drill](../process/release-rollback-drill.md), [Release process](../process/release.md), [Sprint workflow](../process/sprint-workflow.md) | `release-downloads/`, `release-publish/release-evidence-ledger.json` |
 | Public-safe support interpretation | Export support bundle, then run integrity audit | [Support bundles](../process/support-bundles.md), [Workspace integrity audits](../process/workspace-integrity-audits.md), [Compatibility matrix](../process/compatibility-matrix.md) | support bundle JSON, `artifacts/transfer-fixtures/catalog.json`, `artifacts/performance-gates/report.json`, `artifacts/compatibility-matrix/report.json`, `release-publish/release-evidence-ledger.json` |
 | Issue-ready public-safe handoff kit | `npm run maintainer:issue-kit -- --support-bundle <path> --output-dir <dir>` | [Issue reproduction kits](issue-reproduction-kits.md), [Support bundles](../process/support-bundles.md) | `issue-summary.md`, `issue-reproduction-kit.json`, `evidence/support-bundle/`, copied repo-owned evidence under `evidence/` |
@@ -38,9 +39,10 @@ Use this order:
 1. Read [Release process](../process/release.md).
 2. Inspect `release-publish/release-evidence-ledger.json`.
 3. Run `npm run release:verify:publish` before treating a staged release set as valid.
-4. Use `npm run release:ledger` or `npm run release:publish:assets` only when you need to rebuild or verify the evidence path.
-5. Use [Release rollback drill](../process/release-rollback-drill.md) when one artifact or one publish step is wrong.
-6. Use `./scripts/merge-sprint-pr.sh` or an equivalent wait-first flow so merge closeout still checks PR status and post-merge `main` CI.
+4. Run `npm run release:witness -- --ledger-path <path> --output-dir <dir>` when a reviewer or maintainer needs one auditable release-provenance folder.
+5. Use `npm run release:ledger` or `npm run release:publish:assets` only when you need to rebuild or verify the evidence path.
+6. Use [Release rollback drill](../process/release-rollback-drill.md) when one artifact or one publish step is wrong.
+7. Use `./scripts/merge-sprint-pr.sh` or an equivalent wait-first flow so merge closeout still checks PR status and post-merge `main` CI.
 
 ## Support Interpretation
 
@@ -62,4 +64,4 @@ Treat support artifacts as routing aids, not as a substitute for the owning docs
 
 ## Next Lane
 
-After Sprint 49, future continuation work should start from [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md), not from new ad hoc maintainer rituals.
+After Sprint 50, future continuation work should keep following [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md), not new ad hoc maintainer rituals.
