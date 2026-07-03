@@ -1,0 +1,345 @@
+#!/usr/bin/env node
+
+import fs from "node:fs";
+import path from "node:path";
+import process from "node:process";
+import { pathToFileURL } from "node:url";
+
+const REQUIRED_SHELL_SCRIPTS = Object.freeze([
+  "scripts/verify-local.sh",
+  "scripts/merge-sprint-pr.sh"
+]);
+
+const REQUIRED_PACKAGE_SCRIPTS = Object.freeze([
+  "maintainer:rotation:drill",
+  "fixtures:transfer:refresh",
+  "fixtures:transfer:smoke",
+  "compatibility:matrix:run",
+  "performance:gates:run",
+  "release:boundary",
+  "release:ledger",
+  "release:publish:assets",
+  "release:verify:publish"
+]);
+
+const REQUIRED_DOC_FILES = Object.freeze([
+  "docs/maintainers/handoff-pack.md",
+  "docs/maintainers/issue-triage.md",
+  "docs/maintainers/ops-kit.md",
+  "docs/maintainers/rotation-drill.md",
+  "docs/sprints/sprint-48-maintainer-rotation-drill-and-ops-kit.md",
+  "docs/process/local-validation.md",
+  "docs/process/transfer-fixtures.md",
+  "docs/process/performance-gates.md",
+  "docs/process/support-bundles.md",
+  "docs/process/workspace-integrity-audits.md",
+  "docs/process/compatibility-matrix.md",
+  "docs/process/release-boundary-regressions.md",
+  "docs/process/release.md",
+  "docs/process/release-rollback-drill.md",
+  "docs/process/sprint-workflow.md",
+  "docs/roadmaps/post-v1.1-additional-scope-plan.md"
+]);
+
+const OPS_KIT_REQUIRED_TOKENS = Object.freeze([
+  "./scripts/verify-local.sh",
+  "npm run fixtures:transfer:smoke",
+  "npm run performance:gates:run",
+  "npm run compatibility:matrix:run",
+  "npm run release:boundary",
+  "npm run release:verify:publish",
+  "./scripts/merge-sprint-pr.sh",
+  "Support bundles",
+  "Workspace integrity audits",
+  "release-publish/release-evidence-ledger.json"
+]);
+
+const ROTATION_DRILL_REQUIRED_TOKENS = Object.freeze([
+  "npm run maintainer:rotation:drill",
+  "./scripts/verify-local.sh",
+  "npm run fixtures:transfer:smoke",
+  "npm run compatibility:matrix:run",
+  "npm run release:boundary",
+  "npm run release:verify:publish",
+  "./scripts/merge-sprint-pr.sh",
+  "post-merge `main` CI",
+  "support bundle",
+  "integrity audit"
+]);
+
+const ROTATION_SCENARIOS = Object.freeze([
+  {
+    id: "baseline-validation",
+    title: "Baseline validation and environment routing",
+    docs: [
+      "docs/process/local-validation.md",
+      "docs/maintainers/issue-triage.md",
+      "docs/process/sprint-workflow.md"
+    ],
+    commands: [{ kind: "shell", value: "./scripts/verify-local.sh" }],
+    artifactPaths: []
+  },
+  {
+    id: "fixture-backed-transfer",
+    title: "Fixture-backed import and transfer triage",
+    docs: [
+      "docs/process/transfer-fixtures.md",
+      "docs/maintainers/issue-triage.md"
+    ],
+    commands: [{ kind: "package", value: "fixtures:transfer:smoke" }],
+    artifactPaths: ["artifacts/transfer-fixtures/catalog.json"]
+  },
+  {
+    id: "performance-and-scale",
+    title: "Scale-sensitive validation routing",
+    docs: [
+      "docs/process/performance-gates.md",
+      "docs/maintainers/issue-triage.md"
+    ],
+    commands: [{ kind: "package", value: "performance:gates:run" }],
+    artifactPaths: ["artifacts/performance-gates/report.json"]
+  },
+  {
+    id: "support-and-integrity",
+    title: "Support artifact and workspace-health interpretation",
+    docs: [
+      "docs/process/support-bundles.md",
+      "docs/process/workspace-integrity-audits.md",
+      "docs/maintainers/issue-triage.md"
+    ],
+    commands: [],
+    manualEntrypoints: [
+      "Transfer panel -> Export support bundle",
+      "Transfer panel -> Run integrity audit"
+    ],
+    artifactPaths: []
+  },
+  {
+    id: "compatibility-and-boundary",
+    title: "Compatibility and release-boundary checks",
+    docs: [
+      "docs/process/compatibility-matrix.md",
+      "docs/process/release-boundary-regressions.md"
+    ],
+    commands: [
+      { kind: "package", value: "compatibility:matrix:run" },
+      { kind: "package", value: "release:boundary" }
+    ],
+    artifactPaths: ["artifacts/compatibility-matrix/report.json"]
+  },
+  {
+    id: "release-and-rollback",
+    title: "Release evidence lookup and rollback choice",
+    docs: [
+      "docs/process/release.md",
+      "docs/process/release-rollback-drill.md",
+      "docs/process/sprint-workflow.md"
+    ],
+    commands: [
+      { kind: "package", value: "release:ledger" },
+      { kind: "package", value: "release:verify:publish" },
+      { kind: "package", value: "release:publish:assets" },
+      { kind: "shell", value: "./scripts/merge-sprint-pr.sh" }
+    ],
+    artifactPaths: [
+      "release-publish/release-evidence-ledger.json",
+      "release-publish/release-index.json"
+    ]
+  }
+]);
+
+const CHECKED_FILES = Object.freeze([
+  "package.json",
+  "scripts/maintainers/rotation-drill.js",
+  ...REQUIRED_SHELL_SCRIPTS,
+  ...REQUIRED_DOC_FILES
+]);
+
+function readJson(filePath) {
+  return JSON.parse(fs.readFileSync(filePath, "utf8"));
+}
+
+function readText(filePath) {
+  return fs.readFileSync(filePath, "utf8");
+}
+
+function fail(message) {
+  throw new Error(message);
+}
+
+function ensure(condition, message) {
+  if (!condition) {
+    fail(message);
+  }
+}
+
+function repoPath(repoRoot, relativePath) {
+  return path.join(repoRoot, relativePath);
+}
+
+function commandLabel(command) {
+  return command.kind === "package"
+    ? `npm run ${command.value}`
+    : command.value;
+}
+
+function assertTextIncludes(text, token, label) {
+  if (!text.includes(token)) {
+    fail(`${label} is missing required reference: ${token}`);
+  }
+}
+
+export function loadMaintainerRotationInputs({ repoRoot = process.cwd() } = {}) {
+  return {
+    repoRoot,
+    packageManifest: readJson(repoPath(repoRoot, "package.json")),
+    handoffPackText: readText(repoPath(repoRoot, "docs/maintainers/handoff-pack.md")),
+    issueTriageText: readText(repoPath(repoRoot, "docs/maintainers/issue-triage.md")),
+    opsKitText: readText(repoPath(repoRoot, "docs/maintainers/ops-kit.md")),
+    rotationDrillText: readText(repoPath(repoRoot, "docs/maintainers/rotation-drill.md"))
+  };
+}
+
+export function verifyMaintainerCommandSurface(inputs) {
+  const missingShellScripts = REQUIRED_SHELL_SCRIPTS.filter(
+    (relativePath) => !fs.existsSync(repoPath(inputs.repoRoot, relativePath))
+  );
+  if (missingShellScripts.length > 0) {
+    fail(`Repo is missing required maintainer shell scripts: ${missingShellScripts.join(", ")}`);
+  }
+
+  const missingPackageScripts = REQUIRED_PACKAGE_SCRIPTS.filter(
+    (scriptName) => !inputs.packageManifest.scripts?.[scriptName]
+  );
+  if (missingPackageScripts.length > 0) {
+    fail(`package.json is missing required maintainer scripts: ${missingPackageScripts.join(", ")}`);
+  }
+
+  const missingDocFiles = REQUIRED_DOC_FILES.filter(
+    (relativePath) => !fs.existsSync(repoPath(inputs.repoRoot, relativePath))
+  );
+  if (missingDocFiles.length > 0) {
+    fail(`Repo is missing required maintainer docs: ${missingDocFiles.join(", ")}`);
+  }
+
+  return {
+    shellScripts: REQUIRED_SHELL_SCRIPTS,
+    packageScripts: REQUIRED_PACKAGE_SCRIPTS,
+    docFiles: REQUIRED_DOC_FILES
+  };
+}
+
+export function verifyMaintainerScenarioCatalog(inputs) {
+  const scenarios = ROTATION_SCENARIOS.map((scenario) => {
+    for (const relativePath of scenario.docs) {
+      ensure(
+        fs.existsSync(repoPath(inputs.repoRoot, relativePath)),
+        `Scenario "${scenario.id}" references missing doc ${relativePath}`
+      );
+    }
+
+    for (const command of scenario.commands) {
+      if (command.kind === "package") {
+        ensure(
+          inputs.packageManifest.scripts?.[command.value],
+          `Scenario "${scenario.id}" references missing package script ${command.value}`
+        );
+      } else if (command.kind === "shell") {
+        const relativePath = command.value.replace(/^\.\//, "");
+        ensure(
+          fs.existsSync(repoPath(inputs.repoRoot, relativePath)),
+          `Scenario "${scenario.id}" references missing shell script ${command.value}`
+        );
+      } else {
+        fail(`Scenario "${scenario.id}" uses unsupported command kind ${command.kind}`);
+      }
+    }
+
+    return {
+      id: scenario.id,
+      title: scenario.title,
+      docs: scenario.docs,
+      commands: scenario.commands.map(commandLabel),
+      manualEntrypoints: scenario.manualEntrypoints ?? [],
+      artifactPaths: scenario.artifactPaths.map((relativePath) => ({
+        path: relativePath,
+        available: fs.existsSync(repoPath(inputs.repoRoot, relativePath))
+      }))
+    };
+  });
+
+  return {
+    scenarioIds: scenarios.map((scenario) => scenario.id),
+    scenarios
+  };
+}
+
+export function verifyMaintainerDocs(inputs) {
+  for (const token of ["ops-kit.md", "rotation-drill.md"]) {
+    assertTextIncludes(
+      inputs.handoffPackText,
+      token,
+      "docs/maintainers/handoff-pack.md"
+    );
+  }
+
+  for (const token of OPS_KIT_REQUIRED_TOKENS) {
+    assertTextIncludes(inputs.opsKitText, token, "docs/maintainers/ops-kit.md");
+  }
+
+  for (const token of ROTATION_DRILL_REQUIRED_TOKENS) {
+    assertTextIncludes(
+      inputs.rotationDrillText,
+      token,
+      "docs/maintainers/rotation-drill.md"
+    );
+  }
+
+  return {
+    handoffLinks: ["ops-kit.md", "rotation-drill.md"],
+    opsKitTokens: OPS_KIT_REQUIRED_TOKENS,
+    rotationDrillTokens: ROTATION_DRILL_REQUIRED_TOKENS
+  };
+}
+
+export function runMaintainerRotationDrill({
+  repoRoot = process.cwd(),
+  inputs = loadMaintainerRotationInputs({ repoRoot })
+} = {}) {
+  const verifiers = [
+    ["maintainer-command-surface", () => verifyMaintainerCommandSurface(inputs)],
+    ["maintainer-scenario-catalog", () => verifyMaintainerScenarioCatalog(inputs)],
+    ["maintainer-doc-links", () => verifyMaintainerDocs(inputs)]
+  ];
+  const checks = [];
+
+  for (const [id, verifier] of verifiers) {
+    try {
+      checks.push({
+        id,
+        status: "ok",
+        detail: verifier()
+      });
+    } catch (error) {
+      checks.push({
+        id,
+        status: "failed",
+        message: error instanceof Error ? error.message : String(error)
+      });
+    }
+  }
+
+  return {
+    status: checks.some((check) => check.status === "failed") ? "failed" : "ok",
+    checkedFiles: CHECKED_FILES,
+    checks
+  };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const result = runMaintainerRotationDrill();
+  console.log(JSON.stringify(result, null, 2));
+  if (result.status !== "ok") {
+    process.exit(1);
+  }
+}

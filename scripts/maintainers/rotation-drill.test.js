@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import process from "node:process";
+import test from "node:test";
+
+import {
+  loadMaintainerRotationInputs,
+  runMaintainerRotationDrill,
+  verifyMaintainerDocs
+} from "./rotation-drill.js";
+
+test("maintainer rotation drill command passes on the current repo", () => {
+  const result = runMaintainerRotationDrill({ repoRoot: process.cwd() });
+
+  assert.equal(result.status, "ok");
+  assert.deepEqual(
+    result.checks.map((check) => check.id),
+    [
+      "maintainer-command-surface",
+      "maintainer-scenario-catalog",
+      "maintainer-doc-links"
+    ]
+  );
+  assert.ok(result.checks.every((check) => check.status === "ok"));
+});
+
+test("maintainer rotation drill CLI prints a machine-readable ok report", () => {
+  const output = execFileSync(process.execPath, ["scripts/maintainers/rotation-drill.js"], {
+    cwd: process.cwd(),
+    encoding: "utf8"
+  });
+  const parsed = JSON.parse(output);
+
+  assert.equal(parsed.status, "ok");
+  assert.ok(Array.isArray(parsed.checkedFiles));
+  assert.ok(parsed.checkedFiles.includes("docs/maintainers/ops-kit.md"));
+});
+
+test("verifyMaintainerDocs fails when the handoff pack loses the ops-kit link", () => {
+  const inputs = loadMaintainerRotationInputs({ repoRoot: process.cwd() });
+  inputs.handoffPackText = inputs.handoffPackText.replaceAll("ops-kit.md", "ops-router.md");
+
+  assert.throws(
+    () => verifyMaintainerDocs(inputs),
+    /ops-kit\.md/
+  );
+});
+
+test("runMaintainerRotationDrill returns a machine-readable failure report", () => {
+  const inputs = loadMaintainerRotationInputs({ repoRoot: process.cwd() });
+  inputs.rotationDrillText = inputs.rotationDrillText.replaceAll(
+    "npm run release:boundary",
+    "npm run missing:boundary"
+  );
+
+  const result = runMaintainerRotationDrill({ inputs });
+
+  assert.equal(result.status, "failed");
+  assert.ok(
+    result.checks.some(
+      (check) =>
+        check.id === "maintainer-doc-links" &&
+        check.status === "failed" &&
+        /release:boundary/.test(check.message)
+    )
+  );
+});

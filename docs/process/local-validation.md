@@ -239,6 +239,34 @@ Expected fail conditions include:
 - Apple signing env leaking into non-notarized workflow steps or child builds
 - signed updater builds no longer failing when neither explicit endpoints nor `GITHUB_REPOSITORY` is configured
 
+## Maintainer Rotation Drill Validation
+
+Sprint 48 adds a repo-owned maintainer continuity command:
+
+```bash
+npm run maintainer:rotation:drill
+```
+
+Focused command-level coverage lives in:
+
+```bash
+node --test scripts/maintainers/rotation-drill.test.js
+```
+
+The broader validation path is:
+
+- focused command contract: `node --test scripts/maintainers/rotation-drill.test.js`
+- maintainer drill suite: `npm run test:maintainers`
+- baseline repo verifier: `./scripts/verify-local.sh`
+
+The command prints one machine-readable JSON report to stdout on both success and failure. Maintainer continuity notes should treat that JSON report plus the process exit status as the source of truth for whether the repo still exposes the required drill surface.
+
+This drill proves:
+
+- the required maintainer docs and shell/package entrypoints still exist together
+- issue intake, fixture selection, validation entrypoints, release lookup, rollback choice, and support interpretation still route through repo-owned docs and commands
+- the current maintainer surface still points at the candidate lane after Sprint 48 instead of private handoff context
+
 ## Rust Validation Notes
 
 - Rust validation can block on stale Cargo build-directory locks in this environment.
@@ -293,7 +321,7 @@ find node_modules -flags +dataless -print0 | xargs -0 brctl download
 Before merging a sprint branch:
 
 1. Run the baseline verification script.
-2. Run any sprint-specific checks introduced by the sprint, such as `pnpm run fixtures:transfer:smoke` for Sprint 40, `pnpm run release:ledger ...` for Sprint 41 release drill work, `npm run performance:gates:refresh` plus `npm run performance:gates:run` for Sprint 42, `CARGO_TARGET_DIR=/tmp/900project-sprint44-cargo cargo test --manifest-path src-tauri/Cargo.toml support_bundle -- --nocapture` for Sprint 44, `CARGO_TARGET_DIR=/tmp/900project-sprint45-cargo cargo test --manifest-path src-tauri/Cargo.toml audits_ -- --nocapture` for Sprint 45, `npm run compatibility:matrix:run` for Sprint 46, or `npm run release:boundary` for Sprint 47.
+2. Run any sprint-specific checks introduced by the sprint, such as `pnpm run fixtures:transfer:smoke` for Sprint 40, `pnpm run release:ledger ...` for Sprint 41 release drill work, `npm run performance:gates:refresh` plus `npm run performance:gates:run` for Sprint 42, `CARGO_TARGET_DIR=/tmp/900project-sprint44-cargo cargo test --manifest-path src-tauri/Cargo.toml support_bundle -- --nocapture` for Sprint 44, `CARGO_TARGET_DIR=/tmp/900project-sprint45-cargo cargo test --manifest-path src-tauri/Cargo.toml audits_ -- --nocapture` for Sprint 45, `npm run compatibility:matrix:run` for Sprint 46, `npm run release:boundary` for Sprint 47, or `npm run maintainer:rotation:drill` for Sprint 48.
 3. Update the relevant docs.
 4. Add new learnings to `LEARNINGS.md`.
 5. Record any validation exceptions explicitly in the sprint notes.

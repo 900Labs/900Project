@@ -9,6 +9,8 @@ This pack is the repo-native starting point for a fresh maintainer. Use it to or
 3. [Sprint workflow](../process/sprint-workflow.md)
 4. [Local validation](../process/local-validation.md)
 5. [Issue triage guide](issue-triage.md)
+6. [Maintainer ops kit](ops-kit.md)
+7. [Maintainer rotation drill](rotation-drill.md)
 
 ## Architecture Map
 
@@ -26,6 +28,8 @@ Use these docs as the system map instead of trying to infer ownership from file 
 | Schema and bundle compatibility policy | [Compatibility matrix](../process/compatibility-matrix.md) | Explains the Sprint 46 forward-load contract, generated compatibility report, supported schema versions, and explicit unsupported legacy case. |
 | Scale evidence and backend-owned performance scope | [Performance gates](../process/performance-gates.md) | Defines the current scale harness, artifact outputs, and what the performance claims do and do not prove. |
 | Capability and release-secret regression contract | [Release boundary regressions](../process/release-boundary-regressions.md) | Defines the Sprint 47 command that proves capability scope, updater build gating, and workflow/child-build secret boundaries. |
+| Sprint 48 symptom-first maintainer router | [Maintainer ops kit](ops-kit.md) | Routes issue intake, validation, release evidence lookup, rollback choice, and support interpretation through repo-owned docs and commands. |
+| Sprint 48 repo-only takeover rehearsal | [Maintainer rotation drill](rotation-drill.md) | Exercises the current maintainer surface in one repeatable drill before the candidate lane after Sprint 48 begins. |
 
 ## Validation Entrypoints
 
@@ -34,6 +38,7 @@ Start with the narrowest command that can answer the question.
 | Question | First command or doc | Follow-up evidence |
 | --- | --- | --- |
 | "Did this sprint break the normal repo contract?" | `./scripts/verify-local.sh` | See [Local validation](../process/local-validation.md) for runner fallbacks, Cargo target isolation, and known Codex-local Node stalls. |
+| "Does the full maintainer route still hang together?" | `npm run maintainer:rotation:drill` | Inspect [Maintainer rotation drill](rotation-drill.md), [Maintainer ops kit](ops-kit.md), and the JSON report printed by the command. |
 | "Did import/export or attachment-review behavior regress?" | `pnpm run fixtures:transfer:smoke` | Inspect [Transfer fixtures](../process/transfer-fixtures.md) and `artifacts/transfer-fixtures/catalog.json`. |
 | "Did a scale-sensitive backend path regress?" | `npm run performance:gates:run` | Inspect [Performance gates](../process/performance-gates.md) and `artifacts/performance-gates/report.json`. |
 | "Did a workspace schema or `.900proj` version contract regress?" | `npm run compatibility:matrix:run` | Inspect [Compatibility matrix](../process/compatibility-matrix.md) and `artifacts/compatibility-matrix/report.json`. |
@@ -42,7 +47,7 @@ Start with the narrowest command that can answer the question.
 | "Do I need a public-safe issue artifact or support snapshot?" | [Support bundles](../process/support-bundles.md) | Export a support bundle from the app and capture the resulting JSON plus any referenced repo-evidence files. |
 | "Is this workspace structurally healthy before I debug anything else?" | [Workspace integrity audits](../process/workspace-integrity-audits.md) | Run the in-app integrity audit and collect the finding codes, evidence counts, and any explicit repair action you used. |
 | "Do I need the full release or rollback operator path?" | [Release process](../process/release.md) | Use [Release rollback drill](../process/release-rollback-drill.md) for recovery or rehearsal. |
-| "What sprint context explains this behavior?" | `docs/sprints/` | Start with [Sprint 46](../sprints/sprint-46-schema-evolution-and-compatibility-matrix.md), [Sprint 45](../sprints/sprint-45-workspace-integrity-audit-and-repair-drill.md), [Sprint 44](../sprints/sprint-44-safe-support-bundle-and-diagnostics.md), and [Sprint 43](../sprints/sprint-43-open-source-maintainer-handoff-pack.md). |
+| "What sprint context explains this behavior?" | `docs/sprints/` | Start with [Sprint 48](../sprints/sprint-48-maintainer-rotation-drill-and-ops-kit.md), [Sprint 47](../sprints/sprint-47-capability-and-secret-boundary-regression-pack.md), [Sprint 46](../sprints/sprint-46-schema-evolution-and-compatibility-matrix.md), and [Sprint 43](../sprints/sprint-43-open-source-maintainer-handoff-pack.md). |
 
 ## Release Decision Tree
 
@@ -61,9 +66,11 @@ Use this when deciding whether to stay in normal validation, enter release rehea
 - Current continuation lane: [Post-v1.1 execution plan](../roadmaps/post-v1.1-execution-plan.md)
 - Sprint-by-sprint deliverables: [Post-v1.1 implementation map](../roadmaps/post-v1.1-implementation-map.md)
 - Next-scope boundary after this pack: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
-- Active continuation sprint note: [Sprint 47](../sprints/sprint-47-capability-and-secret-boundary-regression-pack.md)
-- Next continuation sprint boundary: [Sprint 48 in the execution plan](../roadmaps/post-v1.1-execution-plan.md)
-- This sprint's handoff note: [Sprint 43](../sprints/sprint-43-open-source-maintainer-handoff-pack.md)
+- Maintainer operations router: [Maintainer ops kit](ops-kit.md)
+- Repo-only takeover drill: [Maintainer rotation drill](rotation-drill.md)
+- Active continuation sprint note: [Sprint 48](../sprints/sprint-48-maintainer-rotation-drill-and-ops-kit.md)
+- Next continuation lane after Sprint 48: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
+- Previous maintainer baseline: [Sprint 43](../sprints/sprint-43-open-source-maintainer-handoff-pack.md)
 
 ## Operating Rules
 

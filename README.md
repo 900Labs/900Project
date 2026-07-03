@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository is in active delivery and has completed the Sprint 46 schema-evolution-and-compatibility-matrix slice. Sprint 47 is the active post-v1.1 polish target. The current product slice includes:
+The repository is in active delivery and has completed the Sprint 47 capability-and-secret-boundary-regression slice. Sprint 48 is the active post-v1.1 polish target. The current product slice includes:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -181,13 +181,14 @@ The repository is in active delivery and has completed the Sprint 46 schema-evol
 - [Sprint 45 implementation notes](docs/sprints/sprint-45-workspace-integrity-audit-and-repair-drill.md)
 - [Sprint 46 implementation notes](docs/sprints/sprint-46-schema-evolution-and-compatibility-matrix.md)
 - [Sprint 47 implementation notes](docs/sprints/sprint-47-capability-and-secret-boundary-regression-pack.md)
+- [Sprint 48 implementation notes](docs/sprints/sprint-48-maintainer-rotation-drill-and-ops-kit.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
 
 ## Near-Term Milestones
 
-- Post-v1.1 polish now has an explicit roadmap, execution plan, implementation map, and additional-scope continuation plan in `docs/roadmaps/`, covering the completed Sprint 36 through Sprint 46 release, attachment, accessibility, transfer-fixture, release-evidence, performance-gate, maintainer-handoff, support-bundle, workspace-health, and compatibility slices plus the active Sprint 47 through Sprint 48 queue for capability-and-secret boundary regression and the maintainer rotation ops kit.
+- Post-v1.1 polish now has an explicit roadmap, execution plan, implementation map, and additional-scope continuation plan in `docs/roadmaps/`, covering the completed Sprint 36 through Sprint 47 release, attachment, accessibility, transfer-fixture, release-evidence, performance-gate, maintainer-handoff, support-bundle, workspace-health, compatibility, and boundary-regression slices plus the active Sprint 48 maintainer rotation ops kit and the documented candidate lane beyond it.
 
 ## Delivery Workflow
 
