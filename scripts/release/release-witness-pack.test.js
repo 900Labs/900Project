@@ -154,7 +154,7 @@ test("writeReleaseWitnessPack builds a public-safe witness folder from local rel
     assert.equal(result.witness.status, "ok");
     assert.equal(result.witness.public_safe, true);
     assert.equal(result.witness.release_tag, fixture.releaseTag);
-    assert.equal(result.witness.copied_local_evidence_count, 8);
+    assert.equal(result.witness.copied_local_evidence_count, 9);
     assert.equal(result.witness.missing_local_evidence_count, 0);
     assert.equal(result.witness.not_applicable_local_evidence_count, 0);
     assert.equal(result.witness.external_evidence[0].status, "not_provided");

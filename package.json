@@ -41,6 +41,7 @@
     "maintainer:validation:receipt": "node scripts/maintainers/validation-receipts.js",
     "release:build:linux": "node scripts/release/build-variant.js linux",
     "release:build:macos": "node scripts/release/build-variant.js macos",
+    "release:build:macos:intel": "node scripts/release/build-variant.js macos-intel",
     "release:build:windows:online": "node scripts/release/build-variant.js windows-online",
     "release:build:windows:offline": "node scripts/release/build-variant.js windows-offline"
   },

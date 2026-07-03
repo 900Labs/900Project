@@ -27,7 +27,7 @@ test("prepareReleasePublishDirectory rebuilds the publish directory from staged 
       signUpdater: true
     });
 
-    assert.equal(result.variantCount, 4);
+    assert.equal(result.variantCount, 5);
     assert.equal(result.updaterEnabled, true);
     assert.equal(fs.existsSync(path.join(assetDirectory, "release-index.json")), true);
     assert.equal(fs.existsSync(path.join(assetDirectory, "latest.json")), true);
@@ -61,7 +61,7 @@ test("prepareReleasePublishDirectory supports recovery reruns without recollecti
       skipUpdaterManifest: true
     });
 
-    assert.equal(result.variantCount, 4);
+    assert.equal(result.variantCount, 5);
     assert.equal(fs.readFileSync(latestPath, "utf8"), before);
   });
 });

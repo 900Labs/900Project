@@ -82,7 +82,7 @@ test("verifyWorkflowSecretScope fails when the prepare-publish step gains GH_TOK
 test("verifyWorkflowSecretScope fails when the updater step broadens its if condition", () => {
   const inputs = loadReleaseBoundaryInputs({ repoRoot: process.cwd() });
   inputs.workflowText = inputs.workflowText.replace(
-    "        if: ${{ inputs.sign_updater && (matrix.variant == 'linux' || (matrix.variant == 'macos' && !inputs.notarize_macos) || matrix.variant == 'windows-online') }}",
+    "        if: ${{ inputs.sign_updater && (matrix.variant == 'linux' || ((matrix.variant == 'macos' || matrix.variant == 'macos-intel') && !inputs.notarize_macos) || matrix.variant == 'windows-online') }}",
     "        if: ${{ inputs.sign_updater }}"
   );
 
@@ -121,7 +121,9 @@ test("verifyChildBuildEnvScope reports the expected maintained child-build scena
     "updater-enabled-windows-online",
     "windows-offline",
     "notarized-macos",
-    "notarized-updater-macos"
+    "notarized-updater-macos",
+    "notarized-macos-intel",
+    "notarized-updater-macos-intel"
   ]);
   assert.ok(detail.updaterBuildEnvKeys.includes("TAURI_SIGNING_PRIVATE_KEY"));
   assert.ok(detail.appleSecretEnvKeys.includes("APPLE_CERTIFICATE"));

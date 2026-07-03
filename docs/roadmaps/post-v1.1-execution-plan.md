@@ -14,8 +14,8 @@ This plan turns the remaining post-v1.1 polish lane into a maintainer-operable s
 - Sprint 43 then consolidated those architecture, validation, release, rollback, and issue-triage entrypoints into the maintainer handoff pack.
 - Sprint 44 then added the public-safe support bundle and diagnostics contract on top of that maintainer baseline.
 - Sprint 53 then locked the maintainer evidence map, artifact names, and active-sprint status together.
-- Current entry point: Sprint 61 is the active maintainer-surface frontend regression coverage slice.
-- Remaining ordered continuation after Sprint 61: Sprint 62 through Sprint 66.
+- Current entry point: Sprint 62 is the active macOS release variant expansion slice.
+- Remaining ordered continuation after Sprint 62: Sprint 63 through Sprint 66.
 
 ## Immediate Sprint Plan
 
@@ -99,11 +99,11 @@ For the detailed continuation plan, see [Post-v1.1 additional scope plan](post-v
 
 ## Active Post-Polish Additional Scope Lane
 
-Sprint 59 is complete. The evidence-first continuation wave from Sprint 53 through Sprint 59 is now complete. Sprint 60 is complete. Sprint 61 now carries the next ordered lane with three goals:
+Sprint 59 is complete. The evidence-first continuation wave from Sprint 53 through Sprint 59 is now complete. Sprint 61 is complete. Sprint 62 now carries the next ordered lane with three goals:
 
-- add direct frontend regression coverage for support-bundle export path validation, import-review handoff output-path derivation, and workspace-integrity audit helper behavior before treating those maintainer-facing surfaces as stable public contracts
-- extract only the minimal pure helpers required to keep those transfer and integrity flows testable without duplicating Svelte component logic in ad hoc tests
-- keep script-owned issue-kit and review-dossier handoff routes documented as script surfaces instead of implying new in-app UI that does not exist
+- add an explicit Intel macOS release lane on `macos-13` alongside the existing Apple Silicon `macos` lane on `macos-15`
+- update publish verification, release witness packaging, and updater-manifest generation so both maintained Darwin updater targets remain auditable from repo-owned artifacts
+- keep Apple signing, notarization, and updater secrets scoped to the same reviewed workflow boundaries while the extra macOS lane is added
 
 The committed additional-scope lane now runs as:
 
@@ -115,7 +115,7 @@ The committed additional-scope lane now runs as:
 - Sprint 65: pointer drag/drop and dependency visuals
 - Sprint 66: print-ready PDF layout system
 
-After Sprint 61 lands, continue through Sprint 62 through Sprint 66 before treating this ordered lane as complete.
+After Sprint 62 lands, continue through Sprint 63 through Sprint 66 before treating this ordered lane as complete.
 
 ## Execution Waves
 

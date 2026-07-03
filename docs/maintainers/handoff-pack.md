@@ -74,7 +74,7 @@ Start with the narrowest command that can answer the question.
 | "Do I need one public-safe reviewer folder because the claim spans issue, release, recovery, compatibility, or performance evidence?" | `npm run maintainer:review:dossier -- --validation-receipt <path> --issue-kit-dir <dir> --output-dir <dir>` | Inspect [Review dossier pack](../process/review-dossier-pack.md), then attach `review-dossier.json`, `review-dossier.md`, and the copied dossier evidence. |
 | "Do I need a drill-derived public-safe recovery replay pack?" | `npm run maintainer:recovery:fixtures` | Inspect [Recovery incident fixtures](../process/recovery-incident-fixtures.md), then attach `artifacts/recovery-incident-fixtures/report.json` and the listed incident metadata instead of copying private workspace state. |
 | "Do I need the full release or rollback operator path?" | [Release process](../process/release.md) | Use [Release rollback drill](../process/release-rollback-drill.md) for recovery or rehearsal. |
-| "What sprint context explains this behavior?" | `docs/sprints/` | Start with [Sprint 61](../sprints/sprint-61-maintainer-surface-frontend-regression-coverage.md), [Sprint 60](../sprints/sprint-60-post-polish-lane-reset.md), [Sprint 59](../sprints/sprint-59-public-review-dossier-pack.md), and [Sprint 51](../sprints/sprint-51-recovery-and-durability-drill.md). |
+| "What sprint context explains this behavior?" | `docs/sprints/` | Start with [Sprint 62](../sprints/sprint-62-macos-release-variant-expansion.md), [Sprint 61](../sprints/sprint-61-maintainer-surface-frontend-regression-coverage.md), [Sprint 60](../sprints/sprint-60-post-polish-lane-reset.md), and [Sprint 50](../sprints/sprint-50-release-witness-and-provenance-pack.md). |
 
 ## Release Decision Tree
 
@@ -106,8 +106,8 @@ Use this when deciding whether to stay in normal validation, enter release rehea
 - Review handoff composition contract: [Review dossier pack](../process/review-dossier-pack.md)
 - Repo-only takeover drill: [Maintainer rotation drill](rotation-drill.md)
 - Contributor validation sandbox: [Contributor validation sandbox](../contributors/validation-sandbox.md)
-- Active continuation sprint note: [Sprint 61](../sprints/sprint-61-maintainer-surface-frontend-regression-coverage.md)
-- Ordered continuation after Sprint 61: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
+- Active continuation sprint note: [Sprint 62](../sprints/sprint-62-macos-release-variant-expansion.md)
+- Ordered continuation after Sprint 62: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
 - Previous maintainer baseline: [Sprint 43](../sprints/sprint-43-open-source-maintainer-handoff-pack.md)
 
 ## Operating Rules

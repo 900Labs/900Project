@@ -15,8 +15,9 @@ This plan turns the remaining extension lane after Sprint 43 into an execution-r
 - Sprint 58 is complete.
 - Sprint 59 is complete.
 - Sprint 60 is complete.
-- Sprint 61 is the active continuation slice.
-- Remaining ordered continuation after Sprint 61: Sprint 62 through Sprint 66.
+- Sprint 61 is complete.
+- Sprint 62 is the active continuation slice.
+- Remaining ordered continuation after Sprint 62: Sprint 63 through Sprint 66.
 
 ## Entry Assumptions
 
@@ -210,7 +211,7 @@ These sprints stay downstream of the issue-kit lane and should reuse the repo-ow
 
 ## Post-Sprint-59 Additional Scope Lane
 
-Sprint 50 through Sprint 59 now form the proven continuation baseline. Sprint 60 is complete as the first additional-scope slice after that lane, Sprint 61 is the active continuation slice, and the ordered continuation now runs through Sprint 66.
+Sprint 50 through Sprint 59 now form the proven continuation baseline. Sprint 60 is complete as the first additional-scope slice after that lane, Sprint 61 is complete as the maintainer frontend-coverage slice, Sprint 62 is the active continuation slice, and the ordered continuation now runs through Sprint 66.
 
 ### Wave E: Lane Reset And Maintainer-Surface Coverage
 
@@ -274,15 +275,15 @@ Rationale:
 ## Sprint 62: macOS Release Variant Expansion
 
 - Primary outputs:
-  - an explicit additional macOS release variant contract
-  - publish verification and witness-pack support for that variant
-  - release docs that explain the maintained naming, staging, and validation rules
+  - an explicit `macos-intel` release variant contract on `macos-13`
+  - publish verification, `latest.json`, and witness-pack support for that variant
+  - release docs that explain the maintained naming, staging, updater-target, and validation rules
 - Required inputs:
   - current release workflow and publish verifier
   - Sprint 50 release witness contract
   - current macOS notarization and signing notes
 - Review gate:
-  - maintainers can stage and verify the additional macOS artifact path without ad hoc artifact surgery or ambiguous naming
+  - maintainers can stage and verify the additional macOS artifact path without ad hoc artifact surgery, ambiguous naming, or silent loss of one maintained Darwin updater target
 
 ## Sprint 63: Work Calendars And Capacity Profiles
 

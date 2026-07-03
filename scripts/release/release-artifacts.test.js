@@ -46,6 +46,14 @@ test("windows offline plan does not opt into updater artifacts", () => {
   assert.deepEqual(plan.configFiles, ["src-tauri/tauri.windows.offline.conf.json"]);
 });
 
+test("macOS Intel plan carries a distinct updater target", () => {
+  const plan = getReleaseVariantPlan("macos-intel", { signUpdater: true });
+
+  assert.equal(plan.platform, "macos");
+  assert.equal(plan.updaterTarget, "darwin-x86_64");
+  assert.equal(plan.includeUpdaterArtifacts, true);
+});
+
 test("resolveUpdaterBuildEnv strips updater config from non-updater builds", () => {
   const plan = getReleaseVariantPlan("windows-offline", { signUpdater: true });
   const resolved = resolveUpdaterBuildEnv(plan, {
@@ -286,18 +294,22 @@ test("createUpdaterReleaseManifest prefers the Windows NSIS updater path", () =>
   withTempDirectory((root) => {
     const linuxDir = path.join(root, "linux");
     const macosDir = path.join(root, "macos");
+    const macosIntelDir = path.join(root, "macos-intel");
     const windowsDir = path.join(root, "windows-online");
     fs.mkdirSync(linuxDir, { recursive: true });
     fs.mkdirSync(macosDir, { recursive: true });
+    fs.mkdirSync(macosIntelDir, { recursive: true });
     fs.mkdirSync(windowsDir, { recursive: true });
 
     const linuxSig = "900Project_0.1.0_x64.AppImage.sig";
     const macSig = "900Project_0.1.0_aarch64.app.tar.gz.sig";
+    const macIntelSig = "900Project_0.1.0_x64.app.tar.gz.sig";
     const winExeSig = "900Project_0.1.0_x64-setup.exe.sig";
     const winMsiSig = "900Project_0.1.0_x64_en-US.msi.sig";
 
     fs.writeFileSync(path.join(root, linuxSig), "linux-signature\n");
     fs.writeFileSync(path.join(root, macSig), "mac-signature\n");
+    fs.writeFileSync(path.join(root, macIntelSig), "mac-intel-signature\n");
     fs.writeFileSync(path.join(root, winExeSig), "windows-exe-signature\n");
     fs.writeFileSync(path.join(root, winMsiSig), "windows-msi-signature\n");
 
@@ -332,6 +344,22 @@ test("createUpdaterReleaseManifest prefers the Windows NSIS updater path", () =>
               staged_file_name: macSig,
               subject_staged_file_name: "900Project_0.1.0_aarch64.app.tar.gz",
               updater_target: "darwin-aarch64"
+            }
+          ]
+        },
+        {
+          variant: "macos-intel",
+          artifacts: [
+            {
+              kind: "updater-bundle",
+              staged_file_name: "900Project_0.1.0_x64.app.tar.gz",
+              updater_target: "darwin-x86_64"
+            },
+            {
+              kind: "updater-signature",
+              staged_file_name: macIntelSig,
+              subject_staged_file_name: "900Project_0.1.0_x64.app.tar.gz",
+              updater_target: "darwin-x86_64"
             }
           ]
         },
@@ -380,6 +408,10 @@ test("createUpdaterReleaseManifest prefers the Windows NSIS updater path", () =>
     assert.deepEqual(payload.platforms["darwin-aarch64"], {
       signature: "mac-signature",
       url: "https://github.com/900Labs/900Project/releases/download/v0.1.0/900Project_0.1.0_aarch64.app.tar.gz"
+    });
+    assert.deepEqual(payload.platforms["darwin-x86_64"], {
+      signature: "mac-intel-signature",
+      url: "https://github.com/900Labs/900Project/releases/download/v0.1.0/900Project_0.1.0_x64.app.tar.gz"
     });
     assert.deepEqual(payload.platforms["windows-x86_64"], {
       signature: "windows-exe-signature",

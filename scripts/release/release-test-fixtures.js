@@ -27,6 +27,7 @@ export function createBundleFixtures(rootDirectory, signUpdater) {
   const fixtures = {
     linux: path.join(rootDirectory, "linux"),
     macos: path.join(rootDirectory, "macos"),
+    "macos-intel": path.join(rootDirectory, "macos-intel"),
     "windows-online": path.join(rootDirectory, "windows-online"),
     "windows-offline": path.join(rootDirectory, "windows-offline")
   };
@@ -48,6 +49,18 @@ export function createBundleFixtures(rootDirectory, signUpdater) {
     writeFile(
       path.join(fixtures.macos, "updater", "900Project_0.1.0_aarch64.app.tar.gz.sig"),
       "mac-signature\n"
+    );
+  }
+
+  writeFile(path.join(fixtures["macos-intel"], "dmg", "900Project_0.1.0_x64.dmg"), "mac-intel-dmg");
+  if (signUpdater) {
+    writeFile(
+      path.join(fixtures["macos-intel"], "updater", "900Project_0.1.0_x64.app.tar.gz"),
+      "mac-intel-updater"
+    );
+    writeFile(
+      path.join(fixtures["macos-intel"], "updater", "900Project_0.1.0_x64.app.tar.gz.sig"),
+      "mac-intel-signature\n"
     );
   }
 

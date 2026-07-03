@@ -44,6 +44,8 @@ jobs:
             variant: linux
           - os: macos-15
             variant: macos
+          - os: macos-13
+            variant: macos-intel
           - os: windows-2022
             variant: windows-online
           - os: windows-2022
@@ -79,7 +81,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build standard desktop bundles
-        if: ${{ (matrix.variant == 'linux' && !inputs.sign_updater) || (matrix.variant == 'macos' && !inputs.notarize_macos && !inputs.sign_updater) || (matrix.variant == 'windows-online' && !inputs.sign_updater) }}
+        if: ${{ (matrix.variant == 'linux' && !inputs.sign_updater) || ((matrix.variant == 'macos' || matrix.variant == 'macos-intel') && !inputs.notarize_macos && !inputs.sign_updater) || (matrix.variant == 'windows-online' && !inputs.sign_updater) }}
         env:
           RELEASE_VARIANT: ${{ matrix.variant }}
           SIGN_UPDATER: false
@@ -87,7 +89,7 @@ jobs:
         run: node scripts/release/build-variant.js
 
       - name: Build updater-enabled desktop bundles
-        if: ${{ inputs.sign_updater && (matrix.variant == 'linux' || (matrix.variant == 'macos' && !inputs.notarize_macos) || matrix.variant == 'windows-online') }}
+        if: ${{ inputs.sign_updater && (matrix.variant == 'linux' || ((matrix.variant == 'macos' || matrix.variant == 'macos-intel') && !inputs.notarize_macos) || matrix.variant == 'windows-online') }}
         env:
           RELEASE_VARIANT: ${{ matrix.variant }}
           SIGN_UPDATER: true
@@ -106,7 +108,7 @@ jobs:
         run: node scripts/release/build-variant.js
 
       - name: Build notarized macOS desktop bundles
-        if: ${{ matrix.variant == 'macos' && inputs.notarize_macos && !inputs.sign_updater }}
+        if: ${{ (matrix.variant == 'macos' || matrix.variant == 'macos-intel') && inputs.notarize_macos && !inputs.sign_updater }}
         env:
           RELEASE_VARIANT: ${{ matrix.variant }}
           SIGN_UPDATER: false
@@ -125,7 +127,7 @@ jobs:
         run: node scripts/release/build-variant.js
 
       - name: Build notarized macOS updater-enabled desktop bundles
-        if: ${{ matrix.variant == 'macos' && inputs.notarize_macos && inputs.sign_updater }}
+        if: ${{ (matrix.variant == 'macos' || matrix.variant == 'macos-intel') && inputs.notarize_macos && inputs.sign_updater }}
         env:
           RELEASE_VARIANT: ${{ matrix.variant }}
           SIGN_UPDATER: true

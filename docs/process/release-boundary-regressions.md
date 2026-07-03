@@ -48,11 +48,11 @@ The expected CLI shape is one JSON object on stdout on both success and failure 
   - `windows-offline` stays updater-disabled even when `sign_updater=true`
 - Runtime-side updater disabled reasons remain covered by the Rust updater tests and the broader `./scripts/verify-local.sh` path; the Sprint 47 command is specifically the build-path boundary check.
 - Release secrets stay scoped intentionally:
-  - Apple signing and notarization inputs remain confined to the notarized macOS workflow steps
+  - Apple signing and notarization inputs remain confined to the notarized macOS workflow steps for both `macos` and `macos-intel`
   - updater signing/runtime env stays confined to updater-enabled workflow steps
   - the GitHub release publish token stays confined to the final upload step
   - child-process env passed to Tauri strips secrets and updater config from unrelated build variants
-  - notarized macOS child builds materialize `APPLE_API_KEY_CONTENT` into a temp `APPLE_API_KEY_PATH` and never pass the raw key content through to Tauri
+  - notarized Apple Silicon and Intel macOS child builds materialize `APPLE_API_KEY_CONTENT` into a temp `APPLE_API_KEY_PATH` and never pass the raw key content through to Tauri
 - The repo still avoids generic Tauri shell/filesystem/process/opener/store/CLI plugin surfaces it does not need.
 
 ## Expected Fail Conditions

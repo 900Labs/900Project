@@ -170,7 +170,7 @@ export function verifyReleaseManifests(manifests, { releaseTag, signUpdater = fa
     }
 
     if (plan.platform === "macos" && plan.includeUpdaterArtifacts && updaterBundleCount === 0) {
-      throw new Error("Manifest macos is missing the updater app.tar.gz bundle");
+      throw new Error(`Manifest ${manifest.variant} is missing the updater app.tar.gz bundle`);
     }
   }
 

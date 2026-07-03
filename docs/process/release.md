@@ -26,9 +26,10 @@ This repo now has two automation layers:
 
 Current behavior:
 
-1. Builds four explicit release variants:
+1. Builds five explicit release variants:
    - `linux` on `ubuntu-24.04`
-   - `macos` on `macos-15`
+   - `macos` on `macos-15` for Apple Silicon release artifacts
+   - `macos-intel` on `macos-13` for Intel macOS release artifacts
    - `windows-online` on `windows-2022`
    - `windows-offline` on `windows-2022`
 2. Stages deterministic release artifacts plus a per-variant `release-manifest.json` before upload.
@@ -61,8 +62,9 @@ Current behavior:
   - standard bundles such as `.AppImage`, `.deb`, or `.rpm` if produced by the runner toolchain
   - when updater signing is enabled, the AppImage plus `.AppImage.sig`
 - macOS:
-  - standard `.dmg`
-  - when updater signing is enabled, `.app.tar.gz` plus `.app.tar.gz.sig`
+  - Apple Silicon `macos` standard `.dmg`
+  - Intel `macos-intel` standard `.dmg`
+  - when updater signing is enabled, both `.app.tar.gz` plus `.app.tar.gz.sig` families, publishing `darwin-aarch64` and `darwin-x86_64` entries into `latest.json`
 - Windows online:
   - normal `.exe` and `.msi` installers
   - when updater signing is enabled, matching `.sig` files
@@ -79,7 +81,7 @@ Current behavior:
 
 The verifier checks:
 
-- all four expected release variants are present
+- all five expected release variants are present
 - every staged asset in the per-variant manifests exists in the publish directory
 - file sizes and SHA-256 digests still match the staged `release-manifest.json` values
 - `release-index.json` matches the collected manifests exactly
