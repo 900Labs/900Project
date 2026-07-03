@@ -95,6 +95,9 @@ export interface BudgetCategorySummary {
   sort_order: number;
   allocated_minor: number;
   remaining_minor: number;
+  actual_minor: number;
+  variance_minor: number;
+  expense_count: number;
   created_at: number;
   updated_at: number;
 }
@@ -126,15 +129,45 @@ export interface BudgetAllocationCreateRequest {
   notes?: string | null;
 }
 
+export interface BudgetExpenseEntrySummary {
+  id: string;
+  project_id: string;
+  category_id: string;
+  category_name: string;
+  donor_name: string | null;
+  description: string;
+  amount_minor: number;
+  spent_on: string;
+  notes: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface BudgetExpenseEntryCreateRequest {
+  project_id: string;
+  category_id: string;
+  donor_name?: string | null;
+  description: string;
+  amount_minor: number;
+  spent_on: string;
+  notes?: string | null;
+}
+
 export interface ProjectBudgetSnapshot {
   project_id: string;
   budget_amount: number | null;
   budget_currency: string | null;
   category_total_minor: number;
   allocation_total_minor: number;
+  actual_total_minor: number;
+  donor_linked_actual_total_minor: number;
+  unlinked_actual_total_minor: number;
   unassigned_minor: number | null;
+  budget_variance_minor: number | null;
+  funding_variance_minor: number;
   categories: BudgetCategorySummary[];
   allocations: BudgetAllocationSummary[];
+  expenses: BudgetExpenseEntrySummary[];
 }
 
 export interface BurndownPoint {
@@ -216,6 +249,10 @@ export interface ProjectReportSnapshot {
   budget_amount: number | null;
   budget_currency: string | null;
   funded_minor: number;
+  actual_minor: number;
+  budget_variance_minor: number | null;
+  funding_variance_minor: number;
+  budget: ProjectBudgetSnapshot;
   burndown: BurndownPoint[];
   burnup: BurnupPoint[];
   velocity: VelocityBucket[];

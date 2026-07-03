@@ -14,9 +14,14 @@ export function formatDate(value: string | null, locale?: string): string {
     return "Not available";
   }
 
+  const parsed = new Date(`${value}T00:00:00`);
+  if (Number.isNaN(parsed.getTime())) {
+    return value;
+  }
+
   return new Intl.DateTimeFormat(locale, {
     dateStyle: "medium"
-  }).format(new Date(`${value}T00:00:00`));
+  }).format(parsed);
 }
 
 export function formatNumber(value: number, locale?: string): string {

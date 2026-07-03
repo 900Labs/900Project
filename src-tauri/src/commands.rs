@@ -18,16 +18,17 @@ use crate::{
         AppSettingUpsertRequest, AttachmentCreateRequest, AttachmentPreview, AttachmentSummary,
         AttachmentUpdateRequest, AvailableUpdateSummary, BudgetAllocationCreateRequest,
         BudgetAllocationSummary, BudgetCategoryCreateRequest, BudgetCategorySummary,
-        ExportArtifact, ExportImportReviewHandoffRequest, ExportProjectBundleRequest,
-        ExportProjectPdfRequest, ExportProjectReportCsvRequest, ExportSupportBundleRequest,
-        ImportProjectBundleRequest, ImportProjectBundleResult, LabelCreateRequest, LabelSummary,
-        MilestoneCreateRequest, MilestoneSummary, ProjectBudgetSnapshot, ProjectCreateRequest,
-        ProjectCapacityProfileDeleteRequest, ProjectCapacityProfileUpsertRequest,
-        ProjectDashboard, ProjectReportSnapshot, ProjectScheduleSummary, ProjectSummary,
-        ProjectTemplateSummary, ProjectUpdateRequest, ProjectWorkCalendarUpsertRequest,
-        RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary, SupportBundleAppSummary,
-        SupportBundleArtifact, SupportBundleDiagnosticEntry, SupportBundleEvidencePointer,
-        SupportBundleFact, SupportBundleRepoEvidenceSummary, SupportBundleSettingsSummary,
+        BudgetExpenseEntryCreateRequest, BudgetExpenseEntrySummary, ExportArtifact,
+        ExportImportReviewHandoffRequest, ExportProjectBundleRequest, ExportProjectPdfRequest,
+        ExportProjectReportCsvRequest, ExportSupportBundleRequest, ImportProjectBundleRequest,
+        ImportProjectBundleResult, LabelCreateRequest, LabelSummary, MilestoneCreateRequest,
+        MilestoneSummary, ProjectBudgetSnapshot, ProjectCapacityProfileDeleteRequest,
+        ProjectCapacityProfileUpsertRequest, ProjectCreateRequest, ProjectDashboard,
+        ProjectReportSnapshot, ProjectScheduleSummary, ProjectSummary, ProjectTemplateSummary,
+        ProjectUpdateRequest, ProjectWorkCalendarUpsertRequest, RecurringTaskRuleCreateRequest,
+        RecurringTaskRuleSummary, SupportBundleAppSummary, SupportBundleArtifact,
+        SupportBundleDiagnosticEntry, SupportBundleEvidencePointer, SupportBundleFact,
+        SupportBundleRepoEvidenceSummary, SupportBundleSettingsSummary,
         SupportBundleUpdaterSummary, SupportBundleWorkspaceSummary, TaskCreateRequest,
         TaskDependencyCreateRequest, TaskDependencySummary, TaskSearchRequest, TaskSummary,
         TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberSummary,
@@ -386,6 +387,28 @@ pub fn project_budget_allocation_delete(
     let device_id = state.device_id.clone();
     state
         .with_workspace(|db| db.delete_budget_allocation(&allocation_id, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn project_budget_expense_create(
+    state: State<'_, AppState>,
+    request: BudgetExpenseEntryCreateRequest,
+) -> Result<BudgetExpenseEntrySummary, ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| db.create_budget_expense_entry(request, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn project_budget_expense_delete(
+    state: State<'_, AppState>,
+    expense_id: String,
+) -> Result<(), ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| db.delete_budget_expense_entry(&expense_id, &device_id))
         .map_err(ErrorPayload::from)
 }
 

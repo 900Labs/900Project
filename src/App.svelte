@@ -10,6 +10,7 @@
     createAttachment,
     createBudgetAllocation,
     createBudgetCategory,
+    createBudgetExpenseEntry,
     createLabel,
     createMilestone,
     createProject,
@@ -22,6 +23,7 @@
     deleteBudgetCategory,
     deleteAttachment,
     deleteTaskDependency,
+    deleteBudgetExpenseEntry,
     deleteProjectCapacityProfile,
     deleteLabel,
     deleteMilestone,
@@ -292,6 +294,12 @@
   let budgetAllocationDonorName = "";
   let budgetAllocationAmount = "";
   let budgetAllocationNotes = "";
+  let budgetExpenseCategoryId = "";
+  let budgetExpenseDonorName = "";
+  let budgetExpenseDescription = "";
+  let budgetExpenseAmount = "";
+  let budgetExpenseSpentOn = currentLocalIsoDate();
+  let budgetExpenseNotes = "";
   let projectWorkCalendarName = "";
   let projectWorkCalendarCapacityMinutes = "480";
   let projectWorkCalendarHolidayText = "";
@@ -736,6 +744,15 @@
       ))
   ) {
     budgetAllocationCategoryId = projectBudgetSummary.categories[0]?.id ?? "";
+  }
+  $: if (
+    projectBudgetSummary &&
+    (!budgetExpenseCategoryId ||
+      !projectBudgetSummary.categories.some(
+        (category) => category.id === budgetExpenseCategoryId,
+      ))
+  ) {
+    budgetExpenseCategoryId = projectBudgetSummary.categories[0]?.id ?? "";
   }
   $: if (selectedProject && status?.workspace_path) {
     const nextPdfOutputPath = buildPdfOutputPath(
@@ -1367,6 +1384,54 @@
 
     await run(async () => {
       await deleteBudgetAllocation(allocationId);
+      await refreshProjectData(selectedProjectId);
+    });
+  }
+
+  async function handleCreateBudgetExpenseEntry() {
+    if (!selectedProjectId) {
+      error = "Select a project first.";
+      return;
+    }
+    if (!budgetExpenseCategoryId) {
+      error = "Choose a budget category first.";
+      return;
+    }
+    if (!budgetExpenseDescription.trim()) {
+      error = "Expense description is required.";
+      return;
+    }
+    if (!budgetExpenseSpentOn.trim()) {
+      error = "Expense date is required.";
+      return;
+    }
+
+    await run(async () => {
+      await createBudgetExpenseEntry({
+        project_id: selectedProjectId,
+        category_id: budgetExpenseCategoryId,
+        donor_name: budgetExpenseDonorName || null,
+        description: budgetExpenseDescription,
+        amount_minor: budgetExpenseAmount ? Number(budgetExpenseAmount) : 0,
+        spent_on: budgetExpenseSpentOn,
+        notes: budgetExpenseNotes || null,
+      });
+      budgetExpenseDonorName = "";
+      budgetExpenseDescription = "";
+      budgetExpenseAmount = "";
+      budgetExpenseSpentOn = currentLocalIsoDate();
+      budgetExpenseNotes = "";
+      await refreshProjectData(selectedProjectId);
+    });
+  }
+
+  async function handleDeleteBudgetExpenseEntry(expenseId: string) {
+    if (!selectedProjectId) {
+      return;
+    }
+
+    await run(async () => {
+      await deleteBudgetExpenseEntry(expenseId);
       await refreshProjectData(selectedProjectId);
     });
   }
@@ -2938,6 +3003,12 @@
     return formatNumber(value, currentLocale);
   }
 
+  function formatBudgetMinor(value: number, currency: string | null | undefined) {
+    return currency
+      ? `${formatLocalizedNumber(value)} ${currency}`
+      : formatLocalizedNumber(value);
+  }
+
   function formatLocalizedDateTime(value: number | null) {
     return formatDateTime(value, currentLocale);
   }
@@ -4360,34 +4431,75 @@
                 <strong>
                   {projectBudgetSummary?.budget_amount != null &&
                   selectedProject.budget_currency
-                    ? `${formatLocalizedNumber(projectBudgetSummary.budget_amount)} ${selectedProject.budget_currency}`
+                    ? formatBudgetMinor(
+                        projectBudgetSummary.budget_amount,
+                        selectedProject.budget_currency,
+                      )
                     : "Not set"}
                 </strong>
               </div>
               <div class="metric-tile">
                 <span>Categorized</span>
-                <strong
-                  >{formatLocalizedNumber(
+                <strong>
+                  {formatBudgetMinor(
                     projectBudgetSummary?.category_total_minor ?? 0,
-                  )}</strong
-                >
+                    projectBudgetSummary?.budget_currency ??
+                      selectedProject.budget_currency,
+                  )}
+                </strong>
               </div>
               <div class="metric-tile">
                 <span>Donor funded</span>
-                <strong
-                  >{formatLocalizedNumber(
+                <strong>
+                  {formatBudgetMinor(
                     projectBudgetSummary?.allocation_total_minor ?? 0,
-                  )}</strong
-                >
+                    projectBudgetSummary?.budget_currency ??
+                      selectedProject.budget_currency,
+                  )}
+                </strong>
+              </div>
+              <div class="metric-tile">
+                <span>Actual spent</span>
+                <strong>
+                  {formatBudgetMinor(
+                    projectBudgetSummary?.actual_total_minor ?? 0,
+                    projectBudgetSummary?.budget_currency ??
+                      selectedProject.budget_currency,
+                  )}
+                </strong>
               </div>
               <div class="metric-tile">
                 <span>Unassigned</span>
                 <strong>
                   {projectBudgetSummary?.unassigned_minor != null
-                    ? formatLocalizedNumber(
+                    ? formatBudgetMinor(
                         projectBudgetSummary?.unassigned_minor ?? 0,
+                        projectBudgetSummary?.budget_currency ??
+                          selectedProject.budget_currency,
                       )
                     : "Not set"}
+                </strong>
+              </div>
+              <div class="metric-tile">
+                <span>Budget variance</span>
+                <strong>
+                  {projectBudgetSummary?.budget_variance_minor != null
+                    ? formatBudgetMinor(
+                        projectBudgetSummary.budget_variance_minor,
+                        projectBudgetSummary?.budget_currency ??
+                          selectedProject.budget_currency,
+                      )
+                    : "Not set"}
+                </strong>
+              </div>
+              <div class="metric-tile">
+                <span>Funding variance</span>
+                <strong>
+                  {formatBudgetMinor(
+                    projectBudgetSummary?.funding_variance_minor ?? 0,
+                    projectBudgetSummary?.budget_currency ??
+                      selectedProject.budget_currency,
+                  )}
                 </strong>
               </div>
             </div>
@@ -4432,9 +4544,34 @@
                     <div>
                       <strong>{category.name}</strong>
                       <p>
-                        {formatLocalizedNumber(category.amount_minor)} planned ·
-                        {formatLocalizedNumber(category.allocated_minor)} funded ·
-                        {formatLocalizedNumber(category.remaining_minor)} remaining
+                        {formatBudgetMinor(
+                          category.amount_minor,
+                          projectBudgetSummary?.budget_currency ??
+                            selectedProject.budget_currency,
+                        )} planned ·
+                        {formatBudgetMinor(
+                          category.allocated_minor,
+                          projectBudgetSummary?.budget_currency ??
+                            selectedProject.budget_currency,
+                        )} funded ·
+                        {formatBudgetMinor(
+                          category.actual_minor,
+                          projectBudgetSummary?.budget_currency ??
+                            selectedProject.budget_currency,
+                        )} spent ·
+                        {formatBudgetMinor(
+                          category.variance_minor,
+                          projectBudgetSummary?.budget_currency ??
+                            selectedProject.budget_currency,
+                        )} variance
+                      </p>
+                      <p>
+                        {formatLocalizedNumber(category.expense_count)} expense
+                        entries · {formatBudgetMinor(
+                          category.remaining_minor,
+                          projectBudgetSummary?.budget_currency ??
+                            selectedProject.budget_currency,
+                        )} still unfunded within plan
                       </p>
                       <p>{category.notes ?? "No category notes"}</p>
                     </div>
@@ -4496,8 +4633,24 @@
                     <div>
                       <strong>{donor.donor_name}</strong>
                       <p>
-                        {formatLocalizedNumber(donor.amount_minor)} across
+                        {formatBudgetMinor(
+                          donor.amount_minor,
+                          projectBudgetSummary?.budget_currency ??
+                            selectedProject.budget_currency,
+                        )} committed · {formatBudgetMinor(
+                          donor.actual_minor,
+                          projectBudgetSummary?.budget_currency ??
+                            selectedProject.budget_currency,
+                        )} spent · {formatBudgetMinor(
+                          donor.variance_minor,
+                          projectBudgetSummary?.budget_currency ??
+                            selectedProject.budget_currency,
+                        )} open
+                      </p>
+                      <p>
                         {formatLocalizedNumber(donor.allocation_count)} allocations
+                        · {formatLocalizedNumber(donor.expense_count)} expense
+                        entries
                       </p>
                     </div>
                   </div>
@@ -4513,13 +4666,107 @@
                         >{allocation.donor_name} -> {allocation.category_name}</strong
                       >
                       <p>
-                        {formatLocalizedNumber(allocation.amount_minor)} committed
+                        {formatBudgetMinor(
+                          allocation.amount_minor,
+                          projectBudgetSummary?.budget_currency ??
+                            selectedProject.budget_currency,
+                        )} committed
                       </p>
                       <p>{allocation.notes ?? "No allocation notes"}</p>
                     </div>
                     <button
                       on:click={() =>
                         handleDeleteBudgetAllocation(allocation.id)}
+                      >Delete</button
+                    >
+                  </div>
+                {/each}
+              </div>
+            {/if}
+            <div class="two-up">
+              <label>
+                Expense description
+                <input
+                  bind:value={budgetExpenseDescription}
+                  placeholder="Fuel for site visits"
+                />
+              </label>
+              <label>
+                Category
+                <select bind:value={budgetExpenseCategoryId}>
+                  <option value="">Select category</option>
+                  {#each projectBudgetSummary?.categories ?? [] as category}
+                    <option value={category.id}>{category.name}</option>
+                  {/each}
+                </select>
+              </label>
+            </div>
+            <div class="two-up">
+              <label>
+                Expense amount
+                <input
+                  bind:value={budgetExpenseAmount}
+                  inputmode="numeric"
+                  placeholder="8500"
+                />
+              </label>
+              <label>
+                Spent on
+                <input
+                  bind:value={budgetExpenseSpentOn}
+                  placeholder="2026-07-03"
+                  type="date"
+                />
+              </label>
+            </div>
+            <div class="two-up">
+              <label>
+                Donor link (optional)
+                <input
+                  bind:value={budgetExpenseDonorName}
+                  placeholder="Acme Foundation"
+                />
+              </label>
+              <label>
+                Expense notes
+                <input
+                  bind:value={budgetExpenseNotes}
+                  placeholder="Approved by field coordinator"
+                />
+              </label>
+            </div>
+            <button
+              disabled={loading || !selectedProjectId || !budgetExpenseCategoryId}
+              on:click={handleCreateBudgetExpenseEntry}
+            >
+              Add expense entry
+            </button>
+            {#if !projectBudgetSummary?.expenses.length}
+              <p class="empty">
+                Expense entries appear here after the first logged actual.
+              </p>
+            {:else}
+              <div class="task-list compact">
+                {#each projectBudgetSummary.expenses as expense}
+                  <div class="task-row">
+                    <div>
+                      <strong>{expense.description}</strong>
+                      <p>
+                        {formatLocalizedDate(expense.spent_on)} · {expense.category_name}
+                        · {expense.donor_name ?? "Unlinked actual"}
+                      </p>
+                      <p>
+                        {formatBudgetMinor(
+                          expense.amount_minor,
+                          projectBudgetSummary?.budget_currency ??
+                            selectedProject.budget_currency,
+                        )}
+                      </p>
+                      <p>{expense.notes ?? "No expense notes"}</p>
+                    </div>
+                    <button
+                      on:click={() =>
+                        handleDeleteBudgetExpenseEntry(expense.id)}
                       >Delete</button
                     >
                   </div>
@@ -4856,8 +5103,40 @@
                 <span>Funded budget</span>
                 <strong>
                   {projectReportSummary.budget_currency
-                    ? `${formatLocalizedNumber(projectReportSummary.funded_minor)} ${projectReportSummary.budget_currency}`
+                    ? formatBudgetMinor(
+                        projectReportSummary.funded_minor,
+                        projectReportSummary.budget_currency,
+                      )
                     : formatLocalizedNumber(projectReportSummary.funded_minor)}
+                </strong>
+              </div>
+              <div class="metric-tile">
+                <span>Actual spent</span>
+                <strong>
+                  {formatBudgetMinor(
+                    projectReportSummary.actual_minor,
+                    projectReportSummary.budget_currency,
+                  )}
+                </strong>
+              </div>
+              <div class="metric-tile">
+                <span>Budget variance</span>
+                <strong>
+                  {projectReportSummary.budget_variance_minor != null
+                    ? formatBudgetMinor(
+                        projectReportSummary.budget_variance_minor,
+                        projectReportSummary.budget_currency,
+                      )
+                    : "Not set"}
+                </strong>
+              </div>
+              <div class="metric-tile">
+                <span>Funding variance</span>
+                <strong>
+                  {formatBudgetMinor(
+                    projectReportSummary.funding_variance_minor,
+                    projectReportSummary.budget_currency,
+                  )}
                 </strong>
               </div>
             </div>
@@ -4869,7 +5148,15 @@
               )} with a default capacity of {formatCapacityMinutes(
                 projectReportSummary.schedule.work_calendar.default_daily_capacity_minutes,
               )}
-              /day.
+              /day. Budget actuals currently include {formatLocalizedNumber(
+                projectReportSummary.budget.expenses.length,
+              )} expense entries, with {formatBudgetMinor(
+                projectReportSummary.budget.donor_linked_actual_total_minor,
+                projectReportSummary.budget_currency,
+              )} donor-linked and {formatBudgetMinor(
+                projectReportSummary.budget.unlinked_actual_total_minor,
+                projectReportSummary.budget_currency,
+              )} unlinked.
             </p>
 
             <div class="report-grid">

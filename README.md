@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository has completed the ordered Sprint 36 through Sprint 59 post-v1.1 polish and continuation baseline, and is now in the Sprint 60 through Sprint 66 post-polish additional-scope lane. Sprint 62 is complete. Sprint 63 is the active slice. Remaining ordered continuation after Sprint 63: Sprint 64 through Sprint 66. The current product and maintainer surface includes the completed Sprint 36 through Sprint 62 baseline plus the active Sprint 63 work-calendar and capacity-profile slice:
+The repository has completed the ordered Sprint 36 through Sprint 59 post-v1.1 polish and continuation baseline, and is now in the Sprint 60 through Sprint 66 post-polish additional-scope lane. Sprint 63 is complete. Sprint 64 is the active slice. Remaining ordered continuation after Sprint 64: Sprint 65 through Sprint 66. The current product and maintainer surface includes the completed Sprint 36 through Sprint 63 baseline plus the active Sprint 64 budget-actuals and expense-tracking slice:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -74,7 +74,7 @@ The repository has completed the ordered Sprint 36 through Sprint 59 post-v1.1 p
 57. A maintainer handoff pack that consolidates architecture, validation, release, rollback, and triage entrypoints for open-source takeover.
 58. A backend-owned, redacted support-bundle export that packages safe app/workspace summaries, repo-evidence pointers, and warning diagnostics for public issue reports.
 59. A workspace-integrity audit that reports structural task, dependency, attachment, timer, and time-entry issues while exposing only one explicit deterministic repair path for orphaned attachment blobs.
-60. A repo-owned compatibility matrix that validates workspace schema versions 1 through 3, bundle schema versions 1 through 3, and the one explicit unsupported schema-1 legacy recurring-rule migration case.
+60. A repo-owned compatibility matrix that validates workspace schema versions 1 through 5, bundle schema versions 1 through 5, and the one explicit unsupported schema-1 legacy recurring-rule migration case.
 61. A repo-owned issue reproduction kit command that packages one public-safe support bundle, copied public-safe repo evidence, and explicit missing-evidence notes into issue-ready JSON and Markdown artifacts.
 62. A repo-owned release witness pack command that packages the release evidence ledger, staged manifests, publish-manifest deltas, updater provenance, a derived boundary report, and optional supplied GitHub release state into one auditable folder.
 63. A repo-owned recovery and durability drill command that reruns compatibility validation and then records recoverable, blocked, and manual-intervention recovery outcomes, including the explicit orphan-blob repair-bounded path, in `artifacts/recovery-drill/report.json`.
@@ -90,6 +90,7 @@ The repository has completed the ordered Sprint 36 through Sprint 59 post-v1.1 p
 73. Focused frontend helper coverage for support-bundle output validation, import-review handoff path derivation, and workspace-integrity audit display and repair affordances inside the maintainer-facing transfer surface.
 74. An explicit `macos-intel` release variant on `macos-13`, with publish verification, release witness packaging, workflow secret scoping, and `latest.json` coverage across both maintained Darwin updater targets.
 75. Project-local work calendars, holiday rules, and per-member capacity profiles that drive utilization reporting, calendar non-working-day highlighting, portable bundle transfer, and offline report exports from the same persisted schedule contract.
+76. Budget actuals and expense tracking with category-level spend/variance math, donor-linked and unlinked actuals, portable `.900proj` transfer coverage, and offline CSV/PDF/report snapshot export from the same integer-only local budget model.
 
 ## Core Decisions Already Locked
 
@@ -223,13 +224,14 @@ The repository has completed the ordered Sprint 36 through Sprint 59 post-v1.1 p
 - [Sprint 61 implementation notes](docs/sprints/sprint-61-maintainer-surface-frontend-regression-coverage.md)
 - [Sprint 62 implementation notes](docs/sprints/sprint-62-macos-release-variant-expansion.md)
 - [Sprint 63 implementation notes](docs/sprints/sprint-63-work-calendars-and-capacity-profiles.md)
+- [Sprint 64 implementation notes](docs/sprints/sprint-64-budget-actuals-and-expense-tracking.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
 
 ## Near-Term Milestones
 
-- Post-v1.1 polish now has an explicit roadmap, execution plan, implementation map, and additional-scope continuation plan in `docs/roadmaps/`, covering the completed Sprint 36 through Sprint 62 release, attachment, accessibility, transfer-fixture, release-evidence, performance-gate, maintainer-handoff, support-bundle, workspace-health, compatibility, maintainer-ops, issue-kit, release-witness, recovery-drill, contributor-starter, evidence-freshness, recovery-incident, contributor-validation, durability, validation-receipt, fixture-provenance, review-dossier, continuity-lane-reset, maintainer-frontend-coverage, and macOS release-variant slices, plus the active Sprint 63 work-calendar and capacity-profile slice. Remaining ordered continuation after Sprint 63: Sprint 64 through Sprint 66.
+- Post-v1.1 polish now has an explicit roadmap, execution plan, implementation map, and additional-scope continuation plan in `docs/roadmaps/`, covering the completed Sprint 36 through Sprint 63 release, attachment, accessibility, transfer-fixture, release-evidence, performance-gate, maintainer-handoff, support-bundle, workspace-health, compatibility, maintainer-ops, issue-kit, release-witness, recovery-drill, contributor-starter, evidence-freshness, recovery-incident, contributor-validation, durability, validation-receipt, fixture-provenance, review-dossier, continuity-lane-reset, maintainer-frontend-coverage, macOS release-variant, and work-calendar slices, plus the active Sprint 64 budget-actuals and expense-tracking slice. Remaining ordered continuation after Sprint 64: Sprint 65 through Sprint 66.
 
 ## Delivery Workflow
 

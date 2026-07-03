@@ -17,8 +17,9 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 - Sprint 60 is merged.
 - Sprint 61 is merged.
 - Sprint 62 is merged.
-- Sprint 63 is the active slice.
-- Remaining ordered continuation after Sprint 63: Sprint 64 through Sprint 66.
+- Sprint 63 is merged.
+- Sprint 64 is the active slice.
+- Remaining ordered continuation after Sprint 64: Sprint 65 through Sprint 66.
 
 ## Sprint 40: Import and Transfer Fixture Library
 
@@ -236,7 +237,7 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 
 ## Active Additional-Scope Map
 
-Sprint 59 is complete. Sprint 60 is complete. Sprint 61 is complete. Sprint 62 is complete. Sprint 63 now carries the active schedule-model slice in the ordered additional-scope lane.
+Sprint 59 is complete. Sprint 60 is complete. Sprint 61 is complete. Sprint 62 is complete. Sprint 63 is complete. Sprint 64 now carries the active budget-actual slice in the ordered additional-scope lane.
 
 ## Sprint 60: Post-Polish Lane Reset And Additional-Scope Planning
 
