@@ -332,3 +332,12 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Compatibility evidence should come from real generated historical fixtures, not from lowering `PRAGMA user_version` on a current-schema database and pretending migrations were exercised.
 - Forward-load support and downgrade support are different contracts. The compatibility matrix should state explicitly which older workspaces and bundles the current build can still read without implying that older builds can read new outputs.
 - When a legacy local-only table shape cannot be migrated safely, fail with an explicit expected-unsupported error instead of silently dropping rows inside a destructive migration.
+
+## Sprint 47 Capability and Secret-Boundary Regression Pack
+
+- Trust-boundary docs should point to one repo-owned command that emits machine-readable evidence, not just prose promises. For Sprint 47 that means `npm run release:boundary` plus the JSON report it prints to stdout.
+- Capability baselines drift when they are described from only one file. Keep the maintained contract grounded in capability JSON, `tauri.conf.json`, runtime plugin init, and dependency surface together so stale wording like "`core:default` only" gets corrected immediately.
+- Boundary-pack validation should document the narrow path and the broader path together: focused command test, release-script suite coverage, and baseline verifier coverage. Otherwise maintainers rerun the wrong command and conclude the boundary is untested.
+- Once Sprint 47 lands, the next continuity boundary is Sprint 48's maintainer rotation drill and ops kit. Update README, handoff, and roadmap pointers in the same branch so the active lane and the next lane do not contradict each other.
+- Secret-boundary checks need to cover publication tokens and child-process materialization paths, not just the obvious signing keys. Otherwise a verifier can pass while `GH_TOKEN` or raw `APPLE_API_KEY_CONTENT` still leaks further than intended.
+- When `verify-local` or a fresh Cargo path fail with `ENOSPC`, separate the product verdict from the machine-state verdict. Capture the exact commands that still passed, note any pre-existing warnings that surfaced before disk exhaustion, and do not rewrite sprint notes as though the full baseline passed locally.

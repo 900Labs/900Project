@@ -4,9 +4,9 @@ This plan turns the remaining extension lane after Sprint 43 into an execution-r
 
 ## Current Continuation Status
 
-- Sprint 45 is complete.
-- Sprint 46 is the active continuation slice.
-- Remaining continuation lane after Sprint 46 starts: Sprint 46 through Sprint 48.
+- Sprint 46 is complete.
+- Sprint 47 is the active continuation slice.
+- Remaining continuation lane after Sprint 47 starts: Sprint 47 through Sprint 48.
 
 ## Entry Assumptions
 
@@ -88,7 +88,7 @@ Rationale:
 ### Sprint 47: Capability and Secret-Boundary Regression Pack
 
 - Primary outputs:
-  - repeatable checks for Tauri capability scope, updater-disabled variants, release-secret confinement, and absence of generic shell/file-path escapes
+  - repeatable checks for Tauri capability scope, updater build gating, release-secret confinement, and absence of generic Tauri plugin escape surfaces
   - linked architecture and release notes for each maintained boundary
 - Required inputs:
   - support tooling from Sprint 44 through Sprint 46
@@ -124,3 +124,18 @@ The continuation lane is complete only when a new maintainer can:
 - verify historical compatibility,
 - confirm security and release boundaries, and
 - take over routine operations without private chat history.
+
+## Post-Polish Follow-On Lane
+
+Once Sprint 48 proves the maintainer-ops baseline, the likely next additional-scope lane should stay narrow and evidence-first:
+
+- Candidate Sprint 49: issue reproduction kits
+  - combine support bundle, transfer fixtures, and compatibility evidence into a public-safe issue handoff path
+- Candidate Sprint 50: release witness and provenance pack
+  - collect signed-release witness artifacts and verified publish deltas without widening the app shell
+- Candidate Sprint 51: recovery and durability drill
+  - exercise backup, import, integrity audit, compatibility validation, and repair boundaries as one maintainer flow
+- Candidate Sprint 52: community contributor starter kit
+  - package fixture-authoring and validation rules into a contributor takeover lane
+
+These candidates are intentionally downstream of Sprint 48. They should start only after the maintainer rotation drill proves that the current repo-owned operations baseline is coherent.

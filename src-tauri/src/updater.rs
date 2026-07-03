@@ -222,6 +222,18 @@ mod tests {
         );
     }
 
+    #[test]
+    fn requires_endpoints_after_public_key() {
+        let config = UpdaterRuntimeConfig::from_values(Some("public-key"), None, None);
+
+        let status = config.status();
+        assert!(!status.enabled);
+        assert_eq!(
+            status.disabled_reason,
+            Some(UpdaterDisabledReason::MissingEndpoints)
+        );
+    }
+
     impl UpdaterRuntimeConfig {
         fn build_updater_prelight(&self) -> Result<Vec<String>, crate::error::AppError> {
             self.ensure_enabled()?;

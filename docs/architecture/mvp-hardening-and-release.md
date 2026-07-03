@@ -5,7 +5,7 @@ Sprint 7 adds the first hardening layer on top of the offline planning core.
 ## Scope
 
 - Workspace lock state is enforced in Rust `AppState`, not just hidden in the frontend.
-- Default desktop capabilities are reduced to `core:default`; unused filesystem and store plugins are removed from the shell.
+- Default desktop capabilities remain intentionally narrow at `core:default` plus `dialog:default`; generic filesystem, shell, process, opener, CLI, and store plugins remain out of the shell.
 - The frontend now reads and writes a real `locale` setting and uses it for the shell copy and Gantt headers.
 - CI gains concurrency cancellation, and Sprint 14 later narrows the trigger model so sprint work validates once on the PR to `main` and once more after merge on `main`.
 - A manual release workflow now builds desktop bundles on Linux, Windows, and macOS and uploads them as artifacts.
@@ -45,6 +45,10 @@ Sprint 7 adds the first hardening layer on top of the offline planning core.
   - `release-publish/release-evidence-ledger.json` is now generated from the same staged manifests and verified publish directory that the release upload uses
   - the ledger points at the release process, rollback drill, staged manifests, published assets, and supporting transfer-fixture evidence instead of relying on maintainer memory
   - release recovery documentation now treats the ledger as a first-class artifact alongside `release-index.json` and optional `latest.json`
+- Sprint 47 adds a repo-owned release boundary regression pack:
+  - maintainers can rerun one command to verify capability scope, updater build gating, workflow secret scoping, child-build env scoping, and the continued absence of generic Tauri plugin escape surfaces
+  - the command proves the current capability baseline from capability JSON, `tauri.conf.json`, runtime plugin init, and dependency surface together instead of treating any one file as the whole contract
+  - the command emits one machine-readable JSON report on both success and failure, so Sprint 47 leaves behind repeatable evidence instead of a prose-only trust review
 
 ## Sprint 44 Supportability Boundary
 

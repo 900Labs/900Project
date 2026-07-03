@@ -45,6 +45,7 @@ Current behavior:
    - prefers `APPLE_API_KEY_CONTENT` over `APPLE_API_KEY_PATH` when both are configured, so GitHub-hosted releases do not accidentally use a stale runner-local path
 8. When `publish_release=true`, downloads the staged artifacts and then runs the repo-owned `scripts/release/release-publish-assets.js` flow to collect `release-index.json`, optionally rebuild `latest.json`, verify the published asset set, and create or update the draft GitHub release with the exact verified files.
 9. The publish flow also writes `release-evidence-ledger.json`, which points back to the exact staged manifests, verified publish assets, rollback drill doc, and supporting transfer-fixture evidence used for the release rehearsal.
+10. Sprint 47 adds a repo-owned boundary regression pack that checks capability scope, updater build gating, workflow secret scoping, child-process env scoping, and the absence of generic Tauri plugin escape surfaces before a maintainer widens the release/tooling boundary by accident.
 
 ## Workflow Inputs
 
@@ -134,6 +135,32 @@ The publish/recovery script wraps three actions behind one repo-owned entrypoint
 - optionally rebuild `latest.json` from the staged updater artifacts
 - verify the publish directory, write `release-evidence-ledger.json`, then optionally create or update the draft GitHub release and upload the verified files
 
+## Boundary Regression Pack
+
+- Script: `node scripts/release/release-boundary-regressions.js`
+- Package alias: `npm run release:boundary`
+- Process notes: [Release boundary regressions](release-boundary-regressions.md)
+- Output contract: one repo-owned machine-readable JSON report on stdout on both success and failure, with the process exit status carrying pass/fail
+
+What it proves:
+
+- capability scope across `src-tauri/capabilities/default.json`, `src-tauri/tauri.conf.json`, `src-tauri/src/lib.rs`, and the current Tauri dependency surface
+- updater build gating for unsigned/dev-style builds, signed-but-misconfigured no-endpoint builds, and the `windows-offline` variant through the real `resolveTauriBuildInvocation(...)` path
+- workflow-step secret scoping plus child-process env scoping for updater, notarization, and publish-token inputs
+- continued absence of generic filesystem, shell, process, opener, CLI, or store Tauri plugin surfaces
+- Runtime updater disabled reasons are still anchored by the Rust updater tests; this boundary command is intentionally the build-path and workflow/env verifier.
+
+Expected fail conditions:
+
+- the default capability grows beyond `core:default` plus `dialog:default`
+- the app runtime starts initializing or depending on generic Tauri escape-surface plugins
+- standard or offline release builds receive updater signing/runtime env
+- non-notarized build steps receive Apple signing or notarization env
+- publish-preparation steps receive `GH_TOKEN` instead of leaving it confined to the final upload step
+- notarized child builds stop materializing `APPLE_API_KEY_CONTENT` into a temp `APPLE_API_KEY_PATH`
+- signed updater builds stop failing when neither `NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS` nor `GITHUB_REPOSITORY` is configured
+- `windows-offline` starts loading updater config or stops using the offline WebView2 bundle config
+
 Supported recovery flags:
 
 - `--publish true`: upload the already-verified assets to the draft release
@@ -197,6 +224,7 @@ Recommended GitHub Actions setup:
   - if omitted, the release helper derives the GitHub Releases `latest.json` URL from `GITHUB_REPOSITORY`
 - Release helper behavior:
   - updater config is stripped from non-updater builds such as `windows-offline`
+  - updater signing keys are also stripped from non-updater child builds even if a maintainer or workflow step accidentally sets them too broadly
   - updater config is also stripped from standard unsigned/manual builds unless `sign_updater=true`
   - the shell therefore shows an explicit disabled state for builds that intentionally do not embed updater metadata
 

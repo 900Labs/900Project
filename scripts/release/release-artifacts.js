@@ -109,6 +109,8 @@ export function getReleaseVariantPlan(variant, { signUpdater = false } = {}) {
 export function resolveUpdaterBuildEnv(plan, env) {
   const nextEnv = { ...env };
 
+  delete nextEnv.TAURI_SIGNING_PRIVATE_KEY;
+  delete nextEnv.TAURI_SIGNING_PRIVATE_KEY_PASSWORD;
   delete nextEnv.NINE_HUNDRED_PROJECT_UPDATER_PUBLIC_KEY;
   delete nextEnv.NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS;
 
@@ -128,6 +130,12 @@ export function resolveUpdaterBuildEnv(plan, env) {
 
   nextEnv.NINE_HUNDRED_PROJECT_UPDATER_PUBLIC_KEY =
     env.NINE_HUNDRED_PROJECT_UPDATER_PUBLIC_KEY;
+  nextEnv.TAURI_SIGNING_PRIVATE_KEY = env.TAURI_SIGNING_PRIVATE_KEY;
+
+  if (env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD) {
+    nextEnv.TAURI_SIGNING_PRIVATE_KEY_PASSWORD =
+      env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD;
+  }
 
   if (env.NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS) {
     nextEnv.NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS =

@@ -4,9 +4,9 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 
 ## Current Entry
 
-- Sprint 45 is merged.
-- Sprint 46 is the active slice.
-- Remaining lane after Sprint 46 starts: Sprint 46 through Sprint 48.
+- Sprint 46 is merged.
+- Sprint 47 is the active slice.
+- Remaining lane after Sprint 47 starts: Sprint 47 through Sprint 48.
 
 ## Sprint 40: Import and Transfer Fixture Library
 
@@ -111,3 +111,18 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
   - a fresh maintainer should be able to run the drill from repo docs alone
 - Out of scope:
   - any step that still depends on private chat history to explain the repo
+
+## Post-Polish Candidate Lane
+
+These candidate scopes are next only after Sprint 48 closes:
+
+- Sprint 49 candidate:
+  - issue reproduction kit command and issue-template integration
+- Sprint 50 candidate:
+  - release witness and provenance pack
+- Sprint 51 candidate:
+  - combined recovery and durability drill
+- Sprint 52 candidate:
+  - community contributor starter kit
+
+They are roadmap candidates, not active sprint commitments, until Sprint 48 proves the maintainer-ops baseline.

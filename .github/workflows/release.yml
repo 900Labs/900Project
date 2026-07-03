@@ -78,22 +78,57 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build desktop bundles
-        if: ${{ matrix.variant != 'macos' || !inputs.notarize_macos }}
+      - name: Build standard desktop bundles
+        if: ${{ (matrix.variant == 'linux' && !inputs.sign_updater) || (matrix.variant == 'macos' && !inputs.notarize_macos && !inputs.sign_updater) || (matrix.variant == 'windows-online' && !inputs.sign_updater) }}
         env:
           RELEASE_VARIANT: ${{ matrix.variant }}
-          SIGN_UPDATER: ${{ inputs.sign_updater }}
+          SIGN_UPDATER: false
+          NOTARIZE_MACOS: false
+        run: node scripts/release/build-variant.js
+
+      - name: Build updater-enabled desktop bundles
+        if: ${{ inputs.sign_updater && (matrix.variant == 'linux' || (matrix.variant == 'macos' && !inputs.notarize_macos) || matrix.variant == 'windows-online') }}
+        env:
+          RELEASE_VARIANT: ${{ matrix.variant }}
+          SIGN_UPDATER: true
           NOTARIZE_MACOS: false
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           NINE_HUNDRED_PROJECT_UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
         run: node scripts/release/build-variant.js
 
-      - name: Build notarized macOS desktop bundles
-        if: ${{ matrix.variant == 'macos' && inputs.notarize_macos }}
+      - name: Build offline Windows desktop bundles
+        if: ${{ matrix.variant == 'windows-offline' }}
         env:
           RELEASE_VARIANT: ${{ matrix.variant }}
-          SIGN_UPDATER: ${{ inputs.sign_updater }}
+          SIGN_UPDATER: false
+          NOTARIZE_MACOS: false
+        run: node scripts/release/build-variant.js
+
+      - name: Build notarized macOS desktop bundles
+        if: ${{ matrix.variant == 'macos' && inputs.notarize_macos && !inputs.sign_updater }}
+        env:
+          RELEASE_VARIANT: ${{ matrix.variant }}
+          SIGN_UPDATER: false
+          NOTARIZE_MACOS: true
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY_CONTENT }}
+          APPLE_API_KEY_PATH: ${{ vars.APPLE_API_KEY_PATH }}
+          APPLE_SIGNING_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
+          APPLE_PROVIDER_SHORT_NAME: ${{ vars.APPLE_PROVIDER_SHORT_NAME }}
+        run: node scripts/release/build-variant.js
+
+      - name: Build notarized macOS updater-enabled desktop bundles
+        if: ${{ matrix.variant == 'macos' && inputs.notarize_macos && inputs.sign_updater }}
+        env:
+          RELEASE_VARIANT: ${{ matrix.variant }}
+          SIGN_UPDATER: true
           NOTARIZE_MACOS: true
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}

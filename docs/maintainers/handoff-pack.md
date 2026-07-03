@@ -25,6 +25,7 @@ Use these docs as the system map instead of trying to infer ownership from file 
 | Workspace-health review and repair boundary | [Workspace integrity audits](../process/workspace-integrity-audits.md) | Explains the Sprint 45 audit report, the current finding taxonomy, and why orphan-blob pruning is the only explicit repair action. |
 | Schema and bundle compatibility policy | [Compatibility matrix](../process/compatibility-matrix.md) | Explains the Sprint 46 forward-load contract, generated compatibility report, supported schema versions, and explicit unsupported legacy case. |
 | Scale evidence and backend-owned performance scope | [Performance gates](../process/performance-gates.md) | Defines the current scale harness, artifact outputs, and what the performance claims do and do not prove. |
+| Capability and release-secret regression contract | [Release boundary regressions](../process/release-boundary-regressions.md) | Defines the Sprint 47 command that proves capability scope, updater build gating, and workflow/child-build secret boundaries. |
 
 ## Validation Entrypoints
 
@@ -36,6 +37,7 @@ Start with the narrowest command that can answer the question.
 | "Did import/export or attachment-review behavior regress?" | `pnpm run fixtures:transfer:smoke` | Inspect [Transfer fixtures](../process/transfer-fixtures.md) and `artifacts/transfer-fixtures/catalog.json`. |
 | "Did a scale-sensitive backend path regress?" | `npm run performance:gates:run` | Inspect [Performance gates](../process/performance-gates.md) and `artifacts/performance-gates/report.json`. |
 | "Did a workspace schema or `.900proj` version contract regress?" | `npm run compatibility:matrix:run` | Inspect [Compatibility matrix](../process/compatibility-matrix.md) and `artifacts/compatibility-matrix/report.json`. |
+| "Did a capability, updater, or release-secret boundary drift?" | `npm run release:boundary` | Inspect [Release boundary regressions](../process/release-boundary-regressions.md) and the JSON report printed by the command, especially `status`, `checks`, and `checkedFiles`. |
 | "Did release artifact structure or updater manifests drift?" | `npm run release:verify:publish -- ...` | Use [Release process](../process/release.md) and `release-publish/release-evidence-ledger.json`. |
 | "Do I need a public-safe issue artifact or support snapshot?" | [Support bundles](../process/support-bundles.md) | Export a support bundle from the app and capture the resulting JSON plus any referenced repo-evidence files. |
 | "Is this workspace structurally healthy before I debug anything else?" | [Workspace integrity audits](../process/workspace-integrity-audits.md) | Run the in-app integrity audit and collect the finding codes, evidence counts, and any explicit repair action you used. |
@@ -59,7 +61,8 @@ Use this when deciding whether to stay in normal validation, enter release rehea
 - Current continuation lane: [Post-v1.1 execution plan](../roadmaps/post-v1.1-execution-plan.md)
 - Sprint-by-sprint deliverables: [Post-v1.1 implementation map](../roadmaps/post-v1.1-implementation-map.md)
 - Next-scope boundary after this pack: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
-- Active continuation sprint note: [Sprint 46](../sprints/sprint-46-schema-evolution-and-compatibility-matrix.md)
+- Active continuation sprint note: [Sprint 47](../sprints/sprint-47-capability-and-secret-boundary-regression-pack.md)
+- Next continuation sprint boundary: [Sprint 48 in the execution plan](../roadmaps/post-v1.1-execution-plan.md)
 - This sprint's handoff note: [Sprint 43](../sprints/sprint-43-open-source-maintainer-handoff-pack.md)
 
 ## Operating Rules
