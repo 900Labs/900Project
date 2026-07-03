@@ -48,10 +48,8 @@ Validation completed on the healthy clone with:
 PR and CI closeout:
 
 - PR: `#59` (`codex/sprint-60-post-polish-lane-reset`)
-- latest PR CI run: `28661964879`
-  - `Frontend` failed before runner startup in 3 seconds
-  - `Rust` failed before runner startup in 2 seconds
-  - `Tauri Smoke` was skipped
+- latest PR CI runs on this branch failed before runner startup for `Frontend` and `Rust`
+- `Tauri Smoke` was skipped
 - GitHub annotation on both failed checks: `The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings`
 - closeout interpretation: local validation is the authoritative Sprint 60 proof surface; the PR CI failure is the same external-state billing blocker already seen on earlier continuation sprints, not a repo regression
 
