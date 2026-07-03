@@ -311,3 +311,10 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - A maintainer handoff pack should route to the existing source-of-truth docs, not duplicate them. Its value is explicit entrypoints, sequencing, and scope boundaries for a fresh maintainer.
 - Issue triage guidance is more durable when it is symptom-first: start from the narrowest repo-owned command or fixture, collect the minimum reproducible evidence, and stop once the problem is routed.
 - Once the active sprint changes, update the README and roadmap status markers in the same branch as the new handoff docs. Stale "active sprint" copy makes the repo look contradictory even when the underlying work is coherent.
+
+## Sprint 44 Safe Support Bundle and Diagnostics
+
+- Support-bundle settings must be whitelist-based, not blacklist-based. `app_lock.pin_hash` already lives inside the generic `app_settings` table, so "just serialize settings" leaks exactly the kind of local secret this artifact is supposed to avoid.
+- Repo-owned support evidence is more useful as relative pointers plus compact facts, sizes, and checksums than as copied artifact payloads. That keeps the bundle small, deterministic, and safe to attach to a public issue.
+- Missing or unparseable repo evidence should become explicit warning diagnostics in the bundle. Silent omission makes support artifacts look clean when they are actually incomplete.
+- Keep the support bundle separate from backup and `.900proj` semantics. It is a diagnostic export, not a portable data transfer artifact, and it should remain backend-owned and non-importable.

@@ -4,7 +4,7 @@ The v1.1 product scope is already broad. Additional scope should now tighten rev
 
 For execution order, sprint gates, and maintainer handoff rules, see [Post-v1.1 execution plan](post-v1.1-execution-plan.md). For execution-ready deliverables by sprint, see the [Post-v1.1 implementation map](post-v1.1-implementation-map.md).
 
-Current status: Sprint 42 is complete and Sprint 43 is the active post-v1.1 polish slice.
+Current status: Sprint 43 is complete and Sprint 44 is the active post-v1.1 polish slice.
 
 ## Guardrails
 

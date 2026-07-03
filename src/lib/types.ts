@@ -516,6 +516,10 @@ export interface WorkspaceBackupRequest {
   output_path: string;
 }
 
+export interface ExportSupportBundleRequest {
+  output_path: string;
+}
+
 export interface ExportProjectBundleRequest {
   project_id: string;
   output_path: string;

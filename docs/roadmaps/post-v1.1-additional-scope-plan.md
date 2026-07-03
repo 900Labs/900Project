@@ -2,6 +2,12 @@
 
 This plan turns the remaining extension lane after Sprint 43 into an execution-ready continuation track for community maintainers. The roadmap already names the scopes. This file focuses on dependencies, boundaries, and what each slice must leave behind so the work remains operable in public.
 
+## Current Continuation Status
+
+- Sprint 43 is complete.
+- Sprint 44 is the active continuation slice.
+- Remaining continuation lane after Sprint 44 starts: Sprint 44 through Sprint 48.
+
 ## Entry Assumptions
 
 - Sprint 40 transfer fixtures remain the public reproduction baseline.

@@ -11,23 +11,30 @@ This plan turns the remaining post-v1.1 polish lane into a maintainer-operable s
 ## Current Lane
 
 - Completed baseline: Sprint 36 through Sprint 42 retired the first notarized-release, release-recovery, attachment-preview diagnostics, import-review accessibility gaps, public transfer-fixture groundwork, release-evidence-ledger groundwork, and scale/performance evidence groundwork.
-- Current entry point: Sprint 43 is the active open-source-maintainer-handoff slice.
-- Remaining lane after Sprint 43 starts: Sprint 43 through Sprint 48.
+- Sprint 43 then consolidated those architecture, validation, release, rollback, and issue-triage entrypoints into the maintainer handoff pack.
+- Current entry point: Sprint 44 is the active safe-support-bundle-and-diagnostics slice.
+- Remaining lane after Sprint 44 starts: Sprint 44 through Sprint 48.
 
 ## Immediate Sprint Plan
 
-- Sprint 42 turned scale and performance claims into explicit evidence with:
-  - repo-owned fixture refresh and gate-run commands
-  - a machine-readable performance report under `artifacts/performance-gates/report.json`
-  - documented thresholds and exception handling for contributor reruns
-- Sprint 43 should now consolidate that evidence path with the broader maintainer docs surface:
-  - link architecture, validation, release, rollback, fixture, and performance entrypoints from one public handoff pack
-  - add issue-triage guidance that tells a fresh maintainer where to start and what evidence to collect before escalating
 - Sprint 41 remains the release and recovery evidence input with:
   - a repo-owned `release-evidence-ledger.json` written from the verified publish directory
   - a rollback drill doc that points at the exact staged and published artifacts maintainers should inspect
   - explicit mapping between staged manifests, flattened publish assets, and upload steps
-- Deferred from Sprint 41 on purpose:
+- Sprint 42 turned scale and performance claims into explicit evidence with:
+  - repo-owned fixture refresh and gate-run commands
+  - a machine-readable performance report under `artifacts/performance-gates/report.json`
+  - documented thresholds and exception handling for contributor reruns
+- Sprint 43 consolidated that evidence path with the broader maintainer docs surface:
+  - one public handoff pack that routes to architecture, validation, release, rollback, fixture, and performance entrypoints
+  - symptom-first issue-triage guidance for fresh maintainers
+- Sprint 44 should now ship the first public-safe support artifact on top of that baseline:
+  - a backend-owned JSON support bundle with deterministic app/workspace summaries
+  - repo-evidence pointers into the release ledger, transfer fixtures, and performance report
+  - explicit redaction and diagnostics rules that stay safe for public issue filing
+- Deferred from Sprint 44 on purpose:
+  - workspace repair automation
+  - generic archive or filesystem browsing powers
   - new signing models
   - new release distribution channels
   - opaque external release notes or operator logs that are not reproducible from repo-owned artifacts

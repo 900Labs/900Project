@@ -81,3 +81,12 @@ The application follows a three-layer desktop architecture:
 - Sprint 33: import selection audit summary that adds stable strategy chips and per-conflict selected-action badges, still derived from the same explicit retry payload builder and selection map.
 - Sprint 34: import review focus filters that let maintainers narrow the reviewed queue by entity type and attachment-specific capabilities, still derived entirely from the current conflict payload and local selection state.
 - Sprint 35: import review handoff export that packages the explicit reviewed selections, stable strategy summary, and reviewed conflict fingerprint metadata into a maintainer-facing summary plus backend-written JSON artifact.
+- Sprint 36: maintainer-verified notarized macOS release proof on top of the existing release verification and draft-publication workflow.
+- Sprint 37: release rehearsal and recovery hardening that keeps staged artifact correction, updater publication, and draft-release recovery inside repo-owned scripts and docs.
+- Sprint 38: deeper but still bounded attachment preview diagnostics for supported text-like formats and clearer unsupported-preview reasons.
+- Sprint 39: keyboard-first import-review accessibility semantics, queue-status announcements, and deterministic focus fallback without adding backend review state.
+- Sprint 40: a public transfer-fixture library with repo-owned generation and smoke entrypoints for import, attachment, and repair reproduction.
+- Sprint 41: a release evidence ledger plus rollback drill that turn publish and recovery claims into repo-owned artifacts.
+- Sprint 42: scale and performance gates with generated fixtures and a machine-readable report for large workspace, import-conflict, preview, and export paths.
+- Sprint 43: an open-source maintainer handoff pack that routes fresh contributors to architecture, validation, release, rollback, and issue-triage entrypoints.
+- Sprint 44: a backend-owned safe support-bundle export with deterministic summaries, repo-evidence pointers, and warning diagnostics that remain public-issue-safe by default.

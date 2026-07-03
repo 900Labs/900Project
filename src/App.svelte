@@ -32,6 +32,7 @@
     exportProjectBundle,
     exportProjectPdf,
     exportProjectReportCsv,
+    exportSupportBundle,
     getAppLockStatus,
     importProjectBundle,
     lockAppLock,
@@ -97,6 +98,7 @@
     IMPORT_REVIEW_HANDOFF_DIALOG_FILTERS,
     PDF_DIALOG_FILTERS,
     REPORT_CSV_DIALOG_FILTERS,
+    SUPPORT_BUNDLE_DIALOG_FILTERS,
     WORKSPACE_DIALOG_FILTERS,
     pickOpenPath,
     pickSavePath,
@@ -322,6 +324,7 @@
   let pdfOutputPath = "";
   let reportCsvOutputPath = "";
   let backupOutputPath = "";
+  let supportBundleOutputPath = "";
   let bundleOutputPath = "";
   let bundleInputPath = "";
   let importReviewHandoffOutputPath = "";
@@ -371,6 +374,7 @@
   let suggestedPdfOutputPath = "";
   let suggestedReportCsvOutputPath = "";
   let suggestedBackupOutputPath = "";
+  let suggestedSupportBundleOutputPath = "";
   let suggestedBundleOutputPath = "";
   let suggestedImportReviewHandoffOutputPath = "";
 
@@ -703,12 +707,21 @@
   }
   $: if (status?.workspace_path) {
     const nextBackupOutputPath = buildBackupOutputPath(status.workspace_path);
+    const nextSupportBundleOutputPath = buildSupportBundleOutputPath(
+      status.workspace_path,
+    );
     backupOutputPath = applySuggestedPath(
       backupOutputPath,
       suggestedBackupOutputPath,
       nextBackupOutputPath,
     );
+    supportBundleOutputPath = applySuggestedPath(
+      supportBundleOutputPath,
+      suggestedSupportBundleOutputPath,
+      nextSupportBundleOutputPath,
+    );
     suggestedBackupOutputPath = nextBackupOutputPath;
+    suggestedSupportBundleOutputPath = nextSupportBundleOutputPath;
   }
   $: if (status?.workspace_path && lastImportResult) {
     const nextImportReviewHandoffOutputPath =
@@ -1906,6 +1919,19 @@
     });
   }
 
+  async function handleExportSupportBundle() {
+    if (!supportBundleOutputPath.trim()) {
+      error = "Support bundle output path is required.";
+      return;
+    }
+
+    await run(async () => {
+      await exportSupportBundle({
+        output_path: supportBundleOutputPath.trim(),
+      });
+    });
+  }
+
   async function handleBrowseBackupOutputPath() {
     await browse(async () => {
       const path = await pickSavePath({
@@ -1916,6 +1942,21 @@
 
       if (path) {
         backupOutputPath = path;
+      }
+    });
+  }
+
+  async function handleBrowseSupportBundleOutputPath() {
+    await browse(async () => {
+      const path = await pickSavePath({
+        title: t("dialog.supportBundleSave"),
+        defaultPath:
+          supportBundleOutputPath || suggestedSupportBundleOutputPath || undefined,
+        filters: SUPPORT_BUNDLE_DIALOG_FILTERS,
+      });
+
+      if (path) {
+        supportBundleOutputPath = path;
       }
     });
   }
@@ -2616,6 +2657,10 @@
 
   function buildBackupOutputPath(workspacePath: string) {
     return `${workspacePath}.backup.sqlite`;
+  }
+
+  function buildSupportBundleOutputPath(workspacePath: string) {
+    return `${workspacePath}.support-bundle.json`;
   }
 
   function buildBundleOutputPath(workspacePath: string, projectName: string) {
@@ -4773,6 +4818,28 @@
             {t("transfer.backupButton")}
           </button>
           <label>
+            {t("transfer.supportBundlePath")}
+            <div class="path-picker">
+              <input
+                bind:value={supportBundleOutputPath}
+                placeholder="/path/to/workspace.support-bundle.json"
+              />
+              <button
+                class="secondary-button"
+                disabled={loading || !status?.is_open}
+                on:click={handleBrowseSupportBundleOutputPath}
+              >
+                {t("common.browse")}
+              </button>
+            </div>
+          </label>
+          <button
+            disabled={loading || !status?.is_open}
+            on:click={handleExportSupportBundle}
+          >
+            {t("transfer.supportBundleButton")}
+          </button>
+          <label>
             {t("transfer.bundleExportPath")}
             <div class="path-picker">
               <input
@@ -4816,6 +4883,7 @@
           >
             {t("transfer.bundleImportButton")}
           </button>
+          <p class="panel-note">{t("transfer.supportBundleNote")}</p>
           <p class="panel-note">{t("transfer.note")}</p>
           <p class="panel-note">{t("attachments.bundleNote")}</p>
         </article>

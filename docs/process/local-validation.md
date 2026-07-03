@@ -137,6 +137,22 @@ pnpm run release:ledger -- \
 
 In normal release recovery flows, `pnpm run release:publish:assets ...` rewrites the same `release-publish/release-evidence-ledger.json` automatically after verification.
 
+## Support Bundle Validation
+
+Sprint 44 adds a Rust-owned support-bundle contract with focused local coverage:
+
+```bash
+CARGO_TARGET_DIR=/tmp/900project-sprint44-cargo cargo test --manifest-path src-tauri/Cargo.toml support_bundle -- --nocapture
+```
+
+That target currently covers:
+
+- deterministic JSON output from the same input state
+- settings redaction, including the `app_lock.pin_hash` case that lives inside `app_settings`
+- missing and unparseable repo-evidence diagnostics
+
+The current bundle button and save-path wiring ride on the normal shell validation path (`svelte-check`, `vite build`, and baseline app smoke). Sprint 44 does not yet add a dedicated frontend test for that button flow.
+
 ## Rust Validation Notes
 
 - Rust validation can block on stale Cargo build-directory locks in this environment.
@@ -191,7 +207,7 @@ find node_modules -flags +dataless -print0 | xargs -0 brctl download
 Before merging a sprint branch:
 
 1. Run the baseline verification script.
-2. Run any sprint-specific checks introduced by the sprint, such as `pnpm run fixtures:transfer:smoke` for Sprint 40, `pnpm run release:ledger ...` for Sprint 41 release drill work, or `npm run performance:gates:refresh` plus `npm run performance:gates:run` for Sprint 42.
+2. Run any sprint-specific checks introduced by the sprint, such as `pnpm run fixtures:transfer:smoke` for Sprint 40, `pnpm run release:ledger ...` for Sprint 41 release drill work, `npm run performance:gates:refresh` plus `npm run performance:gates:run` for Sprint 42, or `CARGO_TARGET_DIR=/tmp/900project-sprint44-cargo cargo test --manifest-path src-tauri/Cargo.toml support_bundle -- --nocapture` for Sprint 44.
 3. Update the relevant docs.
 4. Add new learnings to `LEARNINGS.md`.
 5. Record any validation exceptions explicitly in the sprint notes.
