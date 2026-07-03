@@ -26,6 +26,10 @@ export const IMPORT_REVIEW_HANDOFF_DIALOG_FILTERS: DialogFilter[] = [
   { name: "Import review handoff", extensions: ["json"] }
 ];
 
+export const SUPPORT_BUNDLE_DIALOG_FILTERS: DialogFilter[] = [
+  { name: "Support bundle", extensions: ["json"] }
+];
+
 export async function pickOpenPath(options: OpenDialogOptions = {}): Promise<string | null> {
   const selection = await open({ multiple: false, ...options });
   if (Array.isArray(selection)) {

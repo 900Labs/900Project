@@ -46,6 +46,16 @@ Sprint 7 adds the first hardening layer on top of the offline planning core.
   - the ledger points at the release process, rollback drill, staged manifests, published assets, and supporting transfer-fixture evidence instead of relying on maintainer memory
   - release recovery documentation now treats the ledger as a first-class artifact alongside `release-index.json` and optional `latest.json`
 
+## Sprint 44 Supportability Boundary
+
+- Support-bundle export is backend-owned and writes one reviewed JSON artifact to the chosen output path.
+- The bundle is intentionally diagnostic, not portable state:
+  - it includes app version, updater state, workspace summary counts, lock-state summary, and repo-evidence pointers
+  - it excludes workspace rows, attachment content, passphrases, PIN hashes, and generic environment secrets
+- Settings export is whitelist-based. `locale` is currently the only included setting key; all other keys are surfaced only as `redacted_keys`.
+- Repo evidence is summarized as relative-path pointers, size/checksum metadata, and compact facts rather than by copying the full release, fixture, or performance artifacts into the support bundle.
+- Missing or unparseable repo evidence becomes explicit warning diagnostics in the bundle instead of a silent omission or raw file dump.
+
 ## Follow-on Notes
 
 - The updater client now depends on build-time public-key and endpoint configuration. Local dev builds or release variants that intentionally omit that config must keep surfacing a reviewed disabled state rather than pretending the updater is available.

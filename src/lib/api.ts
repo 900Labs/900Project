@@ -20,6 +20,7 @@ import type {
   ExportArtifact,
   ExportProjectPdfRequest,
   ExportProjectReportCsvRequest,
+  ExportSupportBundleRequest,
   ImportProjectBundleRequest,
   ImportProjectBundleResult,
   LabelCreateRequest,
@@ -79,6 +80,12 @@ export async function backupWorkspace(
   request: WorkspaceBackupRequest,
 ): Promise<ExportArtifact> {
   return invoke("workspace_backup", { request });
+}
+
+export async function exportSupportBundle(
+  request: ExportSupportBundleRequest,
+): Promise<ExportArtifact> {
+  return invoke("export_support_bundle", { request });
 }
 
 export async function listProjects(): Promise<ProjectSummary[]> {

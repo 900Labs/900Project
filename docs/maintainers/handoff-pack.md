@@ -21,6 +21,7 @@ Use these docs as the system map instead of trying to infer ownership from file 
 | Import/export, merge, fixtures, and attachment-review history | [Backup, export, import, and merge](../architecture/backup-export-import-and-merge.md) | Covers the import-review lane, transfer semantics, public fixture strategy, and maintainer-facing handoff/export surfaces. |
 | Attachment preview and localized shell behavior | [Attachments and globalization](../architecture/attachments-and-globalization.md) | Useful when a report involves preview behavior, fallback reasons, locale regressions, or attachment-open/reveal flows. |
 | Release and hardening architecture | [MVP hardening and release](../architecture/mvp-hardening-and-release.md) | Connects the release workflow, updater/notarization constraints, evidence ledger, and maintainer-side release discipline. |
+| Public-safe diagnostics and support artifacts | [Support bundles](../process/support-bundles.md) | Defines what the Sprint 44 support bundle includes, what it excludes, and how repo-evidence pointers and warning diagnostics should be interpreted. |
 | Scale evidence and backend-owned performance scope | [Performance gates](../process/performance-gates.md) | Defines the current scale harness, artifact outputs, and what the performance claims do and do not prove. |
 
 ## Validation Entrypoints
@@ -33,8 +34,9 @@ Start with the narrowest command that can answer the question.
 | "Did import/export or attachment-review behavior regress?" | `pnpm run fixtures:transfer:smoke` | Inspect [Transfer fixtures](../process/transfer-fixtures.md) and `artifacts/transfer-fixtures/catalog.json`. |
 | "Did a scale-sensitive backend path regress?" | `npm run performance:gates:run` | Inspect [Performance gates](../process/performance-gates.md) and `artifacts/performance-gates/report.json`. |
 | "Did release artifact structure or updater manifests drift?" | `npm run release:verify:publish -- ...` | Use [Release process](../process/release.md) and `release-publish/release-evidence-ledger.json`. |
+| "Do I need a public-safe issue artifact or support snapshot?" | [Support bundles](../process/support-bundles.md) | Export a support bundle from the app and capture the resulting JSON plus any referenced repo-evidence files. |
 | "Do I need the full release or rollback operator path?" | [Release process](../process/release.md) | Use [Release rollback drill](../process/release-rollback-drill.md) for recovery or rehearsal. |
-| "What sprint context explains this behavior?" | `docs/sprints/` | Start with [Sprint 42](../sprints/sprint-42-scale-performance-gates.md), [Sprint 41](../sprints/sprint-41-release-evidence-ledger-and-rollback-drill.md), [Sprint 40](../sprints/sprint-40-import-and-transfer-fixture-library.md), and [Sprint 35](../sprints/sprint-35-import-review-handoff-export.md). |
+| "What sprint context explains this behavior?" | `docs/sprints/` | Start with [Sprint 44](../sprints/sprint-44-safe-support-bundle-and-diagnostics.md), [Sprint 43](../sprints/sprint-43-open-source-maintainer-handoff-pack.md), [Sprint 42](../sprints/sprint-42-scale-performance-gates.md), and [Sprint 41](../sprints/sprint-41-release-evidence-ledger-and-rollback-drill.md). |
 
 ## Release Decision Tree
 
@@ -53,12 +55,14 @@ Use this when deciding whether to stay in normal validation, enter release rehea
 - Current continuation lane: [Post-v1.1 execution plan](../roadmaps/post-v1.1-execution-plan.md)
 - Sprint-by-sprint deliverables: [Post-v1.1 implementation map](../roadmaps/post-v1.1-implementation-map.md)
 - Next-scope boundary after this pack: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
+- Active continuation sprint note: [Sprint 44](../sprints/sprint-44-safe-support-bundle-and-diagnostics.md)
 - This sprint's handoff note: [Sprint 43](../sprints/sprint-43-open-source-maintainer-handoff-pack.md)
 
 ## Operating Rules
 
 - Prefer repo-owned scripts, fixtures, and generated evidence over maintainer memory.
 - Keep diagnostics public-release-safe. Do not copy workspace data, attachments, secrets, or local absolute paths into issues by default.
+- Prefer the support bundle over ad hoc screenshots or copied logs when a public-safe issue artifact is sufficient.
 - Treat Codex-desktop, dataless-placeholder, or one-machine `node_modules` recovery notes in [Local validation](../process/local-validation.md) as environment-specific troubleshooting, not as the default maintainer contract.
 - When the environment itself is suspect, record the exact command, runner path, and symptom instead of claiming the repo is broken from a stalled local session alone.
 - When a problem crosses validation, release, or fixture boundaries, collect the smallest reproducible evidence set first and then use [Issue triage guide](issue-triage.md).

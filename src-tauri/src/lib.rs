@@ -32,6 +32,7 @@ pub fn run() {
             commands::workspace_open,
             commands::workspace_overview,
             commands::workspace_backup,
+            commands::export_support_bundle,
             commands::updater_status,
             commands::updater_check,
             commands::updater_install,

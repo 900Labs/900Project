@@ -1,5 +1,10 @@
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
+use serde_json::Value;
+use sha2::{Digest, Sha256};
 use tauri::State;
 
 use crate::{
@@ -14,13 +19,16 @@ use crate::{
         AttachmentUpdateRequest, AvailableUpdateSummary, BudgetAllocationCreateRequest,
         BudgetAllocationSummary, BudgetCategoryCreateRequest, BudgetCategorySummary,
         ExportArtifact, ExportImportReviewHandoffRequest, ExportProjectBundleRequest,
-        ExportProjectPdfRequest, ExportProjectReportCsvRequest, ImportProjectBundleRequest,
-        ImportProjectBundleResult, LabelCreateRequest, LabelSummary, MilestoneCreateRequest,
-        MilestoneSummary, ProjectBudgetSnapshot, ProjectCreateRequest, ProjectDashboard,
-        ProjectReportSnapshot, ProjectSummary, ProjectTemplateSummary, ProjectUpdateRequest,
-        RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary, TaskCreateRequest,
-        TaskDependencyCreateRequest, TaskDependencySummary, TaskSearchRequest, TaskSummary,
-        TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberSummary,
+        ExportProjectPdfRequest, ExportProjectReportCsvRequest, ExportSupportBundleRequest,
+        ImportProjectBundleRequest, ImportProjectBundleResult, LabelCreateRequest, LabelSummary,
+        MilestoneCreateRequest, MilestoneSummary, ProjectBudgetSnapshot, ProjectCreateRequest,
+        ProjectDashboard, ProjectReportSnapshot, ProjectSummary, ProjectTemplateSummary,
+        ProjectUpdateRequest, RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary,
+        SupportBundleAppSummary, SupportBundleArtifact, SupportBundleDiagnosticEntry,
+        SupportBundleEvidencePointer, SupportBundleFact, SupportBundleRepoEvidenceSummary,
+        SupportBundleSettingsSummary, SupportBundleUpdaterSummary, SupportBundleWorkspaceSummary,
+        TaskCreateRequest, TaskDependencyCreateRequest, TaskDependencySummary, TaskSearchRequest,
+        TaskSummary, TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberSummary,
         TimeEntrySummary, TimerStartRequest, TimerStateSummary, TimerStopRequest,
         UpdaterStatusSummary, WorkspaceBackupRequest, WorkspaceCreateRequest, WorkspaceOpenRequest,
         WorkspaceStatus,
@@ -106,6 +114,29 @@ pub fn workspace_backup(
     state
         .with_workspace(|db| db.workspace_backup(request))
         .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn export_support_bundle(
+    state: State<'_, AppState>,
+    request: ExportSupportBundleRequest,
+) -> Result<ExportArtifact, ErrorPayload> {
+    let app_lock_status = state.app_lock_status().map_err(ErrorPayload::from)?;
+    let updater_status = state.updater_status();
+    let bundle = state
+        .with_workspace(|db| {
+            build_support_bundle(SupportBundleSource {
+                workspace_encrypted: db.encrypted(),
+                overview: db.overview()?,
+                app_settings: db.list_app_settings()?,
+                app_lock_status: app_lock_status.clone(),
+                updater_status: updater_status.clone(),
+                repo_root: default_repo_root(),
+            })
+        })
+        .map_err(ErrorPayload::from)?;
+
+    write_support_bundle(request, &bundle).map_err(ErrorPayload::from)
 }
 
 #[tauri::command]
@@ -816,6 +847,22 @@ pub fn import_project_bundle(
     Ok(result)
 }
 
+#[derive(Clone)]
+struct SupportBundleSource<'a> {
+    workspace_encrypted: bool,
+    overview: AppOverview,
+    app_settings: Vec<AppSettingEntry>,
+    app_lock_status: AppLockStatus,
+    updater_status: UpdaterStatusSummary,
+    repo_root: &'a Path,
+}
+
+fn default_repo_root() -> &'static Path {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+}
+
 fn normalize_workspace_path(path: &str) -> Result<PathBuf, ErrorPayload> {
     if path.trim().is_empty() {
         return Err(ErrorPayload::from(AppError::InvalidInput(
@@ -824,6 +871,328 @@ fn normalize_workspace_path(path: &str) -> Result<PathBuf, ErrorPayload> {
     }
 
     Ok(PathBuf::from(path))
+}
+
+fn build_support_bundle(
+    source: SupportBundleSource<'_>,
+) -> Result<SupportBundleArtifact, AppError> {
+    let repo_evidence = summarize_repo_evidence(source.repo_root);
+    let diagnostics = summarize_support_diagnostics(&repo_evidence);
+    Ok(SupportBundleArtifact {
+        format_version: 1,
+        app: SupportBundleAppSummary {
+            version: env!("CARGO_PKG_VERSION").into(),
+            platform: std::env::consts::OS.into(),
+            arch: std::env::consts::ARCH.into(),
+            updater: SupportBundleUpdaterSummary {
+                current_version: source.updater_status.current_version,
+                platform: source.updater_status.platform,
+                enabled: source.updater_status.enabled,
+                disabled_reason: source.updater_status.disabled_reason.map(|reason| {
+                    serde_json::to_string(&reason)
+                        .unwrap_or_default()
+                        .trim_matches('"')
+                        .to_string()
+                }),
+            },
+        },
+        workspace: SupportBundleWorkspaceSummary {
+            encrypted: source.workspace_encrypted,
+            lock_enabled: source.app_lock_status.enabled,
+            lock_session_locked: source.app_lock_status.locked,
+            total_projects: source.overview.total_projects,
+            active_projects: source.overview.active_projects,
+            total_tasks: source.overview.total_tasks,
+            overdue_tasks: source.overview.overdue_tasks,
+        },
+        settings: summarize_support_settings(source.app_settings),
+        repo_evidence,
+        diagnostics,
+        redactions: vec![
+            "absolute_workspace_paths".into(),
+            "workspace_rows".into(),
+            "attachment_blobs".into(),
+            "attachment_content".into(),
+            "passphrases".into(),
+            "pin_hashes".into(),
+            "generic_environment_secrets".into(),
+        ],
+    })
+}
+
+fn summarize_support_settings(settings: Vec<AppSettingEntry>) -> SupportBundleSettingsSummary {
+    let total_settings = settings.len();
+    let mut included_settings = settings
+        .iter()
+        .filter(|setting| setting.key == "locale")
+        .cloned()
+        .collect::<Vec<_>>();
+    included_settings.sort_by(|left, right| left.key.cmp(&right.key));
+
+    let mut redacted_keys = settings
+        .into_iter()
+        .filter(|setting| setting.key != "locale")
+        .map(|setting| setting.key)
+        .collect::<Vec<_>>();
+    redacted_keys.sort();
+    redacted_keys.dedup();
+
+    SupportBundleSettingsSummary {
+        total_settings,
+        included_settings,
+        redacted_keys,
+    }
+}
+
+fn summarize_repo_evidence(repo_root: &Path) -> SupportBundleRepoEvidenceSummary {
+    SupportBundleRepoEvidenceSummary {
+        release_evidence_ledger: summarize_evidence_file(
+            repo_root,
+            "release-publish/release-evidence-ledger.json",
+            summarize_release_evidence_ledger,
+        ),
+        transfer_fixture_catalog: summarize_evidence_file(
+            repo_root,
+            "artifacts/transfer-fixtures/catalog.json",
+            summarize_transfer_fixture_catalog,
+        ),
+        performance_report: summarize_evidence_file(
+            repo_root,
+            "artifacts/performance-gates/report.json",
+            summarize_performance_report,
+        ),
+    }
+}
+
+fn summarize_support_diagnostics(
+    repo_evidence: &SupportBundleRepoEvidenceSummary,
+) -> Vec<SupportBundleDiagnosticEntry> {
+    let mut diagnostics = Vec::new();
+    collect_evidence_diagnostics(
+        &mut diagnostics,
+        "release_evidence_ledger",
+        &repo_evidence.release_evidence_ledger,
+    );
+    collect_evidence_diagnostics(
+        &mut diagnostics,
+        "transfer_fixture_catalog",
+        &repo_evidence.transfer_fixture_catalog,
+    );
+    collect_evidence_diagnostics(
+        &mut diagnostics,
+        "performance_report",
+        &repo_evidence.performance_report,
+    );
+    diagnostics
+}
+
+fn collect_evidence_diagnostics(
+    diagnostics: &mut Vec<SupportBundleDiagnosticEntry>,
+    source: &str,
+    pointer: &SupportBundleEvidencePointer,
+) {
+    if !pointer.available {
+        diagnostics.push(SupportBundleDiagnosticEntry {
+            source: source.into(),
+            level: "warning".into(),
+            code: "missing".into(),
+            message: format!(
+                "Repo-owned support evidence is not available at {}.",
+                pointer.workspace_relative_path
+            ),
+        });
+        return;
+    }
+
+    if pointer
+        .facts
+        .iter()
+        .any(|fact| fact.key == "status" && fact.value == "unparseable")
+    {
+        diagnostics.push(SupportBundleDiagnosticEntry {
+            source: source.into(),
+            level: "warning".into(),
+            code: "unparseable".into(),
+            message: format!(
+                "Repo-owned support evidence exists at {} but could not be parsed as JSON.",
+                pointer.workspace_relative_path
+            ),
+        });
+    }
+}
+
+fn summarize_evidence_file(
+    repo_root: &Path,
+    workspace_relative_path: &str,
+    summarize: fn(&Value) -> Vec<SupportBundleFact>,
+) -> SupportBundleEvidencePointer {
+    let absolute_path = repo_root.join(workspace_relative_path);
+    if !absolute_path.exists() {
+        return SupportBundleEvidencePointer {
+            available: false,
+            workspace_relative_path: workspace_relative_path.into(),
+            size_bytes: None,
+            sha256: None,
+            facts: vec![fact("status", "missing")],
+        };
+    }
+
+    let size_bytes = fs::metadata(&absolute_path)
+        .ok()
+        .map(|metadata| metadata.len());
+    let sha256 = fs::read(&absolute_path).ok().map(|bytes| {
+        let mut hasher = Sha256::new();
+        hasher.update(bytes);
+        format!("{:x}", hasher.finalize())
+    });
+
+    let facts = match fs::read_to_string(&absolute_path)
+        .ok()
+        .and_then(|payload| serde_json::from_str::<Value>(&payload).ok())
+    {
+        Some(value) => summarize(&value),
+        None => vec![
+            fact("status", "unparseable"),
+            fact("note", "file exists but could not be parsed as JSON"),
+        ],
+    };
+
+    SupportBundleEvidencePointer {
+        available: true,
+        workspace_relative_path: workspace_relative_path.into(),
+        size_bytes,
+        sha256,
+        facts,
+    }
+}
+
+fn summarize_release_evidence_ledger(value: &Value) -> Vec<SupportBundleFact> {
+    let mut facts = Vec::new();
+    push_json_fact(&mut facts, "release_tag", value.pointer("/release_tag"));
+    push_json_fact(
+        &mut facts,
+        "variant_count",
+        value.pointer("/verification_summary/variantCount"),
+    );
+    push_json_fact(
+        &mut facts,
+        "artifact_count",
+        value.pointer("/verification_summary/artifactCount"),
+    );
+    if let Some(entries) = value
+        .pointer("/rollback_scenarios")
+        .and_then(Value::as_array)
+    {
+        facts.push(fact("rollback_scenario_count", &entries.len().to_string()));
+    }
+    push_json_fact(
+        &mut facts,
+        "transfer_fixture_evidence",
+        value.pointer("/transfer_fixture_evidence/available"),
+    );
+    if facts.is_empty() {
+        facts.push(fact("status", "present"));
+    }
+    facts
+}
+
+fn summarize_transfer_fixture_catalog(value: &Value) -> Vec<SupportBundleFact> {
+    let mut facts = Vec::new();
+    push_json_fact(&mut facts, "version", value.get("version"));
+    let fixture_ids = value
+        .get("fixtures")
+        .and_then(Value::as_array)
+        .or_else(|| value.get("scenarios").and_then(Value::as_array))
+        .map(|entries| {
+            let mut ids = entries
+                .iter()
+                .filter_map(|entry| entry.get("id").and_then(Value::as_str))
+                .map(str::to_string)
+                .collect::<Vec<_>>();
+            ids.sort();
+            ids
+        })
+        .unwrap_or_default();
+    facts.push(fact("fixture_count", &fixture_ids.len().to_string()));
+    if !fixture_ids.is_empty() {
+        facts.push(fact("fixture_ids", &fixture_ids.join(",")));
+    }
+    facts
+}
+
+fn summarize_performance_report(value: &Value) -> Vec<SupportBundleFact> {
+    let mut facts = Vec::new();
+    push_json_fact(&mut facts, "version", value.get("version"));
+    push_json_fact(&mut facts, "status", value.get("status"));
+    let category_ids = value
+        .get("categories")
+        .and_then(Value::as_array)
+        .map(|entries| {
+            let mut ids = entries
+                .iter()
+                .filter_map(|entry| entry.get("id").and_then(Value::as_str))
+                .map(str::to_string)
+                .collect::<Vec<_>>();
+            ids.sort();
+            ids
+        })
+        .unwrap_or_default();
+    facts.push(fact("category_count", &category_ids.len().to_string()));
+    if !category_ids.is_empty() {
+        facts.push(fact("category_ids", &category_ids.join(",")));
+    }
+    facts
+}
+
+fn push_json_fact(facts: &mut Vec<SupportBundleFact>, key: &str, value: Option<&Value>) {
+    if let Some(value) = value.and_then(json_value_to_string) {
+        facts.push(fact(key, &value));
+    }
+}
+
+fn json_value_to_string(value: &Value) -> Option<String> {
+    match value {
+        Value::Null => None,
+        Value::Bool(inner) => Some(inner.to_string()),
+        Value::Number(inner) => Some(inner.to_string()),
+        Value::String(inner) => Some(inner.clone()),
+        Value::Array(inner) => Some(inner.len().to_string()),
+        Value::Object(_) => Some("present".into()),
+    }
+}
+
+fn fact(key: &str, value: &str) -> SupportBundleFact {
+    SupportBundleFact {
+        key: key.into(),
+        value: value.into(),
+    }
+}
+
+fn write_support_bundle(
+    request: ExportSupportBundleRequest,
+    artifact: &SupportBundleArtifact,
+) -> Result<ExportArtifact, AppError> {
+    if request.output_path.trim().is_empty() {
+        return Err(AppError::InvalidInput(
+            "support bundle output path is required".into(),
+        ));
+    }
+
+    let output_path = PathBuf::from(&request.output_path);
+    if let Some(parent) = output_path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)?;
+        }
+    }
+
+    let bytes = serde_json::to_vec_pretty(artifact)
+        .map_err(|cause| AppError::State(format!("serialize support bundle: {cause}")))?;
+    fs::write(&output_path, &bytes)?;
+
+    Ok(ExportArtifact {
+        path: output_path.display().to_string(),
+        bytes_written: bytes.len(),
+    })
 }
 
 fn write_import_review_handoff(
@@ -854,13 +1223,25 @@ fn write_import_review_handoff(
 
 #[cfg(test)]
 mod tests {
-    use super::write_import_review_handoff;
-    use crate::models::{
-        ExportImportReviewHandoffRequest, ImportConflictResolutionStrategy,
-        ImportReviewHandoffArtifact, ImportReviewHandoffResolution,
-        ImportReviewHandoffStrategySummary, ImportReviewHandoffSummary,
+    use super::{
+        build_support_bundle, write_import_review_handoff, write_support_bundle,
+        SupportBundleSource,
     };
+    use crate::models::{
+        AppLockStatus, AppOverview, AppSettingEntry, ExportImportReviewHandoffRequest,
+        ExportSupportBundleRequest, ImportConflictResolutionStrategy, ImportReviewHandoffArtifact,
+        ImportReviewHandoffResolution, ImportReviewHandoffStrategySummary,
+        ImportReviewHandoffSummary, SupportBundleArtifact, UpdaterStatusSummary,
+    };
+    use std::fs;
     use tempfile::tempdir;
+
+    fn write_json(path: &std::path::Path, value: &str) {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).expect("create parent");
+        }
+        fs::write(path, value).expect("write json");
+    }
 
     #[test]
     fn import_review_handoff_export_writes_pretty_json() {
@@ -932,5 +1313,212 @@ mod tests {
         assert!(error
             .to_string()
             .contains("import review handoff output path is required"));
+    }
+
+    #[test]
+    fn support_bundle_export_is_deterministic_and_redacted() {
+        let dir = tempdir().expect("tempdir");
+        let repo_root = dir.path().join("repo");
+        let output_path = dir.path().join("bundle").join("support-bundle.json");
+
+        write_json(
+            &repo_root
+                .join("release-publish")
+                .join("release-evidence-ledger.json"),
+            r#"{
+  "release_tag": "v0.1.0",
+  "verification_summary": {
+    "variantCount": 4,
+    "artifactCount": 12
+  },
+  "rollback_scenarios": [{}, {}, {}],
+  "transfer_fixture_evidence": {
+    "available": true
+  }
+}
+"#,
+        );
+        write_json(
+            &repo_root
+                .join("artifacts")
+                .join("transfer-fixtures")
+                .join("catalog.json"),
+            r#"{
+  "version": 1,
+  "fixtures": [
+    { "id": "stale-attachment-repair" },
+    { "id": "roundtrip-basic" }
+  ]
+}
+"#,
+        );
+        write_json(
+            &repo_root
+                .join("artifacts")
+                .join("performance-gates")
+                .join("report.json"),
+            r#"{
+  "version": 1,
+  "status": "pass",
+  "categories": [
+    { "id": "workspace-scale" },
+    { "id": "export-scale" }
+  ]
+}
+"#,
+        );
+
+        let workspace_path = dir.path().join("workspace").join("private-client.sqlite");
+        let source = SupportBundleSource {
+            workspace_encrypted: true,
+            overview: AppOverview {
+                total_projects: 3,
+                active_projects: 2,
+                total_tasks: 14,
+                overdue_tasks: 1,
+            },
+            app_settings: vec![
+                AppSettingEntry {
+                    key: "locale".into(),
+                    value: "en".into(),
+                },
+                AppSettingEntry {
+                    key: "app_lock.pin_hash".into(),
+                    value: "secret-pin-hash".into(),
+                },
+            ],
+            app_lock_status: AppLockStatus {
+                enabled: true,
+                locked: false,
+            },
+            updater_status: UpdaterStatusSummary {
+                current_version: "0.1.0".into(),
+                platform: "darwin-aarch64".into(),
+                enabled: false,
+                disabled_reason: None,
+            },
+            repo_root: &repo_root,
+        };
+
+        let first = build_support_bundle(source.clone()).expect("build support bundle");
+        let second = build_support_bundle(source).expect("build support bundle again");
+        assert_eq!(first, second);
+
+        let artifact = write_support_bundle(
+            ExportSupportBundleRequest {
+                output_path: output_path.display().to_string(),
+            },
+            &first,
+        )
+        .expect("write support bundle");
+        let written = fs::read_to_string(&output_path).expect("read support bundle");
+        let parsed: SupportBundleArtifact =
+            serde_json::from_str(&written).expect("parse written support bundle");
+
+        assert_eq!(artifact.path, output_path.display().to_string());
+        assert_eq!(artifact.bytes_written, written.as_bytes().len());
+        assert!(written.contains("\n  \"format_version\": 1,"));
+        assert!(!written.contains("secret-pin-hash"));
+        assert!(!written.contains(&workspace_path.display().to_string()));
+        assert!(parsed.diagnostics.is_empty());
+        assert_eq!(
+            parsed.settings.redacted_keys,
+            vec!["app_lock.pin_hash".to_string()]
+        );
+        assert_eq!(
+            parsed
+                .repo_evidence
+                .transfer_fixture_catalog
+                .facts
+                .iter()
+                .find(|fact| fact.key == "fixture_ids")
+                .map(|fact| fact.value.as_str()),
+            Some("roundtrip-basic,stale-attachment-repair")
+        );
+    }
+
+    #[test]
+    fn support_bundle_export_requires_an_output_path() {
+        let dir = tempdir().expect("tempdir");
+        let error = write_support_bundle(
+            ExportSupportBundleRequest {
+                output_path: "   ".into(),
+            },
+            &build_support_bundle(SupportBundleSource {
+                workspace_encrypted: false,
+                overview: AppOverview {
+                    total_projects: 0,
+                    active_projects: 0,
+                    total_tasks: 0,
+                    overdue_tasks: 0,
+                },
+                app_settings: Vec::new(),
+                app_lock_status: AppLockStatus {
+                    enabled: false,
+                    locked: false,
+                },
+                updater_status: UpdaterStatusSummary {
+                    current_version: "0.1.0".into(),
+                    platform: "linux-x86_64".into(),
+                    enabled: false,
+                    disabled_reason: None,
+                },
+                repo_root: dir.path(),
+            })
+            .expect("build"),
+        )
+        .expect_err("missing path");
+
+        assert!(error
+            .to_string()
+            .contains("support bundle output path is required"));
+    }
+
+    #[test]
+    fn support_bundle_reports_missing_and_unparseable_repo_evidence() {
+        let dir = tempdir().expect("tempdir");
+        let repo_root = dir.path().join("repo");
+        write_json(
+            &repo_root
+                .join("release-publish")
+                .join("release-evidence-ledger.json"),
+            "not-json\n",
+        );
+
+        let bundle = build_support_bundle(SupportBundleSource {
+            workspace_encrypted: false,
+            overview: AppOverview {
+                total_projects: 1,
+                active_projects: 1,
+                total_tasks: 2,
+                overdue_tasks: 0,
+            },
+            app_settings: Vec::new(),
+            app_lock_status: AppLockStatus {
+                enabled: false,
+                locked: false,
+            },
+            updater_status: UpdaterStatusSummary {
+                current_version: "0.1.0".into(),
+                platform: "linux-x86_64".into(),
+                enabled: false,
+                disabled_reason: None,
+            },
+            repo_root: &repo_root,
+        })
+        .expect("build");
+
+        assert!(bundle
+            .diagnostics
+            .iter()
+            .any(|entry| entry.source == "release_evidence_ledger" && entry.code == "unparseable"));
+        assert!(bundle
+            .diagnostics
+            .iter()
+            .any(|entry| entry.source == "transfer_fixture_catalog" && entry.code == "missing"));
+        assert!(bundle
+            .diagnostics
+            .iter()
+            .any(|entry| entry.source == "performance_report" && entry.code == "missing"));
     }
 }

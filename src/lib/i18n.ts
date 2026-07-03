@@ -96,10 +96,13 @@ type MessageKey =
   | "transfer.title"
   | "transfer.backupPath"
   | "transfer.backupButton"
+  | "transfer.supportBundlePath"
+  | "transfer.supportBundleButton"
   | "transfer.bundleExportPath"
   | "transfer.bundleExportButton"
   | "transfer.bundleImportPath"
   | "transfer.bundleImportButton"
+  | "transfer.supportBundleNote"
   | "transfer.note"
   | "transfer.importReportTitle"
   | "transfer.project"
@@ -182,6 +185,7 @@ type MessageKey =
   | "dialog.pdfSave"
   | "dialog.reportCsvSave"
   | "dialog.backupSave"
+  | "dialog.supportBundleSave"
   | "dialog.bundleExport"
   | "dialog.bundleImport"
   | "dialog.importReviewHandoffSave"
@@ -307,10 +311,14 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.title": "Backup and transfer",
     "transfer.backupPath": "Workspace backup path",
     "transfer.backupButton": "Backup workspace",
+    "transfer.supportBundlePath": "Support bundle path",
+    "transfer.supportBundleButton": "Export support bundle",
     "transfer.bundleExportPath": "`.900proj` export path",
     "transfer.bundleExportButton": "Export project bundle",
     "transfer.bundleImportPath": "`.900proj` import path",
     "transfer.bundleImportButton": "Import project bundle",
+    "transfer.supportBundleNote":
+      "Exports a deterministic, redacted maintainer JSON with safe app, workspace, updater, and repo-evidence summaries only.",
     "transfer.note":
       "Bundle import validates the manifest, checksum, and attachment blobs before any write is committed.",
     "transfer.importReportTitle": "Import report",
@@ -411,6 +419,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "dialog.pdfSave": "Choose a PDF export path",
     "dialog.reportCsvSave": "Choose a CSV export path",
     "dialog.backupSave": "Choose a workspace backup path",
+    "dialog.supportBundleSave": "Choose a support bundle path",
     "dialog.bundleExport": "Choose a bundle export path",
     "dialog.bundleImport": "Choose a bundle to import",
     "dialog.importReviewHandoffSave": "Choose an import review handoff path",
@@ -528,10 +537,14 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.title": "Sauvegarde et transfert",
     "transfer.backupPath": "Chemin de sauvegarde workspace",
     "transfer.backupButton": "Sauvegarder le workspace",
+    "transfer.supportBundlePath": "Chemin du bundle support",
+    "transfer.supportBundleButton": "Exporter le bundle support",
     "transfer.bundleExportPath": "Chemin d'export `.900proj`",
     "transfer.bundleExportButton": "Exporter le bundle projet",
     "transfer.bundleImportPath": "Chemin d'import `.900proj`",
     "transfer.bundleImportButton": "Importer le bundle projet",
+    "transfer.supportBundleNote":
+      "Exporte un JSON mainteneur deterministe et expurge avec seulement des resumes surs de l'application, du workspace, du module de mise a jour et des preuves du depot.",
     "transfer.note":
       "L'import bundle valide le manifeste, la somme de controle et les blobs avant toute ecriture.",
     "transfer.importReportTitle": "Rapport d'import",
@@ -636,6 +649,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "dialog.pdfSave": "Choisir un chemin PDF",
     "dialog.reportCsvSave": "Choisir un chemin CSV",
     "dialog.backupSave": "Choisir un chemin de sauvegarde",
+    "dialog.supportBundleSave": "Choisir un chemin pour le bundle support",
     "dialog.bundleExport": "Choisir un chemin de bundle",
     "dialog.bundleImport": "Choisir un bundle a importer",
     "dialog.importReviewHandoffSave":
@@ -755,10 +769,14 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.title": "Respaldo y transferencia",
     "transfer.backupPath": "Ruta del respaldo del espacio",
     "transfer.backupButton": "Respaldar espacio",
+    "transfer.supportBundlePath": "Ruta del bundle de soporte",
+    "transfer.supportBundleButton": "Exportar bundle de soporte",
     "transfer.bundleExportPath": "Ruta de exportacion `.900proj`",
     "transfer.bundleExportButton": "Exportar bundle del proyecto",
     "transfer.bundleImportPath": "Ruta de importacion `.900proj`",
     "transfer.bundleImportButton": "Importar bundle del proyecto",
+    "transfer.supportBundleNote":
+      "Exporta un JSON determinista y redactado para mantenimiento con solo resumenes seguros de app, workspace, updater y evidencia del repo.",
     "transfer.note":
       "La importacion valida manifiesto, checksum y blobs adjuntos antes de confirmar cualquier escritura.",
     "transfer.importReportTitle": "Reporte de importacion",
@@ -863,6 +881,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "dialog.pdfSave": "Elegir una ruta PDF",
     "dialog.reportCsvSave": "Elegir una ruta CSV",
     "dialog.backupSave": "Elegir una ruta de respaldo",
+    "dialog.supportBundleSave": "Elegir una ruta para el bundle de soporte",
     "dialog.bundleExport": "Elegir una ruta de bundle",
     "dialog.bundleImport": "Elegir un bundle para importar",
     "dialog.importReviewHandoffSave": "Elegir una ruta de entrega de revision",
@@ -977,10 +996,14 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.title": "نسخ احتياطي ونقل",
     "transfer.backupPath": "مسار النسخة الاحتياطية",
     "transfer.backupButton": "نسخ مساحة العمل احتياطيا",
+    "transfer.supportBundlePath": "مسار حزمة الدعم",
+    "transfer.supportBundleButton": "تصدير حزمة الدعم",
     "transfer.bundleExportPath": "مسار تصدير `.900proj`",
     "transfer.bundleExportButton": "تصدير حزمة المشروع",
     "transfer.bundleImportPath": "مسار استيراد `.900proj`",
     "transfer.bundleImportButton": "استيراد حزمة المشروع",
+    "transfer.supportBundleNote":
+      "يصدر ملف JSON حتميا ومنقحا للصيانة يتضمن فقط ملخصات آمنة عن التطبيق ومساحة العمل والمحدث وادلة المستودع.",
     "transfer.note":
       "يتحقق الاستيراد من البيان والمجموع الاختباري وملفات المرفقات قبل اعتماد اي كتابة.",
     "transfer.importReportTitle": "تقرير الاستيراد",
@@ -1076,6 +1099,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "dialog.pdfSave": "اختر مسار PDF",
     "dialog.reportCsvSave": "اختر مسار CSV",
     "dialog.backupSave": "اختر مسار النسخة الاحتياطية",
+    "dialog.supportBundleSave": "اختر مسار حزمة الدعم",
     "dialog.bundleExport": "اختر مسار تصدير الحزمة",
     "dialog.bundleImport": "اختر حزمة لاستيرادها",
     "dialog.importReviewHandoffSave": "اختر مسار تسليم مراجعة الاستيراد",
@@ -1192,10 +1216,14 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.title": "Hifadhi na hamisha",
     "transfer.backupPath": "Njia ya backup ya workspace",
     "transfer.backupButton": "Backup workspace",
+    "transfer.supportBundlePath": "Njia ya bundle ya msaada",
+    "transfer.supportBundleButton": "Hamisha bundle ya msaada",
     "transfer.bundleExportPath": "Njia ya export `.900proj`",
     "transfer.bundleExportButton": "Hamisha bundle ya mradi",
     "transfer.bundleImportPath": "Njia ya import `.900proj`",
     "transfer.bundleImportButton": "Ingiza bundle ya mradi",
+    "transfer.supportBundleNote":
+      "Hutoa JSON ya msaada iliyo thabiti na iliyofichwa yenye muhtasari salama wa app, workspace, updater, na ushahidi wa repo pekee.",
     "transfer.note":
       "Uingizaji hukagua manifest, checksum, na blobs za viambatisho kabla ya kuthibitisha uandishi wowote.",
     "transfer.importReportTitle": "Ripoti ya uingizaji",
@@ -1302,6 +1330,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "dialog.pdfSave": "Chagua njia ya PDF",
     "dialog.reportCsvSave": "Chagua njia ya CSV",
     "dialog.backupSave": "Chagua njia ya backup",
+    "dialog.supportBundleSave": "Chagua njia ya bundle ya msaada",
     "dialog.bundleExport": "Chagua njia ya bundle",
     "dialog.bundleImport": "Chagua bundle ya kuingiza",
     "dialog.importReviewHandoffSave": "Chagua njia ya makabidhiano ya uhakiki",
@@ -1417,10 +1446,14 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.title": "बैकअप और ट्रांसफर",
     "transfer.backupPath": "वर्कस्पेस बैकअप पथ",
     "transfer.backupButton": "वर्कस्पेस बैकअप करें",
+    "transfer.supportBundlePath": "सपोर्ट बंडल पथ",
+    "transfer.supportBundleButton": "सपोर्ट बंडल एक्सपोर्ट करें",
     "transfer.bundleExportPath": "`.900proj` एक्सपोर्ट पथ",
     "transfer.bundleExportButton": "प्रोजेक्ट bundle एक्सपोर्ट करें",
     "transfer.bundleImportPath": "`.900proj` इम्पोर्ट पथ",
     "transfer.bundleImportButton": "प्रोजेक्ट bundle इम्पोर्ट करें",
+    "transfer.supportBundleNote":
+      "केवल सुरक्षित app, workspace, updater, और repo-evidence summaries वाला deterministic और redacted maintainer JSON एक्सपोर्ट करता है।",
     "transfer.note":
       "इम्पोर्ट किसी भी लिखाई से पहले manifest, checksum, और attachment blobs की जांच करता है।",
     "transfer.importReportTitle": "इम्पोर्ट रिपोर्ट",
@@ -1520,6 +1553,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "dialog.pdfSave": "PDF पथ चुनें",
     "dialog.reportCsvSave": "CSV पथ चुनें",
     "dialog.backupSave": "बैकअप पथ चुनें",
+    "dialog.supportBundleSave": "सपोर्ट बंडल पथ चुनें",
     "dialog.bundleExport": "bundle एक्सपोर्ट पथ चुनें",
     "dialog.bundleImport": "इम्पोर्ट के लिए bundle चुनें",
     "dialog.importReviewHandoffSave": "Import review handoff path chunen",

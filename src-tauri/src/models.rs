@@ -431,7 +431,7 @@ pub struct ProjectTemplateSummary {
     pub default_labels_json: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct AppSettingEntry {
     pub key: String,
     pub value: String,
@@ -585,6 +585,86 @@ pub struct ExportImportReviewHandoffRequest {
 #[derive(Debug, Clone, Deserialize)]
 pub struct WorkspaceBackupRequest {
     pub output_path: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ExportSupportBundleRequest {
+    pub output_path: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SupportBundleArtifact {
+    pub format_version: u32,
+    pub app: SupportBundleAppSummary,
+    pub workspace: SupportBundleWorkspaceSummary,
+    pub settings: SupportBundleSettingsSummary,
+    pub repo_evidence: SupportBundleRepoEvidenceSummary,
+    pub diagnostics: Vec<SupportBundleDiagnosticEntry>,
+    pub redactions: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SupportBundleAppSummary {
+    pub version: String,
+    pub platform: String,
+    pub arch: String,
+    pub updater: SupportBundleUpdaterSummary,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SupportBundleUpdaterSummary {
+    pub current_version: String,
+    pub platform: String,
+    pub enabled: bool,
+    pub disabled_reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SupportBundleWorkspaceSummary {
+    pub encrypted: bool,
+    pub lock_enabled: bool,
+    pub lock_session_locked: bool,
+    pub total_projects: usize,
+    pub active_projects: usize,
+    pub total_tasks: usize,
+    pub overdue_tasks: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SupportBundleSettingsSummary {
+    pub total_settings: usize,
+    pub included_settings: Vec<AppSettingEntry>,
+    pub redacted_keys: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SupportBundleRepoEvidenceSummary {
+    pub release_evidence_ledger: SupportBundleEvidencePointer,
+    pub transfer_fixture_catalog: SupportBundleEvidencePointer,
+    pub performance_report: SupportBundleEvidencePointer,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SupportBundleEvidencePointer {
+    pub available: bool,
+    pub workspace_relative_path: String,
+    pub size_bytes: Option<u64>,
+    pub sha256: Option<String>,
+    pub facts: Vec<SupportBundleFact>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SupportBundleFact {
+    pub key: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SupportBundleDiagnosticEntry {
+    pub source: String,
+    pub level: String,
+    pub code: String,
+    pub message: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]

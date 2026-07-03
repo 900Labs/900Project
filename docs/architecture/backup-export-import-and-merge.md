@@ -186,6 +186,17 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 - Workspace fixtures stay self-contained as a database file plus its sibling `.attachments` directory. Fixture docs and smoke checks both treat that pair as the portability boundary.
 - The smoke path reuses the existing backend import, preview, and attachment-update logic. Sprint 40 does not add any new product runtime commands or widen the existing attachment/file-system capability surface just to make fixtures easier to build.
 
+## Sprint 44 Extension: Support Bundle Is Not a Transfer Artifact
+
+- The transfer panel now also exposes support-bundle export because maintainers often need a public-safe diagnostic artifact next to backup and `.900proj` actions.
+- Unlike workspace backups or `.900proj` bundles, a support bundle is not importable and does not attempt to preserve project state.
+- The support bundle only carries:
+  - redacted app/workspace summaries
+  - whitelisted settings
+  - repo-evidence pointers for release, fixture, and performance artifacts
+  - warning diagnostics when those repo-owned artifacts are missing or unparseable
+- It deliberately excludes workspace rows, attachment blobs, and live project content so issue reports can stay public-release-safe by default.
+
 ## Sprint 28 Extension: Attachment Hybrid Resolutions
 
 - Attachment conflicts can now use two attachment-only hybrid strategies in addition to the existing keep-local and use-incoming paths:
