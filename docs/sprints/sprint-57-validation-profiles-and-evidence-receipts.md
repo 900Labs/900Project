@@ -25,7 +25,7 @@ Sprint 57 turns the current contributor and maintainer validation surface into o
 
 Focused validation passed:
 
-- `npm run maintainer:validation:receipt -- --profile closeout --caveat codex-local-node-stall --output-path /tmp/900project-validation-receipt-closeout.json`
+- `npm run maintainer:validation:receipt -- --profile closeout --caveat ci-billing-blocked --output-path /tmp/900project-validation-receipt-closeout.json`
 - `node --test scripts/maintainers/validation-receipts.test.js scripts/maintainers/evidence-freshness.test.js scripts/maintainers/rotation-drill.test.js scripts/contributors/validation-sandbox.test.js`
 - `npm run maintainer:evidence:freshness`
 - `npm run maintainer:rotation:drill`
@@ -37,8 +37,11 @@ Broader closeout validation should include:
   - passed with the existing five self-closing `<iframe />` Svelte warnings in `src/App.svelte`
 - `npm run maintainer:validation:receipt -- --profile closeout --output-path artifacts/validation-receipts/closeout.json`
   - add `--caveat ci-billing-blocked` if GitHub Actions fails before runner startup for billing reasons and the merge handoff must rely on local proof surfaces
+- `gh pr checks 56 --repo 900Labs/900Project`
+  - run `28656751906` on 2026-07-03 failed before runner startup for `Frontend` and `Rust` because GitHub reported recent account-payment or spending-limit issues
+  - `Tauri Smoke` was skipped because the upstream CI workflow never started those runners
 
-Add PR and post-merge CI results here before merge closeout, including any external-state exceptions if GitHub blocks jobs before runner startup.
+Record the post-merge `main` CI run ID alongside merge closeout if GitHub billing recovers before the next continuation sprint starts.
 
 ## Contract Delivered
 
