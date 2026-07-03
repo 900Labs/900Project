@@ -47,6 +47,7 @@ Turn the product's scale and performance claims into repo-owned evidence by gene
 - The generated fixture and report artifacts live under ignored `artifacts/performance-gates/` and are intentionally disposable.
 - The current metrics are backend-path metrics, not full-shell paint or animation benchmarks.
 - PR #41 stayed mergeable, but its `Tauri Smoke` check on workflow run `28633589148` never started on a runner. GitHub returned check-run annotation `84916176531`: `The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings`.
+- After a doc-only follow-up commit, workflow run `28634084307` confirmed the same external blocker at the PR head: `Frontend` check-run `84916775647` and `Rust` check-run `84916775619` both failed before any steps started with the same billing annotation, and `Tauri Smoke` was skipped.
 - On this machine, plain `npm run performance:gates:run` fell back to `src-tauri/target` and hit a local `No space left on device` error. Rerunning the same script with the already-populated `CARGO_TARGET_DIR=/tmp/900project-sprint42-cargo` succeeded cleanly.
 - A local fallback `npm run tauri:build` was not used as a substitute for the blocked GitHub smoke job because the same disk-pressure constraint caused the `beforeBuildCommand` path to fail with local `ENOSPC`.
 - Local run snapshot at implementation time:
