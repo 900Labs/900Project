@@ -28,11 +28,15 @@ import type {
   MilestoneCreateRequest,
   MilestoneSummary,
   ProjectBudgetSnapshot,
+  ProjectCapacityProfileDeleteRequest,
+  ProjectCapacityProfileUpsertRequest,
   ProjectCreateRequest,
   ProjectDashboard,
   ProjectReportSnapshot,
+  ProjectScheduleSummary,
   ProjectSummary,
   ProjectTemplateSummary,
+  ProjectWorkCalendarUpsertRequest,
   RecurringTaskRuleCreateRequest,
   RecurringTaskRuleSummary,
   TaskDependencyCreateRequest,
@@ -143,6 +147,30 @@ export async function projectBudgetSnapshot(
   projectId: string,
 ): Promise<ProjectBudgetSnapshot> {
   return invoke("project_budget_snapshot", { projectId });
+}
+
+export async function projectScheduleSummary(
+  projectId: string,
+): Promise<ProjectScheduleSummary> {
+  return invoke("project_schedule_summary", { projectId });
+}
+
+export async function upsertProjectWorkCalendar(
+  request: ProjectWorkCalendarUpsertRequest,
+): Promise<ProjectScheduleSummary> {
+  return invoke("project_work_calendar_upsert", { request });
+}
+
+export async function upsertProjectCapacityProfile(
+  request: ProjectCapacityProfileUpsertRequest,
+): Promise<ProjectScheduleSummary> {
+  return invoke("project_capacity_profile_upsert", { request });
+}
+
+export async function deleteProjectCapacityProfile(
+  request: ProjectCapacityProfileDeleteRequest,
+): Promise<ProjectScheduleSummary> {
+  return invoke("project_capacity_profile_delete", { request });
 }
 
 export async function createBudgetCategory(

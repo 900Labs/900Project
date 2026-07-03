@@ -56,6 +56,26 @@ export interface ProjectUpdateRequest {
   budget_currency?: string | null;
 }
 
+export interface ProjectWorkCalendarUpsertRequest {
+  project_id: string;
+  name: string;
+  working_weekdays: number[];
+  holiday_dates: string[];
+  default_daily_capacity_minutes: number;
+}
+
+export interface ProjectCapacityProfileUpsertRequest {
+  project_id: string;
+  member_id: string;
+  daily_capacity_minutes: number;
+  notes?: string | null;
+}
+
+export interface ProjectCapacityProfileDeleteRequest {
+  project_id: string;
+  member_id: string;
+}
+
 export interface ProjectDashboard {
   project_id: string;
   total_tasks: number;
@@ -154,6 +174,39 @@ export interface CalendarEventSummary {
   priority: string | null;
 }
 
+export interface ProjectWorkCalendarSummary {
+  id: string | null;
+  project_id: string;
+  name: string;
+  working_weekdays: number[];
+  holiday_dates: string[];
+  default_daily_capacity_minutes: number;
+  is_default: boolean;
+  created_at: number | null;
+  updated_at: number | null;
+}
+
+export interface ProjectCapacityProfileSummary {
+  id: string;
+  project_id: string;
+  member_id: string;
+  member_name: string | null;
+  daily_capacity_minutes: number;
+  notes: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface ProjectScheduleSummary {
+  project_id: string;
+  work_calendar: ProjectWorkCalendarSummary;
+  capacity_profiles: ProjectCapacityProfileSummary[];
+  utilization_window_start: string;
+  utilization_window_end: string;
+  working_day_count: number;
+  window_holiday_dates: string[];
+}
+
 export interface ProjectReportSnapshot {
   project_id: string;
   project_name: string;
@@ -166,6 +219,7 @@ export interface ProjectReportSnapshot {
   burndown: BurndownPoint[];
   burnup: BurnupPoint[];
   velocity: VelocityBucket[];
+  schedule: ProjectScheduleSummary;
   utilization: UtilizationSummary[];
   calendar_events: CalendarEventSummary[];
   whatsapp_share_text: string;

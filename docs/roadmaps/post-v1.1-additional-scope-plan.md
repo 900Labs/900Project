@@ -16,8 +16,9 @@ This plan turns the remaining extension lane after Sprint 43 into an execution-r
 - Sprint 59 is complete.
 - Sprint 60 is complete.
 - Sprint 61 is complete.
-- Sprint 62 is the active continuation slice.
-- Remaining ordered continuation after Sprint 62: Sprint 63 through Sprint 66.
+- Sprint 62 is complete.
+- Sprint 63 is the active continuation slice.
+- Remaining ordered continuation after Sprint 63: Sprint 64 through Sprint 66.
 
 ## Entry Assumptions
 
@@ -211,7 +212,7 @@ These sprints stay downstream of the issue-kit lane and should reuse the repo-ow
 
 ## Post-Sprint-59 Additional Scope Lane
 
-Sprint 50 through Sprint 59 now form the proven continuation baseline. Sprint 60 is complete as the first additional-scope slice after that lane, Sprint 61 is complete as the maintainer frontend-coverage slice, Sprint 62 is the active continuation slice, and the ordered continuation now runs through Sprint 66.
+Sprint 50 through Sprint 59 now form the proven continuation baseline. Sprint 60 is complete as the first additional-scope slice after that lane, Sprint 61 is complete as the maintainer frontend-coverage slice, Sprint 62 is complete as the macOS release-variant slice, Sprint 63 is the active continuation slice, and the ordered continuation now runs through Sprint 66.
 
 ### Wave E: Lane Reset And Maintainer-Surface Coverage
 
@@ -242,6 +243,10 @@ Rationale:
 
 - These four slices address explicit “not yet modeled” product limits already named in the reporting, budget, task-board, Gantt, and PDF architecture docs.
 - Sequencing them after Sprint 62 keeps release-surface drift contained before the next product-facing lane begins.
+- Sprint 63 goes first because it replaces the last hidden schedule assumptions with portable state that later reporting, budget, and PDF slices can reuse.
+- Sprint 64 should build on Sprint 63’s schedule-aware report and bundle contract so actual-versus-plan evidence stays in one offline handoff path.
+- Sprint 65 should wait until the schedule and budget payloads stabilize, then layer pointer and dependency visuals on the existing deterministic mutation model rather than racing schema churn.
+- Sprint 66 should close the lane last, after the schedule, budget, board, and timeline payloads have settled enough to make a print-ready Rust layout contract durable.
 
 ## Sprint 60: Post-Polish Lane Reset And Additional-Scope Planning
 
@@ -297,6 +302,8 @@ Rationale:
   - existing recurring and date-based task fields
 - Review gate:
   - maintainers can explain exactly which non-working days and capacity rules the reports used from local data alone
+- Carry-forward requirement:
+  - promote schedule assumptions into the shared report snapshot and bundle payload so Sprint 64 through Sprint 66 do not need a second schedule-only data path
 
 ## Sprint 64: Budget Actuals And Expense Tracking
 
@@ -310,6 +317,8 @@ Rationale:
   - current donor-linked allocation semantics
 - Review gate:
   - budget math remains integer-exact and portable through bundle transfer and offline reporting
+- Carry-forward requirement:
+  - extend the same report/export surfaces that Sprint 63 made schedule-aware so variance evidence stays portable and reviewable in one handoff flow
 
 ## Sprint 65: Pointer Drag/Drop And Dependency Visuals
 
@@ -323,6 +332,8 @@ Rationale:
   - Sprint 39 accessibility baseline
 - Review gate:
   - pointer ergonomics do not replace the existing accessible baseline or create a second backend mutation model
+- Carry-forward requirement:
+  - keep board and Gantt presentation layered on the same ordering, dependency, and history contracts that Sprint 66 will later print from Rust-owned layouts
 
 ## Sprint 66: Print-Ready PDF Layout System
 
@@ -336,6 +347,8 @@ Rationale:
   - Sprint 59 review-dossier and Sprint 50 witness-pack evidence expectations for PDF handoff
 - Review gate:
   - PDF output becomes materially closer to the original print-ready goal without introducing WebView printing or network dependence
+- Carry-forward requirement:
+  - consume the stabilized schedule, budget-actual, board, and timeline payloads from Sprint 63 through Sprint 65 instead of inventing a print-only document model
 
 ## Historical Continuation Reference
 

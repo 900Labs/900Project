@@ -1,7 +1,9 @@
 import { matchesTaskFilters, type TaskFilters } from "./task-board";
+import { isHolidayForCalendar, isWorkingDayForCalendar } from "./schedule";
 import type {
   CalendarEventSummary,
   MilestoneSummary,
+  ProjectWorkCalendarSummary,
   TaskSummary,
   TeamMemberSummary
 } from "./types";
@@ -11,6 +13,8 @@ export interface CalendarDayCell {
   dayNumber: number;
   inMonth: boolean;
   isToday: boolean;
+  isWorkingDay: boolean;
+  isHoliday: boolean;
   events: CalendarEventSummary[];
 }
 
@@ -26,6 +30,7 @@ export function buildCalendarMonth(
   teamMembers: TeamMemberSummary[],
   filters: TaskFilters,
   anchorMonth: string,
+  workCalendar?: ProjectWorkCalendarSummary | null,
   locale?: string
 ): CalendarMonthModel {
   const monthStart = parseMonthAnchor(anchorMonth);
@@ -46,6 +51,8 @@ export function buildCalendarMonth(
       dayNumber: cursor.getUTCDate(),
       inMonth: cursor.getUTCMonth() === monthStart.getUTCMonth(),
       isToday: isoDate === todayIso,
+      isWorkingDay: isWorkingDayForCalendar(isoDate, workCalendar),
+      isHoliday: isHolidayForCalendar(isoDate, workCalendar),
       events: eventsByDate.get(isoDate) ?? []
     });
   }

@@ -439,3 +439,10 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Release-variant expansion is safer when `RELEASE_VARIANTS`, staged fixture generation, publish verification, and witness-pack expectations all derive from the same variant catalog. If one layer still hard-codes the old variant count, the regression usually shows up first in evidence-pack tests rather than the build helper itself.
 - `latest.json` generation must iterate every maintained updater signature pair, not assume one updater artifact per platform family. As soon as macOS has both Apple Silicon and Intel lanes, collapsing Darwin into a single pair silently drops one valid updater target.
 - When post-polish CI fails in a few seconds with empty step lists and the billing annotation, record the run ID and check-run IDs in the active sprint note before merging. That keeps the branch history truthful and avoids treating a runner-never-started failure as evidence of a repo regression.
+
+## Sprint 63 Work Calendars And Capacity Profiles
+
+- Schedule assumptions belong in portable first-class tables, not in report defaults or UI-only state. If utilization, calendar highlighting, and report export all depend on the same working-day rules, persist that contract once and carry it through bundle export/import.
+- Singular per-project schedule state and per-member overrides are safer with deterministic IDs. `project-calendar:<project-id>` and `project-capacity:<project-id>:<member-id>` keep bundle merge and future sync from treating natural-key updates as unrelated records.
+- Utilization reports need to explain the capacity basis even when tracked time is absent. Keep zero-tracked capacity overrides in the report output so reviewers can see which member rules were modeled, not just who logged time.
+- When a new portable schedule model lands, update the roadmap and drift checker in the same sprint. Otherwise the repo keeps advertising the old fixed-capacity reporting assumptions after the data contract has already changed.

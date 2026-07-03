@@ -40,11 +40,11 @@ import {
 
 const PACKAGE_JSON_PATH = "package.json";
 const CURRENT_CONTINUATION = Object.freeze({
-  completedSprint: 61,
-  activeSprint: 62,
-  remainingOrderedContinuation: "Sprint 63 through Sprint 66",
+  completedSprint: 62,
+  activeSprint: 63,
+  remainingOrderedContinuation: "Sprint 64 through Sprint 66",
   activeSprintNotePath:
-    "docs/sprints/sprint-62-macos-release-variant-expansion.md"
+    "docs/sprints/sprint-63-work-calendars-and-capacity-profiles.md"
 });
 const ACTIVE_SPRINT_NOTE_PATH = CURRENT_CONTINUATION.activeSprintNotePath;
 const ACTIVE_SPRINT_LABEL = `Sprint ${CURRENT_CONTINUATION.activeSprint}`;
@@ -239,7 +239,7 @@ const MAINTAINER_EVIDENCE_DOC_TOKENS = Object.freeze({
     "run `npm run maintainer:provenance:ledger` for Sprint 58",
     "run `npm run maintainer:review:dossier -- --validation-receipt <path> --issue-kit-dir <dir> --output-dir <dir>` for Sprint 59",
     "run `./node_modules/.bin/vitest run src/lib/maintainer-panel.test.ts src/lib/file-dialog.test.ts` for Sprint 61",
-    "run `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js scripts/release/release-witness-pack.test.js` plus `npm run release:boundary` for Sprint 62",
+    "run `CARGO_TARGET_DIR=/tmp/900project-sprint63-cargo cargo test --manifest-path src-tauri/Cargo.toml --lib --bins --tests` plus `./node_modules/.bin/vitest run src/lib/schedule.test.ts src/lib/calendar.test.ts` for Sprint 63",
     "add `--caveat ci-billing-blocked`",
     "focused command contract: `npm run maintainer:durability:check`",
     "focused command contract: `npm run maintainer:validation:receipt -- --profile <id> --output-path <path>`",
@@ -428,7 +428,7 @@ const REVIEW_DOSSIER_SOURCE_TOKENS = Object.freeze([
 const CONTINUATION_STATUS_DOC_TOKENS = Object.freeze({
   "README.md": Object.freeze([
     `${ACTIVE_SPRINT_LABEL} is the active slice.`,
-    `active ${ACTIVE_SPRINT_LABEL} macOS release variant expansion slice`,
+    `active ${ACTIVE_SPRINT_LABEL} work-calendar and capacity-profile slice`,
     "docs/contributors/validation-sandbox.md",
     "docs/process/durability-stewardship.md",
     "docs/process/fixture-provenance-ledger.md",
@@ -439,11 +439,11 @@ const CONTINUATION_STATUS_DOC_TOKENS = Object.freeze({
   ]),
   "docs/roadmaps/post-v1.1-polish.md": Object.freeze([
     `${COMPLETED_SPRINT_LABEL} is complete.`,
-    `Current status: ${COMPLETED_SPRINT_LABEL} is complete. ${ACTIVE_SPRINT_LABEL} is the active macOS release variant expansion slice. Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`,
-    `${ACTIVE_SPRINT_LABEL} is now the active post-polish macOS release variant expansion slice.`
+    `Current status: ${COMPLETED_SPRINT_LABEL} is complete. ${ACTIVE_SPRINT_LABEL} is the active work-calendar and capacity-profile slice. Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`,
+    `${ACTIVE_SPRINT_LABEL} is now the active post-polish work-calendar and capacity-profile slice.`
   ]),
   "docs/roadmaps/post-v1.1-execution-plan.md": Object.freeze([
-    `Current entry point: ${ACTIVE_SPRINT_LABEL} is the active macOS release variant expansion slice.`,
+    `Current entry point: ${ACTIVE_SPRINT_LABEL} is the active work-calendar and capacity-profile slice.`,
     `Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`,
     `${COMPLETED_SPRINT_LABEL} is complete.`,
     `After ${ACTIVE_SPRINT_LABEL} lands, continue through ${REMAINING_ORDERED_CONTINUATION} before treating this ordered lane as complete.`
@@ -451,7 +451,7 @@ const CONTINUATION_STATUS_DOC_TOKENS = Object.freeze({
   "docs/roadmaps/post-v1.1-implementation-map.md": Object.freeze([
     `${ACTIVE_SPRINT_LABEL} is the active slice.`,
     `Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`,
-    `${COMPLETED_SPRINT_LABEL} is complete. ${ACTIVE_SPRINT_LABEL} now carries the active release-variant slice in the ordered additional-scope lane.`
+    `${COMPLETED_SPRINT_LABEL} is complete. ${ACTIVE_SPRINT_LABEL} now carries the active schedule-model slice in the ordered additional-scope lane.`
   ]),
   "docs/roadmaps/post-v1.1-additional-scope-plan.md": Object.freeze([
     `${ACTIVE_SPRINT_LABEL} is the active continuation slice.`,
@@ -459,9 +459,9 @@ const CONTINUATION_STATUS_DOC_TOKENS = Object.freeze({
     "## Post-Sprint-59 Additional Scope Lane"
   ]),
   [ACTIVE_SPRINT_NOTE_PATH]: Object.freeze([
-    "docs/process/release.md",
-    "scripts/release/release-artifacts.js",
-    "node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js scripts/release/release-witness-pack.test.js",
+    "docs/architecture/reporting-and-calendar.md",
+    "src-tauri/migrations/0004_work_calendars.sql",
+    "CARGO_TARGET_DIR=/tmp/900project-sprint63-cargo cargo test --manifest-path src-tauri/Cargo.toml --lib --bins --tests",
     `Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}`
   ])
 });

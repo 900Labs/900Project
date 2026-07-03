@@ -24,6 +24,7 @@ use crate::{
 const MIGRATION_0001: &str = include_str!("../migrations/0001_initial.sql");
 const MIGRATION_0002: &str = include_str!("../migrations/0002_recurrence_budgets.sql");
 const MIGRATION_0003: &str = include_str!("../migrations/0003_attachments.sql");
+const MIGRATION_0004: &str = include_str!("../migrations/0004_work_calendars.sql");
 const COMPATIBILITY_MATRIX_VERSION: u32 = 1;
 const DEFAULT_COMPATIBILITY_MATRIX_ROOT: &str = "artifacts/compatibility-matrix";
 const LEGACY_RECURRING_RULE_ERROR: &str =
@@ -96,11 +97,13 @@ pub fn run_compatibility_matrix(
     let supported_workspace_cases = vec![
         run_supported_workspace_case(root, 1)?,
         run_supported_workspace_case(root, 2)?,
+        run_supported_workspace_case(root, 3)?,
         run_supported_workspace_case(root, LATEST_SCHEMA_VERSION as u32)?,
     ];
     let supported_bundle_cases = vec![
         run_supported_bundle_case(root, 1)?,
         run_supported_bundle_case(root, 2)?,
+        run_supported_bundle_case(root, 3)?,
         run_supported_bundle_case(root, LATEST_SCHEMA_VERSION as u32)?,
     ];
     let unsupported_cases = vec![run_unsupported_legacy_recurring_rule_case(root)?];
@@ -110,14 +113,14 @@ pub fn run_compatibility_matrix(
         root: root.display().to_string(),
         latest_workspace_schema_version: LATEST_SCHEMA_VERSION as u32,
         project_bundle_format_version: PROJECT_BUNDLE_FORMAT_VERSION,
-        supported_workspace_schema_versions: vec![1, 2, LATEST_SCHEMA_VERSION as u32],
-        supported_bundle_schema_versions: vec![1, 2, LATEST_SCHEMA_VERSION as u32],
+        supported_workspace_schema_versions: vec![1, 2, 3, LATEST_SCHEMA_VERSION as u32],
+        supported_bundle_schema_versions: vec![1, 2, 3, LATEST_SCHEMA_VERSION as u32],
         supported_workspace_cases,
         supported_bundle_cases,
         unsupported_cases,
         unsupported_downgrade_notes: vec![
-            "Workspace compatibility is forward-load only. Sprint 46 validates that the current app can open schema 1 through 3 workspaces; it does not promise that a newer workspace can be opened by an older app build.".into(),
-            "Bundle compatibility is forward-import only for manifest format 1. The current app accepts bundle schema 1 through 3 when the bundle targets this manifest format, but it does not emit older bundle payload shapes for downgrade support.".into(),
+            "Workspace compatibility is forward-load only. Sprint 46 validates that the current app can open schema 1 through 4 workspaces; it does not promise that a newer workspace can be opened by an older app build.".into(),
+            "Bundle compatibility is forward-import only for manifest format 1. The current app accepts bundle schema 1 through 4 when the bundle targets this manifest format, but it does not emit older bundle payload shapes for downgrade support.".into(),
         ],
     };
 
@@ -405,6 +408,12 @@ fn materialize_supported_workspace_fixture(
             connection.execute_batch(MIGRATION_0002)?;
             connection.execute_batch(MIGRATION_0003)?;
         }
+        4 => {
+            connection.execute_batch(MIGRATION_0001)?;
+            connection.execute_batch(MIGRATION_0002)?;
+            connection.execute_batch(MIGRATION_0003)?;
+            connection.execute_batch(MIGRATION_0004)?;
+        }
         _ => {
             return Err(AppError::InvalidInput(format!(
                 "unsupported compatibility schema version: {schema_version}"
@@ -447,7 +456,7 @@ fn materialize_supported_workspace_fixture(
                 ],
             )?;
         }
-        2 | 3 => {
+        2..=4 => {
             connection.execute(
                 "INSERT INTO tasks (
                     id, project_id, parent_id, title, description, status, priority, position, assignee_id,
@@ -528,6 +537,22 @@ fn materialize_supported_workspace_fixture(
         )?;
     }
 
+    if schema_version >= 4 {
+        connection.execute(
+            "INSERT INTO project_work_calendars (
+                id, project_id, name, working_weekdays_json, holiday_dates_json,
+                default_daily_capacity_minutes, device_id, version, deleted_at, created_by,
+                updated_by, created_at, updated_at
+             ) VALUES (?1, ?2, 'Compatibility calendar', '[0,1,2,3,4]', '[\"2026-07-11\"]', 420, ?3, 1, NULL, NULL, NULL, ?4, ?4)",
+            params![
+                format!("workspace-calendar-v{schema_version}"),
+                project_id,
+                format!("workspace-device-v{schema_version}"),
+                now + 7
+            ],
+        )?;
+    }
+
     connection.pragma_update(None, "user_version", i64::from(schema_version))?;
     Ok(())
 }
@@ -564,6 +589,10 @@ fn downgrade_payload_for_schema(payload: &mut Value, schema_version: u32) -> Res
 
     if schema_version < 3 {
         object.remove("attachments");
+    }
+    if schema_version < 4 {
+        object.remove("project_work_calendars");
+        object.remove("project_capacity_profiles");
     }
     if schema_version < 2 {
         object.remove("budget_categories");
@@ -755,8 +784,8 @@ mod tests {
 
         let report = run_compatibility_matrix(&root, true).expect("run compatibility matrix");
 
-        assert_eq!(report.supported_workspace_cases.len(), 3);
-        assert_eq!(report.supported_bundle_cases.len(), 3);
+        assert_eq!(report.supported_workspace_cases.len(), 4);
+        assert_eq!(report.supported_bundle_cases.len(), 4);
         assert_eq!(report.unsupported_cases.len(), 1);
         assert!(root.join("report.json").exists());
         assert!(report

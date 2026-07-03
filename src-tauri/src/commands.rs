@@ -22,13 +22,15 @@ use crate::{
         ExportProjectPdfRequest, ExportProjectReportCsvRequest, ExportSupportBundleRequest,
         ImportProjectBundleRequest, ImportProjectBundleResult, LabelCreateRequest, LabelSummary,
         MilestoneCreateRequest, MilestoneSummary, ProjectBudgetSnapshot, ProjectCreateRequest,
-        ProjectDashboard, ProjectReportSnapshot, ProjectSummary, ProjectTemplateSummary,
-        ProjectUpdateRequest, RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary,
-        SupportBundleAppSummary, SupportBundleArtifact, SupportBundleDiagnosticEntry,
-        SupportBundleEvidencePointer, SupportBundleFact, SupportBundleRepoEvidenceSummary,
-        SupportBundleSettingsSummary, SupportBundleUpdaterSummary, SupportBundleWorkspaceSummary,
-        TaskCreateRequest, TaskDependencyCreateRequest, TaskDependencySummary, TaskSearchRequest,
-        TaskSummary, TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberSummary,
+        ProjectCapacityProfileDeleteRequest, ProjectCapacityProfileUpsertRequest,
+        ProjectDashboard, ProjectReportSnapshot, ProjectScheduleSummary, ProjectSummary,
+        ProjectTemplateSummary, ProjectUpdateRequest, ProjectWorkCalendarUpsertRequest,
+        RecurringTaskRuleCreateRequest, RecurringTaskRuleSummary, SupportBundleAppSummary,
+        SupportBundleArtifact, SupportBundleDiagnosticEntry, SupportBundleEvidencePointer,
+        SupportBundleFact, SupportBundleRepoEvidenceSummary, SupportBundleSettingsSummary,
+        SupportBundleUpdaterSummary, SupportBundleWorkspaceSummary, TaskCreateRequest,
+        TaskDependencyCreateRequest, TaskDependencySummary, TaskSearchRequest, TaskSummary,
+        TaskTreeNode, TaskUpdateRequest, TeamMemberCreateRequest, TeamMemberSummary,
         TimeEntrySummary, TimerStartRequest, TimerStateSummary, TimerStopRequest,
         UpdaterStatusSummary, WorkspaceBackupRequest, WorkspaceCreateRequest,
         WorkspaceIntegrityAuditReport, WorkspaceIntegrityRepairRequest,
@@ -297,6 +299,49 @@ pub fn project_budget_snapshot(
 ) -> Result<ProjectBudgetSnapshot, ErrorPayload> {
     state
         .with_workspace(|db| db.project_budget_snapshot(&project_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn project_schedule_summary(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<ProjectScheduleSummary, ErrorPayload> {
+    state
+        .with_workspace(|db| db.project_schedule_summary(&project_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn project_work_calendar_upsert(
+    state: State<'_, AppState>,
+    request: ProjectWorkCalendarUpsertRequest,
+) -> Result<ProjectScheduleSummary, ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| db.upsert_project_work_calendar(request, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn project_capacity_profile_upsert(
+    state: State<'_, AppState>,
+    request: ProjectCapacityProfileUpsertRequest,
+) -> Result<ProjectScheduleSummary, ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| db.upsert_project_capacity_profile(request, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn project_capacity_profile_delete(
+    state: State<'_, AppState>,
+    request: ProjectCapacityProfileDeleteRequest,
+) -> Result<ProjectScheduleSummary, ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| db.delete_project_capacity_profile(request, &device_id))
         .map_err(ErrorPayload::from)
 }
 

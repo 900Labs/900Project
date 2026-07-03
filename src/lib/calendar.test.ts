@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { buildCalendarMonth, shiftCalendarMonth } from "./calendar";
-import type { MilestoneSummary, TaskSummary, TeamMemberSummary } from "./types";
+import type {
+  MilestoneSummary,
+  ProjectWorkCalendarSummary,
+  TaskSummary,
+  TeamMemberSummary,
+} from "./types";
 
 const filters = {
   assigneeId: "all",
@@ -52,6 +57,18 @@ const members: TeamMemberSummary[] = [
   }
 ];
 
+const workCalendar: ProjectWorkCalendarSummary = {
+  id: "calendar-1",
+  project_id: "project-1",
+  name: "Field calendar",
+  working_weekdays: [0, 1, 2, 3, 4],
+  holiday_dates: ["2026-07-10"],
+  default_daily_capacity_minutes: 480,
+  is_default: false,
+  created_at: 0,
+  updated_at: 0,
+};
+
 describe("calendar helpers", () => {
   it("builds a month grid with task and milestone events", () => {
     const model = buildCalendarMonth(
@@ -65,6 +82,7 @@ describe("calendar helpers", () => {
       members,
       filters,
       "2026-07",
+      workCalendar,
       "en"
     );
 
@@ -73,6 +91,8 @@ describe("calendar helpers", () => {
 
     const julyTenth = model.weeks.flat().find((day) => day.date === "2026-07-10");
     expect(julyTenth?.events).toHaveLength(2);
+    expect(julyTenth?.isHoliday).toBe(true);
+    expect(julyTenth?.isWorkingDay).toBe(false);
     expect(julyTenth?.events.map((event) => event.source_type)).toEqual([
       "milestone",
       "task_due"
