@@ -409,3 +409,10 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - If a closeout caveat matters on the merge path, cover the exact CLI handoff route in docs and tests instead of only proving the lower-level receipt builder. Otherwise the caveat looks documented but the closeout path is still unproven.
 - Keep `docs/process/local-validation.md` as the canonical merge-closeout checklist, and add new sprint-specific gates there as soon as they become required for branch closeout.
 - When the next continuation wave is already known, name the exact artifact families and packaging boundaries before starting the next sprint. Status-only roadmap markers leave too much room for the next maintainer to widen scope by guesswork.
+
+## Sprint 58 Fixture Provenance Ledger
+
+- Public-safe artifact ownership must live in one shared catalog, not in repeated prose lists across ops docs. For Sprint 58 that means `scripts/fixture-provenance-families.js` is the maintained source and later dossier or handoff tooling should reuse it instead of forking another ownership map.
+- Missing maintainer artifacts are useful evidence too. The provenance ledger should report `available: false` for absent fixture or release outputs instead of failing or silently inferring those files from private machine state.
+- When a new maintainer route becomes the active continuation lane, update the drift checker in the same sprint. Leaving `README.md`, roadmap status, rotation docs, and guard scripts on the previous sprint wording makes the repo look internally inconsistent even if the new command exists.
+- The desktop checkout can still be an unreliable source of truth when it drifts into staged mass deletions or duplicate untracked files. For continuity work on this repo, confirm `git status --short --branch` early and switch back to the healthy temp clone before editing or validating if the desktop tree is obviously broken.

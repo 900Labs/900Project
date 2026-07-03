@@ -1,6 +1,6 @@
 # Maintainer Rotation Drill
 
-Sprint 48 adds one repo-only rotation drill so a fresh maintainer can prove they know how to route issues, choose fixtures, verify contributor validation boundaries, verify release evidence, build a release witness pack, classify recovery paths, answer long-lived-workspace durability questions, publish a public-safe recovery replay pack, choose rollback paths, build a public-safe issue kit, produce one machine-readable validation handoff, interpret support artifacts, and close out a sprint using only repo docs and scripts.
+Sprint 48 adds one repo-only rotation drill so a fresh maintainer can prove they know how to route issues, choose fixtures, verify contributor validation boundaries, identify which repo-owned artifact family owns a public-safe path, verify release evidence, build a release witness pack, classify recovery paths, answer long-lived-workspace durability questions, publish a public-safe recovery replay pack, choose rollback paths, build a public-safe issue kit, produce one machine-readable validation handoff, interpret support artifacts, and close out a sprint using only repo docs and scripts.
 
 ## First Command
 
@@ -37,6 +37,8 @@ Evidence to record:
 4. Record the owning artifact path:
    - `artifacts/transfer-fixtures/catalog.json`
    - `artifacts/compatibility-matrix/report.json`
+5. When the question becomes "who owns this artifact and how do I refresh it?", run `npm run maintainer:provenance:ledger`.
+6. Record `artifacts/fixture-provenance-ledger/report.json` when ownership, retention, or missing-artifact status is part of the handoff.
 
 Stop and route the issue only after you know whether it is a fixture-backed regression, a supported compatibility regression, or an explicitly unsupported case.
 
@@ -146,6 +148,7 @@ The rotation drill is successful only when a maintainer can:
 - pick the right fixture or validation path
 - audit whether the contributor validation sandbox still matches the current docs
 - explain which artifact path is the source of truth
+- explain which repo-owned command owns the artifact path and whether that artifact is synthetic, derived, or copied-and-derived
 - classify whether a recovery route is deterministic, blocked, or manual-only
 - answer long-lived-workspace backup, restore, and retention questions without private shell notes
 - hand over one machine-readable validation receipt without inventing telemetry or hiding caveats
@@ -159,5 +162,5 @@ The rotation drill is successful only when a maintainer can:
 
 - `npm run maintainer:rotation:drill` is the repo-owned surface check for this drill.
 - `npm run maintainer:evidence:freshness` should be rerun whenever the maintainer docs or evidence paths change.
-- The drill intentionally routes through `./scripts/verify-local.sh`, `npm run contributor:starter:check`, `npm run contributor:validation:sandbox`, `npm run maintainer:issue-kit`, `npm run maintainer:recovery:drill`, `npm run maintainer:durability:check`, `npm run maintainer:validation:receipt`, `npm run maintainer:recovery:fixtures`, `npm run fixtures:transfer:smoke`, `npm run compatibility:matrix:run`, `npm run release:boundary`, `npm run release:witness`, `npm run release:verify:publish`, and `./scripts/merge-sprint-pr.sh`.
+- The drill intentionally routes through `./scripts/verify-local.sh`, `npm run contributor:starter:check`, `npm run contributor:validation:sandbox`, `npm run maintainer:issue-kit`, `npm run maintainer:recovery:drill`, `npm run maintainer:durability:check`, `npm run maintainer:validation:receipt`, `npm run maintainer:provenance:ledger`, `npm run maintainer:recovery:fixtures`, `npm run fixtures:transfer:smoke`, `npm run compatibility:matrix:run`, `npm run release:boundary`, `npm run release:witness`, `npm run release:verify:publish`, and `./scripts/merge-sprint-pr.sh`.
 - Use [Maintainer ops kit](ops-kit.md) as the symptom-first quick reference during the drill.
