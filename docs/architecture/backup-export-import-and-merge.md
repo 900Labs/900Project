@@ -175,6 +175,17 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 - Preview failure is now more specific for common non-inline cases such as office documents, archive files, and audio or video files.
 - Text-like preview coverage is broader, but it is still bounded to safe inline text rendering. This sprint does not introduce generic file reads, binary diffing, or any new merge behavior.
 
+## Sprint 40 Extension: Public Transfer Fixture Library
+
+- The repo now treats import/export reproducibility as a maintained artifact, not just a test side effect.
+- Sprint 40's fixture library is generated on demand into `artifacts/transfer-fixtures/` through a Rust-owned entrypoint, not through private archives or ad hoc copied workspaces.
+- The first public fixture catalog intentionally covers three maintainer workflows:
+  - clean round-trip bundle import
+  - reviewed attachment conflict reproduction with local and incoming preview
+  - stale attachment repair after a deleted task
+- Workspace fixtures stay self-contained as a database file plus its sibling `.attachments` directory. Fixture docs and smoke checks both treat that pair as the portability boundary.
+- The smoke path reuses the existing backend import, preview, and attachment-update logic. Sprint 40 does not add any new product runtime commands or widen the existing attachment/file-system capability surface just to make fixtures easier to build.
+
 ## Sprint 28 Extension: Attachment Hybrid Resolutions
 
 - Attachment conflicts can now use two attachment-only hybrid strategies in addition to the existing keep-local and use-incoming paths:

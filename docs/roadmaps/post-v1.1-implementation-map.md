@@ -1,0 +1,113 @@
+# Post-v1.1 Implementation Map
+
+This map turns the remaining post-v1.1 polish lane into concrete maintainer outputs. It sits one level below the roadmap and execution plan: the roadmap says what each sprint is for, and this map says what evidence and repo artifacts each sprint should leave behind.
+
+## Current Entry
+
+- Sprint 39 is merged.
+- Sprint 40 is the active slice.
+- Remaining lane after Sprint 40 starts: Sprint 40 through Sprint 48.
+
+## Sprint 40: Import and Transfer Fixture Library
+
+- Primary artifacts:
+  - Rust fixture-library generator and smoke command
+  - generated catalog under `artifacts/transfer-fixtures/`
+  - transfer-fixture process docs and provenance notes
+- Validation anchor:
+  - repo-owned Rust test for fixture generation and smoke
+  - maintainer smoke command runnable outside CI
+- Out of scope:
+  - new runtime merge behavior
+  - new backend review cursors
+  - generic attachment or file-path inspection APIs
+
+## Sprint 41: Release Evidence Ledger and Rollback Drill
+
+- Primary artifacts:
+  - release evidence ledger format
+  - rollback drill doc and machine-readable evidence pointers
+  - explicit mapping between staged files, manifests, and release publication steps
+- Validation anchor:
+  - one documented release rehearsal path plus one rollback rehearsal path
+- Out of scope:
+  - new signing models
+  - new release distribution channels
+
+## Sprint 42: Scale and Performance Gates
+
+- Primary artifacts:
+  - repeatable scale fixtures
+  - documented thresholds for startup, workspace size, and long-running export behavior
+  - maintainer commands for rerunning the gates
+- Validation anchor:
+  - repo-owned commands and documented thresholds, not anecdotal claims
+- Out of scope:
+  - architectural rewrites for performance that are not proven necessary by the new evidence
+
+## Sprint 43: Open-Source Maintainer Handoff Pack
+
+- Primary artifacts:
+  - maintainer handoff pack linked from `README.md`
+  - consolidated architecture, validation, release, and triage references
+  - continuity notes for future contributors
+- Validation anchor:
+  - a new maintainer should be able to navigate the repo using the pack alone
+- Out of scope:
+  - hidden process notes that live only in chat or one machine
+
+## Sprint 44: Safe Support Bundle and Diagnostics
+
+- Primary artifacts:
+  - redacted support-bundle contract
+  - safe sample output
+  - maintainer docs for public-issue-safe diagnostics
+- Validation anchor:
+  - deterministic bundle output with explicit include/exclude rules
+- Out of scope:
+  - silent workspace-content export
+  - generic archive capabilities from the shell
+
+## Sprint 45: Workspace Integrity Audit and Repair Drill
+
+- Primary artifacts:
+  - read-only integrity audit entrypoint
+  - repair decision rules
+  - maintainer drill doc for health checks and repair boundaries
+- Validation anchor:
+  - backend tests for report-only versus repairable findings
+- Out of scope:
+  - silent auto-heal behavior
+  - ambiguous repair actions with no deterministic outcome
+
+## Sprint 46: Schema Evolution and Compatibility Matrix
+
+- Primary artifacts:
+  - compatibility fixtures for historical workspace and bundle versions
+  - supported-upgrade policy doc
+  - explicit unsupported downgrade notes
+- Validation anchor:
+  - fixture-backed compatibility checks in repo-owned tests
+- Out of scope:
+  - speculative sync/mobile protocol work
+
+## Sprint 47: Capability and Secret-Boundary Regression Pack
+
+- Primary artifacts:
+  - regression checks for Tauri capabilities, updater states, and release-secret scoping
+  - boundary notes linked from architecture/release docs
+- Validation anchor:
+  - repeatable local or CI checks, not one-off audit prose
+- Out of scope:
+  - broad new product permissions
+
+## Sprint 48: Maintainer Rotation Drill and Ops Kit
+
+- Primary artifacts:
+  - maintainer rotation drill
+  - repo-owned ops kit for issue intake, validation, release lookup, rollback choice, and support interpretation
+  - roadmap refresh pointing future work back to the documented maintainer baseline
+- Validation anchor:
+  - a fresh maintainer should be able to run the drill from repo docs alone
+- Out of scope:
+  - any step that still depends on private chat history to explain the repo
