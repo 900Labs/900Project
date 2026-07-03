@@ -23,9 +23,21 @@ Focused validation:
 
 - `npm run maintainer:evidence:freshness`
 - `node --test scripts/maintainers/evidence-freshness.test.js`
+- `npm run contributor:starter:check`
+- `node --test scripts/contributors/starter-kit.test.js`
 
 Broader closeout validation:
 
+- `npm run test:maintainers`
+- `npm test`
 - `./scripts/verify-local.sh`
+- `git diff --check`
+
+PR CI external-state exception:
+
+- PR run `28648099828` failed before any runner steps started.
+- `gh run view 28648099828 --json status,conclusion,name,headSha,event,jobs` showed empty `steps` arrays for `Frontend` and `Rust`, plus skipped `Tauri Smoke`.
+- `gh api repos/900Labs/900Project/check-runs/84959400429/annotations` and `gh api repos/900Labs/900Project/check-runs/84959400453/annotations` both returned the same GitHub-side billing blocker:
+  - `The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings`
 
 This sprint intentionally makes active-sprint status part of the maintainer contract. Future continuation branches should update this checker, the roadmap docs, and the next sprint note together instead of leaving Sprint 53 references behind by accident.
