@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository is in active delivery across the ordered Sprint 36 through Sprint 59 post-v1.1 polish and post-polish continuation lane. Sprint 58 is the active slice. The current product slice includes the completed Sprint 36 through Sprint 57 baseline plus the active Sprint 58 fixture-provenance lane:
+The repository is in active delivery across the ordered Sprint 36 through Sprint 59 post-v1.1 polish and post-polish continuation lane. Sprint 59 is the active slice. The current product slice includes the completed Sprint 36 through Sprint 58 baseline plus the active Sprint 59 review-dossier lane:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -84,7 +84,8 @@ The repository is in active delivery across the ordered Sprint 36 through Sprint
 67. A repo-owned contributor validation sandbox that maps docs-only, fixture-refresh, evidence-rerun, and baseline-closeout work onto exact public-safe commands and artifact paths.
 68. A repo-owned durability stewardship guide and maintainer checker for backup rotation, restore-verification cadence, `.900proj` retention, and issue-safe recovery evidence handling for long-lived offline workspaces.
 69. Repo-owned validation receipts so contributors and maintainers can hand over exact profile, command, artifact, and caveat evidence without reconstructing it from chat or CI.
-70. An active Sprint 58 follow-on lane for one repo-owned fixture provenance ledger so contributors and maintainers can see which command owns each public-safe artifact family before dossier packaging builds on top of it.
+70. A repo-owned fixture provenance ledger so contributors and maintainers can see which command owns each public-safe artifact family before dossier packaging builds on top of it.
+71. An active Sprint 59 review-dossier lane for one repo-owned public-safe reviewer handoff pack that composes validation receipts, issue-kit or fixture-family context, compatibility, performance, release, and recovery evidence without widening runtime authority.
 
 ## Core Decisions Already Locked
 
@@ -143,6 +144,7 @@ The repository is in active delivery across the ordered Sprint 36 through Sprint
 - [Recovery and durability drill process notes](docs/process/recovery-durability-drill.md)
 - [Durability stewardship guide](docs/process/durability-stewardship.md)
 - [Fixture provenance ledger](docs/process/fixture-provenance-ledger.md)
+- [Review dossier pack](docs/process/review-dossier-pack.md)
 - [Validation receipts process notes](docs/process/validation-receipts.md)
 - [Recovery incident fixture process notes](docs/process/recovery-incident-fixtures.md)
 - [Transfer fixture process notes](docs/process/transfer-fixtures.md)
@@ -212,13 +214,14 @@ The repository is in active delivery across the ordered Sprint 36 through Sprint
 - [Sprint 56 implementation notes](docs/sprints/sprint-56-durability-stewardship-guide.md)
 - [Sprint 57 implementation notes](docs/sprints/sprint-57-validation-profiles-and-evidence-receipts.md)
 - [Sprint 58 implementation notes](docs/sprints/sprint-58-fixture-provenance-ledger.md)
+- [Sprint 59 implementation notes](docs/sprints/sprint-59-public-review-dossier-pack.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
 
 ## Near-Term Milestones
 
-- Post-v1.1 polish now has an explicit roadmap, execution plan, implementation map, and additional-scope continuation plan in `docs/roadmaps/`, covering the completed Sprint 36 through Sprint 57 release, attachment, accessibility, transfer-fixture, release-evidence, performance-gate, maintainer-handoff, support-bundle, workspace-health, compatibility, maintainer-ops, issue-kit, release-witness, recovery-drill, contributor-starter, evidence-freshness, recovery-incident, contributor-validation, durability, and validation-receipt slices, plus the active Sprint 58 fixture-provenance slice. After Sprint 58, the remaining ordered continuation is Sprint 59.
+- Post-v1.1 polish now has an explicit roadmap, execution plan, implementation map, and additional-scope continuation plan in `docs/roadmaps/`, covering the completed Sprint 36 through Sprint 58 release, attachment, accessibility, transfer-fixture, release-evidence, performance-gate, maintainer-handoff, support-bundle, workspace-health, compatibility, maintainer-ops, issue-kit, release-witness, recovery-drill, contributor-starter, evidence-freshness, recovery-incident, contributor-validation, durability, validation-receipt, and fixture-provenance slices, plus the active Sprint 59 review-dossier slice. The committed continuation lane ends after Sprint 59.
 
 ## Delivery Workflow
 

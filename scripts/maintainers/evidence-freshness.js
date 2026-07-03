@@ -28,12 +28,18 @@ import {
   FIXTURE_PROVENANCE_LEDGER_GUIDE_PATH
 } from "./fixture-provenance-ledger.js";
 import {
+  REVIEW_DOSSIER_FILE_NAME,
+  REVIEW_DOSSIER_GUIDE_PATH,
+  REVIEW_DOSSIER_PACK_FORMAT_VERSION,
+  REVIEW_DOSSIER_SUMMARY_FILE_NAME
+} from "./review-dossier-pack.js";
+import {
   VALIDATION_RECEIPT_FORMAT_VERSION,
   VALIDATION_RECEIPT_GUIDE_PATH
 } from "./validation-receipts.js";
 
 const PACKAGE_JSON_PATH = "package.json";
-const ACTIVE_SPRINT_NOTE_PATH = "docs/sprints/sprint-58-fixture-provenance-ledger.md";
+const ACTIVE_SPRINT_NOTE_PATH = "docs/sprints/sprint-59-public-review-dossier-pack.md";
 
 const REQUIRED_TEXT_FILES = Object.freeze([
   "README.md",
@@ -46,6 +52,7 @@ const REQUIRED_TEXT_FILES = Object.freeze([
   "docs/process/local-validation.md",
   "docs/process/durability-stewardship.md",
   FIXTURE_PROVENANCE_LEDGER_GUIDE_PATH,
+  REVIEW_DOSSIER_GUIDE_PATH,
   VALIDATION_RECEIPT_GUIDE_PATH,
   "docs/process/release-witness-pack.md",
   "docs/process/recovery-durability-drill.md",
@@ -59,6 +66,7 @@ const REQUIRED_TEXT_FILES = Object.freeze([
   "scripts/maintainers/issue-reproduction-kit.js",
   "scripts/maintainers/recovery-incident-fixtures.js",
   "scripts/maintainers/fixture-provenance-ledger.js",
+  "scripts/maintainers/review-dossier-pack.js",
   "scripts/maintainers/validation-receipts.js",
   "scripts/fixture-provenance-families.js",
   "scripts/release/release-witness-pack.js",
@@ -80,6 +88,7 @@ const ROTATION_OPS_KIT_PACKAGE_SCRIPTS = Object.freeze({
   "maintainer:rotation:drill": "node scripts/maintainers/rotation-drill.js",
   "maintainer:validation:receipt": "node scripts/maintainers/validation-receipts.js",
   "maintainer:provenance:ledger": "node scripts/maintainers/fixture-provenance-ledger.js",
+  "maintainer:review:dossier": "node scripts/maintainers/review-dossier-pack.js",
   "maintainer:issue-kit": "node scripts/maintainers/issue-reproduction-kit.js",
   "maintainer:recovery:drill":
     "cargo run --manifest-path src-tauri/Cargo.toml --bin recovery-drill -- run --force",
@@ -121,6 +130,7 @@ const ROTATION_OPS_KIT_DOC_TOKENS = Object.freeze({
     "npm run maintainer:durability:check",
     "npm run maintainer:validation:receipt -- --profile <id> --output-path <path>",
     "npm run maintainer:provenance:ledger",
+    "npm run maintainer:review:dossier -- --validation-receipt <path> --issue-kit-dir <dir> --output-dir <dir>",
     "npm run maintainer:recovery:fixtures",
     "npm run maintainer:issue-kit -- --support-bundle <path> --output-dir <dir>",
     "artifacts/transfer-fixtures/catalog.json",
@@ -133,6 +143,9 @@ const ROTATION_OPS_KIT_DOC_TOKENS = Object.freeze({
     "artifacts/recovery-drill/report.json",
     "../process/validation-receipts.md",
     "artifacts/fixture-provenance-ledger/report.json",
+    "../process/review-dossier-pack.md",
+    "review-dossier.json",
+    "review-dossier.md",
     "artifacts/recovery-incident-fixtures/report.json",
     "issue-summary.md",
     "issue-reproduction-kit.json",
@@ -156,6 +169,7 @@ const ROTATION_OPS_KIT_DOC_TOKENS = Object.freeze({
     "npm run maintainer:durability:check",
     "npm run maintainer:validation:receipt",
     "npm run maintainer:provenance:ledger",
+    "npm run maintainer:review:dossier",
     "npm run maintainer:recovery:fixtures",
     "artifacts/transfer-fixtures/catalog.json",
     "artifacts/compatibility-matrix/report.json",
@@ -165,6 +179,9 @@ const ROTATION_OPS_KIT_DOC_TOKENS = Object.freeze({
     "artifacts/recovery-drill/report.json",
     "../process/validation-receipts.md",
     "artifacts/fixture-provenance-ledger/report.json",
+    "../process/review-dossier-pack.md",
+    "review-dossier.json",
+    "review-dossier.md",
     "artifacts/recovery-incident-fixtures/report.json"
   ])
 });
@@ -182,6 +199,7 @@ const MAINTAINER_EVIDENCE_DOC_TOKENS = Object.freeze({
     "docs/process/durability-stewardship.md",
     "docs/process/validation-receipts.md",
     "docs/process/fixture-provenance-ledger.md",
+    "docs/process/review-dossier-pack.md",
     "docs/maintainers/ops-kit.md",
     "docs/maintainers/handoff-pack.md",
     "docs/maintainers/issue-reproduction-kits.md",
@@ -193,11 +211,12 @@ const MAINTAINER_EVIDENCE_DOC_TOKENS = Object.freeze({
     "Does the maintainer evidence map still match the repo-owned artifact paths?",
     "npm run maintainer:evidence:freshness",
     "evidence-freshness.md",
-    "Sprint 58",
-    "Ordered continuation after Sprint 58",
+    "Sprint 59",
+    "Committed continuation closeout after Sprint 59",
     "npm run maintainer:durability:check",
     "npm run maintainer:validation:receipt -- --profile <id> --output-path <path>",
     "npm run maintainer:provenance:ledger",
+    "npm run maintainer:review:dossier",
     "npm run contributor:validation:sandbox"
   ]),
   "docs/process/local-validation.md": Object.freeze([
@@ -208,10 +227,12 @@ const MAINTAINER_EVIDENCE_DOC_TOKENS = Object.freeze({
     "run `npm run maintainer:durability:check` for Sprint 56",
     "run `npm run maintainer:validation:receipt -- --profile closeout --output-path artifacts/validation-receipts/closeout.json` for Sprint 57",
     "run `npm run maintainer:provenance:ledger` for Sprint 58",
+    "run `npm run maintainer:review:dossier -- --validation-receipt <path> --issue-kit-dir <dir> --output-dir <dir>` for Sprint 59",
     "add `--caveat ci-billing-blocked`",
     "focused command contract: `npm run maintainer:durability:check`",
     "focused command contract: `npm run maintainer:validation:receipt -- --profile <id> --output-path <path>`",
-    "focused command contract: `npm run maintainer:provenance:ledger`"
+    "focused command contract: `npm run maintainer:provenance:ledger`",
+    "focused command contract: `npm run maintainer:review:dossier -- --validation-receipt <path> --issue-kit-dir <dir> --output-dir <dir>`"
   ])
 });
 
@@ -369,43 +390,66 @@ const FIXTURE_PROVENANCE_FAMILY_SOURCE_TOKENS = Object.freeze([
   'provenanceClassification: "copied-and-derived"'
 ]);
 
+const REVIEW_DOSSIER_DOC_TOKENS = Object.freeze([
+  "npm run maintainer:review:dossier --",
+  "--validation-receipt artifacts/validation-receipts/closeout.json",
+  "--provenance-ledger artifacts/fixture-provenance-ledger/report.json",
+  "--issue-kit-dir /tmp/900project-issue-kit",
+  "--fixture-family transfer-fixtures",
+  REVIEW_DOSSIER_FILE_NAME,
+  REVIEW_DOSSIER_SUMMARY_FILE_NAME,
+  "source_workspace_relative_path",
+  "Copy only repo-owned public-safe evidence or generated dossier metadata"
+]);
+
+const REVIEW_DOSSIER_SOURCE_TOKENS = Object.freeze([
+  `export const REVIEW_DOSSIER_PACK_FORMAT_VERSION = ${REVIEW_DOSSIER_PACK_FORMAT_VERSION};`,
+  `export const REVIEW_DOSSIER_GUIDE_PATH = "${REVIEW_DOSSIER_GUIDE_PATH}";`,
+  `export const REVIEW_DOSSIER_FILE_NAME = "${REVIEW_DOSSIER_FILE_NAME}";`,
+  `export const REVIEW_DOSSIER_SUMMARY_FILE_NAME = "${REVIEW_DOSSIER_SUMMARY_FILE_NAME}";`,
+  "linked_source_path_count:",
+  'source_workspace_relative_path:',
+  'readOption("validation-receipt"',
+  'readOption("issue-kit-dir"'
+]);
+
 const CONTINUATION_STATUS_DOC_TOKENS = Object.freeze({
   "README.md": Object.freeze([
-    "Sprint 58 is the active slice.",
-    "active Sprint 58 fixture-provenance lane",
+    "Sprint 59 is the active slice.",
+    "active Sprint 59 review-dossier lane",
     "docs/contributors/validation-sandbox.md",
     "docs/process/durability-stewardship.md",
     "docs/process/fixture-provenance-ledger.md",
+    "docs/process/review-dossier-pack.md",
     "docs/process/validation-receipts.md",
     ACTIVE_SPRINT_NOTE_PATH,
-    "After Sprint 58, the remaining ordered continuation is Sprint 59."
+    "The committed continuation lane ends after Sprint 59."
   ]),
   "docs/roadmaps/post-v1.1-polish.md": Object.freeze([
-    "Current status: Sprint 57 is complete, Sprint 58 is the active post-v1.1 continuation slice, and Sprint 59 is the ordered candidate continuation.",
-    "Sprint 58 is active now"
+    "Current status: Sprint 58 is complete, Sprint 59 is the active final post-v1.1 continuation slice, and no further ordered continuation is committed after it.",
+    "Sprint 59 is active now"
   ]),
   "docs/roadmaps/post-v1.1-execution-plan.md": Object.freeze([
-    "Current entry point: Sprint 58 is the active fixture-provenance slice.",
-    "Remaining ordered continuation after Sprint 58: Sprint 59.",
-    "Recommended order after Sprint 58 starts:",
-    "Sprint 58 is now active; Sprint 59 remains queued as the ordered candidate tail.",
-    "If the repo needs more post-polish continuity work after Sprint 58, keep it in this order:"
+    "Current entry point: Sprint 59 is the active review-dossier slice.",
+    "Remaining ordered continuation after Sprint 59: none in the committed lane.",
+    "Sprint 59 is now active; no later continuation sprint is committed yet.",
+    "After Sprint 59 lands, treat this continuation lane as complete until a new evidence-first follow-on scope is explicitly planned."
   ]),
   "docs/roadmaps/post-v1.1-implementation-map.md": Object.freeze([
-    "Sprint 58 is the active slice.",
-    "Remaining ordered continuation after Sprint 58: Sprint 59.",
-    "Sprint 58 is now the active lane. Sprint 59 remains the ordered candidate continuation after it."
+    "Sprint 59 is the active slice.",
+    "Remaining ordered continuation after Sprint 59: none in the committed lane.",
+    "Sprint 59 is now the active lane and closes the current continuation plan."
   ]),
   "docs/roadmaps/post-v1.1-additional-scope-plan.md": Object.freeze([
-    "Sprint 58 is the active continuation slice.",
-    "Remaining ordered continuation after Sprint 58: Sprint 59.",
-    "## Ordered Candidate Tail After Sprint 58"
+    "Sprint 59 is the active continuation slice.",
+    "Remaining ordered continuation after Sprint 59: none in the committed lane.",
+    "## Final Continuation Slice"
   ]),
   [ACTIVE_SPRINT_NOTE_PATH]: Object.freeze([
-    "npm run maintainer:provenance:ledger",
-    "docs/process/fixture-provenance-ledger.md",
-    "scripts/fixture-provenance-families.js",
-    "Sprint 59 remains the ordered continuation tail"
+    "npm run maintainer:review:dossier",
+    "docs/process/review-dossier-pack.md",
+    "scripts/maintainers/review-dossier-pack.js",
+    "committed continuation lane ends after Sprint 59"
   ])
 });
 
@@ -846,6 +890,45 @@ export function verifyFixtureProvenanceLedgerSurface(inputs) {
   };
 }
 
+export function verifyReviewDossierPackSurface(inputs) {
+  const doc = verifyTextContract(inputs, REVIEW_DOSSIER_GUIDE_PATH, REVIEW_DOSSIER_DOC_TOKENS);
+  const source = verifyTextContract(
+    inputs,
+    "scripts/maintainers/review-dossier-pack.js",
+    REVIEW_DOSSIER_SOURCE_TOKENS
+  );
+  const packageScript = verifyPackageScript(
+    inputs,
+    "maintainer:review:dossier",
+    "node scripts/maintainers/review-dossier-pack.js"
+  );
+  const constants = [
+    verifyExactValue(
+      "REVIEW_DOSSIER_PACK_FORMAT_VERSION",
+      REVIEW_DOSSIER_PACK_FORMAT_VERSION,
+      1
+    ),
+    verifyExactValue(
+      "REVIEW_DOSSIER_GUIDE_PATH",
+      REVIEW_DOSSIER_GUIDE_PATH,
+      "docs/process/review-dossier-pack.md"
+    ),
+    verifyExactValue("REVIEW_DOSSIER_FILE_NAME", REVIEW_DOSSIER_FILE_NAME, "review-dossier.json"),
+    verifyExactValue(
+      "REVIEW_DOSSIER_SUMMARY_FILE_NAME",
+      REVIEW_DOSSIER_SUMMARY_FILE_NAME,
+      "review-dossier.md"
+    )
+  ];
+
+  return {
+    doc,
+    source,
+    packageScript,
+    constants
+  };
+}
+
 export function verifyContinuationStatusSurface(inputs) {
   const docs = Object.entries(CONTINUATION_STATUS_DOC_TOKENS).map(([relativePath, tokens]) =>
     verifyTextContract(inputs, relativePath, tokens)
@@ -869,6 +952,7 @@ export function runEvidenceFreshnessGuard({
     ["durability-stewardship-surface", () => verifyDurabilityStewardshipSurface(inputs)],
     ["validation-receipt-surface", () => verifyValidationReceiptSurface(inputs)],
     ["fixture-provenance-ledger-surface", () => verifyFixtureProvenanceLedgerSurface(inputs)],
+    ["review-dossier-pack-surface", () => verifyReviewDossierPackSurface(inputs)],
     ["recovery-incident-fixture-artifact-map", () =>
       verifyRecoveryIncidentFixtureArtifactMap(inputs)
     ],

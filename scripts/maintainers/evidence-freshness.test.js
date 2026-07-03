@@ -32,6 +32,7 @@ test("evidence freshness guard passes on the current repo", () => {
       "durability-stewardship-surface",
       "validation-receipt-surface",
       "fixture-provenance-ledger-surface",
+      "review-dossier-pack-surface",
       "recovery-incident-fixture-artifact-map",
       "continuation-status-surface"
     ]
@@ -43,10 +44,12 @@ test("evidence freshness guard passes on the current repo", () => {
   assert.ok(result.checkedFiles.includes("docs/maintainers/ops-kit.md"));
   assert.ok(result.checkedFiles.includes("docs/process/durability-stewardship.md"));
   assert.ok(result.checkedFiles.includes("docs/process/fixture-provenance-ledger.md"));
+  assert.ok(result.checkedFiles.includes("docs/process/review-dossier-pack.md"));
   assert.ok(result.checkedFiles.includes("docs/process/validation-receipts.md"));
   assert.ok(result.checkedFiles.includes("docs/process/recovery-incident-fixtures.md"));
   assert.ok(result.checkedFiles.includes("scripts/maintainers/durability-stewardship.js"));
   assert.ok(result.checkedFiles.includes("scripts/maintainers/fixture-provenance-ledger.js"));
+  assert.ok(result.checkedFiles.includes("scripts/maintainers/review-dossier-pack.js"));
   assert.ok(result.checkedFiles.includes("scripts/fixture-provenance-families.js"));
   assert.ok(result.checkedFiles.includes("scripts/maintainers/validation-receipts.js"));
   assert.ok(result.checkedFiles.includes("scripts/maintainers/recovery-incident-fixtures.js"));
@@ -154,8 +157,8 @@ test("guard fails when the recovery incident fixture package script drifts", () 
 test("guard fails when README keeps the old active sprint status", () => {
   const inputs = cloneInputs(loadEvidenceFreshnessInputs({ repoRoot: process.cwd() }));
   inputs.fileTextByPath["README.md"] = inputs.fileTextByPath["README.md"].replace(
-    "Sprint 58 is the active slice.",
-    "Sprint 57 is the active slice."
+    "Sprint 59 is the active slice.",
+    "Sprint 58 is the active slice."
   );
 
   const result = runEvidenceFreshnessGuard({ inputs });
@@ -166,18 +169,18 @@ test("guard fails when README keeps the old active sprint status", () => {
       (check) =>
         check.id === "continuation-status-surface" &&
         check.status === "failed" &&
-        /Sprint 58 is the active slice/.test(check.message)
+        /Sprint 59 is the active slice/.test(check.message)
     )
   );
 });
 
-test("guard fails when the execution plan reverts the continuation wording to after Sprint 57", () => {
+test("guard fails when the execution plan reverts the continuation wording to after Sprint 58", () => {
   const inputs = cloneInputs(loadEvidenceFreshnessInputs({ repoRoot: process.cwd() }));
   inputs.fileTextByPath["docs/roadmaps/post-v1.1-execution-plan.md"] = inputs.fileTextByPath[
     "docs/roadmaps/post-v1.1-execution-plan.md"
   ].replace(
-    "If the repo needs more post-polish continuity work after Sprint 58, keep it in this order:",
-    "If the repo needs more post-polish continuity work after Sprint 57, keep it in this order:"
+    "Remaining ordered continuation after Sprint 59: none in the committed lane.",
+    "Remaining ordered continuation after Sprint 58: Sprint 59."
   );
 
   const result = runEvidenceFreshnessGuard({ inputs });
@@ -188,18 +191,18 @@ test("guard fails when the execution plan reverts the continuation wording to af
       (check) =>
         check.id === "continuation-status-surface" &&
         check.status === "failed" &&
-        /after Sprint 58/.test(check.message)
+        /after Sprint 59/.test(check.message)
     )
   );
 });
 
-test("guard fails when local validation loses the Sprint 58 provenance-ledger line", () => {
+test("guard fails when local validation loses the Sprint 59 review-dossier line", () => {
   const inputs = cloneInputs(loadEvidenceFreshnessInputs({ repoRoot: process.cwd() }));
   inputs.fileTextByPath["docs/process/local-validation.md"] = inputs.fileTextByPath[
     "docs/process/local-validation.md"
   ].replace(
-    "run `npm run maintainer:provenance:ledger` for Sprint 58",
-    "run `npm run maintainer:provenance:missing` for Sprint 58"
+    "run `npm run maintainer:review:dossier -- --validation-receipt <path> --issue-kit-dir <dir> --output-dir <dir>` for Sprint 59",
+    "run `npm run maintainer:review:missing` for Sprint 59"
   );
 
   const result = runEvidenceFreshnessGuard({ inputs });
@@ -210,7 +213,7 @@ test("guard fails when local validation loses the Sprint 58 provenance-ledger li
       (check) =>
         check.id === "maintainer-evidence-guide-surface" &&
         check.status === "failed" &&
-        /maintainer:provenance:ledger/.test(check.message)
+        /maintainer:review:dossier/.test(check.message)
     )
   );
 });
@@ -310,6 +313,43 @@ test("guard fails when the provenance-ledger package script drifts", () => {
         check.id === "fixture-provenance-ledger-surface" &&
         check.status === "failed" &&
         /package\.json script maintainer:provenance:ledger drifted/.test(check.message)
+    )
+  );
+});
+
+test("guard fails when the review dossier guide loses the output manifest contract", () => {
+  const inputs = cloneInputs(loadEvidenceFreshnessInputs({ repoRoot: process.cwd() }));
+  inputs.fileTextByPath["docs/process/review-dossier-pack.md"] = inputs.fileTextByPath[
+    "docs/process/review-dossier-pack.md"
+  ].replace("review-dossier.json", "review-dossier-pack.json");
+
+  const result = runEvidenceFreshnessGuard({ inputs });
+
+  assert.equal(result.status, "failed");
+  assert.ok(
+    result.checks.some(
+      (check) =>
+        check.id === "review-dossier-pack-surface" &&
+        check.status === "failed" &&
+        /review-dossier\.json/.test(check.message)
+    )
+  );
+});
+
+test("guard fails when the review dossier package script drifts", () => {
+  const inputs = cloneInputs(loadEvidenceFreshnessInputs({ repoRoot: process.cwd() }));
+  inputs.packageManifest.scripts["maintainer:review:dossier"] =
+    "node scripts/maintainers/review-dossier.js";
+
+  const result = runEvidenceFreshnessGuard({ inputs });
+
+  assert.equal(result.status, "failed");
+  assert.ok(
+    result.checks.some(
+      (check) =>
+        check.id === "review-dossier-pack-surface" &&
+        check.status === "failed" &&
+        /package\.json script maintainer:review:dossier drifted/.test(check.message)
     )
   );
 });

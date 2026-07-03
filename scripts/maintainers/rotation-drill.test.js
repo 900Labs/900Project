@@ -39,6 +39,7 @@ test("maintainer rotation drill CLI prints a machine-readable ok report", () => 
   assert.ok(parsed.checkedFiles.includes("docs/maintainers/issue-reproduction-kits.md"));
   assert.ok(parsed.checkedFiles.includes("docs/process/durability-stewardship.md"));
   assert.ok(parsed.checkedFiles.includes("docs/process/fixture-provenance-ledger.md"));
+  assert.ok(parsed.checkedFiles.includes("docs/process/review-dossier-pack.md"));
   assert.ok(parsed.checkedFiles.includes("docs/process/validation-receipts.md"));
   assert.ok(parsed.checkedFiles.includes("docs/process/release-witness-pack.md"));
   assert.ok(parsed.checkedFiles.includes("docs/process/recovery-durability-drill.md"));
@@ -117,6 +118,19 @@ test("verifyMaintainerDocs fails when the handoff pack loses the provenance-ledg
   assert.throws(
     () => verifyMaintainerDocs(inputs),
     /fixture-provenance-ledger/
+  );
+});
+
+test("verifyMaintainerDocs fails when the handoff pack loses the review-dossier route", () => {
+  const inputs = loadMaintainerRotationInputs({ repoRoot: process.cwd() });
+  inputs.handoffPackText = inputs.handoffPackText.replaceAll(
+    "review-dossier-pack.md",
+    "review-handoff-missing.md"
+  );
+
+  assert.throws(
+    () => verifyMaintainerDocs(inputs),
+    /review-dossier-pack/
   );
 });
 
