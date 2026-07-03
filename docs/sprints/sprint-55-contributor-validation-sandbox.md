@@ -35,6 +35,14 @@ Known baseline warning state during the full verifier:
 
 - `svelte-check` and `vite build` still report the existing five self-closing `<iframe />` warnings in `src/App.svelte`. Sprint 55 did not widen or reduce that baseline; the verifier otherwise passed end to end.
 
+PR CI external-state exception:
+
+- PR run `28651917710` failed before any runner steps started.
+- `gh pr checks 54` reported `Frontend` and `Rust` as failed in about three seconds and `Tauri Smoke` as skipped.
+- `gh run view 28651917710 --json status,conclusion,name,headSha,event,jobs` showed empty `steps` arrays for `Frontend` and `Rust`, which is consistent with the jobs never actually starting.
+- `gh api repos/900Labs/900Project/check-runs/84971753269/annotations` and `gh api repos/900Labs/900Project/check-runs/84971753272/annotations` both returned the same GitHub-side billing blocker:
+  - `The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings`
+
 ## Contract Delivered
 
 The contributor sandbox is intentionally smaller than the maintainer surface. It exists to prove:
