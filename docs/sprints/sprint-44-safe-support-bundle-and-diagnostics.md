@@ -35,6 +35,7 @@ Add a maintainer-facing support artifact that is safe to attach to a public issu
 - The focused automated coverage for this sprint is Rust-side because the key contract is deterministic serialization, redaction, and evidence-diagnostic behavior.
 - `npm exec -- svelte-check --tsconfig ./tsconfig.json` passed with the existing five self-closing `iframe` warnings in `src/App.svelte`. Sprint 44 does not change that baseline.
 - Sprint 44 does not yet add a dedicated frontend test for the transfer-panel button flow. The shell path currently relies on normal typecheck/build coverage plus manual smoke.
+- PR #43 GitHub Actions run `28635718753` did not start the `Frontend` or `Rust` jobs. Check-run annotations on jobs `84921504235` and `84921504231` reported: `The job was not started because recent account payments have failed or your spending limit needs to be increased.` Treat this as an external-state CI blocker, not a Sprint 44 repo regression.
 
 ## Next Boundary
 

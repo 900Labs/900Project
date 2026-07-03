@@ -318,3 +318,4 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Repo-owned support evidence is more useful as relative pointers plus compact facts, sizes, and checksums than as copied artifact payloads. That keeps the bundle small, deterministic, and safe to attach to a public issue.
 - Missing or unparseable repo evidence should become explicit warning diagnostics in the bundle. Silent omission makes support artifacts look clean when they are actually incomplete.
 - Keep the support bundle separate from backup and `.900proj` semantics. It is a diagnostic export, not a portable data transfer artifact, and it should remain backend-owned and non-importable.
+- When GitHub Actions jobs fail before any steps run and `gh run view --log-failed` returns no logs, inspect the check-run annotations directly. GitHub may surface account-level billing or spending-limit blockers there even though the run log is empty.
