@@ -229,7 +229,7 @@ test("writePublicReviewDossier can use a fixture-family context and reports unav
       (entry) => entry.id === "release_witness" && entry.status === "not_applicable"
     )
   );
-  assert.equal(result.dossier.linked_source_path_count, 4);
+  assert.equal(result.dossier.linked_source_path_count, 3);
 });
 
 test("writePublicReviewDossier requires exactly one primary context", () => {

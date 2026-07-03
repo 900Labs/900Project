@@ -858,7 +858,9 @@ export function writePublicReviewDossier({
 
   const copiedEvidenceCount = evidenceEntries.filter((entry) => entry.status === "copied").length;
   const linkedSourcePathCount = evidenceEntries.filter(
-    (entry) => typeof entry.source_workspace_relative_path === "string"
+    (entry) =>
+      entry.status === "copied" &&
+      typeof entry.source_workspace_relative_path === "string"
   ).length;
   const missingEvidenceCount = evidenceEntries.filter((entry) => entry.status === "missing").length;
   const notApplicableEvidenceCount = evidenceEntries.filter(
