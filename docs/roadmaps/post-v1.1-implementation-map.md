@@ -14,8 +14,9 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 - Sprint 57 is merged.
 - Sprint 58 is merged.
 - Sprint 59 is merged.
-- Sprint 60 is the active slice.
-- Remaining ordered continuation after Sprint 60: Sprint 61 through Sprint 66.
+- Sprint 60 is merged.
+- Sprint 61 is the active slice.
+- Remaining ordered continuation after Sprint 61: Sprint 62 through Sprint 66.
 
 ## Sprint 40: Import and Transfer Fixture Library
 
@@ -233,7 +234,7 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 
 ## Active Additional-Scope Map
 
-Sprint 59 is complete. Sprint 60 now opens the next ordered additional-scope lane.
+Sprint 59 is complete. Sprint 60 is complete. Sprint 61 now carries the active frontend-coverage slice in the ordered additional-scope lane.
 
 ## Sprint 60: Post-Polish Lane Reset And Additional-Scope Planning
 
@@ -250,14 +251,15 @@ Sprint 59 is complete. Sprint 60 now opens the next ordered additional-scope lan
 ## Sprint 61: Maintainer-Surface Frontend Regression Coverage
 
 - Primary artifacts:
-  - dedicated frontend tests for support-bundle, integrity-audit, and maintainer handoff surfaces
-  - minimal helper extraction needed to keep those flows testable
+  - dedicated frontend tests for support-bundle output-path validation and suggestion behavior
+  - import-review handoff output-path derivation coverage
+  - workspace-integrity audit display and repair helper coverage plus minimal helper extraction needed to keep those flows testable
   - validation docs that name the focused coverage instead of relying only on broad shell smoke
 - Validation anchor:
-  - maintainer-facing shell surfaces should have targeted regression coverage, not only general `svelte-check` and build coverage
+  - maintainer-facing transfer and integrity surfaces should have targeted regression coverage, not only general `svelte-check` and build coverage
 - Out of scope:
   - full browser automation for every maintainer route
-  - backend authority changes
+  - backend authority changes or new in-app issue-kit or review-dossier surfaces
 
 ## Sprint 62: macOS Release Variant Expansion
 

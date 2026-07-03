@@ -115,6 +115,16 @@
     type GanttZoom,
   } from "./lib/gantt";
   import {
+    applySuggestedPath,
+    buildImportReviewHandoffOutputPath,
+    buildSupportBundleOutputPath,
+    canRepairOrphanAttachmentBlobs,
+    formatIntegrityFindingCode,
+    formatIntegrityRepairAction,
+    summarizeIntegrityEvidence,
+    validateSupportBundleOutputPath,
+  } from "./lib/maintainer-panel";
+  import {
     LOCALE_OPTIONS,
     localeDirection,
     localizeTemplateDescription,
@@ -206,7 +216,6 @@
     TimeEntrySummary,
     UpdaterStatusSummary,
     WorkspaceIntegrityAuditReport,
-    WorkspaceIntegrityFinding,
     WorkspaceIntegrityRepairResult,
     WorkspaceStatus,
   } from "./lib/types";
@@ -1935,8 +1944,11 @@
   }
 
   async function handleExportSupportBundle() {
-    if (!supportBundleOutputPath.trim()) {
-      error = "Support bundle output path is required.";
+    const validationError = validateSupportBundleOutputPath(
+      supportBundleOutputPath,
+    );
+    if (validationError) {
+      error = validationError;
       return;
     }
 
@@ -1954,7 +1966,7 @@
   }
 
   async function handleRepairOrphanAttachmentBlobs() {
-    if (!canRepairOrphanAttachmentBlobs()) {
+    if (!canRepairOrphanAttachmentBlobs(workspaceIntegrityReport)) {
       error = "No deterministic integrity repair is available.";
       return;
     }
@@ -2694,10 +2706,6 @@
     return `${workspacePath}.backup.sqlite`;
   }
 
-  function buildSupportBundleOutputPath(workspacePath: string) {
-    return `${workspacePath}.support-bundle.json`;
-  }
-
   function buildBundleOutputPath(workspacePath: string, projectName: string) {
     const slug = projectName
       .trim()
@@ -2705,30 +2713,6 @@
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "");
     return `${workspacePath}.${slug || "project"}.900proj`;
-  }
-
-  function buildImportReviewHandoffOutputPath(
-    workspacePath: string,
-    projectName: string,
-  ) {
-    const slug = projectName
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "");
-    return `${workspacePath}.${slug || "project"}.import-review-handoff.json`;
-  }
-
-  function applySuggestedPath(
-    currentValue: string,
-    previousSuggested: string,
-    nextSuggested: string,
-  ) {
-    if (!currentValue.trim() || currentValue === previousSuggested) {
-      return nextSuggested;
-    }
-
-    return currentValue;
   }
 
   function currentLocalIsoDate() {
@@ -2992,39 +2976,6 @@
     }
 
     return `${(value / (1024 * 1024)).toFixed(1)} MB`;
-  }
-
-  function formatIntegrityFindingCode(code: string) {
-    return code
-      .split("_")
-      .map((segment) => segment[0]?.toUpperCase() + segment.slice(1))
-      .join(" ");
-  }
-
-  function formatIntegrityRepairAction(action: string | null) {
-    switch (action) {
-      case "prune_orphan_attachment_blobs":
-        return "Prune orphan attachment blobs";
-      case null:
-        return "Report only";
-      default:
-        return action.replaceAll("_", " ");
-    }
-  }
-
-  function canRepairOrphanAttachmentBlobs() {
-    return (
-      workspaceIntegrityReport?.findings.some(
-        (finding) => finding.repair_action === "prune_orphan_attachment_blobs",
-      ) ?? false
-    );
-  }
-
-  function summarizedIntegrityEvidence(
-    finding: WorkspaceIntegrityFinding,
-    limit = 3,
-  ) {
-    return finding.evidence.slice(0, limit);
   }
 
   function attachmentPreviewReasonLabel(preview: AttachmentPreview) {
@@ -4914,7 +4865,7 @@
           >
             Run integrity audit
           </button>
-          {#if canRepairOrphanAttachmentBlobs()}
+          {#if canRepairOrphanAttachmentBlobs(workspaceIntegrityReport)}
             <button
               class="secondary-button"
               disabled={loading || !status?.is_open}
@@ -4983,7 +4934,7 @@
                         {formatLocalizedNumber(finding.evidence.length)} reference
                         {finding.evidence.length === 1 ? "" : "s"}
                       </p>
-                      {#each summarizedIntegrityEvidence(finding) as evidence}
+                      {#each summarizeIntegrityEvidence(finding) as evidence}
                         <p>
                           {evidence.subject_type} {evidence.subject_id}: {evidence.detail}
                         </p>

@@ -40,10 +40,11 @@ import {
 
 const PACKAGE_JSON_PATH = "package.json";
 const CURRENT_CONTINUATION = Object.freeze({
-  completedSprint: 59,
-  activeSprint: 60,
-  remainingOrderedContinuation: "Sprint 61 through Sprint 66",
-  activeSprintNotePath: "docs/sprints/sprint-60-post-polish-lane-reset.md"
+  completedSprint: 60,
+  activeSprint: 61,
+  remainingOrderedContinuation: "Sprint 62 through Sprint 66",
+  activeSprintNotePath:
+    "docs/sprints/sprint-61-maintainer-surface-frontend-regression-coverage.md"
 });
 const ACTIVE_SPRINT_NOTE_PATH = CURRENT_CONTINUATION.activeSprintNotePath;
 const ACTIVE_SPRINT_LABEL = `Sprint ${CURRENT_CONTINUATION.activeSprint}`;
@@ -237,7 +238,7 @@ const MAINTAINER_EVIDENCE_DOC_TOKENS = Object.freeze({
     "run `npm run maintainer:validation:receipt -- --profile closeout --output-path artifacts/validation-receipts/closeout.json` for Sprint 57",
     "run `npm run maintainer:provenance:ledger` for Sprint 58",
     "run `npm run maintainer:review:dossier -- --validation-receipt <path> --issue-kit-dir <dir> --output-dir <dir>` for Sprint 59",
-    "run `npm run maintainer:evidence:freshness` plus `node --test scripts/maintainers/evidence-freshness.test.js` for Sprint 60",
+    "run `./node_modules/.bin/vitest run src/lib/maintainer-panel.test.ts src/lib/file-dialog.test.ts` for Sprint 61",
     "add `--caveat ci-billing-blocked`",
     "focused command contract: `npm run maintainer:durability:check`",
     "focused command contract: `npm run maintainer:validation:receipt -- --profile <id> --output-path <path>`",
@@ -426,7 +427,7 @@ const REVIEW_DOSSIER_SOURCE_TOKENS = Object.freeze([
 const CONTINUATION_STATUS_DOC_TOKENS = Object.freeze({
   "README.md": Object.freeze([
     `${ACTIVE_SPRINT_LABEL} is the active slice.`,
-    `active ${ACTIVE_SPRINT_LABEL} lane-reset and additional-scope planning slice`,
+    `active ${ACTIVE_SPRINT_LABEL} maintainer-surface frontend regression coverage slice`,
     "docs/contributors/validation-sandbox.md",
     "docs/process/durability-stewardship.md",
     "docs/process/fixture-provenance-ledger.md",
@@ -437,11 +438,11 @@ const CONTINUATION_STATUS_DOC_TOKENS = Object.freeze({
   ]),
   "docs/roadmaps/post-v1.1-polish.md": Object.freeze([
     `${COMPLETED_SPRINT_LABEL} is complete.`,
-    `Current status: ${COMPLETED_SPRINT_LABEL} is complete. ${ACTIVE_SPRINT_LABEL} is the active first post-polish additional-scope slice. Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`,
-    `${ACTIVE_SPRINT_LABEL} is now the active post-polish additional-scope slice.`
+    `Current status: ${COMPLETED_SPRINT_LABEL} is complete. ${ACTIVE_SPRINT_LABEL} is the active maintainer-surface frontend coverage slice. Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`,
+    `${ACTIVE_SPRINT_LABEL} is now the active post-polish maintainer-surface frontend coverage slice.`
   ]),
   "docs/roadmaps/post-v1.1-execution-plan.md": Object.freeze([
-    `Current entry point: ${ACTIVE_SPRINT_LABEL} is the active lane-reset and additional-scope planning slice.`,
+    `Current entry point: ${ACTIVE_SPRINT_LABEL} is the active maintainer-surface frontend regression coverage slice.`,
     `Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`,
     `${COMPLETED_SPRINT_LABEL} is complete.`,
     `After ${ACTIVE_SPRINT_LABEL} lands, continue through ${REMAINING_ORDERED_CONTINUATION} before treating this ordered lane as complete.`
@@ -449,7 +450,7 @@ const CONTINUATION_STATUS_DOC_TOKENS = Object.freeze({
   "docs/roadmaps/post-v1.1-implementation-map.md": Object.freeze([
     `${ACTIVE_SPRINT_LABEL} is the active slice.`,
     `Remaining ordered continuation after ${ACTIVE_SPRINT_LABEL}: ${REMAINING_ORDERED_CONTINUATION}.`,
-    `${COMPLETED_SPRINT_LABEL} is complete. ${ACTIVE_SPRINT_LABEL} now opens the next ordered additional-scope lane.`
+    `${COMPLETED_SPRINT_LABEL} is complete. ${ACTIVE_SPRINT_LABEL} now carries the active frontend-coverage slice in the ordered additional-scope lane.`
   ]),
   "docs/roadmaps/post-v1.1-additional-scope-plan.md": Object.freeze([
     `${ACTIVE_SPRINT_LABEL} is the active continuation slice.`,
