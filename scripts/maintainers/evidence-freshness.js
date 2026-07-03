@@ -24,7 +24,7 @@ import {
 } from "./recovery-incident-fixtures.js";
 
 const PACKAGE_JSON_PATH = "package.json";
-const ACTIVE_SPRINT_NOTE_PATH = "docs/sprints/sprint-55-contributor-validation-sandbox.md";
+const ACTIVE_SPRINT_NOTE_PATH = "docs/sprints/sprint-56-durability-stewardship-guide.md";
 
 const REQUIRED_TEXT_FILES = Object.freeze([
   "README.md",
@@ -35,6 +35,7 @@ const REQUIRED_TEXT_FILES = Object.freeze([
   "docs/maintainers/rotation-drill.md",
   "docs/maintainers/issue-reproduction-kits.md",
   "docs/process/local-validation.md",
+  "docs/process/durability-stewardship.md",
   "docs/process/release-witness-pack.md",
   "docs/process/recovery-durability-drill.md",
   "docs/process/recovery-incident-fixtures.md",
@@ -43,6 +44,7 @@ const REQUIRED_TEXT_FILES = Object.freeze([
   "docs/roadmaps/post-v1.1-implementation-map.md",
   "docs/roadmaps/post-v1.1-additional-scope-plan.md",
   ACTIVE_SPRINT_NOTE_PATH,
+  "scripts/maintainers/durability-stewardship.js",
   "scripts/maintainers/issue-reproduction-kit.js",
   "scripts/maintainers/recovery-incident-fixtures.js",
   "scripts/release/release-witness-pack.js",
@@ -59,6 +61,7 @@ const REQUIRED_PATHS = Object.freeze([
 const ROTATION_OPS_KIT_PACKAGE_SCRIPTS = Object.freeze({
   "contributor:starter:check": "node scripts/contributors/starter-kit.js",
   "contributor:validation:sandbox": "node scripts/contributors/validation-sandbox.js",
+  "maintainer:durability:check": "node scripts/maintainers/durability-stewardship.js",
   "maintainer:rotation:drill": "node scripts/maintainers/rotation-drill.js",
   "maintainer:issue-kit": "node scripts/maintainers/issue-reproduction-kit.js",
   "maintainer:recovery:drill":
@@ -98,6 +101,7 @@ const ROTATION_OPS_KIT_DOC_TOKENS = Object.freeze({
     "npm run release:publish:assets",
     "npm run release:witness -- --ledger-path <path> --output-dir <dir>",
     "npm run maintainer:recovery:drill",
+    "npm run maintainer:durability:check",
     "npm run maintainer:recovery:fixtures",
     "npm run maintainer:issue-kit -- --support-bundle <path> --output-dir <dir>",
     "artifacts/transfer-fixtures/catalog.json",
@@ -128,6 +132,7 @@ const ROTATION_OPS_KIT_DOC_TOKENS = Object.freeze({
     "npm run release:publish:assets",
     "npm run maintainer:issue-kit -- --support-bundle /absolute/path/to/exported.support-bundle.json --output-dir /tmp/900project-issue-kit",
     "npm run maintainer:recovery:drill",
+    "npm run maintainer:durability:check",
     "npm run maintainer:recovery:fixtures",
     "artifacts/transfer-fixtures/catalog.json",
     "artifacts/compatibility-matrix/report.json",
@@ -149,6 +154,7 @@ const MAINTAINER_EVIDENCE_DOC_TOKENS = Object.freeze({
     "node --test scripts/maintainers/evidence-freshness.test.js",
     "./scripts/verify-local.sh",
     "docs/contributors/validation-sandbox.md",
+    "docs/process/durability-stewardship.md",
     "docs/maintainers/ops-kit.md",
     "docs/maintainers/handoff-pack.md",
     "docs/maintainers/issue-reproduction-kits.md",
@@ -160,15 +166,17 @@ const MAINTAINER_EVIDENCE_DOC_TOKENS = Object.freeze({
     "Does the maintainer evidence map still match the repo-owned artifact paths?",
     "npm run maintainer:evidence:freshness",
     "evidence-freshness.md",
-    "Sprint 55",
-    "Remaining continuation after Sprint 55",
+    "Sprint 56",
+    "Ordered candidate continuation after Sprint 56",
+    "npm run maintainer:durability:check",
     "npm run contributor:validation:sandbox"
   ]),
   "docs/process/local-validation.md": Object.freeze([
     "npm run maintainer:evidence:freshness",
     "node --test scripts/maintainers/evidence-freshness.test.js",
     "baseline repo verifier: `./scripts/verify-local.sh`",
-    "or `npm run contributor:validation:sandbox` for Sprint 55"
+    "or `npm run contributor:validation:sandbox` for Sprint 55",
+    "focused command contract: `npm run maintainer:durability:check`"
   ])
 });
 
@@ -248,37 +256,60 @@ const RECOVERY_INCIDENT_FIXTURE_SOURCE_TOKENS = Object.freeze([
   'export const RECOVERY_INCIDENT_FIXTURE_INCIDENTS_DIRECTORY = "incidents";'
 ]);
 
+const DURABILITY_STEWARDSHIP_DOC_TOKENS = Object.freeze([
+  "npm run maintainer:durability:check",
+  "node --test scripts/maintainers/durability-stewardship.test.js",
+  "portable-state durability",
+  "local machine troubleshooting",
+  "npm run maintainer:recovery:drill",
+  "artifacts/recovery-drill/report.json",
+  "artifacts/recovery-drill/compatibility-matrix/report.json",
+  "npm run compatibility:matrix:run",
+  "artifacts/compatibility-matrix/report.json",
+  "artifacts/recovery-incident-fixtures/report.json",
+  "Do not retain live workspace databases, attachment blobs, or `.900proj` bundles inside public-safe troubleshooting artifacts."
+]);
+
+const DURABILITY_STEWARDSHIP_SOURCE_TOKENS = Object.freeze([
+  'export const DURABILITY_GUIDE_PATH = "docs/process/durability-stewardship.md";',
+  '"maintainer:durability:check",',
+  '"portable-state-boundary",',
+  '"recovery-verification-cadence",',
+  '"issue-safe-artifact-retention"'
+]);
+
 const CONTINUATION_STATUS_DOC_TOKENS = Object.freeze({
   "README.md": Object.freeze([
-    "Sprint 55 is the active slice.",
-    "active Sprint 55 contributor-validation-sandbox lane",
+    "Sprint 56 is the active slice.",
+    "active Sprint 56 durability-stewardship lane",
     "docs/contributors/validation-sandbox.md",
+    "docs/process/durability-stewardship.md",
     ACTIVE_SPRINT_NOTE_PATH,
-    "After Sprint 55, the remaining continuation work is Sprint 56."
+    "After Sprint 56, the committed continuation lane is complete and the ordered candidate continuation is Sprint 57 through Sprint 59."
   ]),
   "docs/roadmaps/post-v1.1-polish.md": Object.freeze([
-    "Current status: Sprint 54 is complete, Sprint 55 is the active post-v1.1 continuation slice, and Sprint 56 remains the follow-on continuation work.",
-    "Sprint 55 is active now"
+    "Current status: Sprint 55 is complete, Sprint 56 is the active post-v1.1 continuation slice, and Sprint 57 through Sprint 59 are the ordered candidate continuation.",
+    "Sprint 56 is active now"
   ]),
   "docs/roadmaps/post-v1.1-execution-plan.md": Object.freeze([
-    "Current entry point: Sprint 55 is the active contributor-validation-sandbox slice.",
-    "Remaining active lane: Sprint 55 through Sprint 56.",
-    "Recommended order after Sprint 55 starts:",
-    "Sprint 55 is now active; Sprint 56 remains queued behind it."
+    "Current entry point: Sprint 56 is the active durability-stewardship slice.",
+    "Committed active lane ends with Sprint 56.",
+    "Recommended order after Sprint 56 starts:",
+    "Sprint 56 is now active; Sprint 57 through Sprint 59 remain queued as the ordered candidate wave."
   ]),
   "docs/roadmaps/post-v1.1-implementation-map.md": Object.freeze([
-    "Sprint 55 is the active slice.",
-    "Remaining active lane: Sprint 55 through Sprint 56.",
-    "Sprint 55 is now the active lane. Sprint 56 remains the next continuation artifact after it."
+    "Sprint 56 is the active slice.",
+    "Committed active lane ends with Sprint 56.",
+    "Sprint 56 is now the active lane. Sprint 57 through Sprint 59 remain the ordered candidate continuation after it."
   ]),
   "docs/roadmaps/post-v1.1-additional-scope-plan.md": Object.freeze([
-    "Sprint 55 is the active continuation slice.",
-    "Remaining active lane: Sprint 55 through Sprint 56.",
-    "## Active Ordered Wave After Sprint 54"
+    "Sprint 56 is the active continuation slice.",
+    "Committed active lane ends with Sprint 56.",
+    "## Ordered Candidate Wave After Sprint 56"
   ]),
   [ACTIVE_SPRINT_NOTE_PATH]: Object.freeze([
-    "npm run contributor:validation:sandbox",
-    "docs/contributors/validation-sandbox.md"
+    "npm run maintainer:durability:check",
+    "docs/process/durability-stewardship.md"
   ])
 });
 
@@ -603,6 +634,30 @@ export function verifyRecoveryIncidentFixtureArtifactMap(inputs) {
   };
 }
 
+export function verifyDurabilityStewardshipSurface(inputs) {
+  const doc = verifyTextContract(
+    inputs,
+    "docs/process/durability-stewardship.md",
+    DURABILITY_STEWARDSHIP_DOC_TOKENS
+  );
+  const source = verifyTextContract(
+    inputs,
+    "scripts/maintainers/durability-stewardship.js",
+    DURABILITY_STEWARDSHIP_SOURCE_TOKENS
+  );
+  const packageScript = verifyPackageScript(
+    inputs,
+    "maintainer:durability:check",
+    "node scripts/maintainers/durability-stewardship.js"
+  );
+
+  return {
+    doc,
+    source,
+    packageScript
+  };
+}
+
 export function verifyContinuationStatusSurface(inputs) {
   const docs = Object.entries(CONTINUATION_STATUS_DOC_TOKENS).map(([relativePath, tokens]) =>
     verifyTextContract(inputs, relativePath, tokens)
@@ -623,6 +678,7 @@ export function runEvidenceFreshnessGuard({
     ["issue-kit-artifact-map", () => verifyIssueKitArtifactMap(inputs)],
     ["release-witness-artifact-map", () => verifyReleaseWitnessArtifactMap(inputs)],
     ["recovery-drill-artifact-map", () => verifyRecoveryDrillArtifactMap(inputs)],
+    ["durability-stewardship-surface", () => verifyDurabilityStewardshipSurface(inputs)],
     ["recovery-incident-fixture-artifact-map", () =>
       verifyRecoveryIncidentFixtureArtifactMap(inputs)
     ],

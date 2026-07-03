@@ -1,6 +1,6 @@
 # Maintainer Ops Kit
 
-Sprint 48 introduced this routing document, Sprint 49 added the issue reproduction kit command, Sprint 50 added the release witness pack, Sprint 51 added the recovery and durability drill, Sprint 52 added the contributor-safe starter path, Sprint 53 locked the evidence map itself, Sprint 54 packaged drill-derived recovery incidents on top of that baseline, and Sprint 55 now adds one exact contributor validation sandbox for public-safe proof commands. Use this kit when you need to intake an issue, choose the right fixture or validation path, inspect release evidence, classify recovery paths, build a release-provenance handoff, choose a rollback path, interpret support artifacts, publish a public-safe recovery replay pack, verify that the maintainer evidence surface is still current, audit the contributor validation lane, or close out a merged sprint without relying on chat history.
+Sprint 48 introduced this routing document, Sprint 49 added the issue reproduction kit command, Sprint 50 added the release witness pack, Sprint 51 added the recovery and durability drill, Sprint 52 added the contributor-safe starter path, Sprint 53 locked the evidence map itself, Sprint 54 packaged drill-derived recovery incidents on top of that baseline, Sprint 55 added one exact contributor validation sandbox for public-safe proof commands, and Sprint 56 now adds one exact durability stewardship route for long-lived workspace retention and restore guidance. Use this kit when you need to intake an issue, choose the right fixture or validation path, inspect release evidence, classify recovery paths, answer long-lived-workspace durability questions, build a release-provenance handoff, choose a rollback path, interpret support artifacts, publish a public-safe recovery replay pack, verify that the maintainer evidence surface is still current, audit the contributor validation lane, or close out a merged sprint without relying on chat history.
 
 ## Start Here
 
@@ -26,6 +26,7 @@ Sprint 48 introduced this routing document, Sprint 49 added the issue reproducti
 | Rollback choice after one bad artifact or interrupted publish | `npm run release:publish:assets`, `./scripts/merge-sprint-pr.sh` | [Release rollback drill](../process/release-rollback-drill.md), [Release process](../process/release.md), [Sprint workflow](../process/sprint-workflow.md) | `release-downloads/`, `release-publish/release-evidence-ledger.json` |
 | Public-safe support interpretation | Export support bundle, then run integrity audit | [Support bundles](../process/support-bundles.md), [Workspace integrity audits](../process/workspace-integrity-audits.md), [Compatibility matrix](../process/compatibility-matrix.md) | support bundle JSON, `artifacts/transfer-fixtures/catalog.json`, `artifacts/performance-gates/report.json`, `artifacts/compatibility-matrix/report.json`, `release-publish/release-evidence-ledger.json` |
 | End-to-end recovery and durability classification | `npm run maintainer:recovery:drill` | [Recovery and durability drill](../process/recovery-durability-drill.md), [Workspace integrity audits](../process/workspace-integrity-audits.md), [Compatibility matrix](../process/compatibility-matrix.md) | `artifacts/recovery-drill/report.json` |
+| Long-lived workspace backup, restore, and retention policy | `npm run maintainer:durability:check` | [Durability stewardship guide](../process/durability-stewardship.md), [Recovery and durability drill](../process/recovery-durability-drill.md), [Support bundles](../process/support-bundles.md), [Compatibility matrix](../process/compatibility-matrix.md) | JSON report printed to stdout, `artifacts/recovery-drill/report.json`, `artifacts/compatibility-matrix/report.json` |
 | Drill-derived public-safe recovery replay pack | `npm run maintainer:recovery:fixtures` | [Recovery incident fixtures](../process/recovery-incident-fixtures.md), [Recovery and durability drill](../process/recovery-durability-drill.md) | `artifacts/recovery-incident-fixtures/report.json` |
 | Issue-ready public-safe handoff kit | `npm run maintainer:issue-kit -- --support-bundle <path> --output-dir <dir>` | [Issue reproduction kits](issue-reproduction-kits.md), [Support bundles](../process/support-bundles.md) | `issue-summary.md`, `issue-reproduction-kit.json`, `evidence/support-bundle/`, copied repo-owned evidence under `evidence/` |
 
@@ -38,6 +39,7 @@ Sprint 48 introduced this routing document, Sprint 49 added the issue reproducti
 - Use `npm run compatibility:matrix:run` when an older workspace or `.900proj` bundle is part of the report.
 - Use `npm run release:boundary` when the question is about capability scope, updater build gating, workflow secret scope, or child-build env scope.
 - Use `npm run maintainer:recovery:fixtures` when the issue already has a drill-classified recovery state and the next need is a public-safe replay pack rather than another private corruption rebuild.
+- Use `npm run maintainer:durability:check` when the question is about backup rotation, restore-verification cadence, `.900proj` retention, or how long repo-owned recovery evidence should be kept.
 - Stop and document the external blocker when the issue is missing Apple credentials, GitHub release permissions, or a billing-blocked CI run.
 
 ## Release Lookup And Recovery
@@ -60,6 +62,7 @@ Treat support artifacts as routing aids, not as a substitute for the owning docs
 - Use `npm run maintainer:issue-kit -- --support-bundle <path> --output-dir <dir>` when the handoff needs one issue-ready folder rather than a raw support bundle alone.
 - Use the integrity audit to decide whether a workspace-health problem blocks further debugging.
 - Use `npm run maintainer:recovery:drill` when the question is not just "is this workspace healthy?" but "which recovery path is still safe and deterministic from repo-owned tools alone?"
+- Use `npm run maintainer:durability:check` when the question is not just "can I recover this once?" but "what ongoing backup, verification, and retention cadence should I follow for long-lived offline workspaces?"
 - Use `npm run maintainer:recovery:fixtures` when contributors or reviewers need one public-safe replay pack derived from the drill instead of raw scenario directories.
 - Use `artifacts/transfer-fixtures/catalog.json`, `artifacts/performance-gates/report.json`, `artifacts/compatibility-matrix/report.json`, and `release-publish/release-evidence-ledger.json` as the repo-owned evidence set behind the support story.
 - If the support bundle points at missing repo-owned evidence, record that explicitly instead of pretending the artifact exists.
@@ -74,4 +77,4 @@ Treat support artifacts as routing aids, not as a substitute for the owning docs
 
 ## Next Lane
 
-After Sprint 55, future continuation work should keep following [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md), not new ad hoc maintainer rituals.
+After Sprint 56, future continuation work should keep following the ordered Sprint 57 through Sprint 59 wave in [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md), not new ad hoc maintainer rituals.

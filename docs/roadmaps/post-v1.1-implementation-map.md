@@ -8,8 +8,10 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 - Sprint 51 is merged.
 - Sprint 52 is merged.
 - Sprint 53 is merged.
-- Sprint 55 is the active slice.
-- Remaining active lane: Sprint 55 through Sprint 56.
+- Sprint 54 is merged.
+- Sprint 55 is merged.
+- Sprint 56 is the active slice.
+- Committed active lane ends with Sprint 56.
 
 ## Sprint 40: Import and Transfer Fixture Library
 
@@ -176,7 +178,7 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 
 ## Active Continuation Map
 
-Sprint 55 is now the active lane. Sprint 56 remains the next continuation artifact after it.
+Sprint 56 is now the active lane. Sprint 57 through Sprint 59 remain the ordered candidate continuation after it.
 
 ## Sprint 54: Recovery Incident Fixture Pack
 

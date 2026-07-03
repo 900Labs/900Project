@@ -29,6 +29,7 @@ test("evidence freshness guard passes on the current repo", () => {
       "issue-kit-artifact-map",
       "release-witness-artifact-map",
       "recovery-drill-artifact-map",
+      "durability-stewardship-surface",
       "recovery-incident-fixture-artifact-map",
       "continuation-status-surface"
     ]
@@ -38,7 +39,9 @@ test("evidence freshness guard passes on the current repo", () => {
   assert.ok(result.checkedFiles.includes("docs/contributors/validation-sandbox.md"));
   assert.ok(result.checkedFiles.includes("docs/maintainers/evidence-freshness.md"));
   assert.ok(result.checkedFiles.includes("docs/maintainers/ops-kit.md"));
+  assert.ok(result.checkedFiles.includes("docs/process/durability-stewardship.md"));
   assert.ok(result.checkedFiles.includes("docs/process/recovery-incident-fixtures.md"));
+  assert.ok(result.checkedFiles.includes("scripts/maintainers/durability-stewardship.js"));
   assert.ok(result.checkedFiles.includes("scripts/maintainers/recovery-incident-fixtures.js"));
   assert.ok(result.checkedFiles.includes("scripts/release/release-witness-pack.js"));
   assert.ok(result.checkedFiles.includes("src-tauri/src/recovery_drill.rs"));
@@ -144,8 +147,8 @@ test("guard fails when the recovery incident fixture package script drifts", () 
 test("guard fails when README keeps the old active sprint status", () => {
   const inputs = cloneInputs(loadEvidenceFreshnessInputs({ repoRoot: process.cwd() }));
   inputs.fileTextByPath["README.md"] = inputs.fileTextByPath["README.md"].replace(
-    "Sprint 55 is the active slice.",
-    "Sprint 54 is the active slice."
+    "Sprint 56 is the active slice.",
+    "Sprint 55 is the active slice."
   );
 
   const result = runEvidenceFreshnessGuard({ inputs });
@@ -156,7 +159,7 @@ test("guard fails when README keeps the old active sprint status", () => {
       (check) =>
         check.id === "continuation-status-surface" &&
         check.status === "failed" &&
-        /Sprint 55 is the active slice/.test(check.message)
+        /Sprint 56 is the active slice/.test(check.message)
     )
   );
 });
@@ -175,7 +178,31 @@ test("guard fails when the recovery drill source root drifts", () => {
       (check) =>
         check.id === "recovery-drill-artifact-map" &&
         check.status === "failed" &&
-        /artifacts\/recovery-drill/.test(check.message)
+      /artifacts\/recovery-drill/.test(check.message)
+    )
+  );
+});
+
+test("guard fails when the durability guide loses the public-safe retention boundary", () => {
+  const inputs = cloneInputs(loadEvidenceFreshnessInputs({ repoRoot: process.cwd() }));
+  inputs.fileTextByPath["docs/process/durability-stewardship.md"] = inputs.fileTextByPath[
+    "docs/process/durability-stewardship.md"
+  ].replace(
+    "Do not retain live workspace databases, attachment blobs, or `.900proj` bundles inside public-safe troubleshooting artifacts.",
+    "Do not retain live workspace databases inside troubleshooting artifacts."
+  );
+
+  const result = runEvidenceFreshnessGuard({ inputs });
+
+  assert.equal(result.status, "failed");
+  assert.ok(
+    result.checks.some(
+      (check) =>
+        check.id === "durability-stewardship-surface" &&
+        check.status === "failed" &&
+        /Do not retain live workspace databases, attachment blobs, or `.900proj` bundles/.test(
+          check.message
+        )
     )
   );
 });

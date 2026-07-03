@@ -8,8 +8,10 @@ This plan turns the remaining extension lane after Sprint 43 into an execution-r
 - Sprint 51 is complete.
 - Sprint 52 is complete.
 - Sprint 53 is complete.
-- Sprint 55 is the active continuation slice.
-- Remaining active lane: Sprint 55 through Sprint 56.
+- Sprint 54 is complete.
+- Sprint 55 is complete.
+- Sprint 56 is the active continuation slice.
+- Committed active lane ends with Sprint 56.
 
 ## Entry Assumptions
 
@@ -203,16 +205,18 @@ These sprints stay downstream of the issue-kit lane and should reuse the repo-ow
 
 ## Active Continuation Beyond Sprint 52
 
-Sprint 50 through Sprint 54 now form the proven continuation baseline. Sprint 55 is the active bounded continuation slice that turns the contributor path into one exact validation sandbox before durability stewardship guidance lands on top.
+Sprint 50 through Sprint 55 now form the proven continuation baseline. Sprint 56 is the active bounded continuation slice that turns the recovery, compatibility, and contributor-validation evidence into one stewardship contract for long-lived offline workspaces.
 
-## Active Ordered Wave After Sprint 54
+## Ordered Candidate Wave After Sprint 56
 
-- Sprint 55 first and active now:
-  - narrow contributor validation against the now-stable evidence map and recovery fixtures instead of an in-flight contract
-- Sprint 56 second:
+- Sprint 56 active now:
   - publish durability guidance only after the evidence, recovery, and contributor-validation owners are all stable
-- Candidate continuation after Sprint 56:
-  - extend receipts, provenance, and multi-surface handoff only after the stewardship baseline is documented
+- Sprint 57 next:
+  - record what validation profile, commands, artifacts, and caveats were actually used before later handoff surfaces try to summarize them
+- Sprint 58 after that:
+  - document provenance and refresh ownership for public fixtures and generated evidence before multi-surface packaging depends on them
+- Sprint 59 last:
+  - compose the larger async reviewer dossier only after receipts and provenance are both stable
 
 ### Sprint 53: Evidence Freshness Guard
 

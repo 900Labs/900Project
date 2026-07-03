@@ -53,7 +53,7 @@ The default script path runs:
 - `./node_modules/.bin/svelte-check --tsconfig ./tsconfig.json`
 - `./node_modules/.bin/eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js scripts/release/*.js scripts/maintainers/*.js scripts/contributors/*.js`
 - `./node_modules/.bin/vitest run`
-- `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js scripts/release/release-witness-pack.test.js scripts/maintainers/rotation-drill.test.js scripts/maintainers/issue-reproduction-kit.test.js scripts/maintainers/evidence-freshness.test.js scripts/maintainers/recovery-incident-fixtures.test.js scripts/contributors/starter-kit.test.js scripts/contributors/validation-sandbox.test.js`
+- `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js scripts/release/release-witness-pack.test.js scripts/maintainers/rotation-drill.test.js scripts/maintainers/issue-reproduction-kit.test.js scripts/maintainers/evidence-freshness.test.js scripts/maintainers/durability-stewardship.test.js scripts/maintainers/recovery-incident-fixtures.test.js scripts/contributors/starter-kit.test.js scripts/contributors/validation-sandbox.test.js`
 - `./node_modules/.bin/vite build`
 - `cargo fmt --check --manifest-path src-tauri/Cargo.toml`
 - `cargo check --manifest-path src-tauri/Cargo.toml`
@@ -71,7 +71,7 @@ With `VERIFY_FRONTEND_RUNNER=npm-exec`, the frontend half uses:
 - `npm exec -- svelte-check --tsconfig ./tsconfig.json`
 - `npm exec -- eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js scripts/release/*.js scripts/maintainers/*.js scripts/contributors/*.js`
 - `npm exec -- vitest run`
-- `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js scripts/release/release-witness-pack.test.js scripts/maintainers/rotation-drill.test.js scripts/maintainers/issue-reproduction-kit.test.js scripts/maintainers/evidence-freshness.test.js scripts/maintainers/recovery-incident-fixtures.test.js scripts/contributors/starter-kit.test.js scripts/contributors/validation-sandbox.test.js`
+- `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js scripts/release/release-witness-pack.test.js scripts/maintainers/rotation-drill.test.js scripts/maintainers/issue-reproduction-kit.test.js scripts/maintainers/evidence-freshness.test.js scripts/maintainers/durability-stewardship.test.js scripts/maintainers/recovery-incident-fixtures.test.js scripts/contributors/starter-kit.test.js scripts/contributors/validation-sandbox.test.js`
 - `npm exec -- vite build`
 
 ## Transfer Fixture Validation
@@ -437,6 +437,32 @@ The command prints one machine-readable JSON report to stdout and writes `artifa
 - one manual-intervention checksum-mismatch scenario
 
 Focused coverage now also proves that the recoverable backup path stays inside SQLite-backed workspace durability, while attachment durability remains validated through bundle import and integrity-audit artifacts instead of pretending the backup alone preserved attachment blobs.
+
+## Durability Stewardship Validation
+
+Sprint 56 adds one repo-owned durability stewardship checker:
+
+```bash
+npm run maintainer:durability:check
+```
+
+Focused command-level coverage lives in:
+
+```bash
+node --test scripts/maintainers/durability-stewardship.test.js
+```
+
+The broader validation path is:
+
+- focused command contract: `npm run maintainer:durability:check`
+- focused test coverage: `node --test scripts/maintainers/durability-stewardship.test.js`
+- recovery evidence anchor: `npm run maintainer:recovery:drill`
+- compatibility evidence anchor: `npm run compatibility:matrix:run`
+- baseline repo verifier: `./scripts/verify-local.sh`
+
+Use this route when the question is about backup rotation, restore-verification cadence, `.900proj` retention, or issue-safe recovery evidence retention for long-lived offline workspaces.
+
+Do not use it as a substitute for local machine troubleshooting. If the real problem is disk pressure, temp-directory cleanup, placeholder checkout hydration, or a stalled local toolchain, stay in the environment-specific guidance in this file and the maintainer issue-triage path.
 
 ## Rust Validation Notes
 
