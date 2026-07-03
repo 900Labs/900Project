@@ -45,6 +45,7 @@ use crate::{
         UtilizationSummary, VelocityBucket, WorkspaceBackupRequest, WorkspaceIntegrityAuditReport,
         WorkspaceIntegrityFinding, WorkspaceIntegrityFindingEvidence,
     },
+    pdf::{render_project_pdf as render_print_ready_pdf, ProjectPdfMode, ProjectPdfRenderData},
 };
 
 const MIGRATION_0001: &str = include_str!("../../migrations/0001_initial.sql");
@@ -3093,7 +3094,37 @@ impl WorkspaceDatabase {
         &self,
         request: ExportProjectPdfRequest,
     ) -> Result<ExportArtifact, AppError> {
-        self.export_project_report_pdf(request)
+        let snapshot = self.project_report_snapshot(&request.project_id)?;
+        let report_lines = render_project_report_lines(&snapshot);
+        let tasks = self.list_tasks(&request.project_id)?;
+        let dependencies = self.list_task_dependencies(&request.project_id)?;
+        let milestones = self
+            .list_milestones()?
+            .into_iter()
+            .filter(|milestone| milestone.project_id == request.project_id)
+            .collect::<Vec<_>>();
+        let team_members = self.list_team_members()?;
+        let output_path = PathBuf::from(&request.output_path);
+        if let Some(parent) = output_path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let bytes = render_print_ready_pdf(
+            ProjectPdfMode::ProjectPack,
+            ProjectPdfRenderData {
+                snapshot: &snapshot,
+                report_lines: &report_lines,
+                tasks: &tasks,
+                dependencies: &dependencies,
+                milestones: &milestones,
+                team_members: &team_members,
+            },
+        );
+        fs::write(&output_path, &bytes)?;
+
+        Ok(ExportArtifact {
+            path: output_path.display().to_string(),
+            bytes_written: bytes.len(),
+        })
     }
 
     pub fn export_project_report_csv(
@@ -3120,11 +3151,29 @@ impl WorkspaceDatabase {
     ) -> Result<ExportArtifact, AppError> {
         let snapshot = self.project_report_snapshot(&request.project_id)?;
         let lines = render_project_report_lines(&snapshot);
+        let tasks = self.list_tasks(&request.project_id)?;
+        let dependencies = self.list_task_dependencies(&request.project_id)?;
+        let milestones = self
+            .list_milestones()?
+            .into_iter()
+            .filter(|milestone| milestone.project_id == request.project_id)
+            .collect::<Vec<_>>();
+        let team_members = self.list_team_members()?;
         let output_path = PathBuf::from(&request.output_path);
         if let Some(parent) = output_path.parent() {
             fs::create_dir_all(parent)?;
         }
-        let bytes = render_simple_pdf(&lines);
+        let bytes = render_print_ready_pdf(
+            ProjectPdfMode::ReportOnly,
+            ProjectPdfRenderData {
+                snapshot: &snapshot,
+                report_lines: &lines,
+                tasks: &tasks,
+                dependencies: &dependencies,
+                milestones: &milestones,
+                team_members: &team_members,
+            },
+        );
         fs::write(&output_path, &bytes)?;
 
         Ok(ExportArtifact {
@@ -9158,56 +9207,6 @@ fn map_recurring_task_rule_summary(row: &Row<'_>) -> rusqlite::Result<RecurringT
     })
 }
 
-fn render_simple_pdf(lines: &[String]) -> Vec<u8> {
-    let mut content = String::from("BT\n/F1 12 Tf\n50 790 Td\n16 TL\n");
-    for (index, line) in lines.iter().enumerate() {
-        if index > 0 {
-            content.push_str("T*\n");
-        }
-        content.push_str(&format!("({}) Tj\n", escape_pdf_text(line)));
-    }
-    content.push_str("ET");
-
-    let objects = vec![
-        "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj".to_string(),
-        "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj".to_string(),
-        "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj".to_string(),
-        "4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj".to_string(),
-        format!(
-            "5 0 obj << /Length {} >> stream\n{}\nendstream endobj",
-            content.len(),
-            content
-        ),
-    ];
-
-    let mut pdf = String::from("%PDF-1.4\n");
-    let mut offsets = vec![0usize];
-    for object in &objects {
-        offsets.push(pdf.len());
-        pdf.push_str(object);
-        pdf.push('\n');
-    }
-    let xref_offset = pdf.len();
-    pdf.push_str(&format!("xref\n0 {}\n", objects.len() + 1));
-    pdf.push_str("0000000000 65535 f \n");
-    for offset in offsets.iter().skip(1) {
-        pdf.push_str(&format!("{offset:010} 00000 n \n"));
-    }
-    pdf.push_str(&format!(
-        "trailer << /Size {} /Root 1 0 R >>\nstartxref\n{}\n%%EOF\n",
-        objects.len() + 1,
-        xref_offset
-    ));
-    pdf.into_bytes()
-}
-
-fn escape_pdf_text(value: &str) -> String {
-    value
-        .replace('\\', "\\\\")
-        .replace('(', "\\(")
-        .replace(')', "\\)")
-}
-
 #[derive(Default)]
 struct ReportTaskState {
     in_scope: bool,
@@ -11065,6 +11064,14 @@ mod tests {
         TimerStartRequest, TimerStopRequest, WorkspaceBackupRequest,
     };
 
+    fn pdf_text(bytes: &[u8]) -> String {
+        String::from_utf8_lossy(bytes).into_owned()
+    }
+
+    fn count_pdf_pages(pdf: &str) -> usize {
+        pdf.matches("/Type /Page ").count()
+    }
+
     fn seed_attachment_conflict_fixture() -> (
         TempDir,
         WorkspaceDatabase,
@@ -12465,6 +12472,16 @@ mod tests {
                 .len()
                 > 0
         );
+        let pdf_bytes = fs::read(temp_dir.path().join("exports").join("project.pdf"))
+            .expect("read project pdf");
+        assert!(pdf_bytes.is_ascii());
+        let pdf = pdf_text(&pdf_bytes);
+        assert!(pdf.contains("Print-ready project PDF pack"));
+        assert!(pdf.contains("Report summary"));
+        assert!(pdf.contains("Task list"));
+        assert!(pdf.contains("Board view"));
+        assert!(pdf.contains("Timeline"));
+        assert!(count_pdf_pages(&pdf) >= 5);
 
         let lock_status = db
             .configure_app_lock(AppLockConfigureRequest {
@@ -12645,6 +12662,125 @@ mod tests {
         assert!(csv.contains("Burndown"));
         assert!(csv.contains("WhatsApp share"));
         assert!(csv.contains(&completed.title));
+
+        let pdf_path = temp_dir.path().join("reports").join("project-report.pdf");
+        let pdf_artifact = db
+            .export_project_report_pdf(ExportProjectPdfRequest {
+                project_id: project.id.clone(),
+                output_path: pdf_path.display().to_string(),
+            })
+            .expect("export project report pdf");
+        assert!(pdf_artifact.bytes_written > 0);
+        let pdf_bytes = fs::read(pdf_path).expect("read project report pdf");
+        assert!(pdf_bytes.is_ascii());
+        let pdf = pdf_text(&pdf_bytes);
+        assert!(pdf.contains("Project report PDF"));
+        assert!(pdf.contains("Report summary"));
+        assert!(!pdf.contains("Task list"));
+        assert!(!pdf.contains("Board view"));
+        assert!(!pdf.contains("Timeline"));
+        assert!(count_pdf_pages(&pdf) >= 2);
+    }
+
+    #[test]
+    fn exports_timeline_for_milestone_only_projects() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("workspace.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Post polish - milestone only".into(),
+                    description: Some("Milestone-first printable export".into()),
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+        let milestone_date = Local::now()
+            .date_naive()
+            .checked_add_days(Days::new(5))
+            .expect("milestone date");
+        db.create_milestone(
+            MilestoneCreateRequest {
+                project_id: project.id.clone(),
+                title: "Kickoff - review".into(),
+                due_date: Some(format_iso_date(milestone_date)),
+                status: Some("pending".into()),
+            },
+            "device-test",
+        )
+        .expect("create milestone");
+
+        let pdf_path = temp_dir.path().join("exports").join("milestone-only.pdf");
+        db.export_project_pdf(ExportProjectPdfRequest {
+            project_id: project.id.clone(),
+            output_path: pdf_path.display().to_string(),
+        })
+        .expect("export project pdf");
+
+        let pdf_bytes = fs::read(pdf_path).expect("read project pdf");
+        assert!(pdf_bytes.is_ascii());
+        let pdf = pdf_text(&pdf_bytes);
+        assert!(pdf.contains("Timeline"));
+        assert!(pdf.contains("Kickoff - review"));
+        assert!(pdf.contains("0 scheduled tasks | 0 unscheduled | 1 milestones"));
+    }
+
+    #[test]
+    fn includes_due_date_only_tasks_in_timeline_exports() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("workspace.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Due date timeline".into(),
+                    description: Some("Validate due-date-only scheduling in PDFs".into()),
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+        let due_date = Local::now()
+            .date_naive()
+            .checked_add_days(Days::new(2))
+            .expect("due date");
+        db.create_task(
+            TaskCreateRequest {
+                project_id: project.id.clone(),
+                parent_id: None,
+                title: "Submit permit pack".into(),
+                description: None,
+                status: Some("todo".into()),
+                priority: Some("high".into()),
+                assignee_id: None,
+                start_date: None,
+                due_date: Some(format_iso_date(due_date)),
+                estimated_minutes: Some(45),
+            },
+            "device-test",
+        )
+        .expect("create due-date-only task");
+
+        let pdf_path = temp_dir.path().join("exports").join("due-date-only.pdf");
+        db.export_project_pdf(ExportProjectPdfRequest {
+            project_id: project.id.clone(),
+            output_path: pdf_path.display().to_string(),
+        })
+        .expect("export project pdf");
+
+        let pdf = pdf_text(&fs::read(pdf_path).expect("read project pdf"));
+        assert!(pdf.contains("Timeline"));
+        assert!(pdf.contains("1 scheduled tasks | 0 unscheduled | 0 milestones"));
+        assert!(pdf.contains("Submit permit pack"));
+        assert!(pdf.contains("Due"));
     }
 
     #[test]

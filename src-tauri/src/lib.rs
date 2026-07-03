@@ -5,6 +5,7 @@ mod device;
 mod error;
 pub mod fixture_library;
 mod models;
+mod pdf;
 pub mod performance_harness;
 pub mod recovery_drill;
 mod state;

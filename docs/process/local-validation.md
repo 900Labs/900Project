@@ -204,6 +204,21 @@ The command writes ignored artifacts under `artifacts/compatibility-matrix/`:
 
 Sprint 46 also adds focused Rust coverage under the `compatibility_matrix` test target, but the maintainer-facing command is the source of truth for the compatibility report artifact.
 
+## Print-Ready PDF Validation
+
+Sprint 66 keeps the focused validation path narrow and backend-heavy:
+
+- run `cargo fmt --manifest-path src-tauri/Cargo.toml` plus `CARGO_TARGET_DIR=/var/folders/tx/vv_6yygx00j3t0__17dxt9c00000gn/T/900project-verify-65b cargo test --lib --bins --tests --manifest-path src-tauri/Cargo.toml` plus `npm run check` for Sprint 66
+
+```bash
+cargo fmt --manifest-path src-tauri/Cargo.toml
+CARGO_TARGET_DIR=/var/folders/tx/vv_6yygx00j3t0__17dxt9c00000gn/T/900project-verify-65b cargo test --lib --bins --tests --manifest-path src-tauri/Cargo.toml
+npm run check
+git diff --check
+```
+
+This lane upgrades the Rust PDF exporter and the shell copy around it. If the host disk is nearly full, prefer reusing an existing successful `CARGO_TARGET_DIR` instead of creating a fresh verifier target for every rerun.
+
 ## Release Boundary Regression Validation
 
 Sprint 47 adds a repo-owned boundary regression command:

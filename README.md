@@ -13,7 +13,7 @@
 
 ## Current Status
 
-The repository has completed the ordered Sprint 36 through Sprint 59 post-v1.1 polish and continuation baseline, and is now in the Sprint 60 through Sprint 66 post-polish additional-scope lane. Sprint 64 is complete. Sprint 65 is the active slice. Remaining ordered continuation after Sprint 65: Sprint 66. The current product and maintainer surface includes the completed Sprint 36 through Sprint 64 baseline plus the active Sprint 65 pointer drag/drop and dependency-visuals slice:
+The repository has completed the ordered Sprint 36 through Sprint 59 post-v1.1 polish and continuation baseline, and is now in the Sprint 60 through Sprint 66 post-polish additional-scope lane. Sprint 65 is complete. Sprint 66 is the active slice. Remaining ordered continuation after Sprint 66: none. The current product and maintainer surface includes the completed Sprint 36 through Sprint 65 baseline plus the active Sprint 66 print-ready PDF-layout slice:
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -24,7 +24,7 @@ The repository has completed the ordered Sprint 36 through Sprint 59 post-v1.1 p
 7. Project-scoped search, shared task filters, and persisted lane/order movement across workflow views.
 8. Project templates with seeded starter tasks, milestones, and labels for Blank, Software Sprint, and NGO work.
 9. Workspace-local app settings and a single-active-timer workflow that writes durable `time_entries`.
-10. Project dashboards plus Rust-generated PDF report export.
+10. Project dashboards plus Rust-generated PDF export.
 11. Workspace backup plus `.900proj` project bundle export/import with manifest and checksum validation.
 12. Change-log-aware conflict detection that surfaces edit-vs-edit and delete-vs-edit import conflicts.
 13. Backend-enforced workspace locking with a PIN-hash-backed local lock state.
@@ -91,6 +91,7 @@ The repository has completed the ordered Sprint 36 through Sprint 59 post-v1.1 p
 74. An explicit `macos-intel` release variant on `macos-13`, with publish verification, release witness packaging, workflow secret scoping, and `latest.json` coverage across both maintained Darwin updater targets.
 75. Project-local work calendars, holiday rules, and per-member capacity profiles that drive utilization reporting, calendar non-working-day highlighting, portable bundle transfer, and offline report exports from the same persisted schedule contract.
 76. Budget actuals and expense tracking with category-level spend/variance math, donor-linked and unlinked actuals, portable `.900proj` transfer coverage, and offline CSV/PDF/report snapshot export from the same integer-only local budget model.
+77. A print-ready Rust PDF layout engine that can export either a report-only PDF or a full project PDF pack with report, task-list, board, and timeline pages from the same local data contracts.
 
 ## Core Decisions Already Locked
 
@@ -131,6 +132,7 @@ The repository has completed the ordered Sprint 36 through Sprint 59 post-v1.1 p
 - [Task list and Kanban architecture](docs/architecture/task-list-and-kanban.md)
 - [Read-only Gantt architecture](docs/architecture/read-only-gantt.md)
 - [Interactive Gantt and dependency architecture](docs/architecture/interactive-gantt-and-dependencies.md)
+- [Print-ready PDF layout architecture](docs/architecture/print-ready-pdf-layouts.md)
 - [Time tracking, dashboard, and export architecture](docs/architecture/time-tracking-dashboard-and-export.md)
 - [Backup, export/import, and merge architecture](docs/architecture/backup-export-import-and-merge.md)
 - [MVP hardening and release foundations](docs/architecture/mvp-hardening-and-release.md)
@@ -226,13 +228,14 @@ The repository has completed the ordered Sprint 36 through Sprint 59 post-v1.1 p
 - [Sprint 63 implementation notes](docs/sprints/sprint-63-work-calendars-and-capacity-profiles.md)
 - [Sprint 64 implementation notes](docs/sprints/sprint-64-budget-actuals-and-expense-tracking.md)
 - [Sprint 65 implementation notes](docs/sprints/sprint-65-pointer-drag-drop-and-dependency-visuals.md)
+- [Sprint 66 implementation notes](docs/sprints/sprint-66-print-ready-pdf-layout-system.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
 
 ## Near-Term Milestones
 
-- Post-v1.1 polish now has an explicit roadmap, execution plan, implementation map, and additional-scope continuation plan in `docs/roadmaps/`, covering the completed Sprint 36 through Sprint 64 release, attachment, accessibility, transfer-fixture, release-evidence, performance-gate, maintainer-handoff, support-bundle, workspace-health, compatibility, maintainer-ops, issue-kit, release-witness, recovery-drill, contributor-starter, evidence-freshness, recovery-incident, contributor-validation, durability, validation-receipt, fixture-provenance, review-dossier, continuity-lane-reset, maintainer-frontend-coverage, macOS release-variant, work-calendar, and budget-actual slices, plus the active Sprint 65 pointer drag/drop and dependency-visuals slice. Remaining ordered continuation after Sprint 65: Sprint 66.
+- Post-v1.1 polish now has an explicit roadmap, execution plan, implementation map, and additional-scope continuation plan in `docs/roadmaps/`, covering the completed Sprint 36 through Sprint 65 release, attachment, accessibility, transfer-fixture, release-evidence, performance-gate, maintainer-handoff, support-bundle, workspace-health, compatibility, maintainer-ops, issue-kit, release-witness, recovery-drill, contributor-starter, evidence-freshness, recovery-incident, contributor-validation, durability, validation-receipt, fixture-provenance, review-dossier, continuity-lane-reset, maintainer-frontend-coverage, macOS release-variant, work-calendar, budget-actual, and pointer/dependency slices, plus the active Sprint 66 print-ready PDF-layout slice. Remaining ordered continuation after Sprint 66: none.
 
 ## Delivery Workflow
 
