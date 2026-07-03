@@ -325,3 +325,4 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Integrity audit is most useful when it reports grouped findings, not a raw SQL dump. Maintainers need stable codes, blocking versus repairable classification, and small evidence samples before they need every row.
 - Keep explicit repair power narrower than audit visibility. For Sprint 45, orphaned attachment blobs are deterministic to prune; task, dependency, timer, and live-row corruption are not.
 - Orphaned blob cleanup should be rechecked immediately by rerunning the same audit. A repair action without a same-surface verification path just turns invisible state changes into a new support problem.
+- When GitHub Actions jobs fail immediately again during post-polish work, compare the run against Sprint 44 before assuming a regression. The empty-log failure pattern matched the same repository billing or spending-limit blocker on Sprint 45 PR checks.
