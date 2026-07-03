@@ -56,6 +56,19 @@ Validation completed on the healthy clone with:
 - `npm run --silent maintainer:evidence:freshness`
 - `git diff --check`
 
+## PR And CI Closeout
+
+- PR: `#61` (`codex/sprint-62-macos-release-variant-expansion`)
+- Commit: `55661002b1da08d929f196b1fdba7663221278cd`
+- GitHub Actions run: `28664087109`
+- Check-run IDs:
+  - `Frontend`: `85011431553`
+  - `Rust`: `85011431558`
+  - `Tauri Smoke`: `85011443714` (`skipped`)
+- CI result:
+  - local validation passed
+  - GitHub-hosted CI failed before any runner steps started with the account-level billing annotation: `The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings.`
+
 ## Contract Delivered
 
 This sprint stays narrow:
