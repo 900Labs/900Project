@@ -369,3 +369,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Recovery classification is easier to keep reviewable when one machine-readable report records step-level status, artifact paths, and the top-level outcome together. Maintainers should not have to infer "recoverable" versus "blocked" from a prose-only note.
 - Keep repair composition narrower than recovery visibility. Sprint 51 can surface recoverable, blocked, and manual-intervention cases in one drill, but it still must not widen beyond `prune_orphan_attachment_blobs` just to make more scenarios look self-healing.
 - When GitHub Actions jobs fail in about three seconds with no runner, no steps, and no logs, fetch the check-run annotations directly. For Sprint 51, both failed jobs only exposed the real cause through `gh api repos/<repo>/check-runs/<id>/annotations`: the run was billing-blocked before any job started.
+
+## Sprint 52 Community Contributor Starter Kit
+
+- A contributor-facing lane needs one machine-readable checker for the public-safe command and guardrail surface, not just new prose. For Sprint 52 that means `npm run contributor:starter:check` plus focused Node coverage that exercises the current repo docs.
+- If a new contributor contract is part of the active lane, update the baseline verifier, local-validation docs, maintainer handoff docs, and roadmap status in the same branch. Otherwise the repo claims a contributor-safe path exists while the normal closeout surface still misses it.
+- When the committed lane is closing, make the next candidate wave explicit in the same branch. Future maintainers should inherit an ordered Sprint 53 through Sprint 56 plan instead of a vague "more post-polish work later" note.

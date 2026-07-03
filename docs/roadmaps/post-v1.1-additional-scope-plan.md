@@ -5,8 +5,9 @@ This plan turns the remaining extension lane after Sprint 43 into an execution-r
 ## Current Continuation Status
 
 - Sprint 50 is complete.
-- Sprint 51 is the active continuation slice.
-- Remaining active lane: Sprint 51 through Sprint 52.
+- Sprint 51 is complete.
+- Sprint 52 is the active continuation closeout slice.
+- Remaining active lane: Sprint 52 only.
 
 ## Entry Assumptions
 
@@ -201,6 +202,17 @@ These sprints stay downstream of the issue-kit lane and should reuse the repo-ow
 ## Candidate Continuation Beyond Sprint 52
 
 Sprint 50 through Sprint 52 remain the committed lane. The scopes below are the next bounded continuation candidates once that lane proves that release provenance, recovery composition, and contributor takeover all work from repo-owned materials alone.
+
+## Recommended Candidate Wave After Sprint 52
+
+- Sprint 53 first:
+  - lock maintainer docs and expected artifact outputs together before more continuation artifacts are added
+- Sprint 54 second:
+  - turn the Sprint 51 recovery outcomes into replayable public fixtures while the recovery contract is still fresh
+- Sprint 55 third:
+  - narrow contributor validation against the now-stable evidence map and recovery fixtures instead of an in-flight contract
+- Sprint 56 fourth:
+  - publish durability guidance only after the evidence, recovery, and contributor-validation owners are all stable
 
 ### Sprint 53: Evidence Freshness Guard
 

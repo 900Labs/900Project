@@ -5,8 +5,9 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 ## Current Entry
 
 - Sprint 50 is merged.
-- Sprint 51 is the active slice.
-- Remaining committed lane: Sprint 51 through Sprint 52.
+- Sprint 51 is merged.
+- Sprint 52 is the active slice.
+- Remaining committed lane: Sprint 52 only.
 
 ## Sprint 40: Import and Transfer Fixture Library
 
