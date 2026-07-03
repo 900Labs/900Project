@@ -362,3 +362,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - When a maintainer-facing artifact can be rerun into the same directory, add a regression test for stale optional evidence removal, not just for the happy path. The failure mode is usually a narrower rerun that silently leaves broader prior evidence behind.
 - When adding a new maintainer command, update the maintainer routing docs and the repo-owned rotation drill in the same sprint so open-source takeover paths do not lag the actual command surface.
 - Repeated `./scripts/verify-local.sh` runs can leave multi-gigabyte `900project-verify-*` Cargo target dirs under `${TMPDIR}`. If a later sprint suddenly cannot write `.git/index.lock` or link Rust crates, check those temp targets and clean them with `cargo clean --manifest-path src-tauri/Cargo.toml --target-dir <path>` before treating the failure as a repo regression.
+
+## Sprint 51 Recovery and Durability Drill
+
+- Workspace backup in this repo is a SQLite durability path, not a full attachment-store snapshot. Recovery drills should validate backup on attachment-free workspace state and prove attachment durability through `.900proj` import plus integrity-audit evidence instead of pretending the backup alone preserved blobs.
+- Recovery classification is easier to keep reviewable when one machine-readable report records step-level status, artifact paths, and the top-level outcome together. Maintainers should not have to infer "recoverable" versus "blocked" from a prose-only note.
+- Keep repair composition narrower than recovery visibility. Sprint 51 can surface recoverable, blocked, and manual-intervention cases in one drill, but it still must not widen beyond `prune_orphan_attachment_blobs` just to make more scenarios look self-healing.

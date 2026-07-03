@@ -4,9 +4,9 @@ This plan turns the remaining extension lane after Sprint 43 into an execution-r
 
 ## Current Continuation Status
 
-- Sprint 49 is complete.
-- Sprint 50 is the active continuation slice.
-- Remaining active lane: Sprint 50 through Sprint 52.
+- Sprint 50 is complete.
+- Sprint 51 is the active continuation slice.
+- Remaining active lane: Sprint 51 through Sprint 52.
 
 ## Entry Assumptions
 
@@ -198,6 +198,59 @@ These sprints stay downstream of the issue-kit lane and should reuse the repo-ow
 - Review gate:
   - a new contributor can add or update one public fixture or maintainer-safe validation path using repo docs alone, without relying on private chat history or maintainer-specific machine state
 
-## Beyond Sprint 52
+## Candidate Continuation Beyond Sprint 52
 
-Further additional scopes are intentionally uncommitted until Sprint 50 through Sprint 52 prove that release provenance, recovery composition, and contributor takeover all work from repo-owned materials alone.
+Sprint 50 through Sprint 52 remain the committed lane. The scopes below are the next bounded continuation candidates once that lane proves that release provenance, recovery composition, and contributor takeover all work from repo-owned materials alone.
+
+### Sprint 53: Evidence Freshness Guard
+
+- Primary outputs:
+  - one repo-owned drift check for maintainer docs, expected artifact paths, and machine-readable evidence names
+  - clear failure output when a doc points at an artifact that the current repo-owned commands no longer emit
+  - continuity notes that explain when to refresh docs versus when to refresh a generated artifact contract
+- Required inputs:
+  - Sprint 48 rotation drill and ops kit
+  - Sprint 49 issue-kit evidence map
+  - Sprint 50 release witness artifact map
+  - Sprint 51 recovery drill artifact map
+- Review gate:
+  - a contributor can rename or move a maintainer artifact only if the drift check and the touched docs are updated together
+
+### Sprint 54: Recovery Incident Fixture Pack
+
+- Primary outputs:
+  - sanitized fixture-backed recovery cases for recoverable, blocked, and manual-intervention outcomes
+  - a small replay path that points maintainers at the right drill artifacts and owning docs
+  - explicit provenance notes for any generated corruption fixture so contributors know what is synthetic
+- Required inputs:
+  - Sprint 40 transfer fixtures
+  - Sprint 45 integrity-audit taxonomy
+  - Sprint 51 recovery and durability drill
+- Review gate:
+  - maintainers can reproduce one tricky recovery-state report from repo-owned fixtures alone instead of recreating corruption manually
+
+### Sprint 55: Contributor Validation Sandbox
+
+- Primary outputs:
+  - one narrow contributor-safe validation lane for fixture refreshes, docs updates, and maintainer-safe evidence reruns
+  - a first-change checklist that distinguishes contributor-safe commands from maintainer-only release paths
+  - explicit stop-and-ask guidance before a contributor touches secrets, signing, notarization, or publish-state tooling
+- Required inputs:
+  - Sprint 52 contributor starter kit
+  - Sprint 48 ops kit
+  - Sprint 42 performance-gate command set
+- Review gate:
+  - a first-time contributor can validate one bounded public-safe change without guessing whether a maintainer-only path is required
+
+### Sprint 56: Durability Stewardship Guide
+
+- Primary outputs:
+  - a repo-native stewardship guide for backup rotation, restore verification cadence, and exported-bundle retention
+  - explicit references back to the recovery drill, issue-kit path, and compatibility matrix as the evidence owners
+  - guidance that distinguishes portable-state durability from local machine troubleshooting
+- Required inputs:
+  - Sprint 46 compatibility matrix
+  - Sprint 49 issue reproduction kits
+  - Sprint 51 recovery and durability drill
+- Review gate:
+  - maintainers can answer long-lived-workspace durability questions from repo docs and generated evidence instead of private shell notes

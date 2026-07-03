@@ -4,7 +4,7 @@ The v1.1 product scope is already broad. Additional scope should now tighten rev
 
 For execution order, sprint gates, and maintainer handoff rules, see [Post-v1.1 execution plan](post-v1.1-execution-plan.md). For execution-ready deliverables by sprint, see the [Post-v1.1 implementation map](post-v1.1-implementation-map.md).
 
-Current status: Sprint 49 is complete and Sprint 50 is the active post-v1.1 polish slice.
+Current status: Sprint 50 is complete and Sprint 51 is the active post-v1.1 polish slice.
 
 ## Guardrails
 
@@ -167,6 +167,34 @@ These additional scopes continue the same philosophy after Sprint 43: make suppo
 - Package fixture authoring, validation entrypoints, and maintainer boundary rules into a first-contribution lane.
 - Keep the output public-safe and grounded in the repo-owned evidence already built across Sprint 40 through Sprint 51.
 - End the current post-polish lane with one contributor path that does not require private chat history or maintainer-specific shell rituals.
+
+## Candidate Continuation After Sprint 52
+
+These scopes stay intentionally narrower than the product-build sprints that came before them. They are candidate continuation slices for after Sprint 52, not a reopened architecture lane.
+
+### Sprint 53: Evidence Freshness Guard
+
+- Add one repo-owned check that maintainer docs, generated artifact paths, and expected machine-readable evidence outputs still line up.
+- Keep the guard drift-focused. It should catch stale docs or renamed artifacts, not become a generic site generator or release client.
+- Target use case: contributors can change maintainer tooling without silently breaking the documented evidence map.
+
+### Sprint 54: Recovery Incident Fixture Pack
+
+- Turn Sprint 51 recovery outcomes into sanitized fixture-backed incident cases for recoverable, blocked, and manual-intervention reports.
+- Keep the pack public-safe and deterministic. Use repo-owned fixtures and generated artifacts rather than private user workspaces.
+- Target use case: maintainers and contributors can replay tricky recovery reports without reconstructing corruption by hand.
+
+### Sprint 55: Contributor Validation Sandbox
+
+- Add one contributor-safe validation lane that demonstrates the smallest useful command set for fixture changes, report refreshes, and maintainer-safe docs edits.
+- Keep maintainer-only release and credentialed work clearly out of scope. This lane is for bounded public contributions only.
+- Target use case: first-time contributors can prove a safe change without guessing which heavyweight maintainer flows apply.
+
+### Sprint 56: Durability Stewardship Guide
+
+- Add explicit backup rotation, restore-verification cadence, and exported-bundle retention guidance grounded in the repo-owned recovery drill.
+- Keep the output evidence-first and local-first. This is a stewardship contract for long-lived offline workspaces, not a cloud backup feature.
+- Target use case: community maintainers can give durable operational guidance for long-lived workspaces without inventing policy ad hoc.
 
 ## Execution Checkpoints
 

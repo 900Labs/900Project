@@ -12,7 +12,8 @@ This pack is the repo-native starting point for a fresh maintainer. Use it to or
 6. [Maintainer ops kit](ops-kit.md)
 7. [Issue reproduction kits](issue-reproduction-kits.md)
 8. [Release witness pack](../process/release-witness-pack.md)
-9. [Maintainer rotation drill](rotation-drill.md)
+9. [Recovery and durability drill](../process/recovery-durability-drill.md)
+10. [Maintainer rotation drill](rotation-drill.md)
 
 ## Architecture Map
 
@@ -34,6 +35,7 @@ Use these docs as the system map instead of trying to infer ownership from file 
 | Sprint 48 repo-only takeover rehearsal | [Maintainer rotation drill](rotation-drill.md) | Exercises the current maintainer surface in one repeatable drill before later issue-handoff and release-witness lanes build on top of it. |
 | Sprint 49 public-safe issue handoff packager | [Issue reproduction kits](issue-reproduction-kits.md) | Defines the repo-owned command that turns one support bundle plus public-safe repo evidence into one issue-ready attachment set. |
 | Sprint 50 release-provenance handoff packager | [Release witness pack](../process/release-witness-pack.md) | Defines the repo-owned command that turns release evidence, publish deltas, updater provenance, and optional GitHub release state into one auditable witness folder. |
+| Sprint 51 end-to-end recovery classifier | [Recovery and durability drill](../process/recovery-durability-drill.md) | Defines the repo-owned command that chains backup, import, integrity audit, compatibility validation, and explicit repair boundaries into one drill report. |
 
 ## Validation Entrypoints
 
@@ -52,8 +54,9 @@ Start with the narrowest command that can answer the question.
 | "Do I need a public-safe issue artifact or support snapshot?" | [Support bundles](../process/support-bundles.md) | Export a support bundle from the app and capture the resulting JSON plus any referenced repo-evidence files. |
 | "Do I need one issue-ready public-safe handoff folder?" | `npm run maintainer:issue-kit -- --support-bundle <path> --output-dir <dir>` | Inspect [Issue reproduction kits](issue-reproduction-kits.md), then attach `issue-summary.md`, `issue-reproduction-kit.json`, the copied support bundle, and any copied repo-owned evidence under `evidence/`. |
 | "Is this workspace structurally healthy before I debug anything else?" | [Workspace integrity audits](../process/workspace-integrity-audits.md) | Run the in-app integrity audit and collect the finding codes, evidence counts, and any explicit repair action you used. |
+| "Which recovery path is still safe, deterministic, and repo-owned?" | `npm run maintainer:recovery:drill` | Inspect [Recovery and durability drill](../process/recovery-durability-drill.md), then attach `artifacts/recovery-drill/report.json` and the scenario artifacts referenced by that report. |
 | "Do I need the full release or rollback operator path?" | [Release process](../process/release.md) | Use [Release rollback drill](../process/release-rollback-drill.md) for recovery or rehearsal. |
-| "What sprint context explains this behavior?" | `docs/sprints/` | Start with [Sprint 50](../sprints/sprint-50-release-witness-and-provenance-pack.md), [Sprint 49](../sprints/sprint-49-issue-reproduction-kits.md), [Sprint 48](../sprints/sprint-48-maintainer-rotation-drill-and-ops-kit.md), and [Sprint 47](../sprints/sprint-47-capability-and-secret-boundary-regression-pack.md). |
+| "What sprint context explains this behavior?" | `docs/sprints/` | Start with [Sprint 51](../sprints/sprint-51-recovery-and-durability-drill.md), [Sprint 50](../sprints/sprint-50-release-witness-and-provenance-pack.md), [Sprint 49](../sprints/sprint-49-issue-reproduction-kits.md), and [Sprint 48](../sprints/sprint-48-maintainer-rotation-drill-and-ops-kit.md). |
 
 ## Release Decision Tree
 
@@ -76,9 +79,10 @@ Use this when deciding whether to stay in normal validation, enter release rehea
 - Maintainer operations router: [Maintainer ops kit](ops-kit.md)
 - Issue-ready public-safe handoff: [Issue reproduction kits](issue-reproduction-kits.md)
 - Release provenance handoff: [Release witness pack](../process/release-witness-pack.md)
+- Recovery classification drill: [Recovery and durability drill](../process/recovery-durability-drill.md)
 - Repo-only takeover drill: [Maintainer rotation drill](rotation-drill.md)
-- Active continuation sprint note: [Sprint 50](../sprints/sprint-50-release-witness-and-provenance-pack.md)
-- Remaining continuation lane after Sprint 50: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
+- Active continuation sprint note: [Sprint 51](../sprints/sprint-51-recovery-and-durability-drill.md)
+- Remaining continuation lane after Sprint 51: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
 - Previous maintainer baseline: [Sprint 43](../sprints/sprint-43-open-source-maintainer-handoff-pack.md)
 
 ## Operating Rules

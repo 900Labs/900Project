@@ -4,9 +4,9 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 
 ## Current Entry
 
-- Sprint 49 is merged.
-- Sprint 50 is the active slice.
-- Remaining committed lane: Sprint 50 through Sprint 52.
+- Sprint 50 is merged.
+- Sprint 51 is the active slice.
+- Remaining committed lane: Sprint 51 through Sprint 52.
 
 ## Sprint 40: Import and Transfer Fixture Library
 
@@ -159,3 +159,51 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 - Out of scope:
   - maintainer-only credentialed release work
   - contributor workflows that depend on private chat history
+
+## Candidate Follow-On Map
+
+These are planning-level artifacts for after Sprint 52, not part of the current committed lane.
+
+## Sprint 53: Evidence Freshness Guard
+
+- Primary artifacts:
+  - one repo-owned drift checker for maintainer docs and expected artifact paths
+  - failure output that names the stale doc or missing artifact contract directly
+- Validation anchor:
+  - a maintainer artifact rename should fail the drift check until the owning docs are updated
+- Out of scope:
+  - generic doc-site generation
+  - network-backed artifact discovery
+
+## Sprint 54: Recovery Incident Fixture Pack
+
+- Primary artifacts:
+  - sanitized recovery-state fixtures for recoverable, blocked, and manual-intervention cases
+  - replay notes that point back to the recovery drill and integrity-audit docs
+- Validation anchor:
+  - a maintainer should be able to reproduce one tricky recovery-state report from repo-owned fixtures alone
+- Out of scope:
+  - private user workspace snapshots
+  - new repair actions
+
+## Sprint 55: Contributor Validation Sandbox
+
+- Primary artifacts:
+  - one smallest-useful contributor validation lane for fixtures, evidence refreshes, and docs
+  - explicit contributor-safe versus maintainer-only command boundaries
+- Validation anchor:
+  - a first-time contributor should be able to prove one bounded public-safe change without entering release tooling
+- Out of scope:
+  - signing, notarization, or publish-state workflows
+  - hidden maintainer rituals
+
+## Sprint 56: Durability Stewardship Guide
+
+- Primary artifacts:
+  - backup rotation and restore-verification guidance grounded in repo-owned recovery evidence
+  - retention notes for portable bundles and issue-safe recovery artifacts
+- Validation anchor:
+  - maintainers should be able to answer long-lived-workspace durability questions from repo docs and generated evidence
+- Out of scope:
+  - cloud backup features
+  - speculative sync architecture

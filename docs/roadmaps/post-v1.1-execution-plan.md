@@ -13,8 +13,8 @@ This plan turns the remaining post-v1.1 polish lane into a maintainer-operable s
 - Completed baseline: Sprint 36 through Sprint 42 retired the first notarized-release, release-recovery, attachment-preview diagnostics, import-review accessibility gaps, public transfer-fixture groundwork, release-evidence-ledger groundwork, and scale/performance evidence groundwork.
 - Sprint 43 then consolidated those architecture, validation, release, rollback, and issue-triage entrypoints into the maintainer handoff pack.
 - Sprint 44 then added the public-safe support bundle and diagnostics contract on top of that maintainer baseline.
-- Current entry point: Sprint 50 is the active release-witness slice.
-- Remaining committed lane: Sprint 50 through Sprint 52.
+- Current entry point: Sprint 51 is the active recovery-and-durability slice.
+- Remaining committed lane: Sprint 51 through Sprint 52.
 
 ## Immediate Sprint Plan
 
@@ -83,6 +83,21 @@ After Sprint 43 closes the core polish lane, the remaining additional scopes sho
   - do not widen runtime authority or reintroduce chat-history dependence just to make the follow-on tooling feel more convenient
 
 For the detailed continuation plan, see [Post-v1.1 additional scope plan](post-v1.1-additional-scope-plan.md).
+
+## Candidate Continuation After Sprint 52
+
+Once Sprint 51 and Sprint 52 land cleanly, the next candidate wave should stay focused on evidence drift, replayable recovery states, and contributor-safe validation boundaries:
+
+- Sprint 53: evidence freshness guard
+  - ensure maintainer docs and expected artifact outputs fail together when contracts drift
+- Sprint 54: recovery incident fixture pack
+  - reuse the recovery drill to publish replayable recoverable, blocked, and manual-intervention cases
+- Sprint 55: contributor validation sandbox
+  - keep a smallest-useful public contribution lane separate from maintainer-only release work
+- Sprint 56: durability stewardship guide
+  - turn recovery drill outputs into long-lived-workspace retention and restore-verification guidance
+
+These scopes remain candidate work until Sprint 51 through Sprint 52 prove the current continuation lane is stable.
 
 ## Execution Waves
 

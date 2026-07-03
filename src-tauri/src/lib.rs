@@ -6,6 +6,7 @@ mod error;
 pub mod fixture_library;
 mod models;
 pub mod performance_harness;
+pub mod recovery_drill;
 mod state;
 mod updater;
 
