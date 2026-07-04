@@ -1,6 +1,6 @@
 # Maintainer Evidence Freshness
 
-Sprint 53 adds the repo-owned drift checker, Sprint 54 extends that checker over the recovery-incident fixture surface, Sprint 55 extends it again over the contributor validation sandbox, Sprint 56 extends it over the durability stewardship route, Sprint 57 extends it over the validation-receipt route, Sprint 58 extends it over the fixture-provenance route, Sprint 59 extends it over the review-dossier route, Sprint 60 centralizes the ordered-lane status tokens, Sprint 67 updates that status contract to the final no-active-continuation closeout state, Sprint 68 extends the checker over the standalone temp-artifact hygiene route, Sprint 69 extends it over the standalone repo-artifact hygiene route plus ignore-boundary expectations, and Sprint 70 extends it over the latest standalone follow-on note pointers and warning-cleanup validation notes so the maintainer evidence map stays aligned with the repo-owned commands, artifact names, and ordered sprint lane it advertises.
+Sprint 53 adds the repo-owned drift checker, Sprint 54 extends that checker over the recovery-incident fixture surface, Sprint 55 extends it again over the contributor validation sandbox, Sprint 56 extends it over the durability stewardship route, Sprint 57 extends it over the validation-receipt route, Sprint 58 extends it over the fixture-provenance route, Sprint 59 extends it over the review-dossier route, Sprint 60 centralizes the ordered-lane status tokens, Sprint 67 updates that status contract to the final no-active-continuation closeout state, Sprint 68 extends the checker over the standalone temp-artifact hygiene route, Sprint 69 extends it over the standalone repo-artifact hygiene route plus ignore-boundary expectations, Sprint 70 extends it over the latest standalone follow-on note pointers and warning-cleanup validation notes, and Sprint 71 extends it over the duplicate-copy hygiene route and latest standalone follow-on pointers so the maintainer evidence map stays aligned with the repo-owned commands, artifact names, and ordered sprint lane it advertises.
 
 ## Purpose
 
@@ -38,6 +38,7 @@ The checker currently keeps these contracts aligned:
 - recovery-incident fixture pack artifact paths from `docs/process/recovery-incident-fixtures.md`
 - temp-artifact hygiene routing from `docs/process/temp-artifact-hygiene.md`
 - repo-artifact hygiene routing and ignore-boundary expectations from `docs/process/repo-artifact-hygiene.md` and `.gitignore`
+- duplicate-copy hygiene routing from `docs/process/duplicate-copy-hygiene.md`
 - contributor validation sandbox routing from `docs/contributors/validation-sandbox.md`
 - validation routing in `docs/process/local-validation.md`
 

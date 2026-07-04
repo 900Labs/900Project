@@ -283,6 +283,19 @@ Sprint 59 is complete. Sprint 60 is complete. Sprint 61 is complete. Sprint 62 i
   - markup-wide stylistic cleanup outside the five warning-producing `iframe` tags
   - reopening the ordered continuation lane or product scope
 
+### Sprint 71: Duplicate Copy Hygiene
+
+- Primary artifacts:
+  - repo-owned duplicate-copy hygiene command and focused tests for suspicious untracked `* 2.*` and `* 3.*` shadows of tracked repo files
+  - verifier and local-validation guidance that fail early when duplicate-copy shadows remain in the working tree
+  - a standalone sprint note and current-status docs that move the latest follow-on marker to Sprint 71
+- Validation anchor:
+  - maintainers should be able to prove from one repo-owned command whether suspicious duplicate-copy shadows are present, whether they are identical or divergent, and whether cleanup stayed within the tracked-canonical boundary
+- Out of scope:
+  - generic source-tree cleanup beyond the reviewed duplicate-copy patterns
+  - automatic deletion of divergent copies without an explicit maintainer opt-in
+  - reopening the ordered continuation lane or product scope
+
 ## Sprint 60: Post-Polish Lane Reset And Additional-Scope Planning
 
 - Primary artifacts:

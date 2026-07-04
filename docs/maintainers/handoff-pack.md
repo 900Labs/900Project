@@ -10,17 +10,18 @@ This pack is the repo-native starting point for a fresh maintainer. Use it to or
 4. [Local validation](../process/local-validation.md)
 5. [Temp artifact hygiene](../process/temp-artifact-hygiene.md)
 6. [Repo artifact hygiene](../process/repo-artifact-hygiene.md)
-7. [Issue triage guide](issue-triage.md)
-8. [Maintainer ops kit](ops-kit.md)
-9. [Maintainer evidence freshness](evidence-freshness.md)
-10. [Issue reproduction kits](issue-reproduction-kits.md)
-11. [Release witness pack](../process/release-witness-pack.md)
-12. [Recovery and durability drill](../process/recovery-durability-drill.md)
-13. [Durability stewardship guide](../process/durability-stewardship.md)
-14. [Validation receipts](../process/validation-receipts.md)
-15. [Fixture provenance ledger](../process/fixture-provenance-ledger.md)
-16. [Review dossier pack](../process/review-dossier-pack.md)
-17. [Maintainer rotation drill](rotation-drill.md)
+7. [Duplicate copy hygiene](../process/duplicate-copy-hygiene.md)
+8. [Issue triage guide](issue-triage.md)
+9. [Maintainer ops kit](ops-kit.md)
+10. [Maintainer evidence freshness](evidence-freshness.md)
+11. [Issue reproduction kits](issue-reproduction-kits.md)
+12. [Release witness pack](../process/release-witness-pack.md)
+13. [Recovery and durability drill](../process/recovery-durability-drill.md)
+14. [Durability stewardship guide](../process/durability-stewardship.md)
+15. [Validation receipts](../process/validation-receipts.md)
+16. [Fixture provenance ledger](../process/fixture-provenance-ledger.md)
+17. [Review dossier pack](../process/review-dossier-pack.md)
+18. [Maintainer rotation drill](rotation-drill.md)
 
 ## Architecture Map
 
@@ -58,6 +59,7 @@ Start with the narrowest command that can answer the question.
 | "Did this sprint break the normal repo contract?" | `./scripts/verify-local.sh` | See [Local validation](../process/local-validation.md) for runner fallbacks, Cargo target isolation, and known Codex-local Node stalls. |
 | "Did disk pressure or stale repo temp artifacts cause the failure?" | `npm run maintainer:temp-hygiene` | Inspect [Temp artifact hygiene](../process/temp-artifact-hygiene.md), [Local validation](../process/local-validation.md), and the JSON report printed by the command before treating the failure as a product regression. |
 | "Did generated repo-local evidence or release directories cause the failure or clutter?" | `npm run maintainer:artifact-hygiene` | Inspect [Repo artifact hygiene](../process/repo-artifact-hygiene.md), [Local validation](../process/local-validation.md), and the JSON report printed by the command before deleting repo-local generated artifacts by hand. |
+| "Did suspicious untracked duplicate copies shadow tracked repo files?" | `npm run maintainer:duplicate-copy-hygiene` | Inspect [Duplicate copy hygiene](../process/duplicate-copy-hygiene.md), [Local validation](../process/local-validation.md), and the JSON report printed by the command before deleting `* 2.*` or `* 3.*` files by hand. |
 | "Does the maintainer evidence map still match the repo-owned artifact paths?" | `npm run maintainer:evidence:freshness` | Inspect [Maintainer evidence freshness](evidence-freshness.md), [Local validation](../process/local-validation.md), and the JSON report printed by the command. |
 | "Does the contributor-safe first-change lane still match the docs?" | `npm run contributor:starter:check` | Inspect [Community contributor starter kit](../contributors/starter-kit.md), [Local validation](../process/local-validation.md), and the JSON report printed by the command. |
 | "Does the contributor validation sandbox still match the docs?" | `npm run contributor:validation:sandbox` | Inspect [Contributor validation sandbox](../contributors/validation-sandbox.md), [Local validation](../process/local-validation.md), and the JSON report printed by the command. |
@@ -111,8 +113,8 @@ Use this when deciding whether to stay in normal validation, enter release rehea
 - Repo-only takeover drill: [Maintainer rotation drill](rotation-drill.md)
 - Contributor validation sandbox: [Contributor validation sandbox](../contributors/validation-sandbox.md)
 - There is no active continuation slice.
-- Latest standalone follow-on sprint note: [Sprint 70](../sprints/sprint-70-iframe-warning-cleanup.md)
-- Previous standalone follow-on sprint note: [Sprint 69](../sprints/sprint-69-repo-artifact-hygiene.md)
+- Latest standalone follow-on sprint note: [Sprint 71](../sprints/sprint-71-duplicate-copy-hygiene.md)
+- Previous standalone follow-on sprint note: [Sprint 70](../sprints/sprint-70-iframe-warning-cleanup.md)
 - Latest closeout sprint note: [Sprint 67](../sprints/sprint-67-final-closeout.md)
 - Final product slice note: [Sprint 66](../sprints/sprint-66-print-ready-pdf-layout-system.md)
 - Ordered continuation after Sprint 67: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
@@ -125,6 +127,7 @@ Use this when deciding whether to stay in normal validation, enter release rehea
 - Prefer the support bundle plus `npm run maintainer:issue-kit -- --support-bundle ... --output-dir ...` over ad hoc screenshots or copied logs when a public-safe issue artifact is sufficient.
 - Use [Temp artifact hygiene](../process/temp-artifact-hygiene.md) before broad shell cleanup when the problem is repo-prefixed temp buildup or local disk pressure from repeated verifier runs.
 - Use [Repo artifact hygiene](../process/repo-artifact-hygiene.md) before manual deletion inside the checkout when the problem is generated review, release, or evidence directories rather than system temp buildup.
+- Use [Duplicate copy hygiene](../process/duplicate-copy-hygiene.md) before deleting suspicious `* 2.*` or `* 3.*` files when the problem is stale untracked copies shadowing tracked repo content.
 - Separate portable-state durability from one-machine troubleshooting. Use the durability stewardship guide for backup rotation, restore cadence, and bundle retention; use local-validation notes for machine-specific stalls, disk pressure, or placeholder worktree issues.
 - Treat Codex-desktop, dataless-placeholder, or one-machine `node_modules` recovery notes in [Local validation](../process/local-validation.md) as environment-specific troubleshooting, not as the default maintainer contract.
 - When the environment itself is suspect, record the exact command, runner path, and symptom instead of claiming the repo is broken from a stalled local session alone.

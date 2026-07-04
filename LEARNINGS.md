@@ -500,3 +500,8 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 
 - If a warning baseline is simple invalid markup, fix the markup and retire the warning instead of preserving it as maintainer noise. The attachment-preview `iframe` warnings were a repo-state issue, not an acceptable long-term verifier caveat.
 - Once a long-lived verifier warning is intentionally removed, treat its reappearance as a regression. Do not keep carrying "known warning state" language forward in current-status docs after the baseline is clean again.
+
+## Sprint 71 Duplicate Copy Hygiene
+
+- Untracked duplicate-copy files that shadow tracked repo content should be treated as a validation failure, not as harmless local clutter. If `./scripts/verify-local.sh` passes while stale `* 2.*` or `* 3.*` files remain, the verifier is missing a real repo-state guard.
+- Cleanup should stay review-first. Delete identical duplicate copies freely from the repo-owned command, but require an explicit reviewed opt-in before deleting divergent copies that may preserve stale but unique content.

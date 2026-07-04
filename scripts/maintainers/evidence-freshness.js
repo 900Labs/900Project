@@ -45,6 +45,10 @@ import {
   REPO_ROOT_TEMP_PREFIXES
 } from "./repo-artifact-hygiene.js";
 import {
+  DUPLICATE_COPY_HYGIENE_GUIDE_PATH,
+  DUPLICATE_COPY_SUFFIXES
+} from "./duplicate-copy-hygiene.js";
+import {
   DEFAULT_MIN_AGE_MINUTES,
   TEMP_ARTIFACT_HYGIENE_GUIDE_PATH,
   VERIFY_KEEP_CARGO_TARGET_DIR_ENV_VAR
@@ -78,6 +82,7 @@ const REQUIRED_TEXT_FILES = Object.freeze([
   "docs/process/local-validation.md",
   "docs/process/durability-stewardship.md",
   FIXTURE_PROVENANCE_LEDGER_GUIDE_PATH,
+  DUPLICATE_COPY_HYGIENE_GUIDE_PATH,
   REPO_ARTIFACT_HYGIENE_GUIDE_PATH,
   REVIEW_DOSSIER_GUIDE_PATH,
   TEMP_ARTIFACT_HYGIENE_GUIDE_PATH,
@@ -94,7 +99,9 @@ const REQUIRED_TEXT_FILES = Object.freeze([
   "docs/sprints/sprint-68-temp-artifact-hygiene.md",
   "docs/sprints/sprint-69-repo-artifact-hygiene.md",
   "docs/sprints/sprint-70-iframe-warning-cleanup.md",
+  "docs/sprints/sprint-71-duplicate-copy-hygiene.md",
   "scripts/maintainers/durability-stewardship.js",
+  "scripts/maintainers/duplicate-copy-hygiene.js",
   "scripts/maintainers/issue-reproduction-kit.js",
   "scripts/maintainers/recovery-incident-fixtures.js",
   "scripts/maintainers/fixture-provenance-ledger.js",
@@ -121,6 +128,7 @@ const ROTATION_OPS_KIT_PACKAGE_SCRIPTS = Object.freeze({
   "maintainer:durability:check": "node scripts/maintainers/durability-stewardship.js",
   "maintainer:temp-hygiene": "node scripts/maintainers/temp-artifact-hygiene.js",
   "maintainer:artifact-hygiene": "node scripts/maintainers/repo-artifact-hygiene.js",
+  "maintainer:duplicate-copy-hygiene": "node scripts/maintainers/duplicate-copy-hygiene.js",
   "maintainer:rotation:drill": "node scripts/maintainers/rotation-drill.js",
   "maintainer:validation:receipt": "node scripts/maintainers/validation-receipts.js",
   "maintainer:provenance:ledger": "node scripts/maintainers/fixture-provenance-ledger.js",
@@ -238,6 +246,7 @@ const MAINTAINER_EVIDENCE_DOC_TOKENS = Object.freeze({
     "docs/contributors/validation-sandbox.md",
     "docs/process/durability-stewardship.md",
     "docs/process/repo-artifact-hygiene.md",
+    "docs/process/duplicate-copy-hygiene.md",
     "docs/process/temp-artifact-hygiene.md",
     "docs/process/validation-receipts.md",
     "docs/process/fixture-provenance-ledger.md",
@@ -257,11 +266,12 @@ const MAINTAINER_EVIDENCE_DOC_TOKENS = Object.freeze({
     `Ordered continuation after ${CLOSEOUT_SPRINT_LABEL}`,
     NO_ACTIVE_CONTINUATION_LABEL,
     "../sprints/sprint-67-final-closeout.md",
+    "../sprints/sprint-71-duplicate-copy-hygiene.md",
     "../sprints/sprint-70-iframe-warning-cleanup.md",
-    "../sprints/sprint-69-repo-artifact-hygiene.md",
     "npm run maintainer:durability:check",
     "npm run maintainer:temp-hygiene",
     "npm run maintainer:artifact-hygiene",
+    "npm run maintainer:duplicate-copy-hygiene",
     "npm run maintainer:validation:receipt -- --profile <id> --output-path <path>",
     "npm run maintainer:provenance:ledger",
     "npm run maintainer:review:dossier",
@@ -283,11 +293,13 @@ const MAINTAINER_EVIDENCE_DOC_TOKENS = Object.freeze({
     "run `node --test scripts/maintainers/temp-artifact-hygiene.test.js` plus `npm run maintainer:temp-hygiene` plus `git diff --check` for Sprint 68",
     "run `node --test scripts/maintainers/repo-artifact-hygiene.test.js` plus `npm run maintainer:artifact-hygiene` plus `git diff --check` for Sprint 69",
     "run `./node_modules/.bin/svelte-check --tsconfig ./tsconfig.json` plus `./node_modules/.bin/vite build` plus `./node_modules/.bin/vitest run src/App.test.ts src/lib/attachments.test.ts` plus `git diff --check` for Sprint 70",
+    "run `node --test scripts/maintainers/duplicate-copy-hygiene.test.js` plus `npm run maintainer:duplicate-copy-hygiene` plus `git diff --check` for Sprint 71",
     "VERIFY_KEEP_CARGO_TARGET_DIR=1 ./scripts/verify-local.sh",
     "add `--caveat ci-billing-blocked`",
     "focused command contract: `npm run maintainer:durability:check`",
     "focused command contract: `npm run maintainer:temp-hygiene`",
     "focused command contract: `npm run maintainer:artifact-hygiene`",
+    "focused command contract: `npm run maintainer:duplicate-copy-hygiene`",
     "focused command contract: `npm run maintainer:validation:receipt -- --profile <id> --output-path <path>`",
     "focused command contract: `npm run maintainer:provenance:ledger`",
     "focused command contract: `npm run maintainer:review:dossier -- --validation-receipt <path> --issue-kit-dir <dir> --output-dir <dir>`"
@@ -437,6 +449,24 @@ const REPO_ARTIFACT_HYGIENE_GITIGNORE_TOKENS = Object.freeze([
   "release-publish/",
   "release-witness/",
   ".tmp-release-witness-*/"
+]);
+
+const DUPLICATE_COPY_HYGIENE_DOC_TOKENS = Object.freeze([
+  "npm run maintainer:duplicate-copy-hygiene",
+  "npm run maintainer:duplicate-copy-hygiene -- --delete",
+  "npm run maintainer:duplicate-copy-hygiene -- --delete --include-divergent",
+  "* 2.*",
+  "* 3.*",
+  "tracked canonical file",
+  "node --test scripts/maintainers/duplicate-copy-hygiene.test.js"
+]);
+
+const DUPLICATE_COPY_HYGIENE_SOURCE_TOKENS = Object.freeze([
+  `export const DUPLICATE_COPY_HYGIENE_GUIDE_PATH = "${DUPLICATE_COPY_HYGIENE_GUIDE_PATH}";`,
+  `"${DUPLICATE_COPY_SUFFIXES[0]}"`,
+  `"${DUPLICATE_COPY_SUFFIXES[1]}"`,
+  '"duplicates-found"',
+  '"review-required"'
 ]);
 
 const VALIDATION_RECEIPT_DOC_TOKENS = Object.freeze([
@@ -1028,6 +1058,39 @@ export function verifyRepoArtifactHygieneSurface(inputs) {
   };
 }
 
+export function verifyDuplicateCopyHygieneSurface(inputs) {
+  const doc = verifyTextContract(
+    inputs,
+    DUPLICATE_COPY_HYGIENE_GUIDE_PATH,
+    DUPLICATE_COPY_HYGIENE_DOC_TOKENS
+  );
+  const source = verifyTextContract(
+    inputs,
+    "scripts/maintainers/duplicate-copy-hygiene.js",
+    DUPLICATE_COPY_HYGIENE_SOURCE_TOKENS
+  );
+  const packageScript = verifyPackageScript(
+    inputs,
+    "maintainer:duplicate-copy-hygiene",
+    "node scripts/maintainers/duplicate-copy-hygiene.js"
+  );
+  const constants = [
+    verifyExactValue(
+      "DUPLICATE_COPY_HYGIENE_GUIDE_PATH",
+      DUPLICATE_COPY_HYGIENE_GUIDE_PATH,
+      "docs/process/duplicate-copy-hygiene.md"
+    ),
+    verifyExactArray("DUPLICATE_COPY_SUFFIXES", DUPLICATE_COPY_SUFFIXES, ["2", "3"])
+  ];
+
+  return {
+    doc,
+    source,
+    packageScript,
+    constants
+  };
+}
+
 export function verifyValidationReceiptSurface(inputs) {
   const doc = verifyTextContract(
     inputs,
@@ -1184,6 +1247,7 @@ export function runEvidenceFreshnessGuard({
     ["durability-stewardship-surface", () => verifyDurabilityStewardshipSurface(inputs)],
     ["temp-artifact-hygiene-surface", () => verifyTempArtifactHygieneSurface(inputs)],
     ["repo-artifact-hygiene-surface", () => verifyRepoArtifactHygieneSurface(inputs)],
+    ["duplicate-copy-hygiene-surface", () => verifyDuplicateCopyHygieneSurface(inputs)],
     ["validation-receipt-surface", () => verifyValidationReceiptSurface(inputs)],
     ["fixture-provenance-ledger-surface", () => verifyFixtureProvenanceLedgerSurface(inputs)],
     ["review-dossier-pack-surface", () => verifyReviewDossierPackSurface(inputs)],
