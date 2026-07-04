@@ -28,6 +28,14 @@ Sprint 68 is a standalone post-closeout maintainer follow-on. It does not reopen
 - `npm run maintainer:evidence:freshness`
 - `git diff --check`
 
+## PR And CI Closeout
+
+- PR: `#67` (`codex/sprint-68-temp-artifact-hygiene`)
+- Local validation stayed on the narrow maintainer proof surface because this sprint changes repo-owned cleanup and docs contracts, not runtime product behavior.
+- GitHub-hosted CI run `28715813677` did not start runners for `Frontend` or `Rust`; both checks failed immediately with the account-level billing annotation: `The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings`.
+- `Tauri Smoke` was skipped because the required upstream jobs never started.
+- Closeout interpretation: the local validation above is the authoritative Sprint 68 proof surface; the PR CI failure is an external billing blocker, not a repo regression.
+
 ## Follow-On Notes
 
 - The ordered continuation lane remains closed after Sprint 67. Sprint 68 is documented as a standalone maintainer-operability follow-on only.
