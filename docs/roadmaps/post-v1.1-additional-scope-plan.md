@@ -260,7 +260,7 @@ Rationale:
 
 ## Standalone Follow-On After Lane Closeout
 
-The ordered continuation lane remains closed after Sprint 67. Sprint 68 through Sprint 70 are standalone maintainer-operability follow-ons that tighten local workflow hygiene and baseline validation quality without reopening product scope.
+The ordered continuation lane remains closed after Sprint 67. Sprint 68 through Sprint 71 are standalone maintainer-operability follow-ons that tighten local workflow hygiene and baseline validation quality without reopening product scope.
 
 ### Sprint 68: Temp Artifact Hygiene
 
@@ -300,6 +300,19 @@ The ordered continuation lane remains closed after Sprint 67. Sprint 68 through 
   - current maintainer docs that still treat the iframe warnings as baseline noise
 - Review gate:
   - maintainers can run the normal frontend validation path without the old iframe-warning noise, and the repo status surface clearly treats Sprint 70 as the latest standalone follow-on instead of Sprint 69
+
+### Sprint 71: Duplicate Copy Hygiene
+
+- Primary outputs:
+  - repo-owned `maintainer:duplicate-copy-hygiene` command with report mode plus bounded delete modes for suspicious untracked `* 2.*` and `* 3.*` shadows of tracked repo files
+  - local-validation and verifier integration that fails when duplicate-copy shadows remain in the working tree
+  - current-status docs and maintainer continuity pointers that move the latest standalone follow-on marker to Sprint 71
+- Required inputs:
+  - Sprint 70 warning-free verifier baseline
+  - existing `LEARNINGS.md` guidance about stale duplicate-copy artifacts
+  - current maintainer docs that route temp and artifact cleanup but not source-tree duplicate-copy hygiene
+- Review gate:
+  - maintainers can prove from one repo-owned command whether suspicious duplicate-copy shadows are present, whether they are identical or divergent, and whether cleanup stayed within the reviewed tracked-canonical boundary
 
 ## Sprint 60: Post-Polish Lane Reset And Additional-Scope Planning
 

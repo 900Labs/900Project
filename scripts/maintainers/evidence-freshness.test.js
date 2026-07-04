@@ -33,6 +33,7 @@ test("evidence freshness guard passes on the current repo", () => {
       "durability-stewardship-surface",
       "temp-artifact-hygiene-surface",
       "repo-artifact-hygiene-surface",
+      "duplicate-copy-hygiene-surface",
       "validation-receipt-surface",
       "fixture-provenance-ledger-surface",
       "review-dossier-pack-surface",
@@ -47,6 +48,7 @@ test("evidence freshness guard passes on the current repo", () => {
   assert.ok(result.checkedFiles.includes("docs/maintainers/evidence-freshness.md"));
   assert.ok(result.checkedFiles.includes("docs/maintainers/ops-kit.md"));
   assert.ok(result.checkedFiles.includes("docs/process/durability-stewardship.md"));
+  assert.ok(result.checkedFiles.includes("docs/process/duplicate-copy-hygiene.md"));
   assert.ok(result.checkedFiles.includes("docs/process/fixture-provenance-ledger.md"));
   assert.ok(result.checkedFiles.includes("docs/process/repo-artifact-hygiene.md"));
   assert.ok(result.checkedFiles.includes("docs/process/review-dossier-pack.md"));
@@ -55,7 +57,9 @@ test("evidence freshness guard passes on the current repo", () => {
   assert.ok(result.checkedFiles.includes("docs/process/recovery-incident-fixtures.md"));
   assert.ok(result.checkedFiles.includes("docs/sprints/sprint-69-repo-artifact-hygiene.md"));
   assert.ok(result.checkedFiles.includes("docs/sprints/sprint-70-iframe-warning-cleanup.md"));
+  assert.ok(result.checkedFiles.includes("docs/sprints/sprint-71-duplicate-copy-hygiene.md"));
   assert.ok(result.checkedFiles.includes("scripts/maintainers/durability-stewardship.js"));
+  assert.ok(result.checkedFiles.includes("scripts/maintainers/duplicate-copy-hygiene.js"));
   assert.ok(result.checkedFiles.includes("scripts/maintainers/fixture-provenance-ledger.js"));
   assert.ok(result.checkedFiles.includes("scripts/maintainers/repo-artifact-hygiene.js"));
   assert.ok(result.checkedFiles.includes("scripts/maintainers/review-dossier-pack.js"));
