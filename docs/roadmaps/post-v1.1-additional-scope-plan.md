@@ -260,7 +260,7 @@ Rationale:
 
 ## Standalone Follow-On After Lane Closeout
 
-The ordered continuation lane remains closed after Sprint 67. Sprint 68 and Sprint 69 are standalone maintainer-operability follow-ons that tighten local workflow hygiene without reopening product scope.
+The ordered continuation lane remains closed after Sprint 67. Sprint 68 through Sprint 70 are standalone maintainer-operability follow-ons that tighten local workflow hygiene and baseline validation quality without reopening product scope.
 
 ### Sprint 68: Temp Artifact Hygiene
 
@@ -287,6 +287,19 @@ The ordered continuation lane remains closed after Sprint 67. Sprint 68 and Spri
   - current `.gitignore` and local-validation guidance
 - Review gate:
   - maintainers can diagnose and clean repo-local generated artifact buildup from one JSON report without widening into source-tree deletion, workspace-state cleanup, or tracked-content removal
+
+### Sprint 70: Iframe Warning Cleanup
+
+- Primary outputs:
+  - explicit closing tags for the five warning-producing attachment-preview and import-conflict preview `iframe` tags in `src/App.svelte`
+  - current-status docs and maintainer continuity pointers that move the latest standalone follow-on marker to Sprint 70
+  - validation notes proving the old five-warning Svelte baseline is gone from `svelte-check`, Vite build, and `./scripts/verify-local.sh`
+- Required inputs:
+  - Sprint 69 repo-artifact hygiene closeout state
+  - existing attachment-preview and import-conflict preview behavior
+  - current maintainer docs that still treat the iframe warnings as baseline noise
+- Review gate:
+  - maintainers can run the normal frontend validation path without the old iframe-warning noise, and the repo status surface clearly treats Sprint 70 as the latest standalone follow-on instead of Sprint 69
 
 ## Sprint 60: Post-Polish Lane Reset And Additional-Scope Planning
 

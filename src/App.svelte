@@ -6122,7 +6122,7 @@
                                 .data_url}
                               title={attachmentPreviewById[attachment.id]
                                 .display_name}
-                            />
+                            ></iframe>
                           {:else if attachmentPreviewById[attachment.id].kind === "text" && attachmentPreviewById[attachment.id].text_content !== null}
                             <pre class="attachment-preview-text">
 {attachmentPreviewById[attachment.id].text_content}</pre>
@@ -7098,7 +7098,7 @@
                                                 title={conflictLocalPreviewById[
                                                   conflict.entity_id
                                                 ].display_name}
-                                              />
+                                              ></iframe>
                                             {:else if conflictLocalPreviewById[conflict.entity_id].kind === "text" && conflictLocalPreviewById[conflict.entity_id].text_content !== null}
                                               <pre
                                                 class="attachment-preview-text">
@@ -7182,7 +7182,7 @@
                                                 title={conflictIncomingPreviewById[
                                                   conflict.entity_id
                                                 ].display_name}
-                                              />
+                                              ></iframe>
                                             {:else if conflictIncomingPreviewById[conflict.entity_id].kind === "text" && conflictIncomingPreviewById[conflict.entity_id].text_content !== null}
                                               <pre
                                                 class="attachment-preview-text">
@@ -7268,7 +7268,7 @@
                                               title={conflictLocalPreviewById[
                                                 conflict.entity_id
                                               ].display_name}
-                                            />
+                                            ></iframe>
                                           {:else if conflictLocalPreviewById[conflict.entity_id].kind === "text" && conflictLocalPreviewById[conflict.entity_id].text_content !== null}
                                             <pre
                                               class="attachment-preview-text">
@@ -7352,7 +7352,7 @@
                                               title={conflictIncomingPreviewById[
                                                 conflict.entity_id
                                               ].display_name}
-                                            />
+                                            ></iframe>
                                           {:else if conflictIncomingPreviewById[conflict.entity_id].kind === "text" && conflictIncomingPreviewById[conflict.entity_id].text_content !== null}
                                             <pre
                                               class="attachment-preview-text">
