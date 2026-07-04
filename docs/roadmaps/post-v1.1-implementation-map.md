@@ -270,6 +270,19 @@ Sprint 59 is complete. Sprint 60 is complete. Sprint 61 is complete. Sprint 62 i
   - workspace-data cleanup
   - reopening the ordered continuation lane or product scope
 
+### Sprint 70: Iframe Warning Cleanup
+
+- Primary artifacts:
+  - explicit closing tags for the attachment-preview and import-conflict preview `iframe` surfaces in `src/App.svelte`
+  - a standalone sprint note and current-status docs that move the latest follow-on marker to Sprint 70
+  - validation notes that prove the old five-warning iframe baseline is gone from `svelte-check`, Vite build, and the baseline verifier
+- Validation anchor:
+  - maintainers should be able to run the normal frontend validation path without carrying the old self-closing iframe warning noise as a known baseline
+- Out of scope:
+  - new preview features
+  - markup-wide stylistic cleanup outside the five warning-producing `iframe` tags
+  - reopening the ordered continuation lane or product scope
+
 ## Sprint 60: Post-Polish Lane Reset And Additional-Scope Planning
 
 - Primary artifacts:

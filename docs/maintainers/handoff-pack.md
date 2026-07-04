@@ -111,8 +111,8 @@ Use this when deciding whether to stay in normal validation, enter release rehea
 - Repo-only takeover drill: [Maintainer rotation drill](rotation-drill.md)
 - Contributor validation sandbox: [Contributor validation sandbox](../contributors/validation-sandbox.md)
 - There is no active continuation slice.
-- Latest standalone follow-on sprint note: [Sprint 69](../sprints/sprint-69-repo-artifact-hygiene.md)
-- Previous standalone follow-on sprint note: [Sprint 68](../sprints/sprint-68-temp-artifact-hygiene.md)
+- Latest standalone follow-on sprint note: [Sprint 70](../sprints/sprint-70-iframe-warning-cleanup.md)
+- Previous standalone follow-on sprint note: [Sprint 69](../sprints/sprint-69-repo-artifact-hygiene.md)
 - Latest closeout sprint note: [Sprint 67](../sprints/sprint-67-final-closeout.md)
 - Final product slice note: [Sprint 66](../sprints/sprint-66-print-ready-pdf-layout-system.md)
 - Ordered continuation after Sprint 67: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)

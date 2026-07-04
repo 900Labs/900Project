@@ -54,6 +54,7 @@ test("evidence freshness guard passes on the current repo", () => {
   assert.ok(result.checkedFiles.includes("docs/process/validation-receipts.md"));
   assert.ok(result.checkedFiles.includes("docs/process/recovery-incident-fixtures.md"));
   assert.ok(result.checkedFiles.includes("docs/sprints/sprint-69-repo-artifact-hygiene.md"));
+  assert.ok(result.checkedFiles.includes("docs/sprints/sprint-70-iframe-warning-cleanup.md"));
   assert.ok(result.checkedFiles.includes("scripts/maintainers/durability-stewardship.js"));
   assert.ok(result.checkedFiles.includes("scripts/maintainers/fixture-provenance-ledger.js"));
   assert.ok(result.checkedFiles.includes("scripts/maintainers/repo-artifact-hygiene.js"));

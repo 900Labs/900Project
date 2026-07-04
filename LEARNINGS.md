@@ -495,3 +495,8 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Release rehearsal and reviewer-handoff outputs should be ignored by default when they are generated artifacts, not source-of-truth files. That keeps repo status readable without weakening the evidence or documentation contract.
 - Fresh-clone verification needs a repo-owned pnpm build-approval policy, not an untracked local placeholder. Commit the reviewed `allowBuilds.esbuild: true` decision so `pnpm install --frozen-lockfile` and `./scripts/verify-local.sh` stay reproducible for new maintainers.
 - Temp-artifact CLI tests should not assume the shared temp roots are otherwise empty. When the command intentionally scans override roots plus the known system temp roots, assert the fixture artifact is present instead of hard-coding a global discovered-count of one.
+
+## Sprint 70 Iframe Warning Cleanup
+
+- If a warning baseline is simple invalid markup, fix the markup and retire the warning instead of preserving it as maintainer noise. The attachment-preview `iframe` warnings were a repo-state issue, not an acceptable long-term verifier caveat.
+- Once a long-lived verifier warning is intentionally removed, treat its reappearance as a regression. Do not keep carrying "known warning state" language forward in current-status docs after the baseline is clean again.

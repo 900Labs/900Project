@@ -15,7 +15,7 @@
 
 The repository has completed the ordered Sprint 36 through Sprint 59 post-v1.1 polish and continuation baseline, followed by the Sprint 60 through Sprint 67 post-polish additional-scope and closeout lane. Sprint 66 is complete as the final print-ready PDF-layout slice. Sprint 67 is complete as the final closeout-status and drift-guard slice. There is no active continuation slice. Remaining ordered continuation after Sprint 67: none. The current product and maintainer surface includes the completed Sprint 36 through Sprint 66 product baseline plus the completed Sprint 67 closeout-status and drift-guard surface:
 
-The ordered continuation lane remains closed after Sprint 67. Sprint 68 and Sprint 69 are standalone post-closeout maintainer follow-ons that add repo-owned temp and repo-artifact hygiene without reopening product scope.
+The ordered continuation lane remains closed after Sprint 67. Sprint 68, Sprint 69, and Sprint 70 are standalone post-closeout maintainer follow-ons that tighten repo-owned hygiene and warning-free validation without reopening product scope.
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -97,6 +97,7 @@ The ordered continuation lane remains closed after Sprint 67. Sprint 68 and Spri
 78. A repo-owned final closeout surface that leaves no active continuation slice and drift-checks the README, roadmap set, maintainer handoff docs, local validation notes, and Sprint 67 closeout note from one centralized status contract.
 79. A repo-owned temp-artifact hygiene command plus verifier auto-cleanup policy for `900project-*` temp targets, with opt-in target retention when a maintainer intentionally needs to reuse one explicit `CARGO_TARGET_DIR`.
 80. A repo-owned artifact-hygiene command plus ignore policy for repo-local generated evidence under `artifacts/`, `release-downloads/`, `release-publish/`, `release-witness/`, and repo-root `.tmp-release-witness-*`, while preserving tracked content and workspace-state directories.
+81. A warning-free attachment-preview and import-conflict preview validation baseline so `svelte-check`, Vite builds, and `./scripts/verify-local.sh` no longer carry the old self-closing iframe warnings from `src/App.svelte`.
 
 ## Core Decisions Already Locked
 
@@ -239,6 +240,7 @@ The ordered continuation lane remains closed after Sprint 67. Sprint 68 and Spri
 - [Sprint 67 implementation notes](docs/sprints/sprint-67-final-closeout.md)
 - [Sprint 68 implementation notes](docs/sprints/sprint-68-temp-artifact-hygiene.md)
 - [Sprint 69 implementation notes](docs/sprints/sprint-69-repo-artifact-hygiene.md)
+- [Sprint 70 implementation notes](docs/sprints/sprint-70-iframe-warning-cleanup.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
@@ -248,6 +250,7 @@ The ordered continuation lane remains closed after Sprint 67. Sprint 68 and Spri
 - Post-v1.1 polish now has an explicit roadmap, execution plan, implementation map, and additional-scope continuation plan in `docs/roadmaps/`, covering the completed Sprint 36 through Sprint 67 release, attachment, accessibility, transfer-fixture, release-evidence, performance-gate, maintainer-handoff, support-bundle, workspace-health, compatibility, maintainer-ops, issue-kit, release-witness, recovery-drill, contributor-starter, evidence-freshness, recovery-incident, contributor-validation, durability, validation-receipt, fixture-provenance, review-dossier, continuity-lane-reset, maintainer-frontend-coverage, macOS release-variant, work-calendar, budget-actual, pointer/dependency, print-ready PDF-layout, and final closeout-status slices. There is no active continuation slice. Remaining ordered continuation after Sprint 67: none.
 - Sprint 68 is a standalone post-closeout maintainer follow-on that documents and automates repo-prefixed temp-artifact cleanup plus `./scripts/verify-local.sh` auto-hygiene without reopening the ordered continuation lane.
 - Sprint 69 is a standalone post-closeout maintainer follow-on that documents and automates repo-local generated artifact cleanup plus ignore-boundary hygiene for release and evidence directories without reopening the ordered continuation lane.
+- Sprint 70 is a standalone post-closeout maintainer follow-on that removes the remaining self-closing iframe warnings from the attachment-preview surfaces so the baseline verifier stays warning-free without changing preview behavior.
 
 ## Delivery Workflow
 

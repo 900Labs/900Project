@@ -6,7 +6,7 @@ For execution order, sprint gates, and maintainer handoff rules, see [Post-v1.1 
 
 Current status: Sprint 66 is complete as the final print-ready PDF-layout slice. Sprint 67 is complete as the final closeout-status and drift-guard slice. There is no active continuation slice. Remaining ordered continuation after Sprint 67: none.
 
-Standalone follow-on after closeout: Sprint 68 adds repo-owned temp-artifact hygiene and `verify-local.sh` auto-cleanup for repo-prefixed temp targets, and Sprint 69 adds repo-local generated artifact hygiene plus release/evidence ignore-boundary cleanup, without reopening the ordered continuation lane.
+Standalone follow-on after closeout: Sprint 68 adds repo-owned temp-artifact hygiene and `verify-local.sh` auto-cleanup for repo-prefixed temp targets, Sprint 69 adds repo-local generated artifact hygiene plus release/evidence ignore-boundary cleanup, and Sprint 70 removes the last self-closing iframe warnings from the verifier baseline, without reopening the ordered continuation lane.
 
 ## Guardrails
 
@@ -281,6 +281,12 @@ The ordered continuation lane remains closed after Sprint 67. Small maintainer-o
 - Add one repo-owned `npm run maintainer:artifact-hygiene` command that reports and can delete only known generated artifact paths inside the checkout.
 - Add ignore-boundary coverage for generated `release-downloads/`, `release-publish/`, `release-witness/`, and repo-root `.tmp-release-witness-*` paths so normal repo status stays readable after release or review work.
 - Route maintainer docs and local-validation notes through the new repo-local cleanup path so generated evidence cleanup stays bounded, tracked-content-safe, and separate from portable workspace-state handling.
+
+### Sprint 70: Iframe Warning Cleanup
+
+- Replace the remaining self-closing attachment-preview and import-conflict preview `iframe` tags in `src/App.svelte` with explicit closing tags.
+- Prove that `svelte-check`, Vite production builds, and the baseline verifier no longer carry the old five-warning iframe baseline.
+- Keep the sprint review- and maintainer-focused: no new preview behavior, viewer capability, or product-scope expansion.
 
 ## Execution Checkpoints
 
