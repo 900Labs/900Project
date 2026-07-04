@@ -26,3 +26,7 @@ Thumbs.db
 .900project/
 workspace-data/
 artifacts/
+release-downloads/
+release-publish/
+release-witness/
+.tmp-release-witness-*/

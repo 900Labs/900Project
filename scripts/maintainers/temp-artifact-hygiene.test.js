@@ -102,7 +102,12 @@ test("delete mode can include recent artifacts explicitly", () => {
 
 test("CLI prints a machine-readable report for test roots", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "900project-temp-hygiene-cli-"));
-  createArtifact(root, "900project-verify-cli", 128, DEFAULT_MIN_AGE_MINUTES + 5);
+  const artifactPath = createArtifact(
+    root,
+    "900project-verify-cli",
+    128,
+    DEFAULT_MIN_AGE_MINUTES + 5
+  );
 
   const output = execFileSync(process.execPath, ["scripts/maintainers/temp-artifact-hygiene.js"], {
     cwd: process.cwd(),
@@ -117,6 +122,14 @@ test("CLI prints a machine-readable report for test roots", () => {
 
   assert.equal(parsed.status, "ok");
   assert.equal(parsed.mode, "report");
-  assert.equal(parsed.summary.discoveredCount, 1);
+  assert.ok(parsed.summary.discoveredCount >= 1);
   assert.ok(Array.isArray(parsed.entries));
+  assert.ok(
+    parsed.entries.some(
+      (entry) =>
+        entry.path === artifactPath &&
+        entry.family === "verify-target" &&
+        entry.eligibleForDeletion === true
+    )
+  );
 });

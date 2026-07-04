@@ -15,7 +15,7 @@ This plan turns the remaining post-v1.1 polish lane into a maintainer-operable s
 - Sprint 44 then added the public-safe support bundle and diagnostics contract on top of that maintainer baseline.
 - Sprint 53 then locked the maintainer evidence map, artifact names, and active-sprint status together.
 - Current closeout state: Sprint 66 is complete as the final print-ready PDF-layout slice. Sprint 67 is complete as the final closeout-status and drift-guard slice. There is no active continuation slice. Remaining ordered continuation after Sprint 67: none.
-- Standalone post-closeout follow-on: Sprint 68 adds repo-owned temp-artifact hygiene plus verifier auto-cleanup while leaving the ordered lane closed.
+- Standalone post-closeout follow-ons: Sprint 68 adds repo-owned temp-artifact hygiene plus verifier auto-cleanup, and Sprint 69 adds repo-local generated artifact hygiene plus release/evidence ignore-boundary cleanup, while leaving the ordered lane closed.
 
 ## Immediate Sprint Plan
 
@@ -120,11 +120,13 @@ After Sprint 67 closed the status surface, this ordered lane is complete.
 
 ## Standalone Follow-On After Closeout
 
-Sprint 68 is a narrow maintainer-operability follow-on rather than a reopened continuation lane.
+Sprint 68 and Sprint 69 are narrow maintainer-operability follow-ons rather than a reopened continuation lane.
 
 - add one repo-owned temp-artifact hygiene command for `900project-*` temp roots
 - teach `./scripts/verify-local.sh` to auto-clean only the target dir it created itself
 - update maintainer routing docs so disk pressure and stale verifier targets have one bounded repo-owned response
+- add one repo-owned artifact-hygiene command for generated repo-local evidence and release directories
+- keep generated release and witness directories ignored and removable without touching tracked content or workspace-state folders
 
 The carry-forward dependency plan that governed the now-complete lane was:
 

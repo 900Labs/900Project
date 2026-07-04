@@ -109,6 +109,7 @@ test("validation receipt command can list the maintained profiles", () => {
   assert.equal(result.status, "ok");
   assert.ok(result.profiles.some((profile) => profile.id === "closeout"));
   assert.ok(result.profiles.some((profile) => profile.id === "maintainer-temp-hygiene"));
+  assert.ok(result.profiles.some((profile) => profile.id === "maintainer-repo-artifacts"));
   assert.ok(result.profiles.some((profile) => profile.id === "maintainer-rotation"));
   assert.ok("codex-local-node-stall" in result.caveats);
 });

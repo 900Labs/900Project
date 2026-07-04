@@ -39,6 +39,7 @@ test("maintainer rotation drill CLI prints a machine-readable ok report", () => 
   assert.ok(parsed.checkedFiles.includes("docs/maintainers/issue-reproduction-kits.md"));
   assert.ok(parsed.checkedFiles.includes("docs/process/durability-stewardship.md"));
   assert.ok(parsed.checkedFiles.includes("docs/process/fixture-provenance-ledger.md"));
+  assert.ok(parsed.checkedFiles.includes("docs/process/repo-artifact-hygiene.md"));
   assert.ok(parsed.checkedFiles.includes("docs/process/temp-artifact-hygiene.md"));
   assert.ok(parsed.checkedFiles.includes("docs/process/review-dossier-pack.md"));
   assert.ok(parsed.checkedFiles.includes("docs/process/validation-receipts.md"));
@@ -106,6 +107,19 @@ test("verifyMaintainerDocs fails when issue triage loses the temp hygiene route"
   assert.throws(
     () => verifyMaintainerDocs(inputs),
     /maintainer:temp-hygiene/
+  );
+});
+
+test("verifyMaintainerDocs fails when issue triage loses the repo artifact hygiene route", () => {
+  const inputs = loadMaintainerRotationInputs({ repoRoot: process.cwd() });
+  inputs.issueTriageText = inputs.issueTriageText.replaceAll(
+    "npm run maintainer:artifact-hygiene",
+    "npm run maintainer:artifact-missing"
+  );
+
+  assert.throws(
+    () => verifyMaintainerDocs(inputs),
+    /maintainer:artifact-hygiene/
   );
 });
 

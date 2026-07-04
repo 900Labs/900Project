@@ -487,3 +487,11 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Repo temp cleanup should stay prefix-bounded and repo-owned. A maintainer route that only touches immediate `900project-*` entries under the known temp roots is safer than turning one sprint into a generic machine-cache cleaner.
 - `./scripts/verify-local.sh` should auto-clean only the Cargo target directory it created itself. If a maintainer explicitly supplies `CARGO_TARGET_DIR`, keep that directory intact by default so deliberate reuse and follow-up inspection still work.
 - Temp cleanup should protect the current `CARGO_TARGET_DIR` and skip very recent entries by default. That keeps the cleanup route useful for stale verifier buildup without racing an active or intentionally retained Rust target directory.
+
+## Sprint 69 Repo Artifact Hygiene
+
+- Repo-local generated artifact cleanup should stay on fixed, reviewed paths. `artifacts/`, release output folders, and known repo-root test temp prefixes are fair game; `.900project/`, `workspace-data/`, and source directories are not.
+- Cleanup commands should retain tracked content even when it appears under a managed root. If Git still tracks something in a cleanup path, treat that as an ownership or ignore-policy problem before deleting anything.
+- Release rehearsal and reviewer-handoff outputs should be ignored by default when they are generated artifacts, not source-of-truth files. That keeps repo status readable without weakening the evidence or documentation contract.
+- Fresh-clone verification needs a repo-owned pnpm build-approval policy, not an untracked local placeholder. Commit the reviewed `allowBuilds.esbuild: true` decision so `pnpm install --frozen-lockfile` and `./scripts/verify-local.sh` stay reproducible for new maintainers.
+- Temp-artifact CLI tests should not assume the shared temp roots are otherwise empty. When the command intentionally scans override roots plus the known system temp roots, assert the fixture artifact is present instead of hard-coding a global discovered-count of one.

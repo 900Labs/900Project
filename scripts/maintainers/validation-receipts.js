@@ -22,6 +22,7 @@ const REQUIRED_PATHS = Object.freeze([
   "docs/contributors/validation-sandbox.md",
   "docs/process/local-validation.md",
   "docs/process/temp-artifact-hygiene.md",
+  "docs/process/repo-artifact-hygiene.md",
   "docs/maintainers/handoff-pack.md",
   "docs/maintainers/ops-kit.md",
   "docs/maintainers/issue-triage.md",

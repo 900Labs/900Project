@@ -86,6 +86,7 @@ const PRIMARY_DOC_REQUIREMENTS = Object.freeze([
       "artifacts/performance-gates/report.json",
       "artifacts/recovery-incident-fixtures/report.json",
       "maintainer:temp-hygiene",
+      "maintainer:artifact-hygiene",
       "maintainer:recovery:drill",
       "release-prefixed commands"
     ])

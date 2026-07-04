@@ -11,6 +11,8 @@ This route exists to keep local machine troubleshooting narrow and repeatable:
 - keep `./scripts/verify-local.sh` from leaving new auto-created Cargo targets behind by default
 - preserve explicit `CARGO_TARGET_DIR` reuse when a maintainer intentionally wants to keep one known-good Rust target directory
 
+If the cleanup target is repo-local generated evidence under `artifacts/`, `release-downloads/`, `release-publish/`, `release-witness/`, or repo-root `.tmp-release-witness-*`, use [Repo artifact hygiene](repo-artifact-hygiene.md) instead.
+
 ## Command
 
 Run from the repo root:
