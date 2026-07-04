@@ -24,12 +24,21 @@ Sprint 69 is a standalone post-closeout maintainer follow-on. It does not reopen
 - `node --test scripts/maintainers/repo-artifact-hygiene.test.js`
 - `node --test scripts/maintainers/rotation-drill.test.js`
 - `node --test scripts/maintainers/evidence-freshness.test.js`
+- `node --test scripts/maintainers/temp-artifact-hygiene.test.js`
 - `node --test scripts/maintainers/validation-receipts.test.js`
 - `node --test scripts/contributors/validation-sandbox.test.js`
 - `npm run maintainer:artifact-hygiene`
 - `npm run maintainer:evidence:freshness`
 - `./scripts/verify-local.sh`
 - `git diff --check`
+
+## PR And CI Closeout
+
+- PR: `#68` (`codex/sprint-69-repo-artifact-hygiene`)
+- Local validation is the authoritative proof surface for this sprint because the repo-owned cleanup route, docs contracts, and fresh-clone install policy all passed through `./scripts/verify-local.sh`.
+- GitHub-hosted CI run `28716749970` did not start runners for `Frontend` or `Rust`; both checks failed immediately with the account-level billing annotation: `The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings`.
+- `Tauri Smoke` was skipped because the required upstream jobs never started.
+- Closeout interpretation: the local validation above is the authoritative Sprint 69 proof surface; the PR CI failure is an external billing blocker, not a repo regression.
 
 ## Follow-On Notes
 
