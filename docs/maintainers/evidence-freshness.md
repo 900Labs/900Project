@@ -1,6 +1,6 @@
 # Maintainer Evidence Freshness
 
-Sprint 53 adds the repo-owned drift checker, Sprint 54 extends that checker over the recovery-incident fixture surface, Sprint 55 extends it again over the contributor validation sandbox, Sprint 56 extends it over the durability stewardship route, Sprint 57 extends it over the validation-receipt route, Sprint 58 extends it over the fixture-provenance route, Sprint 59 extends it over the review-dossier route, Sprint 60 centralizes the ordered-lane status tokens, Sprint 67 updates that status contract to the final no-active-continuation closeout state, and Sprint 68 extends the checker over the standalone temp-artifact hygiene route so the maintainer evidence map stays aligned with the repo-owned commands, artifact names, and ordered sprint lane it advertises.
+Sprint 53 adds the repo-owned drift checker, Sprint 54 extends that checker over the recovery-incident fixture surface, Sprint 55 extends it again over the contributor validation sandbox, Sprint 56 extends it over the durability stewardship route, Sprint 57 extends it over the validation-receipt route, Sprint 58 extends it over the fixture-provenance route, Sprint 59 extends it over the review-dossier route, Sprint 60 centralizes the ordered-lane status tokens, Sprint 67 updates that status contract to the final no-active-continuation closeout state, Sprint 68 extends the checker over the standalone temp-artifact hygiene route, and Sprint 69 extends it over the standalone repo-artifact hygiene route plus ignore-boundary expectations so the maintainer evidence map stays aligned with the repo-owned commands, artifact names, and ordered sprint lane it advertises.
 
 ## Purpose
 
@@ -37,6 +37,7 @@ The checker currently keeps these contracts aligned:
 - review-dossier routing from `docs/process/review-dossier-pack.md`
 - recovery-incident fixture pack artifact paths from `docs/process/recovery-incident-fixtures.md`
 - temp-artifact hygiene routing from `docs/process/temp-artifact-hygiene.md`
+- repo-artifact hygiene routing and ignore-boundary expectations from `docs/process/repo-artifact-hygiene.md` and `.gitignore`
 - contributor validation sandbox routing from `docs/contributors/validation-sandbox.md`
 - validation routing in `docs/process/local-validation.md`
 
@@ -63,6 +64,9 @@ The checker fails if the maintainer docs stop advertising the current repo-owned
 - `review-dossier.json`
 - `review-dossier.md`
 - `artifacts/recovery-incident-fixtures/report.json`
+- `release-downloads/`
+- `release-publish/`
+- `release-witness/`
 
 ## Update Rule
 
@@ -71,7 +75,7 @@ When this checker fails, fix the owner, not just the symptom:
 1. If docs are stale, update the affected docs in the same branch as the contract change.
 2. If the artifact name or command changed intentionally, update the owning script, this checker, the affected docs, and the sprint note together.
 3. If the continuation-status contract or ordered lane changed, update `README.md`, the roadmap docs, `docs/maintainers/handoff-pack.md`, `docs/maintainers/ops-kit.md`, `docs/process/local-validation.md`, this checker, and the new sprint note together.
-4. If a standalone maintainer route such as temp-artifact hygiene changes, update the owning process doc, maintainer routers, local-validation notes, this checker, and the new sprint note together.
+4. If a standalone maintainer route such as temp-artifact hygiene or repo-artifact hygiene changes, update the owning process doc, maintainer routers, local-validation notes, this checker, and the new sprint note together.
 
 Do not merge a maintainer-surface rename that leaves the docs advertising the previous artifact path or sprint status.
 

@@ -56,6 +56,14 @@ npm run maintainer:validation:receipt -- \
   --output-path artifacts/validation-receipts/maintainer-temp-hygiene.json
 ```
 
+For repo-local generated artifact cleanup or release-evidence handoff:
+
+```bash
+npm run maintainer:validation:receipt -- \
+  --profile maintainer-repo-artifacts \
+  --output-path artifacts/validation-receipts/maintainer-repo-artifacts.json
+```
+
 ## Maintained Profiles
 
 Contributor profile ownership stays downstream of [Contributor validation sandbox](../contributors/validation-sandbox.md), and command-level environment troubleshooting stays downstream of [Local validation](local-validation.md).
@@ -111,6 +119,11 @@ Contributor profile ownership stays downstream of [Contributor validation sandbo
     - `npm run maintainer:temp-hygiene`
   - proof surface:
     - JSON printed to stdout from `npm run maintainer:temp-hygiene`
+- `maintainer-repo-artifacts`
+  - commands:
+    - `npm run maintainer:artifact-hygiene`
+  - proof surface:
+    - JSON printed to stdout from `npm run maintainer:artifact-hygiene`
 - `maintainer-rotation`
   - commands:
     - `npm run maintainer:rotation:drill`

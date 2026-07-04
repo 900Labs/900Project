@@ -22,12 +22,14 @@ When a branch changes maintainer docs or artifact names, run `npm run maintainer
 2. Read [Issue triage guide](issue-triage.md).
 3. Run `./scripts/verify-local.sh`.
 4. If disk pressure or stale `900project-*` targets are the likely blocker, run `npm run maintainer:temp-hygiene` before widening the investigation.
-5. If the report later becomes sprint work, verify that the closeout path still expects `./scripts/merge-sprint-pr.sh` and post-merge `main` CI.
+5. If generated evidence or release directories inside the checkout are the likely blocker, run `npm run maintainer:artifact-hygiene` before manual repo-root cleanup.
+6. If the report later becomes sprint work, verify that the closeout path still expects `./scripts/merge-sprint-pr.sh` and post-merge `main` CI.
 
 Evidence to record:
 
 - exact `./scripts/verify-local.sh` outcome
 - JSON output from `npm run maintainer:temp-hygiene` when disk pressure or stale verifier targets were part of the route
+- JSON output from `npm run maintainer:artifact-hygiene` when generated repo-local evidence or release directories were part of the route
 - whether the result reproduced in PR CI or post-merge `main` CI
 - the first doc consulted
 
@@ -183,5 +185,5 @@ The rotation drill is successful only when a maintainer can:
 
 - `npm run maintainer:rotation:drill` is the repo-owned surface check for this drill.
 - `npm run maintainer:evidence:freshness` should be rerun whenever the maintainer docs or evidence paths change.
-- The drill intentionally routes through `./scripts/verify-local.sh`, `npm run maintainer:temp-hygiene`, `npm run contributor:starter:check`, `npm run contributor:validation:sandbox`, `npm run maintainer:issue-kit`, `npm run maintainer:recovery:drill`, `npm run maintainer:durability:check`, `npm run maintainer:validation:receipt`, `npm run maintainer:provenance:ledger`, `npm run maintainer:review:dossier`, `npm run maintainer:recovery:fixtures`, `npm run fixtures:transfer:smoke`, `npm run compatibility:matrix:run`, `npm run release:boundary`, `npm run release:witness`, `npm run release:verify:publish`, and `./scripts/merge-sprint-pr.sh`.
+- The drill intentionally routes through `./scripts/verify-local.sh`, `npm run maintainer:temp-hygiene`, `npm run maintainer:artifact-hygiene`, `npm run contributor:starter:check`, `npm run contributor:validation:sandbox`, `npm run maintainer:issue-kit`, `npm run maintainer:recovery:drill`, `npm run maintainer:durability:check`, `npm run maintainer:validation:receipt`, `npm run maintainer:provenance:ledger`, `npm run maintainer:review:dossier`, `npm run maintainer:recovery:fixtures`, `npm run fixtures:transfer:smoke`, `npm run compatibility:matrix:run`, `npm run release:boundary`, `npm run release:witness`, `npm run release:verify:publish`, and `./scripts/merge-sprint-pr.sh`.
 - Use [Maintainer ops kit](ops-kit.md) as the symptom-first quick reference during the drill.

@@ -260,7 +260,7 @@ Rationale:
 
 ## Standalone Follow-On After Lane Closeout
 
-The ordered continuation lane remains closed after Sprint 67. Sprint 68 is a standalone maintainer-operability follow-on that tightens local workflow hygiene without reopening product scope.
+The ordered continuation lane remains closed after Sprint 67. Sprint 68 and Sprint 69 are standalone maintainer-operability follow-ons that tighten local workflow hygiene without reopening product scope.
 
 ### Sprint 68: Temp Artifact Hygiene
 
@@ -274,6 +274,19 @@ The ordered continuation lane remains closed after Sprint 67. Sprint 68 is a sta
   - maintainer routing docs
 - Review gate:
   - maintainers can diagnose and clean repo-prefixed temp artifacts from one JSON report without widening into generic cache cleanup or contradicting the closed ordered-lane status
+
+### Sprint 69: Repo Artifact Hygiene
+
+- Primary outputs:
+  - repo-owned `maintainer:artifact-hygiene` command with report and bounded delete modes for generated repo-local evidence and release directories
+  - ignore coverage for generated `release-downloads/`, `release-publish/`, `release-witness/`, and repo-root `.tmp-release-witness-*` paths
+  - maintainer docs and issue-triage guidance that treat repo-local generated artifact cleanup as one bounded repo-owned troubleshooting lane
+- Required inputs:
+  - Sprint 68 temp-artifact hygiene route
+  - fixture and release artifact ownership already documented in maintainer docs
+  - current `.gitignore` and local-validation guidance
+- Review gate:
+  - maintainers can diagnose and clean repo-local generated artifact buildup from one JSON report without widening into source-tree deletion, workspace-state cleanup, or tracked-content removal
 
 ## Sprint 60: Post-Polish Lane Reset And Additional-Scope Planning
 

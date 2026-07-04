@@ -38,6 +38,7 @@ These commands are inside the contributor validation sandbox:
 These paths are outside the sandbox and remain maintainer-only:
 
 - `npm run maintainer:temp-hygiene`
+- `npm run maintainer:artifact-hygiene`
 - `npm run maintainer:recovery:drill`
 - support-bundle export from a real workspace unless a maintainer already reviewed the need
 - release-prefixed commands such as `npm run release:boundary`, `npm run release:witness`, `npm run release:verify:publish`, and `npm run release:publish:assets`

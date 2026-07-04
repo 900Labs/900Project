@@ -257,6 +257,19 @@ Sprint 59 is complete. Sprint 60 is complete. Sprint 61 is complete. Sprint 62 i
   - generic machine-cache cleanup
   - reopening the ordered continuation lane or product scope
 
+### Sprint 69: Repo Artifact Hygiene
+
+- Primary artifacts:
+  - repo-owned `maintainer:artifact-hygiene` command and focused tests
+  - ignore policy for generated `release-downloads/`, `release-publish/`, `release-witness/`, and repo-root `.tmp-release-witness-*` paths
+  - maintainer docs that route repo-local generated evidence cleanup through one bounded command
+- Validation anchor:
+  - maintainers should be able to prove which generated repo-local artifact families are present from one JSON report, then clean only those families without touching tracked content, source files, or workspace-state directories
+- Out of scope:
+  - generic source-tree deletion
+  - workspace-data cleanup
+  - reopening the ordered continuation lane or product scope
+
 ## Sprint 60: Post-Polish Lane Reset And Additional-Scope Planning
 
 - Primary artifacts:

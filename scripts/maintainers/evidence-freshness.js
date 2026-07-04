@@ -39,6 +39,12 @@ import {
   VALIDATION_RECEIPT_GUIDE_PATH
 } from "./validation-receipts.js";
 import {
+  REPO_ARTIFACT_HYGIENE_GUIDE_PATH,
+  REPO_ARTIFACT_ROOT,
+  REPO_RELEASE_OUTPUT_ROOTS,
+  REPO_ROOT_TEMP_PREFIXES
+} from "./repo-artifact-hygiene.js";
+import {
   DEFAULT_MIN_AGE_MINUTES,
   TEMP_ARTIFACT_HYGIENE_GUIDE_PATH,
   VERIFY_KEEP_CARGO_TARGET_DIR_ENV_VAR
@@ -61,6 +67,7 @@ const FINAL_CLOSEOUT_STATUS_LINE = `Current status: ${FINAL_PRODUCT_SPRINT_LABEL
 const EXECUTION_PLAN_CLOSEOUT_STATE_LINE = `Current closeout state: ${FINAL_PRODUCT_SPRINT_LABEL} is complete as the final print-ready PDF-layout slice. ${CLOSEOUT_SPRINT_LABEL} is complete as the final closeout-status and drift-guard slice. ${NO_ACTIVE_CONTINUATION_LABEL} ${REMAINING_ORDERED_CONTINUATION_LABEL}`;
 
 const REQUIRED_TEXT_FILES = Object.freeze([
+  ".gitignore",
   "README.md",
   "docs/contributors/validation-sandbox.md",
   "docs/maintainers/evidence-freshness.md",
@@ -71,6 +78,7 @@ const REQUIRED_TEXT_FILES = Object.freeze([
   "docs/process/local-validation.md",
   "docs/process/durability-stewardship.md",
   FIXTURE_PROVENANCE_LEDGER_GUIDE_PATH,
+  REPO_ARTIFACT_HYGIENE_GUIDE_PATH,
   REVIEW_DOSSIER_GUIDE_PATH,
   TEMP_ARTIFACT_HYGIENE_GUIDE_PATH,
   VALIDATION_RECEIPT_GUIDE_PATH,
@@ -84,10 +92,12 @@ const REQUIRED_TEXT_FILES = Object.freeze([
   "docs/roadmaps/post-v1.1-additional-scope-plan.md",
   STATUS_NOTE_PATH,
   "docs/sprints/sprint-68-temp-artifact-hygiene.md",
+  "docs/sprints/sprint-69-repo-artifact-hygiene.md",
   "scripts/maintainers/durability-stewardship.js",
   "scripts/maintainers/issue-reproduction-kit.js",
   "scripts/maintainers/recovery-incident-fixtures.js",
   "scripts/maintainers/fixture-provenance-ledger.js",
+  "scripts/maintainers/repo-artifact-hygiene.js",
   "scripts/maintainers/review-dossier-pack.js",
   "scripts/maintainers/temp-artifact-hygiene.js",
   "scripts/maintainers/validation-receipts.js",
@@ -109,6 +119,7 @@ const ROTATION_OPS_KIT_PACKAGE_SCRIPTS = Object.freeze({
   "contributor:validation:sandbox": "node scripts/contributors/validation-sandbox.js",
   "maintainer:durability:check": "node scripts/maintainers/durability-stewardship.js",
   "maintainer:temp-hygiene": "node scripts/maintainers/temp-artifact-hygiene.js",
+  "maintainer:artifact-hygiene": "node scripts/maintainers/repo-artifact-hygiene.js",
   "maintainer:rotation:drill": "node scripts/maintainers/rotation-drill.js",
   "maintainer:validation:receipt": "node scripts/maintainers/validation-receipts.js",
   "maintainer:provenance:ledger": "node scripts/maintainers/fixture-provenance-ledger.js",
@@ -153,6 +164,7 @@ const ROTATION_OPS_KIT_DOC_TOKENS = Object.freeze({
     "npm run maintainer:recovery:drill",
     "npm run maintainer:durability:check",
     "npm run maintainer:temp-hygiene",
+    "npm run maintainer:artifact-hygiene",
     "npm run maintainer:validation:receipt -- --profile <id> --output-path <path>",
     "npm run maintainer:provenance:ledger",
     "npm run maintainer:review:dossier -- --validation-receipt <path> --issue-kit-dir <dir> --output-dir <dir>",
@@ -193,6 +205,7 @@ const ROTATION_OPS_KIT_DOC_TOKENS = Object.freeze({
     "npm run maintainer:recovery:drill",
     "npm run maintainer:durability:check",
     "npm run maintainer:temp-hygiene",
+    "npm run maintainer:artifact-hygiene",
     "npm run maintainer:validation:receipt",
     "npm run maintainer:provenance:ledger",
     "npm run maintainer:review:dossier",
@@ -223,6 +236,7 @@ const MAINTAINER_EVIDENCE_DOC_TOKENS = Object.freeze({
     "./scripts/verify-local.sh",
     "docs/contributors/validation-sandbox.md",
     "docs/process/durability-stewardship.md",
+    "docs/process/repo-artifact-hygiene.md",
     "docs/process/temp-artifact-hygiene.md",
     "docs/process/validation-receipts.md",
     "docs/process/fixture-provenance-ledger.md",
@@ -242,9 +256,11 @@ const MAINTAINER_EVIDENCE_DOC_TOKENS = Object.freeze({
     `Ordered continuation after ${CLOSEOUT_SPRINT_LABEL}`,
     NO_ACTIVE_CONTINUATION_LABEL,
     "../sprints/sprint-67-final-closeout.md",
+    "../sprints/sprint-69-repo-artifact-hygiene.md",
     "../sprints/sprint-68-temp-artifact-hygiene.md",
     "npm run maintainer:durability:check",
     "npm run maintainer:temp-hygiene",
+    "npm run maintainer:artifact-hygiene",
     "npm run maintainer:validation:receipt -- --profile <id> --output-path <path>",
     "npm run maintainer:provenance:ledger",
     "npm run maintainer:review:dossier",
@@ -264,10 +280,12 @@ const MAINTAINER_EVIDENCE_DOC_TOKENS = Object.freeze({
     "run `cargo fmt --manifest-path src-tauri/Cargo.toml` plus `CARGO_TARGET_DIR=/var/folders/tx/vv_6yygx00j3t0__17dxt9c00000gn/T/900project-verify-65b cargo test --lib --bins --tests --manifest-path src-tauri/Cargo.toml` plus `npm run check` for Sprint 66",
     "run `git ls-files --error-unmatch docs/sprints/sprint-67-final-closeout.md` plus `node --test scripts/maintainers/evidence-freshness.test.js` plus `npm run maintainer:evidence:freshness` plus `git diff --check` for Sprint 67",
     "run `node --test scripts/maintainers/temp-artifact-hygiene.test.js` plus `npm run maintainer:temp-hygiene` plus `git diff --check` for Sprint 68",
+    "run `node --test scripts/maintainers/repo-artifact-hygiene.test.js` plus `npm run maintainer:artifact-hygiene` plus `git diff --check` for Sprint 69",
     "VERIFY_KEEP_CARGO_TARGET_DIR=1 ./scripts/verify-local.sh",
     "add `--caveat ci-billing-blocked`",
     "focused command contract: `npm run maintainer:durability:check`",
     "focused command contract: `npm run maintainer:temp-hygiene`",
+    "focused command contract: `npm run maintainer:artifact-hygiene`",
     "focused command contract: `npm run maintainer:validation:receipt -- --profile <id> --output-path <path>`",
     "focused command contract: `npm run maintainer:provenance:ledger`",
     "focused command contract: `npm run maintainer:review:dossier -- --validation-receipt <path> --issue-kit-dir <dir> --output-dir <dir>`"
@@ -390,13 +408,44 @@ const TEMP_ARTIFACT_HYGIENE_SOURCE_TOKENS = Object.freeze([
   'const TEST_ROOT_OVERRIDE_ENV_VAR = "MAINTAINER_TEMP_HYGIENE_ROOTS";'
 ]);
 
+const REPO_ARTIFACT_HYGIENE_DOC_TOKENS = Object.freeze([
+  "npm run maintainer:artifact-hygiene",
+  "npm run maintainer:artifact-hygiene -- --delete",
+  "release-downloads/",
+  "release-publish/",
+  "release-witness/",
+  ".tmp-release-witness-*",
+  "It does not:",
+  "node --test scripts/maintainers/repo-artifact-hygiene.test.js"
+]);
+
+const REPO_ARTIFACT_HYGIENE_SOURCE_TOKENS = Object.freeze([
+  `export const REPO_ARTIFACT_HYGIENE_GUIDE_PATH = "${REPO_ARTIFACT_HYGIENE_GUIDE_PATH}";`,
+  `export const REPO_ARTIFACT_ROOT = "${REPO_ARTIFACT_ROOT}";`,
+  `"${REPO_RELEASE_OUTPUT_ROOTS[0]}"`,
+  `"${REPO_RELEASE_OUTPUT_ROOTS[1]}"`,
+  `"${REPO_RELEASE_OUTPUT_ROOTS[2]}"`,
+  `"${REPO_ROOT_TEMP_PREFIXES[0]}"`,
+  '"tracked-content"'
+]);
+
+const REPO_ARTIFACT_HYGIENE_GITIGNORE_TOKENS = Object.freeze([
+  "artifacts/",
+  "release-downloads/",
+  "release-publish/",
+  "release-witness/",
+  ".tmp-release-witness-*/"
+]);
+
 const VALIDATION_RECEIPT_DOC_TOKENS = Object.freeze([
   "npm run maintainer:validation:receipt --",
   "--profile maintainer-durability",
   "--profile maintainer-temp-hygiene",
+  "--profile maintainer-repo-artifacts",
   "--caveat codex-local-node-stall",
   "--output-path artifacts/validation-receipts/maintainer-durability.json",
   "--output-path artifacts/validation-receipts/maintainer-temp-hygiene.json",
+  "--output-path artifacts/validation-receipts/maintainer-repo-artifacts.json",
   "--profile closeout",
   "--caveat ci-billing-blocked",
   "--output-path artifacts/validation-receipts/closeout.json",
@@ -932,6 +981,51 @@ export function verifyTempArtifactHygieneSurface(inputs) {
   };
 }
 
+export function verifyRepoArtifactHygieneSurface(inputs) {
+  const doc = verifyTextContract(
+    inputs,
+    REPO_ARTIFACT_HYGIENE_GUIDE_PATH,
+    REPO_ARTIFACT_HYGIENE_DOC_TOKENS
+  );
+  const source = verifyTextContract(
+    inputs,
+    "scripts/maintainers/repo-artifact-hygiene.js",
+    REPO_ARTIFACT_HYGIENE_SOURCE_TOKENS
+  );
+  const gitignore = verifyTextContract(inputs, ".gitignore", REPO_ARTIFACT_HYGIENE_GITIGNORE_TOKENS);
+  const packageScript = verifyPackageScript(
+    inputs,
+    "maintainer:artifact-hygiene",
+    "node scripts/maintainers/repo-artifact-hygiene.js"
+  );
+  const constants = [
+    verifyExactValue(
+      "REPO_ARTIFACT_HYGIENE_GUIDE_PATH",
+      REPO_ARTIFACT_HYGIENE_GUIDE_PATH,
+      "docs/process/repo-artifact-hygiene.md"
+    ),
+    verifyExactValue("REPO_ARTIFACT_ROOT", REPO_ARTIFACT_ROOT, "artifacts"),
+    verifyExactArray(
+      "REPO_RELEASE_OUTPUT_ROOTS",
+      REPO_RELEASE_OUTPUT_ROOTS,
+      ["release-downloads", "release-publish", "release-witness"]
+    ),
+    verifyExactArray(
+      "REPO_ROOT_TEMP_PREFIXES",
+      REPO_ROOT_TEMP_PREFIXES,
+      [".tmp-release-witness-"]
+    )
+  ];
+
+  return {
+    doc,
+    source,
+    gitignore,
+    packageScript,
+    constants
+  };
+}
+
 export function verifyValidationReceiptSurface(inputs) {
   const doc = verifyTextContract(
     inputs,
@@ -946,6 +1040,7 @@ export function verifyValidationReceiptSurface(inputs) {
   const profileCatalog = verifyTextContract(inputs, "scripts/validation-profiles.js", [
     '"maintainer-durability"',
     '"maintainer-temp-hygiene"',
+    '"maintainer-repo-artifacts"',
     '"maintainer-rotation"',
     '"docs-and-command-surface"',
     '"codex-local-node-stall"'
@@ -1086,6 +1181,7 @@ export function runEvidenceFreshnessGuard({
     ["recovery-drill-artifact-map", () => verifyRecoveryDrillArtifactMap(inputs)],
     ["durability-stewardship-surface", () => verifyDurabilityStewardshipSurface(inputs)],
     ["temp-artifact-hygiene-surface", () => verifyTempArtifactHygieneSurface(inputs)],
+    ["repo-artifact-hygiene-surface", () => verifyRepoArtifactHygieneSurface(inputs)],
     ["validation-receipt-surface", () => verifyValidationReceiptSurface(inputs)],
     ["fixture-provenance-ledger-surface", () => verifyFixtureProvenanceLedgerSurface(inputs)],
     ["review-dossier-pack-surface", () => verifyReviewDossierPackSurface(inputs)],

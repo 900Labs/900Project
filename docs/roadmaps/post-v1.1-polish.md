@@ -6,7 +6,7 @@ For execution order, sprint gates, and maintainer handoff rules, see [Post-v1.1 
 
 Current status: Sprint 66 is complete as the final print-ready PDF-layout slice. Sprint 67 is complete as the final closeout-status and drift-guard slice. There is no active continuation slice. Remaining ordered continuation after Sprint 67: none.
 
-Standalone follow-on after closeout: Sprint 68 adds repo-owned temp-artifact hygiene and `verify-local.sh` auto-cleanup for repo-prefixed temp targets without reopening the ordered continuation lane.
+Standalone follow-on after closeout: Sprint 68 adds repo-owned temp-artifact hygiene and `verify-local.sh` auto-cleanup for repo-prefixed temp targets, and Sprint 69 adds repo-local generated artifact hygiene plus release/evidence ignore-boundary cleanup, without reopening the ordered continuation lane.
 
 ## Guardrails
 
@@ -275,6 +275,12 @@ The ordered continuation lane remains closed after Sprint 67. Small maintainer-o
 - Add one repo-owned `npm run maintainer:temp-hygiene` command that reports and can delete only `900project-*` temp artifacts under the known temp roots.
 - Update `./scripts/verify-local.sh` so auto-created `900project-verify-*` Cargo targets are removed on exit unless a maintainer explicitly sets `VERIFY_KEEP_CARGO_TARGET_DIR=1`.
 - Route maintainer docs and local-validation notes through the new cleanup path so disk-pressure triage stays evidence-first and bounded instead of turning into ad hoc shell cleanup.
+
+### Sprint 69: Repo Artifact Hygiene
+
+- Add one repo-owned `npm run maintainer:artifact-hygiene` command that reports and can delete only known generated artifact paths inside the checkout.
+- Add ignore-boundary coverage for generated `release-downloads/`, `release-publish/`, `release-witness/`, and repo-root `.tmp-release-witness-*` paths so normal repo status stays readable after release or review work.
+- Route maintainer docs and local-validation notes through the new repo-local cleanup path so generated evidence cleanup stays bounded, tracked-content-safe, and separate from portable workspace-state handling.
 
 ## Execution Checkpoints
 

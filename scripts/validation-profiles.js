@@ -183,6 +183,29 @@ export const MAINTAINER_VALIDATION_PROFILES = Object.freeze([
     ])
   },
   {
+    id: "maintainer-repo-artifacts",
+    owner: "maintainer",
+    title: "Repo-local generated artifact hygiene",
+    scope:
+      "Report or clean generated repo-local evidence and release directories when checkout clutter or disk pressure stays inside the repo root.",
+    commands: Object.freeze(["npm run maintainer:artifact-hygiene"]),
+    evidencePaths: Object.freeze([
+      "JSON printed to stdout from `npm run maintainer:artifact-hygiene`"
+    ]),
+    environmentCaveatIds: Object.freeze([
+      "fresh-clone-dependencies",
+      "codex-local-node-stall"
+    ]),
+    stopAndAsk: Object.freeze([
+      "Keep repo-local generated artifact cleanup separate from tracked-content deletion, workspace-state cleanup, or generic source-tree surgery."
+    ]),
+    ownerDocs: Object.freeze([
+      "docs/process/repo-artifact-hygiene.md",
+      "docs/process/local-validation.md",
+      "docs/maintainers/issue-triage.md"
+    ])
+  },
+  {
     id: "maintainer-rotation",
     owner: "maintainer",
     title: "Maintainer rotation drill",
