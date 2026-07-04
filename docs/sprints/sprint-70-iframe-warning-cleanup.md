@@ -28,7 +28,7 @@ Sprint 70 is a standalone post-closeout maintainer follow-on. It does not reopen
 
 - PR: `#69` (`codex/sprint-70-iframe-warning-cleanup`)
 - Local validation is the authoritative proof surface for this sprint because the preview-markup cleanup, docs continuity updates, and evidence-freshness guard all passed through `./scripts/verify-local.sh`.
-- GitHub-hosted CI run `28717098966` did not start runners for `Frontend` or `Rust`; both checks failed immediately with the account-level billing annotation: `The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings`.
+- GitHub-hosted CI remained billing-blocked on PR `#69`; reviewed run `28717098966` did not start runners for `Frontend` or `Rust`, and both checks failed immediately with the account-level billing annotation: `The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings`.
 - `Tauri Smoke` was skipped because the required upstream jobs never started.
 - Closeout interpretation: the local validation above is the authoritative Sprint 70 proof surface; the PR CI failure is an external billing blocker, not a repo regression.
 
