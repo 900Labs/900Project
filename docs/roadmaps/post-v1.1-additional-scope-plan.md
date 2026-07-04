@@ -258,6 +258,23 @@ Rationale:
 - Sprint 66 should close the lane last, after the schedule, budget, board, and timeline payloads have settled enough to make a print-ready Rust layout contract durable.
 - Sprint 67 should land immediately after Sprint 66 merges so the maintainer surface stops advertising an active slice once the committed lane is already complete.
 
+## Standalone Follow-On After Lane Closeout
+
+The ordered continuation lane remains closed after Sprint 67. Sprint 68 is a standalone maintainer-operability follow-on that tightens local workflow hygiene without reopening product scope.
+
+### Sprint 68: Temp Artifact Hygiene
+
+- Primary outputs:
+  - repo-owned `maintainer:temp-hygiene` command with report and bounded delete modes for `900project-*` temp artifacts
+  - `verify-local.sh` auto-cleanup for the auto-created verifier target directory, with explicit opt-in retention for deliberate reruns
+  - maintainer docs and issue-triage guidance that treat disk pressure and stale repo temp artifacts as one bounded repo-owned troubleshooting lane
+- Required inputs:
+  - Sprint 67 closeout state
+  - current local-validation guidance around disk pressure and reused `CARGO_TARGET_DIR`
+  - maintainer routing docs
+- Review gate:
+  - maintainers can diagnose and clean repo-prefixed temp artifacts from one JSON report without widening into generic cache cleanup or contradicting the closed ordered-lane status
+
 ## Sprint 60: Post-Polish Lane Reset And Additional-Scope Planning
 
 - Primary outputs:

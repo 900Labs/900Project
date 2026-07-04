@@ -38,6 +38,11 @@ import {
   VALIDATION_RECEIPT_FORMAT_VERSION,
   VALIDATION_RECEIPT_GUIDE_PATH
 } from "./validation-receipts.js";
+import {
+  DEFAULT_MIN_AGE_MINUTES,
+  TEMP_ARTIFACT_HYGIENE_GUIDE_PATH,
+  VERIFY_KEEP_CARGO_TARGET_DIR_ENV_VAR
+} from "./temp-artifact-hygiene.js";
 
 const PACKAGE_JSON_PATH = "package.json";
 const CURRENT_CONTINUATION = Object.freeze({
@@ -67,6 +72,7 @@ const REQUIRED_TEXT_FILES = Object.freeze([
   "docs/process/durability-stewardship.md",
   FIXTURE_PROVENANCE_LEDGER_GUIDE_PATH,
   REVIEW_DOSSIER_GUIDE_PATH,
+  TEMP_ARTIFACT_HYGIENE_GUIDE_PATH,
   VALIDATION_RECEIPT_GUIDE_PATH,
   "docs/process/release-witness-pack.md",
   "docs/process/recovery-durability-drill.md",
@@ -77,11 +83,13 @@ const REQUIRED_TEXT_FILES = Object.freeze([
   "docs/roadmaps/post-v1.1-implementation-map.md",
   "docs/roadmaps/post-v1.1-additional-scope-plan.md",
   STATUS_NOTE_PATH,
+  "docs/sprints/sprint-68-temp-artifact-hygiene.md",
   "scripts/maintainers/durability-stewardship.js",
   "scripts/maintainers/issue-reproduction-kit.js",
   "scripts/maintainers/recovery-incident-fixtures.js",
   "scripts/maintainers/fixture-provenance-ledger.js",
   "scripts/maintainers/review-dossier-pack.js",
+  "scripts/maintainers/temp-artifact-hygiene.js",
   "scripts/maintainers/validation-receipts.js",
   "scripts/fixture-provenance-families.js",
   "scripts/release/release-witness-pack.js",
@@ -100,6 +108,7 @@ const ROTATION_OPS_KIT_PACKAGE_SCRIPTS = Object.freeze({
   "contributor:starter:check": "node scripts/contributors/starter-kit.js",
   "contributor:validation:sandbox": "node scripts/contributors/validation-sandbox.js",
   "maintainer:durability:check": "node scripts/maintainers/durability-stewardship.js",
+  "maintainer:temp-hygiene": "node scripts/maintainers/temp-artifact-hygiene.js",
   "maintainer:rotation:drill": "node scripts/maintainers/rotation-drill.js",
   "maintainer:validation:receipt": "node scripts/maintainers/validation-receipts.js",
   "maintainer:provenance:ledger": "node scripts/maintainers/fixture-provenance-ledger.js",
@@ -143,6 +152,7 @@ const ROTATION_OPS_KIT_DOC_TOKENS = Object.freeze({
     "npm run release:witness -- --ledger-path <path> --output-dir <dir>",
     "npm run maintainer:recovery:drill",
     "npm run maintainer:durability:check",
+    "npm run maintainer:temp-hygiene",
     "npm run maintainer:validation:receipt -- --profile <id> --output-path <path>",
     "npm run maintainer:provenance:ledger",
     "npm run maintainer:review:dossier -- --validation-receipt <path> --issue-kit-dir <dir> --output-dir <dir>",
@@ -182,6 +192,7 @@ const ROTATION_OPS_KIT_DOC_TOKENS = Object.freeze({
     "npm run maintainer:issue-kit -- --support-bundle /absolute/path/to/exported.support-bundle.json --output-dir /tmp/900project-issue-kit",
     "npm run maintainer:recovery:drill",
     "npm run maintainer:durability:check",
+    "npm run maintainer:temp-hygiene",
     "npm run maintainer:validation:receipt",
     "npm run maintainer:provenance:ledger",
     "npm run maintainer:review:dossier",
@@ -212,6 +223,7 @@ const MAINTAINER_EVIDENCE_DOC_TOKENS = Object.freeze({
     "./scripts/verify-local.sh",
     "docs/contributors/validation-sandbox.md",
     "docs/process/durability-stewardship.md",
+    "docs/process/temp-artifact-hygiene.md",
     "docs/process/validation-receipts.md",
     "docs/process/fixture-provenance-ledger.md",
     "docs/process/review-dossier-pack.md",
@@ -230,7 +242,9 @@ const MAINTAINER_EVIDENCE_DOC_TOKENS = Object.freeze({
     `Ordered continuation after ${CLOSEOUT_SPRINT_LABEL}`,
     NO_ACTIVE_CONTINUATION_LABEL,
     "../sprints/sprint-67-final-closeout.md",
+    "../sprints/sprint-68-temp-artifact-hygiene.md",
     "npm run maintainer:durability:check",
+    "npm run maintainer:temp-hygiene",
     "npm run maintainer:validation:receipt -- --profile <id> --output-path <path>",
     "npm run maintainer:provenance:ledger",
     "npm run maintainer:review:dossier",
@@ -249,8 +263,11 @@ const MAINTAINER_EVIDENCE_DOC_TOKENS = Object.freeze({
     "run `CARGO_TARGET_DIR=/tmp/900project-sprint63-cargo cargo test --manifest-path src-tauri/Cargo.toml --lib --bins --tests` plus `./node_modules/.bin/vitest run src/lib/schedule.test.ts src/lib/calendar.test.ts` for Sprint 63",
     "run `cargo fmt --manifest-path src-tauri/Cargo.toml` plus `CARGO_TARGET_DIR=/var/folders/tx/vv_6yygx00j3t0__17dxt9c00000gn/T/900project-verify-65b cargo test --lib --bins --tests --manifest-path src-tauri/Cargo.toml` plus `npm run check` for Sprint 66",
     "run `git ls-files --error-unmatch docs/sprints/sprint-67-final-closeout.md` plus `node --test scripts/maintainers/evidence-freshness.test.js` plus `npm run maintainer:evidence:freshness` plus `git diff --check` for Sprint 67",
+    "run `node --test scripts/maintainers/temp-artifact-hygiene.test.js` plus `npm run maintainer:temp-hygiene` plus `git diff --check` for Sprint 68",
+    "VERIFY_KEEP_CARGO_TARGET_DIR=1 ./scripts/verify-local.sh",
     "add `--caveat ci-billing-blocked`",
     "focused command contract: `npm run maintainer:durability:check`",
+    "focused command contract: `npm run maintainer:temp-hygiene`",
     "focused command contract: `npm run maintainer:validation:receipt -- --profile <id> --output-path <path>`",
     "focused command contract: `npm run maintainer:provenance:ledger`",
     "focused command contract: `npm run maintainer:review:dossier -- --validation-receipt <path> --issue-kit-dir <dir> --output-dir <dir>`"
@@ -355,11 +372,31 @@ const DURABILITY_STEWARDSHIP_SOURCE_TOKENS = Object.freeze([
   '"issue-safe-artifact-retention"'
 ]);
 
+const TEMP_ARTIFACT_HYGIENE_DOC_TOKENS = Object.freeze([
+  "npm run maintainer:temp-hygiene",
+  "npm run maintainer:temp-hygiene -- --delete",
+  "--include-recent --min-age-minutes 0",
+  "VERIFY_KEEP_CARGO_TARGET_DIR=1 ./scripts/verify-local.sh",
+  "900project-*",
+  "it does not remove an explicitly supplied `CARGO_TARGET_DIR`",
+  "node --test scripts/maintainers/temp-artifact-hygiene.test.js"
+]);
+
+const TEMP_ARTIFACT_HYGIENE_SOURCE_TOKENS = Object.freeze([
+  `export const TEMP_ARTIFACT_HYGIENE_GUIDE_PATH = "${TEMP_ARTIFACT_HYGIENE_GUIDE_PATH}";`,
+  'export const TEMP_ARTIFACT_PREFIX = "900project-";',
+  `export const DEFAULT_MIN_AGE_MINUTES = ${DEFAULT_MIN_AGE_MINUTES};`,
+  `export const VERIFY_KEEP_CARGO_TARGET_DIR_ENV_VAR = "${VERIFY_KEEP_CARGO_TARGET_DIR_ENV_VAR}";`,
+  'const TEST_ROOT_OVERRIDE_ENV_VAR = "MAINTAINER_TEMP_HYGIENE_ROOTS";'
+]);
+
 const VALIDATION_RECEIPT_DOC_TOKENS = Object.freeze([
   "npm run maintainer:validation:receipt --",
   "--profile maintainer-durability",
+  "--profile maintainer-temp-hygiene",
   "--caveat codex-local-node-stall",
   "--output-path artifacts/validation-receipts/maintainer-durability.json",
+  "--output-path artifacts/validation-receipts/maintainer-temp-hygiene.json",
   "--profile closeout",
   "--caveat ci-billing-blocked",
   "--output-path artifacts/validation-receipts/closeout.json",
@@ -857,6 +894,44 @@ export function verifyDurabilityStewardshipSurface(inputs) {
   };
 }
 
+export function verifyTempArtifactHygieneSurface(inputs) {
+  const doc = verifyTextContract(
+    inputs,
+    TEMP_ARTIFACT_HYGIENE_GUIDE_PATH,
+    TEMP_ARTIFACT_HYGIENE_DOC_TOKENS
+  );
+  const source = verifyTextContract(
+    inputs,
+    "scripts/maintainers/temp-artifact-hygiene.js",
+    TEMP_ARTIFACT_HYGIENE_SOURCE_TOKENS
+  );
+  const packageScript = verifyPackageScript(
+    inputs,
+    "maintainer:temp-hygiene",
+    "node scripts/maintainers/temp-artifact-hygiene.js"
+  );
+  const constants = [
+    verifyExactValue(
+      "TEMP_ARTIFACT_HYGIENE_GUIDE_PATH",
+      TEMP_ARTIFACT_HYGIENE_GUIDE_PATH,
+      "docs/process/temp-artifact-hygiene.md"
+    ),
+    verifyExactValue("DEFAULT_MIN_AGE_MINUTES", DEFAULT_MIN_AGE_MINUTES, 10),
+    verifyExactValue(
+      "VERIFY_KEEP_CARGO_TARGET_DIR_ENV_VAR",
+      VERIFY_KEEP_CARGO_TARGET_DIR_ENV_VAR,
+      "VERIFY_KEEP_CARGO_TARGET_DIR"
+    )
+  ];
+
+  return {
+    doc,
+    source,
+    packageScript,
+    constants
+  };
+}
+
 export function verifyValidationReceiptSurface(inputs) {
   const doc = verifyTextContract(
     inputs,
@@ -870,6 +945,7 @@ export function verifyValidationReceiptSurface(inputs) {
   );
   const profileCatalog = verifyTextContract(inputs, "scripts/validation-profiles.js", [
     '"maintainer-durability"',
+    '"maintainer-temp-hygiene"',
     '"maintainer-rotation"',
     '"docs-and-command-surface"',
     '"codex-local-node-stall"'
@@ -1009,6 +1085,7 @@ export function runEvidenceFreshnessGuard({
     ["release-witness-artifact-map", () => verifyReleaseWitnessArtifactMap(inputs)],
     ["recovery-drill-artifact-map", () => verifyRecoveryDrillArtifactMap(inputs)],
     ["durability-stewardship-surface", () => verifyDurabilityStewardshipSurface(inputs)],
+    ["temp-artifact-hygiene-surface", () => verifyTempArtifactHygieneSurface(inputs)],
     ["validation-receipt-surface", () => verifyValidationReceiptSurface(inputs)],
     ["fixture-provenance-ledger-surface", () => verifyFixtureProvenanceLedgerSurface(inputs)],
     ["review-dossier-pack-surface", () => verifyReviewDossierPackSurface(inputs)],

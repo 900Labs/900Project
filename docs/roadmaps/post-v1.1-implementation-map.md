@@ -243,6 +243,20 @@ This map turns the remaining post-v1.1 polish lane into concrete maintainer outp
 
 Sprint 59 is complete. Sprint 60 is complete. Sprint 61 is complete. Sprint 62 is complete. Sprint 63 is complete. Sprint 64 is complete. Sprint 65 is complete. Sprint 66 is complete as the print-ready PDF slice. Sprint 67 is complete as the closeout-status and drift-guard slice. The ordered additional-scope lane is complete.
 
+## Standalone Post-Closeout Follow-On
+
+### Sprint 68: Temp Artifact Hygiene
+
+- Primary artifacts:
+  - repo-owned `maintainer:temp-hygiene` command and focused tests
+  - `verify-local.sh` auto-cleanup for auto-created `900project-verify-*` targets
+  - maintainer docs that route disk-pressure and stale-temp troubleshooting through one bounded command
+- Validation anchor:
+  - maintainers should be able to prove whether repo-prefixed temp artifacts are the disk-pressure source from one JSON report, then clean only those artifacts without touching generic caches or the working tree
+- Out of scope:
+  - generic machine-cache cleanup
+  - reopening the ordered continuation lane or product scope
+
 ## Sprint 60: Post-Polish Lane Reset And Additional-Scope Planning
 
 - Primary artifacts:

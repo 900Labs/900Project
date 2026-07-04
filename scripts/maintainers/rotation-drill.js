@@ -27,6 +27,7 @@ const REQUIRED_PACKAGE_SCRIPTS = Object.freeze([
   "maintainer:issue-kit",
   "maintainer:provenance:ledger",
   "maintainer:review:dossier",
+  "maintainer:temp-hygiene",
   "maintainer:recovery:drill",
   "maintainer:recovery:fixtures",
   "maintainer:rotation:drill",
@@ -53,6 +54,7 @@ const REQUIRED_DOC_FILES = Object.freeze([
   "docs/process/durability-stewardship.md",
   "docs/process/fixture-provenance-ledger.md",
   "docs/process/review-dossier-pack.md",
+  "docs/process/temp-artifact-hygiene.md",
   "docs/process/validation-receipts.md",
   "docs/process/release-witness-pack.md",
   "docs/process/recovery-durability-drill.md",
@@ -81,6 +83,7 @@ const REQUIRED_DOC_FILES = Object.freeze([
 
 const OPS_KIT_REQUIRED_TOKENS = Object.freeze([
   "./scripts/verify-local.sh",
+  "npm run maintainer:temp-hygiene",
   "npm run contributor:starter:check",
   "npm run contributor:validation:sandbox",
   "npm run maintainer:issue-kit",
@@ -118,6 +121,7 @@ const OPS_KIT_REQUIRED_TOKENS = Object.freeze([
 
 const ROTATION_DRILL_REQUIRED_TOKENS = Object.freeze([
   "npm run maintainer:rotation:drill",
+  "npm run maintainer:temp-hygiene",
   "npm run contributor:starter:check",
   "npm run contributor:validation:sandbox",
   "npm run maintainer:issue-kit",
@@ -150,6 +154,8 @@ const ROTATION_DRILL_REQUIRED_TOKENS = Object.freeze([
 ]);
 
 const ISSUE_TRIAGE_REQUIRED_TOKENS = Object.freeze([
+  "Repo temp artifact cleanup or disk-pressure triage",
+  "npm run maintainer:temp-hygiene",
   "Need long-lived-workspace backup, restore, or retention guidance",
   "npm run maintainer:durability:check",
   "portable state or one machine",
@@ -176,6 +182,17 @@ const ROTATION_SCENARIOS = Object.freeze([
       "docs/process/sprint-workflow.md"
     ],
     commands: [{ kind: "shell", value: "./scripts/verify-local.sh" }],
+    artifactPaths: []
+  },
+  {
+    id: "temp-artifact-hygiene",
+    title: "Repo temp artifact cleanup and disk-pressure triage",
+    docs: [
+      "docs/process/temp-artifact-hygiene.md",
+      "docs/process/local-validation.md",
+      "docs/maintainers/issue-triage.md"
+    ],
+    commands: [{ kind: "package", value: "maintainer:temp-hygiene" }],
     artifactPaths: []
   },
   {

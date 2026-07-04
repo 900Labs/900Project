@@ -31,6 +31,7 @@ test("evidence freshness guard passes on the current repo", () => {
       "release-witness-artifact-map",
       "recovery-drill-artifact-map",
       "durability-stewardship-surface",
+      "temp-artifact-hygiene-surface",
       "validation-receipt-surface",
       "fixture-provenance-ledger-surface",
       "review-dossier-pack-surface",
@@ -46,11 +47,13 @@ test("evidence freshness guard passes on the current repo", () => {
   assert.ok(result.checkedFiles.includes("docs/process/durability-stewardship.md"));
   assert.ok(result.checkedFiles.includes("docs/process/fixture-provenance-ledger.md"));
   assert.ok(result.checkedFiles.includes("docs/process/review-dossier-pack.md"));
+  assert.ok(result.checkedFiles.includes("docs/process/temp-artifact-hygiene.md"));
   assert.ok(result.checkedFiles.includes("docs/process/validation-receipts.md"));
   assert.ok(result.checkedFiles.includes("docs/process/recovery-incident-fixtures.md"));
   assert.ok(result.checkedFiles.includes("scripts/maintainers/durability-stewardship.js"));
   assert.ok(result.checkedFiles.includes("scripts/maintainers/fixture-provenance-ledger.js"));
   assert.ok(result.checkedFiles.includes("scripts/maintainers/review-dossier-pack.js"));
+  assert.ok(result.checkedFiles.includes("scripts/maintainers/temp-artifact-hygiene.js"));
   assert.ok(result.checkedFiles.includes("scripts/fixture-provenance-families.js"));
   assert.ok(result.checkedFiles.includes("scripts/maintainers/validation-receipts.js"));
   assert.ok(result.checkedFiles.includes("scripts/maintainers/recovery-incident-fixtures.js"));
@@ -151,6 +154,24 @@ test("guard fails when the recovery incident fixture package script drifts", () 
         check.id === "recovery-incident-fixture-artifact-map" &&
         check.status === "failed" &&
         /package\.json script maintainer:recovery:fixtures drifted/.test(check.message)
+    )
+  );
+});
+
+test("guard fails when the temp artifact hygiene package script drifts", () => {
+  const inputs = cloneInputs(loadEvidenceFreshnessInputs({ repoRoot: process.cwd() }));
+  inputs.packageManifest.scripts["maintainer:temp-hygiene"] =
+    "node scripts/maintainers/temp-artifacts.js";
+
+  const result = runEvidenceFreshnessGuard({ inputs });
+
+  assert.equal(result.status, "failed");
+  assert.ok(
+    result.checks.some(
+      (check) =>
+        check.id === "temp-artifact-hygiene-surface" &&
+        check.status === "failed" &&
+        /package\.json script maintainer:temp-hygiene drifted/.test(check.message)
     )
   );
 });

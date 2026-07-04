@@ -6,6 +6,8 @@ For execution order, sprint gates, and maintainer handoff rules, see [Post-v1.1 
 
 Current status: Sprint 66 is complete as the final print-ready PDF-layout slice. Sprint 67 is complete as the final closeout-status and drift-guard slice. There is no active continuation slice. Remaining ordered continuation after Sprint 67: none.
 
+Standalone follow-on after closeout: Sprint 68 adds repo-owned temp-artifact hygiene and `verify-local.sh` auto-cleanup for repo-prefixed temp targets without reopening the ordered continuation lane.
+
 ## Guardrails
 
 - Keep the product offline-first and local-first. New polish work should not introduce network-required runtime behavior.
@@ -263,6 +265,16 @@ Sprint 67 closes the repo-owned status surface after Sprint 66 delivered the fin
 - Keep the completed-lane wording centralized in `scripts/maintainers/evidence-freshness.js` so future drift checks work from one repo-owned status contract.
 - Target use case: a fresh maintainer can tell from the repo alone that all committed post-polish sprints are complete and no active continuation slice remains.
 - Lane closeout rule: Sprint 66 closes the product lane, and Sprint 67 closes the repo-owned status surface without reopening scope.
+
+## Standalone Post-Closeout Maintainer Follow-On
+
+The ordered continuation lane remains closed after Sprint 67. Small maintainer-operability follow-ons may still land when they tighten the repo-owned workflow without reopening product scope or changing the final lane status markers.
+
+### Sprint 68: Temp Artifact Hygiene
+
+- Add one repo-owned `npm run maintainer:temp-hygiene` command that reports and can delete only `900project-*` temp artifacts under the known temp roots.
+- Update `./scripts/verify-local.sh` so auto-created `900project-verify-*` Cargo targets are removed on exit unless a maintainer explicitly sets `VERIFY_KEEP_CARGO_TARGET_DIR=1`.
+- Route maintainer docs and local-validation notes through the new cleanup path so disk-pressure triage stays evidence-first and bounded instead of turning into ad hoc shell cleanup.
 
 ## Execution Checkpoints
 
