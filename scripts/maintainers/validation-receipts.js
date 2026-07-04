@@ -21,6 +21,7 @@ const REQUIRED_PATHS = Object.freeze([
   VALIDATION_RECEIPT_GUIDE_PATH,
   "docs/contributors/validation-sandbox.md",
   "docs/process/local-validation.md",
+  "docs/process/temp-artifact-hygiene.md",
   "docs/maintainers/handoff-pack.md",
   "docs/maintainers/ops-kit.md",
   "docs/maintainers/issue-triage.md",

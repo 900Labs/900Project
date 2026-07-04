@@ -481,3 +481,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - When the final product slice is already merged, treat the repo status surface as its own closeout sprint. `README.md`, the roadmap set, maintainer continuity docs, local validation notes, and the drift guard should move to the no-active-continuation state together or not at all.
 - Keep the final closeout wording centralized in `scripts/maintainers/evidence-freshness.js`. If maintainers have to hunt hard-coded sprint numbers across docs and tests after the lane is complete, the status contract will drift again.
 - Docs-only closeout work still needs its own focused validation path. `git ls-files --error-unmatch docs/sprints/sprint-67-final-closeout.md`, `node --test scripts/maintainers/evidence-freshness.test.js`, `npm run maintainer:evidence:freshness`, and `git diff --check` are the narrow source of truth for this lane, not the broader product verifier.
+
+## Sprint 68 Temp Artifact Hygiene
+
+- Repo temp cleanup should stay prefix-bounded and repo-owned. A maintainer route that only touches immediate `900project-*` entries under the known temp roots is safer than turning one sprint into a generic machine-cache cleaner.
+- `./scripts/verify-local.sh` should auto-clean only the Cargo target directory it created itself. If a maintainer explicitly supplies `CARGO_TARGET_DIR`, keep that directory intact by default so deliberate reuse and follow-up inspection still work.
+- Temp cleanup should protect the current `CARGO_TARGET_DIR` and skip very recent entries by default. That keeps the cleanup route useful for stale verifier buildup without racing an active or intentionally retained Rust target directory.

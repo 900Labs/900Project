@@ -3,7 +3,34 @@ set -euo pipefail
 
 if [[ -z "${CARGO_TARGET_DIR:-}" ]]; then
   export CARGO_TARGET_DIR="${TMPDIR:-/tmp}/900project-verify-${$}"
+  AUTO_CREATED_CARGO_TARGET_DIR=1
+else
+  AUTO_CREATED_CARGO_TARGET_DIR=0
 fi
+
+cleanup_auto_created_cargo_target_dir() {
+  if [[ "${AUTO_CREATED_CARGO_TARGET_DIR}" -ne 1 ]]; then
+    return
+  fi
+
+  if [[ "${VERIFY_KEEP_CARGO_TARGET_DIR:-0}" == "1" ]]; then
+    return
+  fi
+
+  if [[ -z "${CARGO_TARGET_DIR:-}" ]]; then
+    return
+  fi
+
+  if [[ "${CARGO_TARGET_DIR}" != *"/900project-verify-"* ]]; then
+    return
+  fi
+
+  if [[ -d "${CARGO_TARGET_DIR}" ]]; then
+    rm -rf "${CARGO_TARGET_DIR}"
+  fi
+}
+
+trap cleanup_auto_created_cargo_target_dir EXIT
 
 pinned_pnpm_script() {
   node <<'NODE'
@@ -65,7 +92,7 @@ run_local_bin_task() {
     lint) ./node_modules/.bin/eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js scripts/release/*.js scripts/maintainers/*.js scripts/contributors/*.js ;;
     test)
       ./node_modules/.bin/vitest run
-      node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js scripts/release/release-witness-pack.test.js scripts/maintainers/rotation-drill.test.js scripts/maintainers/issue-reproduction-kit.test.js scripts/maintainers/evidence-freshness.test.js scripts/maintainers/recovery-incident-fixtures.test.js scripts/maintainers/durability-stewardship.test.js scripts/maintainers/validation-receipts.test.js scripts/maintainers/fixture-provenance-ledger.test.js scripts/maintainers/review-dossier-pack.test.js scripts/contributors/starter-kit.test.js scripts/contributors/validation-sandbox.test.js
+      node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js scripts/release/release-witness-pack.test.js scripts/maintainers/rotation-drill.test.js scripts/maintainers/issue-reproduction-kit.test.js scripts/maintainers/evidence-freshness.test.js scripts/maintainers/recovery-incident-fixtures.test.js scripts/maintainers/durability-stewardship.test.js scripts/maintainers/temp-artifact-hygiene.test.js scripts/maintainers/validation-receipts.test.js scripts/maintainers/fixture-provenance-ledger.test.js scripts/maintainers/review-dossier-pack.test.js scripts/contributors/starter-kit.test.js scripts/contributors/validation-sandbox.test.js
       ;;
     build) ./node_modules/.bin/vite build ;;
     *)
@@ -92,7 +119,7 @@ frontend_runner() {
         lint) npm exec -- eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js scripts/release/*.js scripts/maintainers/*.js scripts/contributors/*.js ;;
         test)
           npm exec -- vitest run
-          node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js scripts/release/release-witness-pack.test.js scripts/maintainers/rotation-drill.test.js scripts/maintainers/issue-reproduction-kit.test.js scripts/maintainers/evidence-freshness.test.js scripts/maintainers/recovery-incident-fixtures.test.js scripts/maintainers/durability-stewardship.test.js scripts/maintainers/validation-receipts.test.js scripts/maintainers/fixture-provenance-ledger.test.js scripts/maintainers/review-dossier-pack.test.js scripts/contributors/starter-kit.test.js scripts/contributors/validation-sandbox.test.js
+          node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js scripts/release/release-witness-pack.test.js scripts/maintainers/rotation-drill.test.js scripts/maintainers/issue-reproduction-kit.test.js scripts/maintainers/evidence-freshness.test.js scripts/maintainers/recovery-incident-fixtures.test.js scripts/maintainers/durability-stewardship.test.js scripts/maintainers/temp-artifact-hygiene.test.js scripts/maintainers/validation-receipts.test.js scripts/maintainers/fixture-provenance-ledger.test.js scripts/maintainers/review-dossier-pack.test.js scripts/contributors/starter-kit.test.js scripts/contributors/validation-sandbox.test.js
           ;;
         build) npm exec -- vite build ;;
         *)

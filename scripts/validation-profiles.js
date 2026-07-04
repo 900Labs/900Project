@@ -160,6 +160,29 @@ export const MAINTAINER_VALIDATION_PROFILES = Object.freeze([
     ])
   },
   {
+    id: "maintainer-temp-hygiene",
+    owner: "maintainer",
+    title: "Repo temp artifact hygiene",
+    scope:
+      "Report or clean repo-prefixed temp artifacts when disk pressure or stale verifier targets are the likely issue.",
+    commands: Object.freeze(["npm run maintainer:temp-hygiene"]),
+    evidencePaths: Object.freeze([
+      "JSON printed to stdout from `npm run maintainer:temp-hygiene`"
+    ]),
+    environmentCaveatIds: Object.freeze([
+      "fresh-clone-dependencies",
+      "codex-local-node-stall"
+    ]),
+    stopAndAsk: Object.freeze([
+      "Keep repo-prefixed temp cleanup separate from generic machine-cache cleanup or portable-state durability guidance."
+    ]),
+    ownerDocs: Object.freeze([
+      "docs/process/temp-artifact-hygiene.md",
+      "docs/process/local-validation.md",
+      "docs/maintainers/issue-triage.md"
+    ])
+  },
+  {
     id: "maintainer-rotation",
     owner: "maintainer",
     title: "Maintainer rotation drill",

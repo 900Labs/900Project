@@ -48,6 +48,14 @@ npm run maintainer:validation:receipt -- \
   --output-path artifacts/validation-receipts/closeout.json
 ```
 
+For repo temp-artifact cleanup or disk-pressure handoff:
+
+```bash
+npm run maintainer:validation:receipt -- \
+  --profile maintainer-temp-hygiene \
+  --output-path artifacts/validation-receipts/maintainer-temp-hygiene.json
+```
+
 ## Maintained Profiles
 
 Contributor profile ownership stays downstream of [Contributor validation sandbox](../contributors/validation-sandbox.md), and command-level environment troubleshooting stays downstream of [Local validation](local-validation.md).
@@ -98,6 +106,11 @@ Contributor profile ownership stays downstream of [Contributor validation sandbo
     - JSON printed to stdout from `npm run maintainer:durability:check`
     - `artifacts/recovery-drill/report.json`
     - `artifacts/compatibility-matrix/report.json`
+- `maintainer-temp-hygiene`
+  - commands:
+    - `npm run maintainer:temp-hygiene`
+  - proof surface:
+    - JSON printed to stdout from `npm run maintainer:temp-hygiene`
 - `maintainer-rotation`
   - commands:
     - `npm run maintainer:rotation:drill`
