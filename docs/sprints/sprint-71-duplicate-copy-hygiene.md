@@ -26,6 +26,14 @@ Sprint 71 is a standalone post-closeout maintainer follow-on. It does not reopen
 - `./scripts/verify-local.sh`
 - `git diff --check`
 
+## PR And CI Closeout
+
+- PR: `#70` (`codex/sprint-71-duplicate-copy-hygiene`)
+- Local validation is the authoritative proof surface for this sprint because the new duplicate-copy route, docs continuity updates, evidence-freshness guard, and baseline verifier all passed locally after the reviewed cleanup.
+- GitHub-hosted CI remained billing-blocked on PR `#70`; reviewed run `28717643380` did not start runners for `Frontend` or `Rust`, and both checks failed immediately with the account-level billing annotation: `The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings`.
+- `Tauri Smoke` was skipped because the required upstream jobs never started.
+- Closeout interpretation: the local validation above is the authoritative Sprint 71 proof surface; the PR CI failure is an external billing blocker, not a repo regression.
+
 ## Follow-On Notes
 
 - The ordered continuation lane remains closed after Sprint 67. Sprint 71 is documented as a standalone maintainer-operability follow-on only.
