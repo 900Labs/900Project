@@ -511,3 +511,11 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Release workflow script names need executable drift coverage. A workflow typo such as `scripts/release/publish-release-assets.js` can survive docs review when the actual repo entrypoint is `scripts/release/release-publish-assets.js`; keep workflow `node scripts/...` references inside the release boundary regression pack.
 - Normalize equivalent workflow script spellings before checking them. `node ./scripts/...` and `node scripts/...` should both be treated as repo script references so a leading `./` cannot bypass missing-script detection.
 - Public support and security docs should route contributors away from private workspace data, attachment blobs, secrets, local absolute paths, and exploit details in public issues. That guidance belongs in root metadata, contributor docs, and issue templates before the repo is opened broadly.
+
+## Sprint 73 UI Release Polish
+
+- Public release chrome should not expose stale sprint labels. If broader translation cleanup is outside the sprint scope, keep shell-level release copy generic instead of widening a polish sprint into an i18n rewrite.
+- Stale sprint copy can hide in non-default locales after English cleanup. Search the full locale pack for `Sprint` and inspect whether each hit is internal release-process copy or legitimate user-facing project terminology.
+- Most shell polish in this repo belongs in shared CSS primitives first: control height, radius, wrapping, focus, disabled states, and scroll containment move more surfaces safely than one-off markup edits.
+- Dense project-management surfaces can stay operational on narrow screens if Kanban, Gantt, calendar, preview, and conflict-review regions own their overflow. Page-level horizontal overflow is the release-polish regression to avoid.
+- Public contributors will open the Vite shell even though the product runs in Tauri. Keep the missing-runtime error friendly and explicit so local dev preview does not look like a broken release.

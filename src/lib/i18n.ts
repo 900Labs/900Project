@@ -207,7 +207,7 @@ const RTL_LOCALES = new Set<SupportedLocale>(["ar"]);
 const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
   en: {
     "sidebar.lede":
-      "Sprint 19 adds field-level import conflict details and local record jump actions on top of the reviewed retry workflow.",
+      "Offline-first project planning with tasks, schedules, budgets, transfers, and release-ready evidence workflows.",
     "workspace.create": "Create workspace",
     "workspace.open": "Open workspace",
     "workspace.sqlitePath": "SQLite path",
@@ -245,13 +245,13 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "settings.title": "Settings",
     "settings.language": "Language",
     "settings.languageHelp":
-      "Sprint 19 extends the locale pack across conflict-detail labels, side-by-side values, and record focus actions.",
+      "The shell keeps workspace, transfer, attachment, and review flows localized for field teams.",
     "settings.workspaceLock": "Workspace lock",
     "settings.workspaceLockHelp":
       "The PIN hash is stored only in the local workspace settings table and the shell blocks all workspace commands while locked.",
     "updater.title": "Updates",
     "updater.note":
-      "Sprint 24 wires the signed desktop release feed into the shell. Offline Windows builds stay intentionally updater-disabled.",
+      "Signed desktop builds can check the published release feed. Offline Windows builds stay intentionally updater-disabled.",
     "updater.currentVersion": "Current version",
     "updater.platform": "Platform",
     "updater.check": "Check for updates",
@@ -314,7 +314,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "exports.reportCsvPath": "Report CSV path",
     "exports.reportCsvButton": "Export report CSV",
     "exports.reportNote":
-      "Sprint 12 routes PDF, CSV, bundle, backup, and attachment flows through native desktop dialogs.",
+      "PDF, CSV, bundle, backup, and attachment flows use native desktop dialogs.",
     "transfer.title": "Backup and transfer",
     "transfer.backupPath": "Workspace backup path",
     "transfer.backupButton": "Backup workspace",
@@ -436,7 +436,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
   },
   fr: {
     "sidebar.lede":
-      "Le sprint 19 ajoute les details de conflit champ par champ et des actions pour ouvrir l'enregistrement local apres revision.",
+      "Planification de projets hors ligne avec taches, calendriers, budgets, transferts et preuves de publication.",
     "workspace.create": "Creer un espace de travail",
     "workspace.open": "Ouvrir un espace de travail",
     "workspace.sqlitePath": "Chemin SQLite",
@@ -475,13 +475,13 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "settings.title": "Parametres",
     "settings.language": "Langue",
     "settings.languageHelp":
-      "Le sprint 19 etend la localisation aux details de conflit, aux valeurs cote a cote et aux actions d'ouverture d'enregistrement.",
+      "L'interface garde les flux d'espace de travail, de transfert, de pieces jointes et de revue localises pour les equipes terrain.",
     "settings.workspaceLock": "Verrouillage",
     "settings.workspaceLockHelp":
       "Le hachage du PIN reste uniquement dans la table locale `app_settings` et l'application bloque toutes les commandes du workspace tant qu'il est verrouille.",
     "updater.title": "Mises a jour",
     "updater.note":
-      "Le sprint 24 relie le flux de publication signe a l'application. La version Windows hors ligne garde volontairement le client de mise a jour desactive.",
+      "Les builds desktop signees peuvent verifier le flux de publication. La version Windows hors ligne garde volontairement le client de mise a jour desactive.",
     "updater.currentVersion": "Version actuelle",
     "updater.platform": "Plateforme",
     "updater.check": "Verifier les mises a jour",
@@ -544,7 +544,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "exports.reportCsvPath": "Chemin du CSV rapport",
     "exports.reportCsvButton": "Exporter le CSV rapport",
     "exports.reportNote":
-      "Le sprint 12 fait passer PDF, CSV, bundle, sauvegarde et pieces jointes par des dialogues natifs.",
+      "Les flux PDF, CSV, bundle, sauvegarde et pieces jointes utilisent des dialogues desktop natifs.",
     "transfer.title": "Sauvegarde et transfert",
     "transfer.backupPath": "Chemin de sauvegarde workspace",
     "transfer.backupButton": "Sauvegarder le workspace",
@@ -671,7 +671,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
   },
   es: {
     "sidebar.lede":
-      "El sprint 19 agrega detalles de conflicto por campo y acciones para abrir el registro local sobre el flujo de reintento ya revisado.",
+      "Planificacion de proyectos offline con tareas, calendarios, presupuestos, transferencias y evidencia lista para publicar.",
     "workspace.create": "Crear espacio de trabajo",
     "workspace.open": "Abrir espacio de trabajo",
     "workspace.sqlitePath": "Ruta SQLite",
@@ -710,13 +710,13 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "settings.title": "Configuracion",
     "settings.language": "Idioma",
     "settings.languageHelp":
-      "El sprint 19 amplia el catalogo a etiquetas de conflicto, valores lado a lado y acciones para abrir registros.",
+      "La interfaz mantiene localizados los flujos de espacio, transferencia, adjuntos y revision para equipos de campo.",
     "settings.workspaceLock": "Bloqueo del espacio",
     "settings.workspaceLockHelp":
       "El hash del PIN solo se guarda en la tabla local de configuracion y la interfaz bloquea todos los comandos del espacio mientras esta bloqueado.",
     "updater.title": "Actualizaciones",
     "updater.note":
-      "El sprint 24 conecta el feed firmado de lanzamientos de escritorio con la aplicacion. La variante Windows offline mantiene el actualizador deshabilitado a proposito.",
+      "Las builds de escritorio firmadas pueden consultar el feed de lanzamientos. La variante Windows offline mantiene el actualizador deshabilitado a proposito.",
     "updater.currentVersion": "Version actual",
     "updater.platform": "Plataforma",
     "updater.check": "Buscar actualizaciones",
@@ -781,7 +781,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "exports.reportCsvPath": "Ruta del CSV del reporte",
     "exports.reportCsvButton": "Exportar CSV del reporte",
     "exports.reportNote":
-      "El sprint 12 lleva PDF, CSV, bundle, backup y adjuntos a dialogos nativos del escritorio.",
+      "Los flujos de PDF, CSV, bundle, backup y adjuntos usan dialogos nativos del escritorio.",
     "transfer.title": "Respaldo y transferencia",
     "transfer.backupPath": "Ruta del respaldo del espacio",
     "transfer.backupButton": "Respaldar espacio",
@@ -1129,7 +1129,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
   },
   sw: {
     "sidebar.lede":
-      "Sprint 19 inaongeza maelezo ya mgongano kwa kila sehemu na vitendo vya kufungua rekodi ya hapa juu ya njia ya kurudia iliyokwisha kaguziwa.",
+      "Upangaji wa miradi bila mtandao kwa kazi, ratiba, bajeti, uhamisho, na ushahidi wa matoleo.",
     "workspace.create": "Unda workspace",
     "workspace.open": "Fungua workspace",
     "workspace.sqlitePath": "Njia ya SQLite",
@@ -1167,13 +1167,13 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "settings.title": "Mipangilio",
     "settings.language": "Lugha",
     "settings.languageHelp":
-      "Sprint 19 inaongeza tafsiri kwa lebo za maelezo ya mgongano, thamani za pande mbili, na vitendo vya kufungua rekodi.",
+      "Shell huhifadhi tafsiri kwa workspace, uhamisho, viambatisho, na mapitio ya timu za uga.",
     "settings.workspaceLock": "Kufuli ya workspace",
     "settings.workspaceLockHelp":
       "Hash ya PIN huhifadhiwa tu kwenye jedwali la mipangilio ya ndani na shell huzuia amri zote za workspace wakati imefungwa.",
     "updater.title": "Masasisho",
     "updater.note":
-      "Sprint 24 inaunganisha feed iliyosainiwa ya matoleo ya desktop kwenye shell. Toleo la Windows offline linaacha updater ya ndani ikiwa imezimwa kwa makusudi.",
+      "Matoleo ya desktop yaliyosainiwa yanaweza kuangalia feed ya matoleo. Toleo la Windows offline linaacha updater ikiwa imezimwa kwa makusudi.",
     "updater.currentVersion": "Toleo la sasa",
     "updater.platform": "Jukwaa",
     "updater.check": "Angalia masasisho",
@@ -1237,7 +1237,7 @@ const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "exports.reportCsvPath": "Njia ya CSV ya ripoti",
     "exports.reportCsvButton": "Hamisha CSV ya ripoti",
     "exports.reportNote":
-      "Sprint 12 inaleta PDF, CSV, bundle, backup, na viambatisho kwenye madirisha asilia ya desktop.",
+      "PDF, CSV, bundle, backup, na viambatisho hutumia madirisha asilia ya desktop.",
     "transfer.title": "Hifadhi na hamisha",
     "transfer.backupPath": "Njia ya backup ya workspace",
     "transfer.backupButton": "Backup workspace",
