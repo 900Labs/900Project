@@ -519,3 +519,10 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Most shell polish in this repo belongs in shared CSS primitives first: control height, radius, wrapping, focus, disabled states, and scroll containment move more surfaces safely than one-off markup edits.
 - Dense project-management surfaces can stay operational on narrow screens if Kanban, Gantt, calendar, preview, and conflict-review regions own their overflow. Page-level horizontal overflow is the release-polish regression to avoid.
 - Public contributors will open the Vite shell even though the product runs in Tauri. Keep the missing-runtime error friendly and explicit so local dev preview does not look like a broken release.
+
+## Sprint 74 Release Candidate Gate
+
+- A release-candidate gate should distinguish product readiness failures from maintainer-controlled publication actions. Private repo visibility before the first public tag is an `action_required` dry-run state, not a script permission to change visibility.
+- Tag preflights need injection seams for command runners. Local and remote tag existence are release-critical, but tests should prove those paths without touching the real network or mutating the real checkout.
+- Network-free local release-candidate dry runs should inject known private visibility and disable only the remote tag lookup; final pre-tag approval must run the default remote/public checks before any tag is created or pushed.
+- Keep first-public-release commands explicit in docs: make repository visibility public, create tags, and push tags only after maintainer approval.

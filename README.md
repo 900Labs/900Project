@@ -13,9 +13,9 @@
 
 ## Current Status
 
-The repository has completed the ordered Sprint 36 through Sprint 59 post-v1.1 polish and continuation baseline, followed by the Sprint 60 through Sprint 67 post-polish additional-scope and closeout lane. Sprint 66 is complete as the final print-ready PDF-layout slice. Sprint 67 is complete as the final closeout-status and drift-guard slice. There is no active continuation slice. Remaining ordered continuation after Sprint 67: none. Sprint 72 is a standalone public-release foundation follow-on for licensing, governance, support, metadata, and release-workflow path hygiene. The current product and maintainer surface includes the completed Sprint 36 through Sprint 66 product baseline plus the completed Sprint 67 closeout-status and drift-guard surface:
+The repository has completed the ordered Sprint 36 through Sprint 59 post-v1.1 polish and continuation baseline, followed by the Sprint 60 through Sprint 67 post-polish additional-scope and closeout lane. Sprint 66 is complete as the final print-ready PDF-layout slice. Sprint 67 is complete as the final closeout-status and drift-guard slice. There is no active continuation slice. Remaining ordered continuation after Sprint 67: none. Sprint 72 is a standalone public-release foundation follow-on for licensing, governance, support, metadata, and release-workflow path hygiene. Sprint 73 polishes the release-facing app shell, and Sprint 74 adds the first-public-`v0.1.0` release-candidate gate. The current product and maintainer surface includes the completed Sprint 36 through Sprint 66 product baseline plus the completed Sprint 67 closeout-status and drift-guard surface:
 
-The ordered continuation lane remains closed after Sprint 67. Sprint 68 through Sprint 72 are standalone post-closeout maintainer follow-ons that tighten repo-owned hygiene, warning-free validation, duplicate-copy detection, and public repository readiness without reopening product scope.
+The ordered continuation lane remains closed after Sprint 67. Sprint 68 through Sprint 74 are standalone post-closeout maintainer and release-readiness follow-ons that tighten repo-owned hygiene, warning-free validation, duplicate-copy detection, public repository readiness, release UI polish, and first-tag preflight proof without reopening product scope.
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -100,6 +100,8 @@ The ordered continuation lane remains closed after Sprint 67. Sprint 68 through 
 81. A warning-free attachment-preview and import-conflict preview validation baseline so `svelte-check`, Vite builds, and `./scripts/verify-local.sh` no longer carry the old self-closing iframe warnings from `src/App.svelte`.
 82. A repo-owned duplicate-copy hygiene command that flags untracked `* 2.*` and `* 3.*` shadows of tracked repo files, classifies identical versus divergent copies, and keeps `./scripts/verify-local.sh` from trusting a stale working tree.
 83. Apache-2.0 licensing, public governance, support, security, and conduct metadata, plus a release boundary guard that verifies GitHub workflow `node scripts/...` references point at scripts that exist in the repository.
+84. Release-facing app shell polish that removes stale sprint labels, improves dense operational layout behavior, and reports non-Tauri browser/dev-server runtime state clearly for public contributors.
+85. A repo-owned release-candidate preflight that verifies `v0.1.0` version/tag consistency, public metadata, release workflow inputs, release boundary status, and maintainer-controlled public visibility before the first tag is created.
 
 ## Core Decisions Already Locked
 
@@ -252,6 +254,8 @@ The ordered continuation lane remains closed after Sprint 67. Sprint 68 through 
 - [Sprint 70 implementation notes](docs/sprints/sprint-70-iframe-warning-cleanup.md)
 - [Sprint 71 implementation notes](docs/sprints/sprint-71-duplicate-copy-hygiene.md)
 - [Sprint 72 implementation notes](docs/sprints/sprint-72-public-release-foundations.md)
+- [Sprint 73 implementation notes](docs/sprints/sprint-73-ui-release-polish.md)
+- [Sprint 74 implementation notes](docs/sprints/sprint-74-release-candidate-gate.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
@@ -264,6 +268,8 @@ The ordered continuation lane remains closed after Sprint 67. Sprint 68 through 
 - Sprint 70 is a standalone post-closeout maintainer follow-on that removes the remaining self-closing iframe warnings from the attachment-preview surfaces so the baseline verifier stays warning-free without changing preview behavior.
 - Sprint 71 is a standalone post-closeout maintainer follow-on that detects suspicious untracked duplicate-copy shadows of tracked repo files before they can silently pollute validation or reviewer handoff.
 - Sprint 72 is a standalone public-release foundation follow-on that adds Apache-2.0 licensing, governance, support, security, conduct, package metadata, and release-workflow script-path validation without reopening product scope.
+- Sprint 73 is a standalone public-release polish follow-on that tightens the release-facing app shell, responsive overflow behavior, and non-Tauri local-dev runtime messaging without changing storage or backend contracts.
+- Sprint 74 is a standalone first-release gate follow-on that adds `npm run release:candidate` so maintainers can prove `v0.1.0` version/tag, public metadata, workflow, boundary, and visibility readiness before changing repo visibility or creating the tag.
 
 ## Delivery Workflow
 
