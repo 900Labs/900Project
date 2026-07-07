@@ -51,6 +51,7 @@ The expected CLI shape is one JSON object on stdout on both success and failure 
   - Apple signing and notarization inputs remain confined to the notarized macOS workflow steps for both `macos` and `macos-intel`
   - updater signing/runtime env stays confined to updater-enabled workflow steps
   - the GitHub release publish token stays confined to the final upload step
+  - workflow `run: node scripts/...` commands still point at scripts that exist in the repo, including `scripts/release/release-publish-assets.js`
   - child-process env passed to Tauri strips secrets and updater config from unrelated build variants
   - notarized Apple Silicon and Intel macOS child builds materialize `APPLE_API_KEY_CONTENT` into a temp `APPLE_API_KEY_PATH` and never pass the raw key content through to Tauri
 - The repo still avoids generic Tauri shell/filesystem/process/opener/store/CLI plugin surfaces it does not need.
@@ -61,6 +62,7 @@ The command should fail when any of these drift:
 
 - a new Tauri capability permission such as `fs:*`, `shell:*`, `process:*`, or `opener:*`
 - a new generic Tauri plugin package or runtime init in the app shell
+- the release workflow references a missing repo script path
 - the standard or offline release workflow steps gain updater signing env
 - a non-notarized workflow step gains Apple signing or notarization env
 - a non-upload publish step gains `GH_TOKEN`

@@ -194,7 +194,7 @@ jobs:
           RELEASE_TAG: ${{ inputs.release_tag }}
           SIGN_UPDATER: ${{ inputs.sign_updater }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-        run: node scripts/release/publish-release-assets.js
+        run: node scripts/release/release-publish-assets.js
 
       - name: Upload verified release assets
         env:
@@ -207,4 +207,4 @@ jobs:
           PUBLISH_RELEASE: true
           SKIP_COLLECT: true
           SKIP_UPDATER_MANIFEST: true
-        run: node scripts/release/publish-release-assets.js
+        run: node scripts/release/release-publish-assets.js

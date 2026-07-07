@@ -16,10 +16,11 @@ This is not a release-operator guide, not a private-workspace debugging guide, a
 ## Start Here
 
 1. Read [CONTRIBUTING](../../CONTRIBUTING.md).
-2. Read [Maintainer handoff pack](../maintainers/handoff-pack.md) for repo orientation.
-3. Read this starter kit before choosing commands.
-4. Read [Contributor validation sandbox](validation-sandbox.md) before choosing the exact validation profile.
-5. Run the narrowest repo-owned command set that matches the change you want to make.
+2. Read the root [code of conduct](../../CODE_OF_CONDUCT.md), [governance](../../GOVERNANCE.md), [support](../../SUPPORT.md), and [security](../../SECURITY.md) entrypoints when your change touches public collaboration, support, privacy, or release readiness.
+3. Read [Maintainer handoff pack](../maintainers/handoff-pack.md) for repo orientation.
+4. Read this starter kit before choosing commands.
+5. Read [Contributor validation sandbox](validation-sandbox.md) before choosing the exact validation profile.
+6. Run the narrowest repo-owned command set that matches the change you want to make.
 
 ## Contributor-Safe Commands
 

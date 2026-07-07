@@ -2,7 +2,11 @@
 name = "nine-hundred-project"
 version = "0.1.0"
 description = "900Project desktop application"
-authors = ["900 Labs"]
+authors = ["900 Labs contributors"]
+license = "Apache-2.0"
+repository = "https://github.com/900Labs/900Project"
+homepage = "https://github.com/900Labs/900Project#readme"
+publish = false
 edition = "2021"
 
 [lib]

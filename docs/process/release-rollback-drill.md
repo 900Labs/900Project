@@ -28,7 +28,7 @@ npm run release:publish:assets -- \
 ```
 
 6. Inspect `release-publish/release-evidence-ledger.json`:
-   - confirm all four variants are present
+   - confirm all five variants are present
    - confirm the `release_index`, optional `latest_json`, and per-variant manifests point at the expected files
    - confirm the rollback scenario list matches the recovery paths below
 7. Generate a release witness pack for reviewer handoff or release signoff:

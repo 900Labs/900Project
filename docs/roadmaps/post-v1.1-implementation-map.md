@@ -296,6 +296,22 @@ Sprint 59 is complete. Sprint 60 is complete. Sprint 61 is complete. Sprint 62 i
   - automatic deletion of divergent copies without an explicit maintainer opt-in
   - reopening the ordered continuation lane or product scope
 
+### Sprint 72: Public Release Foundations
+
+- Primary artifacts:
+  - Apache-2.0 `LICENSE` and `NOTICE`
+  - root governance, support, security, and code-of-conduct metadata
+  - package and Cargo public repository metadata
+  - release workflow references to `scripts/release/release-publish-assets.js`
+  - release boundary regression coverage for workflow `node scripts/...` paths
+  - public-ready README, contributing, release, local-validation, and maintainer handoff docs
+- Validation anchor:
+  - maintainers should be able to run one release boundary test path and prove the workflow no longer references missing release scripts
+- Out of scope:
+  - changing product runtime behavior
+  - operating release credentials, signing, notarization, updater publication, or draft-release edits
+  - reopening the ordered continuation lane or product scope
+
 ## Sprint 60: Post-Polish Lane Reset And Additional-Scope Planning
 
 - Primary artifacts:

@@ -36,4 +36,4 @@ Explain how this aligns with:
 
 ## Additional Context
 
-Anything else the maintainers should know.
+Anything else the maintainers should know. Do not include private workspace data, secrets, local absolute paths, or personal data in public issues.

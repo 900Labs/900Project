@@ -13,9 +13,9 @@
 
 ## Current Status
 
-The repository has completed the ordered Sprint 36 through Sprint 59 post-v1.1 polish and continuation baseline, followed by the Sprint 60 through Sprint 67 post-polish additional-scope and closeout lane. Sprint 66 is complete as the final print-ready PDF-layout slice. Sprint 67 is complete as the final closeout-status and drift-guard slice. There is no active continuation slice. Remaining ordered continuation after Sprint 67: none. The current product and maintainer surface includes the completed Sprint 36 through Sprint 66 product baseline plus the completed Sprint 67 closeout-status and drift-guard surface:
+The repository has completed the ordered Sprint 36 through Sprint 59 post-v1.1 polish and continuation baseline, followed by the Sprint 60 through Sprint 67 post-polish additional-scope and closeout lane. Sprint 66 is complete as the final print-ready PDF-layout slice. Sprint 67 is complete as the final closeout-status and drift-guard slice. There is no active continuation slice. Remaining ordered continuation after Sprint 67: none. Sprint 72 is a standalone public-release foundation follow-on for licensing, governance, support, metadata, and release-workflow path hygiene. The current product and maintainer surface includes the completed Sprint 36 through Sprint 66 product baseline plus the completed Sprint 67 closeout-status and drift-guard surface:
 
-The ordered continuation lane remains closed after Sprint 67. Sprint 68 through Sprint 71 are standalone post-closeout maintainer follow-ons that tighten repo-owned hygiene and warning-free validation without reopening product scope.
+The ordered continuation lane remains closed after Sprint 67. Sprint 68 through Sprint 72 are standalone post-closeout maintainer follow-ons that tighten repo-owned hygiene, warning-free validation, duplicate-copy detection, and public repository readiness without reopening product scope.
 
 1. Workspace creation and opening with SQLite or SQLCipher-backed storage.
 2. Device identity persistence and append-only `change_log` recording.
@@ -99,6 +99,7 @@ The ordered continuation lane remains closed after Sprint 67. Sprint 68 through 
 80. A repo-owned artifact-hygiene command plus ignore policy for repo-local generated evidence under `artifacts/`, `release-downloads/`, `release-publish/`, `release-witness/`, and repo-root `.tmp-release-witness-*`, while preserving tracked content and workspace-state directories.
 81. A warning-free attachment-preview and import-conflict preview validation baseline so `svelte-check`, Vite builds, and `./scripts/verify-local.sh` no longer carry the old self-closing iframe warnings from `src/App.svelte`.
 82. A repo-owned duplicate-copy hygiene command that flags untracked `* 2.*` and `* 3.*` shadows of tracked repo files, classifies identical versus divergent copies, and keeps `./scripts/verify-local.sh` from trusting a stale working tree.
+83. Apache-2.0 licensing, public governance, support, security, and conduct metadata, plus a release boundary guard that verifies GitHub workflow `node scripts/...` references point at scripts that exist in the repository.
 
 ## Core Decisions Already Locked
 
@@ -130,6 +131,12 @@ The ordered continuation lane remains closed after Sprint 67. Sprint 68 through 
 
 ## Documentation Index
 
+- [License](LICENSE)
+- [Notice](NOTICE)
+- [Code of conduct](CODE_OF_CONDUCT.md)
+- [Governance](GOVERNANCE.md)
+- [Support](SUPPORT.md)
+- [Security policy](SECURITY.md)
 - [Contribution guide](CONTRIBUTING.md)
 - [Community contributor starter kit](docs/contributors/starter-kit.md)
 - [Contributor validation sandbox](docs/contributors/validation-sandbox.md)
@@ -244,6 +251,7 @@ The ordered continuation lane remains closed after Sprint 67. Sprint 68 through 
 - [Sprint 69 implementation notes](docs/sprints/sprint-69-repo-artifact-hygiene.md)
 - [Sprint 70 implementation notes](docs/sprints/sprint-70-iframe-warning-cleanup.md)
 - [Sprint 71 implementation notes](docs/sprints/sprint-71-duplicate-copy-hygiene.md)
+- [Sprint 72 implementation notes](docs/sprints/sprint-72-public-release-foundations.md)
 - [ADR 0001: Foundation stack](docs/adr/0001-foundation-stack.md)
 - [ADR 0002: Product non-negotiables](docs/adr/0002-product-nonnegotiables.md)
 - [ADR 0003: Packaging and security foundations](docs/adr/0003-packaging-and-security-foundations.md)
@@ -255,6 +263,7 @@ The ordered continuation lane remains closed after Sprint 67. Sprint 68 through 
 - Sprint 69 is a standalone post-closeout maintainer follow-on that documents and automates repo-local generated artifact cleanup plus ignore-boundary hygiene for release and evidence directories without reopening the ordered continuation lane.
 - Sprint 70 is a standalone post-closeout maintainer follow-on that removes the remaining self-closing iframe warnings from the attachment-preview surfaces so the baseline verifier stays warning-free without changing preview behavior.
 - Sprint 71 is a standalone post-closeout maintainer follow-on that detects suspicious untracked duplicate-copy shadows of tracked repo files before they can silently pollute validation or reviewer handoff.
+- Sprint 72 is a standalone public-release foundation follow-on that adds Apache-2.0 licensing, governance, support, security, conduct, package metadata, and release-workflow script-path validation without reopening product scope.
 
 ## Delivery Workflow
 
@@ -265,4 +274,4 @@ The ordered continuation lane remains closed after Sprint 67. Sprint 68 through 
 
 ## License
 
-Planned license: Apache 2.0, consistent with the architecture plan.
+900Project is licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

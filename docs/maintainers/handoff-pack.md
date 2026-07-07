@@ -6,22 +6,27 @@ This pack is the repo-native starting point for a fresh maintainer. Use it to or
 
 1. [Repository layout](../architecture/repo-layout.md)
 2. [Architecture overview](../architecture/overview.md)
-3. [Sprint workflow](../process/sprint-workflow.md)
-4. [Local validation](../process/local-validation.md)
-5. [Temp artifact hygiene](../process/temp-artifact-hygiene.md)
-6. [Repo artifact hygiene](../process/repo-artifact-hygiene.md)
-7. [Duplicate copy hygiene](../process/duplicate-copy-hygiene.md)
-8. [Issue triage guide](issue-triage.md)
-9. [Maintainer ops kit](ops-kit.md)
-10. [Maintainer evidence freshness](evidence-freshness.md)
-11. [Issue reproduction kits](issue-reproduction-kits.md)
-12. [Release witness pack](../process/release-witness-pack.md)
-13. [Recovery and durability drill](../process/recovery-durability-drill.md)
-14. [Durability stewardship guide](../process/durability-stewardship.md)
-15. [Validation receipts](../process/validation-receipts.md)
-16. [Fixture provenance ledger](../process/fixture-provenance-ledger.md)
-17. [Review dossier pack](../process/review-dossier-pack.md)
-18. [Maintainer rotation drill](rotation-drill.md)
+3. [License](../../LICENSE) and [Notice](../../NOTICE)
+4. [Code of conduct](../../CODE_OF_CONDUCT.md)
+5. [Governance](../../GOVERNANCE.md)
+6. [Support](../../SUPPORT.md)
+7. [Security policy](../../SECURITY.md)
+8. [Sprint workflow](../process/sprint-workflow.md)
+9. [Local validation](../process/local-validation.md)
+10. [Temp artifact hygiene](../process/temp-artifact-hygiene.md)
+11. [Repo artifact hygiene](../process/repo-artifact-hygiene.md)
+12. [Duplicate copy hygiene](../process/duplicate-copy-hygiene.md)
+13. [Issue triage guide](issue-triage.md)
+14. [Maintainer ops kit](ops-kit.md)
+15. [Maintainer evidence freshness](evidence-freshness.md)
+16. [Issue reproduction kits](issue-reproduction-kits.md)
+17. [Release witness pack](../process/release-witness-pack.md)
+18. [Recovery and durability drill](../process/recovery-durability-drill.md)
+19. [Durability stewardship guide](../process/durability-stewardship.md)
+20. [Validation receipts](../process/validation-receipts.md)
+21. [Fixture provenance ledger](../process/fixture-provenance-ledger.md)
+22. [Review dossier pack](../process/review-dossier-pack.md)
+23. [Maintainer rotation drill](rotation-drill.md)
 
 ## Architecture Map
 
@@ -31,6 +36,7 @@ Use these docs as the system map instead of trying to infer ownership from file 
 | --- | --- | --- |
 | Repo shape and ownership boundaries | [Repository layout](../architecture/repo-layout.md) | Maps `src/`, `src-tauri/`, `docs/`, `scripts/`, and `tests/` to their expected owners. |
 | Product contract and layer boundaries | [Architecture overview](../architecture/overview.md) | Explains the Svelte shell, Tauri IPC boundary, Rust backend, offline-first constraints, and sprint-by-sprint system growth. |
+| Public repo license, governance, support, and security | [License](../../LICENSE), [Notice](../../NOTICE), [Code of conduct](../../CODE_OF_CONDUCT.md), [Governance](../../GOVERNANCE.md), [Support](../../SUPPORT.md), [Security policy](../../SECURITY.md) | Routes public contributors and maintainers before issues, private reports, release credentials, or support evidence widen beyond public-safe boundaries. |
 | Import/export, merge, fixtures, and attachment-review history | [Backup, export, import, and merge](../architecture/backup-export-import-and-merge.md) | Covers the import-review lane, transfer semantics, public fixture strategy, and maintainer-facing handoff/export surfaces. |
 | Attachment preview and localized shell behavior | [Attachments and globalization](../architecture/attachments-and-globalization.md) | Useful when a report involves preview behavior, fallback reasons, locale regressions, or attachment-open/reveal flows. |
 | Release and hardening architecture | [MVP hardening and release](../architecture/mvp-hardening-and-release.md) | Connects the release workflow, updater/notarization constraints, evidence ledger, and maintainer-side release discipline. |
@@ -68,6 +74,7 @@ Start with the narrowest command that can answer the question.
 | "Did a scale-sensitive backend path regress?" | `npm run performance:gates:run` | Inspect [Performance gates](../process/performance-gates.md) and `artifacts/performance-gates/report.json`. |
 | "Did a workspace schema or `.900proj` version contract regress?" | `npm run compatibility:matrix:run` | Inspect [Compatibility matrix](../process/compatibility-matrix.md) and `artifacts/compatibility-matrix/report.json`. |
 | "Did a capability, updater, or release-secret boundary drift?" | `npm run release:boundary` | Inspect [Release boundary regressions](../process/release-boundary-regressions.md) and the JSON report printed by the command, especially `status`, `checks`, and `checkedFiles`. |
+| "Does the public repo metadata route issues and reports correctly?" | [License](../../LICENSE), [Notice](../../NOTICE), [Governance](../../GOVERNANCE.md), [Support](../../SUPPORT.md), [Security policy](../../SECURITY.md), [Code of conduct](../../CODE_OF_CONDUCT.md) | Confirm public docs do not ask for private workspaces, secrets, local absolute paths, or release credentials in public issues. |
 | "Did release artifact structure or updater manifests drift?" | `npm run release:verify:publish -- ...` | Use [Release process](../process/release.md) and `release-publish/release-evidence-ledger.json`. |
 | "Do I need one auditable release witness folder?" | `npm run release:witness -- --ledger-path <path> --output-dir <dir>` | Inspect [Release witness pack](../process/release-witness-pack.md), then attach `release-witness/release-witness.json` plus the copied `release-witness/evidence/` folder. |
 | "Do I need a public-safe issue artifact or support snapshot?" | [Support bundles](../process/support-bundles.md) | Export a support bundle from the app and capture the resulting JSON plus any referenced repo-evidence files. |
@@ -113,8 +120,9 @@ Use this when deciding whether to stay in normal validation, enter release rehea
 - Repo-only takeover drill: [Maintainer rotation drill](rotation-drill.md)
 - Contributor validation sandbox: [Contributor validation sandbox](../contributors/validation-sandbox.md)
 - There is no active continuation slice.
-- Latest standalone follow-on sprint note: [Sprint 71](../sprints/sprint-71-duplicate-copy-hygiene.md)
-- Previous standalone follow-on sprint note: [Sprint 70](../sprints/sprint-70-iframe-warning-cleanup.md)
+- Latest standalone follow-on sprint note: [Sprint 72](../sprints/sprint-72-public-release-foundations.md)
+- Previous standalone follow-on sprint note: [Sprint 71](../sprints/sprint-71-duplicate-copy-hygiene.md)
+- Earlier standalone follow-on sprint note: [Sprint 70](../sprints/sprint-70-iframe-warning-cleanup.md)
 - Latest closeout sprint note: [Sprint 67](../sprints/sprint-67-final-closeout.md)
 - Final product slice note: [Sprint 66](../sprints/sprint-66-print-ready-pdf-layout-system.md)
 - Ordered continuation after Sprint 67: [Post-v1.1 additional scope plan](../roadmaps/post-v1.1-additional-scope-plan.md)
@@ -124,6 +132,7 @@ Use this when deciding whether to stay in normal validation, enter release rehea
 
 - Prefer repo-owned scripts, fixtures, and generated evidence over maintainer memory.
 - Keep diagnostics public-release-safe. Do not copy workspace data, attachments, secrets, or local absolute paths into issues by default.
+- Route public collaboration through `CODE_OF_CONDUCT.md`, `GOVERNANCE.md`, `SUPPORT.md`, and `SECURITY.md` before asking contributors for broader evidence or private channels.
 - Prefer the support bundle plus `npm run maintainer:issue-kit -- --support-bundle ... --output-dir ...` over ad hoc screenshots or copied logs when a public-safe issue artifact is sufficient.
 - Use [Temp artifact hygiene](../process/temp-artifact-hygiene.md) before broad shell cleanup when the problem is repo-prefixed temp buildup or local disk pressure from repeated verifier runs.
 - Use [Repo artifact hygiene](../process/repo-artifact-hygiene.md) before manual deletion inside the checkout when the problem is generated review, release, or evidence directories rather than system temp buildup.

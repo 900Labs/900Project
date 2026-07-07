@@ -46,7 +46,7 @@ Current behavior:
    - prefers `APPLE_API_KEY_CONTENT` over `APPLE_API_KEY_PATH` when both are configured, so GitHub-hosted releases do not accidentally use a stale runner-local path
 8. When `publish_release=true`, downloads the staged artifacts and then runs the repo-owned `scripts/release/release-publish-assets.js` flow to collect `release-index.json`, optionally rebuild `latest.json`, verify the published asset set, and create or update the draft GitHub release with the exact verified files.
 9. The publish flow also writes `release-evidence-ledger.json`, which points back to the exact staged manifests, verified publish assets, rollback drill doc, and supporting transfer-fixture evidence used for the release rehearsal.
-10. Sprint 47 adds a repo-owned boundary regression pack that checks capability scope, updater build gating, workflow secret scoping, child-process env scoping, and the absence of generic Tauri plugin escape surfaces before a maintainer widens the release/tooling boundary by accident.
+10. Sprint 47 adds a repo-owned boundary regression pack that checks capability scope, updater build gating, workflow script paths, workflow secret scoping, child-process env scoping, and the absence of generic Tauri plugin escape surfaces before a maintainer widens the release/tooling boundary by accident.
 11. Sprint 50 adds a repo-owned release witness pack that turns the release ledger, staged manifests, publish-manifest deltas, updater provenance, boundary report, and optional supplied GitHub release snapshot into one auditable handoff folder.
 
 ## Workflow Inputs
@@ -172,6 +172,7 @@ What it proves:
 
 - capability scope across `src-tauri/capabilities/default.json`, `src-tauri/tauri.conf.json`, `src-tauri/src/lib.rs`, and the current Tauri dependency surface
 - updater build gating for unsigned/dev-style builds, signed-but-misconfigured no-endpoint builds, and the `windows-offline` variant through the real `resolveTauriBuildInvocation(...)` path
+- release workflow `run: node scripts/...` commands still point at script files that exist in the repo, including `scripts/release/release-publish-assets.js`
 - workflow-step secret scoping plus child-process env scoping for updater, notarization, and publish-token inputs
 - continued absence of generic filesystem, shell, process, opener, CLI, or store Tauri plugin surfaces
 - Runtime updater disabled reasons are still anchored by the Rust updater tests; this boundary command is intentionally the build-path and workflow/env verifier.
@@ -180,6 +181,7 @@ Expected fail conditions:
 
 - the default capability grows beyond `core:default` plus `dialog:default`
 - the app runtime starts initializing or depending on generic Tauri escape-surface plugins
+- the release workflow references a missing repo script such as the old `scripts/release/publish-release-assets.js` typo instead of `scripts/release/release-publish-assets.js`
 - standard or offline release builds receive updater signing/runtime env
 - non-notarized build steps receive Apple signing or notarization env
 - publish-preparation steps receive `GH_TOKEN` instead of leaving it confined to the final upload step
@@ -359,4 +361,4 @@ npm run release:publish:assets -- \
 - The workflow now represents the macOS signing/notarization credential contract, but it still depends on maintainer-provided Apple credentials and a real notarized release rehearsal outside CI. The Sprint 36 branch preflight run `28619593931` confirmed Linux and both Windows variants succeed, while macOS still fails immediately when `APPLE_CERTIFICATE` is not configured.
 - Release recovery is now repo-owned, but one-bad-artifact recovery still assumes a maintainer can reproduce or otherwise obtain the corrected bundle output for the affected variant before restaging it.
 - The publish verifier and evidence ledger prove structure, checksums, updater-manifest consistency, and rollback pointers, but they do not replace maintainer-side platform trust checks such as Apple notarization inspection or installer launch smoke tests.
-- The pinned macOS release runner is `macos-15`, which currently produces an arm64 updater target. Universal or Intel-specific macOS release automation would be a separate follow-on slice.
+- The release workflow now produces separate Apple Silicon and Intel macOS artifacts. Universal macOS binaries remain out of scope for the current release contract.

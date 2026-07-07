@@ -1,6 +1,6 @@
 # Maintainer Evidence Freshness
 
-Sprint 53 adds the repo-owned drift checker, Sprint 54 extends that checker over the recovery-incident fixture surface, Sprint 55 extends it again over the contributor validation sandbox, Sprint 56 extends it over the durability stewardship route, Sprint 57 extends it over the validation-receipt route, Sprint 58 extends it over the fixture-provenance route, Sprint 59 extends it over the review-dossier route, Sprint 60 centralizes the ordered-lane status tokens, Sprint 67 updates that status contract to the final no-active-continuation closeout state, Sprint 68 extends the checker over the standalone temp-artifact hygiene route, Sprint 69 extends it over the standalone repo-artifact hygiene route plus ignore-boundary expectations, Sprint 70 extends it over the latest standalone follow-on note pointers and warning-cleanup validation notes, and Sprint 71 extends it over the duplicate-copy hygiene route and latest standalone follow-on pointers so the maintainer evidence map stays aligned with the repo-owned commands, artifact names, and ordered sprint lane it advertises.
+Sprint 53 adds the repo-owned drift checker, Sprint 54 extends that checker over the recovery-incident fixture surface, Sprint 55 extends it again over the contributor validation sandbox, Sprint 56 extends it over the durability stewardship route, Sprint 57 extends it over the validation-receipt route, Sprint 58 extends it over the fixture-provenance route, Sprint 59 extends it over the review-dossier route, Sprint 60 centralizes the ordered-lane status tokens, Sprint 67 updates that status contract to the final no-active-continuation closeout state, Sprint 68 extends the checker over the standalone temp-artifact hygiene route, Sprint 69 extends it over the standalone repo-artifact hygiene route plus ignore-boundary expectations, Sprint 70 extends it over the latest standalone follow-on note pointers and warning-cleanup validation notes, and Sprint 71 extends it over the duplicate-copy hygiene route and latest standalone follow-on pointers so the maintainer evidence map stays aligned with the repo-owned commands, artifact names, and ordered sprint lane it advertises. Sprint 72 adds public-release metadata and release workflow script-path validation; the script-path guard lives in [Release boundary regressions](../process/release-boundary-regressions.md).
 
 ## Purpose
 
@@ -30,6 +30,7 @@ The checker currently keeps these contracts aligned:
   - `docs/maintainers/rotation-drill.md`
 - issue-kit artifact names and allowlisted repo evidence paths from `docs/maintainers/issue-reproduction-kits.md`
 - release-witness artifact names and ledger paths from `docs/process/release-witness-pack.md`
+- release workflow script-path routing from `docs/process/release-boundary-regressions.md`
 - recovery-drill artifact paths from `docs/process/recovery-durability-drill.md`
 - durability stewardship routing from `docs/process/durability-stewardship.md`
 - validation-receipt routing from `docs/process/validation-receipts.md`

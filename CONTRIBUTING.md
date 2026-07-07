@@ -35,6 +35,16 @@ All sprint work follows a branch-first workflow:
 
 The project should always be understandable to incoming community maintainers without tribal knowledge.
 
+## Public Collaboration Basics
+
+- License: Apache-2.0. See `LICENSE` and `NOTICE`.
+- Code of conduct: `CODE_OF_CONDUCT.md`.
+- Governance and maintainer decision rules: `GOVERNANCE.md`.
+- Support routing: `SUPPORT.md`.
+- Security reports: `SECURITY.md`.
+
+Do not include private workspaces, `.900proj` bundles, attachment blobs, secrets, local absolute paths, or personal data in public issues or pull requests by default. If a report is security-sensitive or privacy-sensitive, stop and follow `SECURITY.md`.
+
 ## Repository Standards
 
 - JavaScript package manager: `pnpm`.
@@ -99,4 +109,4 @@ Use `docs/contributors/starter-kit.md` plus `npm run contributor:validation:sand
 
 ## Current Maintenance Note
 
-The repo is in active post-v1.1 polish, not bootstrap. Favor reproducible maintainer handoff, explicit evidence paths, and documented operational boundaries over adding convenience behavior that widens the architecture or trust surface.
+The repo is in post-polish public-release preparation for `v0.1.0`, not bootstrap. Favor reproducible maintainer handoff, explicit evidence paths, public-safe issue routing, and documented operational boundaries over adding convenience behavior that widens the architecture or trust surface.
