@@ -147,6 +147,48 @@ npm run release:witness -- \
   --output-dir release-witness
 ```
 
+## Release Candidate Preflight
+
+- Script: `node scripts/release/release-candidate-preflight.js`
+- Package alias: `npm run release:candidate`
+- Default release tag: `v0.1.0`
+- Output contract: one machine-readable JSON report on stdout. The process exits nonzero only when a required preflight check fails.
+
+The candidate preflight checks:
+
+- `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml` all carry the version that matches the release tag without the leading `v`
+- the local git tag is absent
+- the remote `origin` tag is absent when `--check-remote-tags true` is enabled
+- public metadata files are present: `LICENSE`, `NOTICE`, `CODE_OF_CONDUCT.md`, `GOVERNANCE.md`, `SECURITY.md`, `SUPPORT.md`, `README.md`, issue templates, and the pull request template
+- `.github/workflows/release.yml` exposes `release_tag`, `publish_release`, `sign_updater`, and `notarize_macos`
+- the release workflow still invokes `scripts/release/release-publish-assets.js`
+- the release boundary regression pack passes and is embedded in the candidate report
+- GitHub repo visibility is public, or is reported as an explicit `action_required` item when `--allow-private true` is used for pre-tag dry runs
+
+Local pre-tag dry-run example while the repo is still private and the local environment should not depend on `origin` or `gh`:
+
+```bash
+npm run release:candidate -- \
+  --release-tag v0.1.0 \
+  --allow-private true \
+  --check-remote-tags false \
+  --repo-visibility private
+```
+
+If a local environment can reach `origin` but the repository is still intentionally private, keep the remote tag lookup enabled and let only visibility remain as maintainer action:
+
+```bash
+npm run release:candidate -- \
+  --release-tag v0.1.0 \
+  --allow-private true
+```
+
+Final pre-tag check after maintainer approval to make the repo public:
+
+```bash
+npm run release:candidate -- --release-tag v0.1.0
+```
+
 ## Release Publish and Recovery Script
 
 - Workflow steps:
@@ -262,11 +304,16 @@ Recommended GitHub Actions setup:
 1. Start from `main` after the target sprint has been squash-merged.
 2. Run `./scripts/verify-local.sh`.
 3. Confirm the sprint notes and `LEARNINGS.md` are up to date.
-4. Trigger the `Release` workflow with the intended `release_tag`.
-5. Set `sign_updater=true` only when the updater signing secrets are available and the release should emit `latest.json`.
-6. Set `notarize_macos=true` only when the Apple signing certificate and one complete notarization auth mode are configured.
-7. Set `publish_release=true` when the workflow should create or update a draft GitHub release instead of leaving assets only in the workflow run.
-8. Inspect the draft release or downloaded workflow artifacts:
+4. Run the release candidate preflight for the intended tag:
+   - use `npm run release:candidate -- --release-tag v0.1.0 --allow-private true --check-remote-tags false --repo-visibility private` for network-free local dry runs while the repo is intentionally still private
+   - use `npm run release:candidate -- --release-tag v0.1.0 --allow-private true` when `origin` is reachable but repo visibility is still waiting on maintainer action
+   - use `npm run release:candidate -- --release-tag v0.1.0` after maintainer approval has made the repo public
+5. Do not create or push the release tag until a maintainer explicitly approves public repo visibility and tag publication.
+6. Trigger the `Release` workflow with the intended `release_tag`.
+7. Set `sign_updater=true` only when the updater signing secrets are available and the release should emit `latest.json`.
+8. Set `notarize_macos=true` only when the Apple signing certificate and one complete notarization auth mode are configured.
+9. Set `publish_release=true` when the workflow should create or update a draft GitHub release instead of leaving assets only in the workflow run.
+10. Inspect the draft release or downloaded workflow artifacts:
    - verify the offline Windows artifact names end with `-offline-webview2`
    - verify `release-index.json` matches the expected variant/file inventory
    - verify `latest.json` exists only when updater signing was enabled
@@ -275,7 +322,45 @@ Recommended GitHub Actions setup:
    - rerun `npm run release:publish:assets` locally if you downloaded the release artifacts outside the GitHub workflow and want the same collect, manifest, checksum, and draft-release logic before publication
    - if macOS notarization was enabled, validate the DMG or unpacked app with the usual maintainer-side Apple verification commands before public release
    - if a signed updater-capable build was produced, open the app and confirm the updater panel reports an enabled state instead of a missing-config reason
-9. Publish the GitHub draft release manually only after any external signing/notarization requirements are satisfied.
+11. Publish the GitHub draft release manually only after any external signing/notarization requirements are satisfied.
+
+## First Public v0.1.0 Checklist
+
+Use this checklist for the first public `v0.1.0` release. The visibility and tag actions are maintainer-controlled release decisions, not automation defaults.
+
+1. Confirm the branch and working tree:
+
+```bash
+git status --short --branch
+```
+
+2. Run the baseline local verifier:
+
+```bash
+./scripts/verify-local.sh
+```
+
+3. Run the local candidate dry run while the repo is still private:
+
+```bash
+npm run release:candidate -- --release-tag v0.1.0 --allow-private true --check-remote-tags false --repo-visibility private
+```
+
+4. Get maintainer approval to make the GitHub repository public. Do not change visibility from the preflight script.
+5. After visibility is public, run the final candidate gate. This command must use the default remote tag and GitHub visibility checks:
+
+```bash
+npm run release:candidate -- --release-tag v0.1.0
+```
+
+6. Get maintainer approval before creating and pushing the release tag:
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+7. Trigger `.github/workflows/release.yml` with `release_tag=v0.1.0` and the reviewed `publish_release`, `sign_updater`, and `notarize_macos` inputs.
 
 ## Recovery Drills
 

@@ -69,7 +69,7 @@ The default script path runs:
 - `./node_modules/.bin/svelte-check --tsconfig ./tsconfig.json`
 - `./node_modules/.bin/eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js scripts/release/*.js scripts/maintainers/*.js scripts/contributors/*.js`
 - `./node_modules/.bin/vitest run`
-- `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js scripts/release/release-witness-pack.test.js scripts/maintainers/rotation-drill.test.js scripts/maintainers/issue-reproduction-kit.test.js scripts/maintainers/evidence-freshness.test.js scripts/maintainers/durability-stewardship.test.js scripts/maintainers/temp-artifact-hygiene.test.js scripts/maintainers/repo-artifact-hygiene.test.js scripts/maintainers/recovery-incident-fixtures.test.js scripts/maintainers/validation-receipts.test.js scripts/maintainers/fixture-provenance-ledger.test.js scripts/maintainers/review-dossier-pack.test.js scripts/contributors/starter-kit.test.js scripts/contributors/validation-sandbox.test.js`
+- `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js scripts/release/release-witness-pack.test.js scripts/release/release-candidate-preflight.test.js scripts/maintainers/rotation-drill.test.js scripts/maintainers/issue-reproduction-kit.test.js scripts/maintainers/evidence-freshness.test.js scripts/maintainers/durability-stewardship.test.js scripts/maintainers/temp-artifact-hygiene.test.js scripts/maintainers/repo-artifact-hygiene.test.js scripts/maintainers/recovery-incident-fixtures.test.js scripts/maintainers/validation-receipts.test.js scripts/maintainers/fixture-provenance-ledger.test.js scripts/maintainers/review-dossier-pack.test.js scripts/contributors/starter-kit.test.js scripts/contributors/validation-sandbox.test.js`
 - `./node_modules/.bin/vite build`
 - `cargo fmt --check --manifest-path src-tauri/Cargo.toml`
 - `cargo check --manifest-path src-tauri/Cargo.toml`
@@ -89,7 +89,7 @@ With `VERIFY_FRONTEND_RUNNER=npm-exec`, the frontend half uses:
 - `npm exec -- svelte-check --tsconfig ./tsconfig.json`
 - `npm exec -- eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js scripts/release/*.js scripts/maintainers/*.js scripts/contributors/*.js`
 - `npm exec -- vitest run`
-- `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js scripts/release/release-witness-pack.test.js scripts/maintainers/rotation-drill.test.js scripts/maintainers/issue-reproduction-kit.test.js scripts/maintainers/evidence-freshness.test.js scripts/maintainers/durability-stewardship.test.js scripts/maintainers/temp-artifact-hygiene.test.js scripts/maintainers/repo-artifact-hygiene.test.js scripts/maintainers/recovery-incident-fixtures.test.js scripts/maintainers/validation-receipts.test.js scripts/maintainers/fixture-provenance-ledger.test.js scripts/maintainers/review-dossier-pack.test.js scripts/contributors/starter-kit.test.js scripts/contributors/validation-sandbox.test.js`
+- `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js scripts/release/release-witness-pack.test.js scripts/release/release-candidate-preflight.test.js scripts/maintainers/rotation-drill.test.js scripts/maintainers/issue-reproduction-kit.test.js scripts/maintainers/evidence-freshness.test.js scripts/maintainers/durability-stewardship.test.js scripts/maintainers/temp-artifact-hygiene.test.js scripts/maintainers/repo-artifact-hygiene.test.js scripts/maintainers/recovery-incident-fixtures.test.js scripts/maintainers/validation-receipts.test.js scripts/maintainers/fixture-provenance-ledger.test.js scripts/maintainers/review-dossier-pack.test.js scripts/contributors/starter-kit.test.js scripts/contributors/validation-sandbox.test.js`
 - `npm exec -- vite build`
 
 ## Transfer Fixture Validation
@@ -363,6 +363,28 @@ Expected fail conditions include:
 - updater signing env leaking into standard or offline child builds
 - Apple signing env leaking into non-notarized workflow steps or child builds
 - signed updater builds no longer failing when neither explicit endpoints nor `GITHUB_REPOSITORY` is configured
+
+## Release Candidate Gate Validation
+
+Sprint 74 adds a repo-owned release candidate preflight for the first public `v0.1.0` tag:
+
+```bash
+npm run release:candidate -- --release-tag v0.1.0 --allow-private true --check-remote-tags false --repo-visibility private
+```
+
+Focused command-level coverage lives in:
+
+```bash
+node --test scripts/release/release-candidate-preflight.test.js
+```
+
+The broader validation path is:
+
+- focused command contract: `node --test scripts/release/release-candidate-preflight.test.js`
+- release-script suite: `npm run test:release`
+- baseline repo verifier: `./scripts/verify-local.sh`
+
+Use `--allow-private true` only for pre-tag dry runs while the GitHub repository is intentionally still private. The focused local dry-run command injects `--repo-visibility private` and disables only the remote tag lookup so local validation does not depend on `gh` or network access. The JSON report should show repo visibility as `action_required` with the action to make the repo public before creating or pushing the release tag. The final pre-tag run should omit `--allow-private true`, `--repo-visibility private`, and `--check-remote-tags false` after maintainer approval makes the repo public.
 
 ## Maintainer Rotation Drill Validation
 
@@ -850,6 +872,7 @@ Before merging a sprint branch:
    - run `node --test scripts/maintainers/duplicate-copy-hygiene.test.js` plus `npm run maintainer:duplicate-copy-hygiene` plus `git diff --check` for Sprint 71
    - run `node --test scripts/release/release-boundary-regressions.test.js` plus `npm run release:boundary` plus `git diff --check` for Sprint 72
    - run `npm run check` plus `npm test -- --run` plus `npm run build` plus `git diff --check` for Sprint 73
+   - run `node --test scripts/release/release-candidate-preflight.test.js` plus `npm run release:candidate -- --release-tag v0.1.0 --allow-private true --check-remote-tags false --repo-visibility private` plus `git diff --check` for Sprint 74
    - add `--caveat ci-billing-blocked` when GitHub Actions failed before runner startup for billing reasons and local closeout proof surfaces carry the merge handoff
 4. Update the relevant docs.
 5. Add new learnings to `LEARNINGS.md`.
