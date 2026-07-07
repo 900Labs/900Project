@@ -43,7 +43,13 @@ test("evidence freshness guard passes on the current repo", () => {
   );
   assert.ok(result.checks.every((check) => check.status === "ok"));
   assert.ok(result.checkedFiles.includes(".gitignore"));
+  assert.ok(result.checkedFiles.includes("CODE_OF_CONDUCT.md"));
+  assert.ok(result.checkedFiles.includes("GOVERNANCE.md"));
+  assert.ok(result.checkedFiles.includes("LICENSE"));
+  assert.ok(result.checkedFiles.includes("NOTICE"));
   assert.ok(result.checkedFiles.includes("README.md"));
+  assert.ok(result.checkedFiles.includes("SECURITY.md"));
+  assert.ok(result.checkedFiles.includes("SUPPORT.md"));
   assert.ok(result.checkedFiles.includes("docs/contributors/validation-sandbox.md"));
   assert.ok(result.checkedFiles.includes("docs/maintainers/evidence-freshness.md"));
   assert.ok(result.checkedFiles.includes("docs/maintainers/ops-kit.md"));
@@ -51,6 +57,9 @@ test("evidence freshness guard passes on the current repo", () => {
   assert.ok(result.checkedFiles.includes("docs/process/duplicate-copy-hygiene.md"));
   assert.ok(result.checkedFiles.includes("docs/process/fixture-provenance-ledger.md"));
   assert.ok(result.checkedFiles.includes("docs/process/repo-artifact-hygiene.md"));
+  assert.ok(result.checkedFiles.includes("docs/process/release-boundary-regressions.md"));
+  assert.ok(result.checkedFiles.includes("docs/process/release.md"));
+  assert.ok(result.checkedFiles.includes("docs/process/release-rollback-drill.md"));
   assert.ok(result.checkedFiles.includes("docs/process/review-dossier-pack.md"));
   assert.ok(result.checkedFiles.includes("docs/process/temp-artifact-hygiene.md"));
   assert.ok(result.checkedFiles.includes("docs/process/validation-receipts.md"));
@@ -58,6 +67,7 @@ test("evidence freshness guard passes on the current repo", () => {
   assert.ok(result.checkedFiles.includes("docs/sprints/sprint-69-repo-artifact-hygiene.md"));
   assert.ok(result.checkedFiles.includes("docs/sprints/sprint-70-iframe-warning-cleanup.md"));
   assert.ok(result.checkedFiles.includes("docs/sprints/sprint-71-duplicate-copy-hygiene.md"));
+  assert.ok(result.checkedFiles.includes("docs/sprints/sprint-72-public-release-foundations.md"));
   assert.ok(result.checkedFiles.includes("scripts/maintainers/durability-stewardship.js"));
   assert.ok(result.checkedFiles.includes("scripts/maintainers/duplicate-copy-hygiene.js"));
   assert.ok(result.checkedFiles.includes("scripts/maintainers/fixture-provenance-ledger.js"));

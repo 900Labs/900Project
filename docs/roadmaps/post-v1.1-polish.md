@@ -6,7 +6,7 @@ For execution order, sprint gates, and maintainer handoff rules, see [Post-v1.1 
 
 Current status: Sprint 66 is complete as the final print-ready PDF-layout slice. Sprint 67 is complete as the final closeout-status and drift-guard slice. There is no active continuation slice. Remaining ordered continuation after Sprint 67: none.
 
-Standalone follow-on after closeout: Sprint 68 adds repo-owned temp-artifact hygiene and `verify-local.sh` auto-cleanup for repo-prefixed temp targets, Sprint 69 adds repo-local generated artifact hygiene plus release/evidence ignore-boundary cleanup, Sprint 70 removes the last self-closing iframe warnings from the verifier baseline, and Sprint 71 adds duplicate-copy hygiene for suspicious untracked shadows of tracked repo files, without reopening the ordered continuation lane.
+Standalone follow-on after closeout: Sprint 68 adds repo-owned temp-artifact hygiene and `verify-local.sh` auto-cleanup for repo-prefixed temp targets, Sprint 69 adds repo-local generated artifact hygiene plus release/evidence ignore-boundary cleanup, Sprint 70 removes the last self-closing iframe warnings from the verifier baseline, Sprint 71 adds duplicate-copy hygiene for suspicious untracked shadows of tracked repo files, and Sprint 72 adds public-release foundation metadata plus release workflow script-path validation, without reopening the ordered continuation lane.
 
 ## Guardrails
 
@@ -293,6 +293,13 @@ The ordered continuation lane remains closed after Sprint 67. Small maintainer-o
 - Add one repo-owned `npm run maintainer:duplicate-copy-hygiene` command that reports suspicious untracked `* 2.*` and `* 3.*` shadows of tracked repo files and classifies them as `identical` or `divergent`.
 - Prove that `./scripts/verify-local.sh` now fails when stale duplicate-copy shadows remain in the working tree.
 - Keep cleanup conservative: delete identical copies by default and require explicit reviewed opt-in before deleting divergent copies.
+
+### Sprint 72: Public Release Foundations
+
+- Add Apache-2.0 licensing, notice, governance, support, security, and code-of-conduct metadata for v0.1.0 public repository readiness.
+- Update package and Cargo metadata so public consumers see the repository, homepage, license, and publication boundary.
+- Fix release workflow publish steps to call `scripts/release/release-publish-assets.js` and prove workflow script paths through the release boundary regression pack.
+- Keep the sprint docs-only and release-guard focused: no product runtime behavior or ordered-lane scope is reopened.
 
 ## Execution Checkpoints
 

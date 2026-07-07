@@ -505,3 +505,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 
 - Untracked duplicate-copy files that shadow tracked repo content should be treated as a validation failure, not as harmless local clutter. If `./scripts/verify-local.sh` passes while stale `* 2.*` or `* 3.*` files remain, the verifier is missing a real repo-state guard.
 - Cleanup should stay review-first. Delete identical duplicate copies freely from the repo-owned command, but require an explicit reviewed opt-in before deleting divergent copies that may preserve stale but unique content.
+
+## Sprint 72 Public Release Foundations
+
+- Release workflow script names need executable drift coverage. A workflow typo such as `scripts/release/publish-release-assets.js` can survive docs review when the actual repo entrypoint is `scripts/release/release-publish-assets.js`; keep workflow `node scripts/...` references inside the release boundary regression pack.
+- Normalize equivalent workflow script spellings before checking them. `node ./scripts/...` and `node scripts/...` should both be treated as repo script references so a leading `./` cannot bypass missing-script detection.
+- Public support and security docs should route contributors away from private workspace data, attachment blobs, secrets, local absolute paths, and exploit details in public issues. That guidance belongs in root metadata, contributor docs, and issue templates before the repo is opened broadly.

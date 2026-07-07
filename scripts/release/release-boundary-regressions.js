@@ -114,6 +114,8 @@ const CHECKED_FILES = Object.freeze([
   "package.json",
   "scripts/release/build-variant.js",
   "scripts/release/release-artifacts.js",
+  "scripts/release/release-publish-assets.js",
+  "scripts/release/stage-release-artifacts.js",
   "src-tauri/Cargo.toml",
   "src-tauri/capabilities/default.json",
   "src-tauri/src/lib.rs",
@@ -329,6 +331,64 @@ function getStepByName(steps, name) {
     fail(`Release workflow is missing the "${name}" step`);
   }
   return step;
+}
+
+function normalizeWorkflowScriptPath(scriptPath) {
+  return scriptPath.replace(/^\.\//, "");
+}
+
+function repoScriptFileExists(repoRoot, scriptPath) {
+  try {
+    return fs.statSync(path.join(repoRoot, scriptPath)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+export function collectWorkflowNodeScriptReferences(workflowText) {
+  const references = [];
+  const lines = workflowText.split(/\r?\n/);
+
+  lines.forEach((line, index) => {
+    const match = /^\s*run:\s*(.+)$/.exec(line);
+    if (!match) {
+      return;
+    }
+
+    const command = match[1].trim();
+    for (const scriptMatch of command.matchAll(/\bnode\s+(?:--[^\s]+\s+)*([./\w-]+\.js)\b/g)) {
+      const scriptPath = normalizeWorkflowScriptPath(scriptMatch[1]);
+      references.push({
+        line: index + 1,
+        command,
+        scriptPath
+      });
+    }
+  });
+
+  return references;
+}
+
+export function verifyWorkflowScriptPaths(inputs) {
+  const scriptReferences = collectWorkflowNodeScriptReferences(inputs.workflowText).filter(
+    (reference) => reference.scriptPath.startsWith("scripts/")
+  );
+  const missingScripts = scriptReferences.filter(
+    (reference) => !repoScriptFileExists(inputs.repoRoot, reference.scriptPath)
+  );
+
+  if (missingScripts.length > 0) {
+    fail(
+      `Release workflow references missing script paths: ${missingScripts
+        .map((reference) => `${reference.scriptPath} on line ${reference.line}`)
+        .join(", ")}`
+    );
+  }
+
+  return {
+    workflowPath: ".github/workflows/release.yml",
+    scriptReferences: scriptReferences.map((reference) => reference.scriptPath)
+  };
 }
 
 export function verifyCapabilityScope(inputs) {
@@ -1089,6 +1149,7 @@ export function verifyReleaseBoundaryRegressions({
   const verifiers = [
     ["tauri-capability-scope", () => verifyCapabilityScope(inputs)],
     ["updater-gating", () => verifyUpdaterGating(inputs)],
+    ["workflow-script-paths", () => verifyWorkflowScriptPaths(inputs)],
     ["workflow-secret-scope", () => verifyWorkflowSecretScope(inputs)],
     ["child-build-env-scope", () => verifyChildBuildEnvScope()],
     [

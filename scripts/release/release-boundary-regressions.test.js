@@ -8,6 +8,7 @@ import {
   verifyCapabilityScope,
   verifyChildBuildEnvScope,
   verifyReleaseBoundaryRegressions,
+  verifyWorkflowScriptPaths,
   verifyWorkflowSecretScope
 } from "./release-boundary-regressions.js";
 
@@ -20,6 +21,7 @@ test("release boundary regression command passes on the current repo", () => {
     [
       "tauri-capability-scope",
       "updater-gating",
+      "workflow-script-paths",
       "workflow-secret-scope",
       "child-build-env-scope",
       "no-generic-tauri-plugin-surfaces"
@@ -38,6 +40,7 @@ test("release boundary regression CLI prints a machine-readable ok report", () =
   assert.equal(parsed.status, "ok");
   assert.ok(Array.isArray(parsed.checkedFiles));
   assert.ok(parsed.checkedFiles.includes("src-tauri/src/lib.rs"));
+  assert.ok(parsed.checkedFiles.includes("scripts/release/release-publish-assets.js"));
 });
 
 test("verifyCapabilityScope fails when the runtime loses the dialog plugin init", () => {
@@ -69,13 +72,51 @@ test("verifyWorkflowSecretScope fails when the standard build step gains signing
 test("verifyWorkflowSecretScope fails when the prepare-publish step gains GH_TOKEN", () => {
   const inputs = loadReleaseBoundaryInputs({ repoRoot: process.cwd() });
   inputs.workflowText = inputs.workflowText.replace(
-    "          GITHUB_REPOSITORY: ${{ github.repository }}\n        run: node scripts/release/publish-release-assets.js\n\n      - name: Upload verified release assets",
-    "          GITHUB_REPOSITORY: ${{ github.repository }}\n          GH_TOKEN: ${{ github.token }}\n        run: node scripts/release/publish-release-assets.js\n\n      - name: Upload verified release assets"
+    "          GITHUB_REPOSITORY: ${{ github.repository }}\n        run: node scripts/release/release-publish-assets.js\n\n      - name: Upload verified release assets",
+    "          GITHUB_REPOSITORY: ${{ github.repository }}\n          GH_TOKEN: ${{ github.token }}\n        run: node scripts/release/release-publish-assets.js\n\n      - name: Upload verified release assets"
   );
 
   assert.throws(
     () => verifyWorkflowSecretScope(inputs),
     /Prepare and verify published release assets|GitHub release token/
+  );
+});
+
+test("verifyWorkflowScriptPaths fails when the release workflow points at a missing script", () => {
+  const inputs = loadReleaseBoundaryInputs({ repoRoot: process.cwd() });
+  inputs.workflowText = inputs.workflowText.replaceAll(
+    "scripts/release/release-publish-assets.js",
+    "scripts/release/publish-release-assets.js"
+  );
+
+  assert.throws(
+    () => verifyWorkflowScriptPaths(inputs),
+    /scripts\/release\/publish-release-assets\.js/
+  );
+});
+
+test("verifyWorkflowScriptPaths normalizes ./scripts workflow references", () => {
+  const inputs = loadReleaseBoundaryInputs({ repoRoot: process.cwd() });
+  inputs.workflowText = inputs.workflowText.replaceAll(
+    "scripts/release/release-publish-assets.js",
+    "./scripts/release/release-publish-assets.js"
+  );
+
+  const result = verifyWorkflowScriptPaths(inputs);
+
+  assert.ok(result.scriptReferences.includes("scripts/release/release-publish-assets.js"));
+});
+
+test("verifyWorkflowScriptPaths fails when a ./scripts workflow reference is missing", () => {
+  const inputs = loadReleaseBoundaryInputs({ repoRoot: process.cwd() });
+  inputs.workflowText = inputs.workflowText.replace(
+    "scripts/release/release-publish-assets.js",
+    "./scripts/release/publish-release-assets.js"
+  );
+
+  assert.throws(
+    () => verifyWorkflowScriptPaths(inputs),
+    /scripts\/release\/publish-release-assets\.js/
   );
 });
 

@@ -10,6 +10,8 @@ assignees: ""
 
 Describe the problem clearly.
 
+If this is a security or privacy issue, stop and follow `SECURITY.md` instead of posting exploit details, private workspace data, attachment blobs, secrets, or local absolute paths in a public issue.
+
 ## Environment
 
 - Platform:
@@ -60,4 +62,4 @@ npm run maintainer:issue-kit -- \
 
 ## Notes
 
-Add logs, screenshots, or other context if available.
+Add logs, screenshots, or other context if available. Keep public attachments free of private workspace rows, attachment blobs, secrets, local absolute paths, and personal data.

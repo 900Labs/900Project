@@ -260,7 +260,7 @@ Rationale:
 
 ## Standalone Follow-On After Lane Closeout
 
-The ordered continuation lane remains closed after Sprint 67. Sprint 68 through Sprint 71 are standalone maintainer-operability follow-ons that tighten local workflow hygiene and baseline validation quality without reopening product scope.
+The ordered continuation lane remains closed after Sprint 67. Sprint 68 through Sprint 72 are standalone maintainer-operability and public-readiness follow-ons that tighten local workflow hygiene, baseline validation quality, and public repository foundations without reopening product scope.
 
 ### Sprint 68: Temp Artifact Hygiene
 
@@ -313,6 +313,22 @@ The ordered continuation lane remains closed after Sprint 67. Sprint 68 through 
   - current maintainer docs that route temp and artifact cleanup but not source-tree duplicate-copy hygiene
 - Review gate:
   - maintainers can prove from one repo-owned command whether suspicious duplicate-copy shadows are present, whether they are identical or divergent, and whether cleanup stayed within the reviewed tracked-canonical boundary
+
+### Sprint 72: Public Release Foundations
+
+- Primary outputs:
+  - Apache-2.0 `LICENSE` and `NOTICE`
+  - root `CODE_OF_CONDUCT.md`, `GOVERNANCE.md`, `SUPPORT.md`, and `SECURITY.md`
+  - public repository metadata in `package.json` and `src-tauri/Cargo.toml`
+  - release workflow publish steps aligned with `scripts/release/release-publish-assets.js`
+  - release boundary regression coverage for workflow script-path references
+  - public-ready README, contributing, release, local-validation, and maintainer handoff docs
+- Required inputs:
+  - Sprint 71 duplicate-copy hygiene baseline
+  - existing release publish script and release boundary regression pack
+  - current public contributor and maintainer handoff docs
+- Review gate:
+  - maintainers can validate from one focused release boundary test path that workflow `node scripts/...` references point at existing repo scripts and that public docs route support/security reports without private evidence leakage
 
 ## Sprint 60: Post-Polish Lane Reset And Additional-Scope Planning
 
