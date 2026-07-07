@@ -160,7 +160,9 @@ function buildScenario(options?: {
   tasks?: TaskSummary[];
   dependencies?: TaskDependencySummary[];
   searchResults?: TaskSummary[];
+  workspaceOpen?: boolean;
 }) {
+  const workspaceOpen = options?.workspaceOpen ?? true;
   const project: ProjectSummary = {
     id: "project-1",
     name: "Community rollout",
@@ -173,18 +175,18 @@ function buildScenario(options?: {
     updated_at: 1,
   };
   const workspaceStatus: WorkspaceStatus = {
-    is_open: true,
-    workspace_path: "/tmp/community.sqlite",
-    workspace_name: "Community workspace",
+    is_open: workspaceOpen,
+    workspace_path: workspaceOpen ? "/tmp/community.sqlite" : null,
+    workspace_name: workspaceOpen ? "Community workspace" : null,
     encrypted: false,
     device_id: "device-1",
-    project_count: 1,
-    task_count: 3,
+    project_count: workspaceOpen ? 1 : 0,
+    task_count: workspaceOpen ? 3 : 0,
   };
   const overview: AppOverview = {
-    total_projects: 1,
-    active_projects: 1,
-    total_tasks: 3,
+    total_projects: workspaceOpen ? 1 : 0,
+    active_projects: workspaceOpen ? 1 : 0,
+    total_tasks: workspaceOpen ? 3 : 0,
     overdue_tasks: 0,
   };
   const template: ProjectTemplateSummary = {
@@ -424,6 +426,21 @@ describe("App sprint 65 wiring", () => {
     await settle();
     return { scenario, target };
   }
+
+  it("shows the release version on the initial create/open shell", async () => {
+    const { target } = await renderWithScenario({ workspaceOpen: false });
+    const releaseBadge = target.querySelector<HTMLElement>(
+      '.sidebar [aria-label="Release version v0.1.0"]',
+    );
+
+    expect(releaseBadge?.textContent?.trim()).toBe("v0.1.0");
+    expect(releaseBadge?.getAttribute("aria-label")).toBe(
+      "Release version v0.1.0",
+    );
+    expect(
+      mocks.invoke.mock.calls.some(([command]) => command === "workspace_overview"),
+    ).toBe(false);
+  });
 
   it("replays deterministic task patches through the pointer drag lifecycle", async () => {
     const { scenario, target } = await renderWithScenario();

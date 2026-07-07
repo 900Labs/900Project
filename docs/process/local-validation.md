@@ -873,6 +873,7 @@ Before merging a sprint branch:
    - run `node --test scripts/release/release-boundary-regressions.test.js` plus `npm run release:boundary` plus `git diff --check` for Sprint 72
    - run `npm run check` plus `npm test -- --run` plus `npm run build` plus `git diff --check` for Sprint 73
    - run `node --test scripts/release/release-candidate-preflight.test.js` plus `npm run release:candidate -- --release-tag v0.1.0 --allow-private true --check-remote-tags false --repo-visibility private` plus `git diff --check` for Sprint 74
+   - run `./node_modules/.bin/vitest run src/App.test.ts` plus `npm run check` plus `npm run build` plus `git diff --check` for Sprint 75
    - add `--caveat ci-billing-blocked` when GitHub Actions failed before runner startup for billing reasons and local closeout proof surfaces carry the merge handoff
 4. Update the relevant docs.
 5. Add new learnings to `LEARNINGS.md`.

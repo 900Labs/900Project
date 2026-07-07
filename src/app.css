@@ -279,6 +279,18 @@ small,
   min-width: 0;
 }
 
+.brand-header {
+  align-items: center;
+}
+
+.release-badge {
+  flex: 0 0 auto;
+  padding: 0.32rem 0.55rem;
+  font-size: 0.76rem;
+  line-height: 1;
+  white-space: nowrap;
+}
+
 .project-meta {
   display: grid;
   justify-items: end;
@@ -1247,6 +1259,10 @@ small,
   .card-top,
   .task-row {
     display: grid;
+  }
+
+  .brand-header {
+    display: flex;
   }
 
   .project-meta {

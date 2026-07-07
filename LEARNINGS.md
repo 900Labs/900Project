@@ -526,3 +526,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Tag preflights need injection seams for command runners. Local and remote tag existence are release-critical, but tests should prove those paths without touching the real network or mutating the real checkout.
 - Network-free local release-candidate dry runs should inject known private visibility and disable only the remote tag lookup; final pre-tag approval must run the default remote/public checks before any tag is created or pushed.
 - Keep first-public-release commands explicit in docs: make repository visibility public, create tags, and push tags only after maintainer approval.
+
+## Sprint 75 First-Screen Release Badge
+
+- Release identity has to be visible in the same first-viewport workflow users actually see. A version label in the open-workspace status shell is not enough when the pre-open create/open screen is the first public-release impression.
+- Keep pre-tag polish tied to existing operational chrome. A compact brand row badge preserves the dense create/open workspace flow better than adding a landing-page hero or new marketing copy.
+- Closed-workspace component coverage should assert both the visible version badge and the absence of workspace-data loading so first-screen identity fixes do not accidentally widen app initialization behavior.

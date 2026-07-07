@@ -3455,7 +3455,12 @@
 <div class="shell" dir={localeDirection(currentLocale)}>
   <aside class="sidebar">
     <div>
-      <p class="eyebrow">900 Labs</p>
+      <div class="section-header brand-header">
+        <p class="eyebrow">900 Labs</p>
+        <small class="status-pill release-badge" aria-label="Release version v0.1.0">
+          v0.1.0
+        </small>
+      </div>
       <h1>900Project</h1>
       <p class="lede">{t("sidebar.lede")}</p>
     </div>
