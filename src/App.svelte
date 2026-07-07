@@ -3539,8 +3539,8 @@
   <main class="content">
     <section class="hero">
       <div>
-        <p class="eyebrow">Sprint 12</p>
-        <h2>{t("hero.title")}</h2>
+        <p class="eyebrow">v0.1.0</p>
+        <h2>{t("overview.workspace")}</h2>
       </div>
       <div
         class:locked={appLockStatus.locked}
@@ -3870,8 +3870,7 @@
               )} tasks in this project.
             {:else}
               Shared filters drive the list, Kanban, Gantt, and calendar views
-              while Sprint 10 layers reporting and dated planning on top of the
-              same task model.
+              across the same task model.
             {/if}
           </p>
 

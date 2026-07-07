@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import type {
   AppLockConfigureRequest,
   AppLockStatus,
@@ -64,6 +64,39 @@ import type {
   WorkspaceOpenRequest,
   WorkspaceStatus,
 } from "./types";
+
+const TAURI_RUNTIME_UNAVAILABLE_MESSAGE =
+  "900Project needs the Tauri desktop runtime for workspace commands. Start the desktop app or run `npm run tauri:dev` for local development.";
+
+function isMissingTauriRuntimeError(cause: unknown) {
+  if (!(cause instanceof TypeError || cause instanceof ReferenceError)) {
+    return false;
+  }
+
+  const message = cause.message.toLowerCase();
+
+  return (
+    message.includes("__tauri_internals__") ||
+    message.includes("window is not defined") ||
+    (message.includes("cannot read") && message.includes("invoke")) ||
+    (message.includes("undefined") && message.includes("invoke"))
+  );
+}
+
+async function invoke<T>(
+  command: string,
+  args?: Record<string, unknown>,
+): Promise<T> {
+  try {
+    return await tauriInvoke<T>(command, args);
+  } catch (cause) {
+    if (isMissingTauriRuntimeError(cause)) {
+      throw new Error(TAURI_RUNTIME_UNAVAILABLE_MESSAGE, { cause });
+    }
+
+    throw cause;
+  }
+}
 
 export async function workspaceStatus(): Promise<WorkspaceStatus> {
   return invoke("workspace_status");

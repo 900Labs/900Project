@@ -3,14 +3,27 @@
   font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
   line-height: 1.5;
   font-weight: 400;
-  background:
-    radial-gradient(
-      circle at top left,
-      rgba(34, 128, 141, 0.24),
-      transparent 38%
-    ),
-    linear-gradient(180deg, #08141b 0%, #0f2028 52%, #12262f 100%);
+  --surface-radius: 8px;
+  --control-radius: 8px;
+  --control-min-height: 2.75rem;
+  --compact-control-min-height: 2.5rem;
+  --surface-border: rgba(125, 161, 170, 0.2);
+  --surface-strong: rgba(14, 33, 42, 0.84);
+  --surface-muted: rgba(8, 21, 27, 0.88);
+  --text-muted: #b8cdd1;
+  --text-subtle: #9bb4b9;
+  --accent: #7ecfbe;
+  --accent-strong: #2aa7b5;
+  background: linear-gradient(180deg, #091216 0%, #102026 52%, #17231f 100%);
   color: #e9f2f4;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scrollbar-color: rgba(126, 207, 190, 0.4) rgba(8, 21, 27, 0.8);
 }
 
 body {
@@ -40,13 +53,25 @@ select {
 
 button {
   border: 0;
-  border-radius: 999px;
-  padding: 0.8rem 1.2rem;
+  border-radius: var(--control-radius);
+  min-height: var(--control-min-height);
+  max-width: 100%;
+  padding: 0.68rem 1rem;
   background: linear-gradient(135deg, #2aa7b5 0%, #7ecfbe 100%);
   color: #071216;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
   font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  text-align: center;
   transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
     transform 140ms ease,
     box-shadow 140ms ease,
     opacity 140ms ease;
@@ -59,7 +84,7 @@ button:hover:enabled {
 
 button:disabled {
   cursor: not-allowed;
-  opacity: 0.45;
+  opacity: 0.58;
   transform: none;
   box-shadow: none;
 }
@@ -68,13 +93,25 @@ input,
 textarea,
 select {
   width: 100%;
-  box-sizing: border-box;
+  min-height: var(--control-min-height);
   margin-top: 0.35rem;
-  border-radius: 0.9rem;
+  border-radius: var(--control-radius);
   border: 1px solid rgba(141, 179, 188, 0.28);
   background: rgba(10, 23, 29, 0.6);
   color: inherit;
-  padding: 0.8rem 0.95rem;
+  padding: 0.72rem 0.85rem;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: rgba(184, 205, 209, 0.62);
+}
+
+input:disabled,
+textarea:disabled,
+select:disabled {
+  background: rgba(22, 38, 45, 0.58);
+  color: rgba(219, 233, 235, 0.58);
 }
 
 input:focus,
@@ -105,7 +142,8 @@ p {
 
 h1 {
   margin-bottom: 0.4rem;
-  font-size: clamp(2rem, 4vw, 3.4rem);
+  font-size: 2.35rem;
+  line-height: 1.05;
 }
 
 h2,
@@ -115,28 +153,31 @@ h3 {
 
 small,
 .empty {
-  color: #9bb4b9;
+  color: var(--text-subtle);
 }
 
 .shell {
   display: grid;
-  grid-template-columns: 22rem minmax(0, 1fr);
+  grid-template-columns: minmax(18rem, 21rem) minmax(0, 1fr);
   min-height: 100vh;
 }
 
 .sidebar {
   display: grid;
+  align-content: start;
   gap: 1rem;
   padding: 2rem 1.25rem;
   background: rgba(6, 15, 20, 0.66);
   border-inline-end: 1px solid rgba(125, 161, 170, 0.18);
   backdrop-filter: blur(10px);
+  min-width: 0;
 }
 
 .content {
   padding: 2rem;
   display: grid;
   gap: 1.25rem;
+  min-width: 0;
 }
 
 .hero,
@@ -167,15 +208,24 @@ small,
 .panel,
 .card {
   background: rgba(9, 23, 29, 0.74);
-  border: 1px solid rgba(125, 161, 170, 0.18);
-  border-radius: 1.35rem;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--surface-radius);
   padding: 1rem;
-  box-shadow: 0 18px 45px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.16);
+  min-width: 0;
 }
 
 .card p {
   font-size: 1.35rem;
   margin: 0.35rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.card small,
+.panel p,
+.task-row strong,
+.kanban-card strong {
+  overflow-wrap: anywhere;
 }
 
 .panel {
@@ -190,7 +240,7 @@ small,
 .eyebrow {
   margin: 0;
   text-transform: uppercase;
-  letter-spacing: 0.12em;
+  letter-spacing: 0;
   font-size: 0.74rem;
   color: #8dc7be;
 }
@@ -200,14 +250,15 @@ small,
 .task-row p,
 .kanban-card p,
 .project-meta small {
-  color: #b8cdd1;
+  color: var(--text-muted);
 }
 
 .status-pill {
   padding: 0.65rem 0.9rem;
-  border-radius: 999px;
+  border-radius: var(--control-radius);
   font-weight: 700;
   background: rgba(91, 111, 118, 0.4);
+  text-align: center;
 }
 
 .status-pill.open {
@@ -225,6 +276,7 @@ small,
   justify-content: space-between;
   align-items: start;
   gap: 1rem;
+  min-width: 0;
 }
 
 .project-meta {
@@ -243,6 +295,7 @@ small,
   display: flex;
   gap: 0.6rem;
   flex-wrap: wrap;
+  min-width: 0;
 }
 
 .two-up,
@@ -263,7 +316,7 @@ small,
 }
 
 .toolbar-grid {
-  grid-template-columns: minmax(14rem, 2fr) auto repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   align-items: end;
 }
 
@@ -281,6 +334,13 @@ small,
 .secondary-button {
   background: rgba(29, 61, 73, 0.86);
   color: #dbe9eb;
+  border: 1px solid rgba(141, 179, 188, 0.16);
+}
+
+.project-tabs button:hover:enabled,
+.segmented button:hover:enabled,
+.secondary-button:hover:enabled {
+  background: rgba(39, 79, 91, 0.92);
 }
 
 .project-tabs button.selected,
@@ -292,11 +352,12 @@ small,
 
 .segmented {
   padding: 0.25rem;
-  border-radius: 999px;
+  border-radius: var(--surface-radius);
   background: rgba(13, 31, 39, 0.7);
 }
 
 .segmented button {
+  min-height: var(--compact-control-min-height);
   padding-block: 0.55rem;
 }
 
@@ -304,6 +365,26 @@ small,
   max-height: 39rem;
   overflow: auto;
   padding-inline-end: 0.25rem;
+  min-width: 0;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.task-scroll::-webkit-scrollbar,
+.calendar-frame::-webkit-scrollbar,
+.gantt-canvas::-webkit-scrollbar,
+.attachment-preview-text::-webkit-scrollbar {
+  height: 0.7rem;
+  width: 0.7rem;
+}
+
+.task-scroll::-webkit-scrollbar-thumb,
+.calendar-frame::-webkit-scrollbar-thumb,
+.gantt-canvas::-webkit-scrollbar-thumb,
+.attachment-preview-text::-webkit-scrollbar-thumb {
+  background: rgba(126, 207, 190, 0.34);
+  border: 2px solid rgba(8, 21, 27, 0.9);
+  border-radius: 999px;
 }
 
 .task-list {
@@ -330,12 +411,13 @@ small,
 }
 
 .path-picker {
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(5.75rem, auto);
   align-items: end;
+  min-width: 0;
 }
 
 .weekday-toggle-grid {
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(3.6rem, 1fr));
 }
 
 .weekday-toggle {
@@ -352,14 +434,14 @@ small,
 
 .conflict-group {
   padding: 0.95rem;
-  border-radius: 1rem;
+  border-radius: var(--surface-radius);
   background: rgba(14, 33, 42, 0.84);
   border: 1px solid rgba(125, 161, 170, 0.12);
 }
 
 .selection-audit {
   padding: 0.95rem;
-  border-radius: 1rem;
+  border-radius: var(--surface-radius);
   background: rgba(19, 44, 55, 0.78);
   border: 1px solid rgba(126, 207, 190, 0.18);
 }
@@ -381,9 +463,10 @@ small,
 
 .task-row,
 .kanban-card {
-  border-radius: 1rem;
+  border-radius: var(--surface-radius);
   background: rgba(15, 35, 44, 0.82);
   border: 1px solid transparent;
+  min-width: 0;
 }
 
 .task-row {
@@ -392,6 +475,10 @@ small,
   gap: 1rem;
   padding: 0.9rem 1rem;
   align-items: center;
+}
+
+.task-row > div {
+  min-width: 0;
 }
 
 .task-row.stack {
@@ -418,26 +505,32 @@ small,
 .task-meta {
   font-size: 0.88rem;
   color: #a5bdc2;
+  align-items: center;
 }
 
 .task-chip {
   display: inline-flex;
   align-items: center;
   padding: 0.2rem 0.55rem;
-  border-radius: 999px;
+  border-radius: 6px;
   background: rgba(42, 167, 181, 0.18);
   color: #b9edf2;
+  min-width: 0;
 }
 
 .conflict-actions {
-  min-width: 13rem;
+  min-width: min(100%, 13rem);
   max-width: 34rem;
   justify-content: flex-end;
 }
 
+.conflict-actions button {
+  flex: 1 1 7rem;
+}
+
 .conflict-details {
   padding: 0 1rem 1rem;
-  border-radius: 1rem;
+  border-radius: var(--surface-radius);
   background: rgba(14, 33, 42, 0.76);
   border: 1px solid rgba(125, 161, 170, 0.12);
 }
@@ -478,7 +571,7 @@ small,
   color: #90abb2;
   font-size: 0.78rem;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0;
 }
 
 .conflict-diff-side p {
@@ -503,9 +596,10 @@ small,
   display: grid;
   gap: 0.75rem;
   padding: 1rem;
-  border-radius: 1rem;
+  border-radius: var(--surface-radius);
   background: rgba(8, 24, 31, 0.78);
   border: 1px solid rgba(125, 161, 170, 0.14);
+  min-width: 0;
 }
 
 .attachment-preview-header {
@@ -513,6 +607,7 @@ small,
   justify-content: space-between;
   gap: 0.75rem;
   align-items: start;
+  min-width: 0;
 }
 
 .attachment-preview-header p {
@@ -524,7 +619,7 @@ small,
   width: 100%;
   max-width: 100%;
   border: 0;
-  border-radius: 0.85rem;
+  border-radius: var(--surface-radius);
   background: rgba(3, 10, 14, 0.65);
 }
 
@@ -540,7 +635,7 @@ small,
 .attachment-preview-text {
   margin: 0;
   padding: 1rem;
-  border-radius: 0.85rem;
+  border-radius: var(--surface-radius);
   background: rgba(3, 10, 14, 0.7);
   border: 1px solid rgba(125, 161, 170, 0.12);
   color: #dbe8ea;
@@ -573,6 +668,7 @@ small,
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
+  min-width: 0;
 }
 
 .attachment-compare-grid .conflict-preview {
@@ -589,15 +685,16 @@ small,
   display: grid;
   gap: 0.2rem;
   padding: 0.85rem;
-  border-radius: 1rem;
+  border-radius: var(--surface-radius);
   background: rgba(14, 33, 42, 0.84);
+  min-width: 0;
 }
 
 .detail-grid span {
   color: #90abb2;
   font-size: 0.84rem;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0;
 }
 
 .warning-note {
@@ -608,16 +705,17 @@ small,
   display: grid;
   gap: 0.25rem;
   padding: 0.95rem;
-  border-radius: 1rem;
+  border-radius: var(--surface-radius);
   background: rgba(14, 33, 42, 0.84);
   border: 1px solid rgba(125, 161, 170, 0.12);
+  min-width: 0;
 }
 
 .metric-tile span {
   color: #90abb2;
   font-size: 0.84rem;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0;
 }
 
 .metric-tile strong {
@@ -647,9 +745,10 @@ small,
 
 .kanban-board {
   display: grid;
-  grid-template-columns: repeat(5, minmax(14rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
   gap: 1rem;
   align-items: start;
+  min-width: 0;
 }
 
 .kanban-hint {
@@ -662,7 +761,7 @@ small,
   gap: 0.9rem;
   min-width: 0;
   padding: 0.95rem;
-  border-radius: 1.2rem;
+  border-radius: var(--surface-radius);
   background: rgba(8, 21, 27, 0.88);
   border: 1px solid rgba(125, 161, 170, 0.15);
 }
@@ -677,6 +776,7 @@ small,
   justify-content: space-between;
   gap: 1rem;
   align-items: start;
+  min-width: 0;
 }
 
 .kanban-cards {
@@ -695,6 +795,7 @@ small,
   justify-content: space-between;
   gap: 0.85rem;
   align-items: start;
+  min-width: 0;
 }
 
 .card-top-actions {
@@ -702,6 +803,7 @@ small,
   flex-wrap: wrap;
   gap: 0.55rem;
   justify-content: end;
+  min-width: 0;
 }
 
 .card-top > div {
@@ -734,6 +836,7 @@ small,
 
 .board-actions button,
 .row-actions button {
+  min-height: var(--compact-control-min-height);
   padding: 0.55rem 0.85rem;
 }
 
@@ -741,7 +844,7 @@ small,
   min-height: 4rem;
   display: grid;
   place-items: center;
-  border-radius: 0.95rem;
+  border-radius: var(--surface-radius);
   background: rgba(15, 35, 44, 0.45);
 }
 
@@ -760,9 +863,10 @@ small,
 .gantt-shell {
   display: grid;
   grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
-  border-radius: 1.2rem;
+  border-radius: var(--surface-radius);
   overflow: hidden;
   border: 1px solid rgba(125, 161, 170, 0.18);
+  min-width: 0;
 }
 
 .gantt-rows {
@@ -823,6 +927,8 @@ small,
 .gantt-canvas {
   overflow: auto;
   background: rgba(8, 21, 27, 0.92);
+  min-width: 0;
+  overscroll-behavior: contain;
 }
 
 .gantt-header-label,
@@ -889,6 +995,9 @@ small,
 
 .calendar-frame {
   overflow-x: auto;
+  min-width: 0;
+  overscroll-behavior: contain;
+  padding-bottom: 0.1rem;
 }
 
 .calendar-header,
@@ -897,6 +1006,7 @@ small,
   justify-content: space-between;
   gap: 1rem;
   align-items: baseline;
+  min-width: 0;
 }
 
 .calendar-weekdays,
@@ -910,7 +1020,7 @@ small,
   color: #90abb2;
   font-size: 0.84rem;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0;
   min-width: 46rem;
 }
 
@@ -922,7 +1032,7 @@ small,
 .calendar-day {
   min-height: 10rem;
   padding: 0.8rem;
-  border-radius: 1rem;
+  border-radius: var(--surface-radius);
   background: rgba(12, 30, 38, 0.88);
   border: 1px solid rgba(125, 161, 170, 0.12);
   display: grid;
@@ -955,11 +1065,15 @@ small,
 }
 
 .calendar-event {
+  display: grid;
+  gap: 0.25rem;
   text-align: start;
-  border-radius: 0.9rem;
+  border-radius: var(--surface-radius);
   padding: 0.7rem 0.8rem;
   background: rgba(27, 60, 72, 0.86);
   color: #dbe9eb;
+  align-items: start;
+  justify-content: start;
 }
 
 .calendar-event:hover:enabled {
@@ -990,9 +1104,10 @@ small,
   display: grid;
   gap: 0.7rem;
   padding: 0.95rem;
-  border-radius: 1rem;
+  border-radius: var(--surface-radius);
   background: rgba(14, 33, 42, 0.84);
   border: 1px solid rgba(125, 161, 170, 0.12);
+  min-width: 0;
 }
 
 .report-chart {
@@ -1034,7 +1149,7 @@ small,
   display: grid;
   gap: 0.2rem;
   padding: 0.85rem 0.95rem;
-  border-radius: 1rem;
+  border-radius: var(--surface-radius);
   background: rgba(42, 167, 181, 0.16);
   border: 1px solid rgba(42, 167, 181, 0.3);
 }
@@ -1049,7 +1164,7 @@ small,
 }
 
 .shell[dir="rtl"] {
-  grid-template-columns: minmax(0, 1fr) 22rem;
+  grid-template-columns: minmax(0, 1fr) minmax(18rem, 21rem);
 }
 
 .shell[dir="rtl"] .sidebar {
@@ -1061,6 +1176,18 @@ small,
 }
 
 @media (max-width: 1320px) {
+  .shell {
+    grid-template-columns: minmax(17rem, 19rem) minmax(0, 1fr);
+  }
+
+  .shell[dir="rtl"] {
+    grid-template-columns: minmax(0, 1fr) minmax(17rem, 19rem);
+  }
+
+  .workspace-panel {
+    grid-template-columns: minmax(16rem, 23rem) minmax(0, 1fr);
+  }
+
   .toolbar-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1070,7 +1197,7 @@ small,
   }
 
   .kanban-board {
-    grid-template-columns: repeat(2, minmax(16rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
   }
 
   .gantt-shell {
@@ -1084,6 +1211,7 @@ small,
 
 @media (max-width: 1080px) {
   .shell,
+  .shell[dir="rtl"],
   .workspace-panel,
   .overview,
   .toolbar-grid,
@@ -1096,6 +1224,16 @@ small,
   .sidebar,
   .content {
     padding: 1.2rem;
+  }
+
+  .shell[dir="rtl"] .sidebar,
+  .shell[dir="rtl"] .content {
+    grid-column: auto;
+  }
+
+  .sidebar {
+    border-block-end: 1px solid rgba(125, 161, 170, 0.18);
+    border-inline-end: 0;
   }
 
   .hero,
@@ -1135,5 +1273,133 @@ small,
 
   .calendar-day {
     min-height: auto;
+  }
+}
+
+@media (max-width: 720px) {
+  h1 {
+    font-size: 2rem;
+  }
+
+  .sidebar,
+  .content {
+    padding: 0.95rem;
+  }
+
+  .panel,
+  .card {
+    padding: 0.85rem;
+  }
+
+  .card p {
+    font-size: 1.1rem;
+  }
+
+  .hero,
+  .calendar-header,
+  .report-card-header,
+  .gantt-summary,
+  .resolution-toolbar,
+  .conflict-group-actions,
+  .attachment-preview-header {
+    display: grid;
+    grid-template-columns: 1fr;
+    align-items: start;
+  }
+
+  .path-picker {
+    grid-template-columns: 1fr;
+  }
+
+  .path-picker button {
+    width: 100%;
+  }
+
+  .row-actions,
+  .toolbar-actions,
+  .card-top-actions,
+  .conflict-details-actions {
+    justify-content: flex-start;
+  }
+
+  .row-actions button,
+  .toolbar-actions button,
+  .card-top-actions button,
+  .conflict-details-actions button {
+    flex: 1 1 8.5rem;
+  }
+
+  .project-tabs button,
+  .segmented button {
+    flex: 1 1 8rem;
+  }
+
+  .segmented {
+    width: 100%;
+  }
+
+  .conflict-actions {
+    max-width: 100%;
+    width: 100%;
+  }
+
+  .calendar-weekdays,
+  .calendar-grid {
+    min-width: 38rem;
+  }
+
+  .attachment-preview-frame {
+    min-height: 20rem;
+  }
+
+  .task-scroll {
+    max-height: 34rem;
+  }
+}
+
+@media (max-width: 520px) {
+  button,
+  input,
+  textarea,
+  select {
+    min-height: 2.6rem;
+  }
+
+  .sidebar,
+  .content {
+    padding: 0.75rem;
+  }
+
+  .content {
+    gap: 0.9rem;
+  }
+
+  .panel,
+  .card,
+  .conflict-group,
+  .selection-audit,
+  .metric-tile,
+  .report-card {
+    padding: 0.75rem;
+  }
+
+  .row-actions button,
+  .toolbar-actions button,
+  .card-top-actions button,
+  .conflict-details-actions button {
+    flex-basis: 100%;
+  }
+
+  .calendar-weekdays,
+  .calendar-grid {
+    min-width: 33rem;
+  }
+
+  .gantt-row-label {
+    padding: 0.65rem 0.75rem;
+  }
+
+  .attachment-preview-frame {
+    min-height: 17rem;
   }
 }
