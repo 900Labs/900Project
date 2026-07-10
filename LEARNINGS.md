@@ -532,3 +532,10 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Release identity has to be visible in the same first-viewport workflow users actually see. A version label in the open-workspace status shell is not enough when the pre-open create/open screen is the first public-release impression.
 - Keep pre-tag polish tied to existing operational chrome. A compact brand row badge preserves the dense create/open workspace flow better than adding a landing-page hero or new marketing copy.
 - Closed-workspace component coverage should assert both the visible version badge and the absence of workspace-data loading so first-screen identity fixes do not accidentally widen app initialization behavior.
+
+## Sprint 76 Public README And Impact Positioning
+
+- A public README should orient users before maintainers. Keep product purpose, audience, operating model, release status, and first-run instructions above implementation history and internal status contracts.
+- Repository metadata is part of the public documentation surface. Keep the GitHub About description, homepage, topics, package metadata, and root README aligned so discovery does not depend on one page alone.
+- If a drift checker forces internal sprint prose into the root README, update the checker to protect stable public claims instead of preserving the wrong document shape.
+- Be explicit when a source tag exists without a GitHub Release or installable assets. A public version number should not imply a download path that the repository does not actually provide.

@@ -580,16 +580,15 @@ const REVIEW_DOSSIER_SOURCE_TOKENS = Object.freeze([
 
 const CONTINUATION_STATUS_DOC_TOKENS = Object.freeze({
   "README.md": Object.freeze([
-    `${FINAL_PRODUCT_SPRINT_LABEL} is complete as the final print-ready PDF-layout slice.`,
-    `${CLOSEOUT_SPRINT_LABEL} is complete as the final closeout-status and drift-guard slice.`,
-    NO_ACTIVE_CONTINUATION_LABEL,
-    "docs/contributors/validation-sandbox.md",
-    "docs/process/durability-stewardship.md",
-    "docs/process/fixture-provenance-ledger.md",
-    "docs/process/review-dossier-pack.md",
-    "docs/process/validation-receipts.md",
-    STATUS_NOTE_PATH,
-    REMAINING_ORDERED_CONTINUATION_LABEL
+    "Offline-first project management for teams that need capable software without subscriptions, servers, or reliable internet.",
+    "900Project is part of the [900 Labs impact mission](https://www.900labs.com/impact)",
+    "`v0.1.0` is an early public source release.",
+    "./scripts/verify-local.sh",
+    "docs/contributors/starter-kit.md",
+    "docs/maintainers/handoff-pack.md",
+    "docs/process/local-validation.md",
+    "docs/roadmaps/post-v1.1-polish.md",
+    "Detailed architecture decisions, process guides, historical sprint notes, and maintainer evidence live under [`docs/`](docs/)."
   ]),
   "docs/roadmaps/post-v1.1-polish.md": Object.freeze([
     FINAL_CLOSEOUT_STATUS_LINE,
