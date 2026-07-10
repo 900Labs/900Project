@@ -214,11 +214,11 @@ test("guard fails when the repo artifact hygiene package script drifts", () => {
   );
 });
 
-test("guard fails when README reintroduces an active continuation slice", () => {
+test("guard fails when README loses the public impact mission", () => {
   const inputs = cloneInputs(loadEvidenceFreshnessInputs({ repoRoot: process.cwd() }));
-  inputs.fileTextByPath["README.md"] = inputs.fileTextByPath["README.md"].replaceAll(
-    "There is no active continuation slice.",
-    "Sprint 66 is the active slice."
+  inputs.fileTextByPath["README.md"] = inputs.fileTextByPath["README.md"].replace(
+    "900Project is part of the [900 Labs impact mission](https://www.900labs.com/impact)",
+    "900Project is a desktop application"
   );
 
   const result = runEvidenceFreshnessGuard({ inputs });
@@ -229,7 +229,7 @@ test("guard fails when README reintroduces an active continuation slice", () => 
       (check) =>
         check.id === "continuation-status-surface" &&
         check.status === "failed" &&
-        /There is no active continuation slice/.test(check.message)
+        /900 Labs impact mission/.test(check.message)
     )
   );
 });
