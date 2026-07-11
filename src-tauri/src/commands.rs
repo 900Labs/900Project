@@ -530,8 +530,9 @@ pub fn task_recurrence_delete(
     state: State<'_, AppState>,
     rule_id: String,
 ) -> Result<(), ErrorPayload> {
+    let device_id = state.device_id.clone();
     state
-        .with_workspace(|db| db.delete_recurring_task_rule(&rule_id))
+        .with_workspace(|db| db.delete_recurring_task_rule(&rule_id, &device_id))
         .map_err(ErrorPayload::from)
 }
 
@@ -699,12 +700,12 @@ pub fn import_conflict_attachment_preview(
     state: State<'_, AppState>,
     attachment_id: String,
 ) -> Result<AttachmentPreview, ErrorPayload> {
-    state.ensure_unlocked().map_err(ErrorPayload::from)?;
-    let (bundle_path, attachment) = state
-        .import_attachment_context(&attachment_id)
-        .map_err(ErrorPayload::from)?;
-
-    build_bundle_attachment_preview(&bundle_path, &attachment).map_err(ErrorPayload::from)
+    state
+        .with_unlocked_session(|| {
+            let (bundle_path, attachment) = state.import_attachment_context(&attachment_id)?;
+            build_bundle_attachment_preview(&bundle_path, &attachment)
+        })
+        .map_err(ErrorPayload::from)
 }
 
 #[tauri::command]
@@ -712,13 +713,13 @@ pub fn import_conflict_attachment_open(
     state: State<'_, AppState>,
     attachment_id: String,
 ) -> Result<(), ErrorPayload> {
-    state.ensure_unlocked().map_err(ErrorPayload::from)?;
-    let (bundle_path, attachment) = state
-        .import_attachment_context(&attachment_id)
-        .map_err(ErrorPayload::from)?;
-    let preview_path =
-        materialize_bundle_attachment(&bundle_path, &attachment).map_err(ErrorPayload::from)?;
-    open_path_with_default_app(&preview_path).map_err(ErrorPayload::from)
+    state
+        .with_unlocked_session(|| {
+            let (bundle_path, attachment) = state.import_attachment_context(&attachment_id)?;
+            let preview_path = materialize_bundle_attachment(&bundle_path, &attachment)?;
+            open_path_with_default_app(&preview_path)
+        })
+        .map_err(ErrorPayload::from)
 }
 
 #[tauri::command]
@@ -726,13 +727,13 @@ pub fn import_conflict_attachment_reveal(
     state: State<'_, AppState>,
     attachment_id: String,
 ) -> Result<(), ErrorPayload> {
-    state.ensure_unlocked().map_err(ErrorPayload::from)?;
-    let (bundle_path, attachment) = state
-        .import_attachment_context(&attachment_id)
-        .map_err(ErrorPayload::from)?;
-    let preview_path =
-        materialize_bundle_attachment(&bundle_path, &attachment).map_err(ErrorPayload::from)?;
-    reveal_path_in_file_manager(&preview_path).map_err(ErrorPayload::from)
+    state
+        .with_unlocked_session(|| {
+            let (bundle_path, attachment) = state.import_attachment_context(&attachment_id)?;
+            let preview_path = materialize_bundle_attachment(&bundle_path, &attachment)?;
+            reveal_path_in_file_manager(&preview_path)
+        })
+        .map_err(ErrorPayload::from)
 }
 
 #[tauri::command]
@@ -771,15 +772,9 @@ pub fn app_lock_configure(
     state: State<'_, AppState>,
     request: AppLockConfigureRequest,
 ) -> Result<AppLockStatus, ErrorPayload> {
-    let status = state
-        .with_workspace_any(|db| db.configure_app_lock(request.clone()))
-        .map_err(ErrorPayload::from)?;
-
     state
-        .configure_app_lock(request.enabled, request.pin_hash)
-        .map_err(ErrorPayload::from)?;
-
-    Ok(status)
+        .configure_app_lock(request)
+        .map_err(ErrorPayload::from)
 }
 
 #[tauri::command]
@@ -787,16 +782,6 @@ pub fn app_lock_unlock(
     state: State<'_, AppState>,
     request: AppLockUnlockRequest,
 ) -> Result<AppLockStatus, ErrorPayload> {
-    let is_valid = state
-        .with_workspace_any(|db| db.verify_app_lock_pin(&request.pin_hash))
-        .map_err(ErrorPayload::from)?;
-
-    if !is_valid {
-        return Err(ErrorPayload::from(AppError::InvalidInput(
-            "incorrect workspace pin".into(),
-        )));
-    }
-
     state.unlock_app_lock(request).map_err(ErrorPayload::from)
 }
 
@@ -917,31 +902,27 @@ pub fn import_project_bundle(
 ) -> Result<ImportProjectBundleResult, ErrorPayload> {
     let device_id = state.device_id.clone();
     let bundle_path = PathBuf::from(&request.input_path);
-    let result = state
-        .with_workspace(|db| db.import_project_bundle(request, &device_id))
-        .map_err(ErrorPayload::from)?;
-
-    if result.conflicts.is_empty() {
-        state
-            .clear_import_attachment_context()
-            .map_err(ErrorPayload::from)?;
-    } else {
-        let incoming_attachments = result
-            .conflicts
-            .iter()
-            .filter_map(|conflict| {
-                conflict
-                    .incoming_attachment
-                    .clone()
-                    .map(|preview| (conflict.entity_id.clone(), preview))
-            })
-            .collect::<Vec<_>>();
-        state
-            .set_import_attachment_context(bundle_path, incoming_attachments)
-            .map_err(ErrorPayload::from)?;
-    }
-
-    Ok(result)
+    state
+        .with_workspace_and_import_context(|db| {
+            let result = db.import_project_bundle(request, &device_id)?;
+            let context = if result.conflicts.is_empty() {
+                None
+            } else {
+                let incoming_attachments = result
+                    .conflicts
+                    .iter()
+                    .filter_map(|conflict| {
+                        conflict
+                            .incoming_attachment
+                            .clone()
+                            .map(|preview| (conflict.entity_id.clone(), preview))
+                    })
+                    .collect::<Vec<_>>();
+                Some((bundle_path, incoming_attachments))
+            };
+            Ok((result, context))
+        })
+        .map_err(ErrorPayload::from)
 }
 
 #[derive(Clone)]

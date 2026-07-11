@@ -27,6 +27,7 @@ const MIGRATION_0002: &str = include_str!("../migrations/0002_recurrence_budgets
 const MIGRATION_0003: &str = include_str!("../migrations/0003_attachments.sql");
 const MIGRATION_0004: &str = include_str!("../migrations/0004_work_calendars.sql");
 const MIGRATION_0005: &str = include_str!("../migrations/0005_budget_actuals.sql");
+const MIGRATION_0006: &str = include_str!("../migrations/0006_recurring_rule_sync.sql");
 const COMPATIBILITY_MATRIX_VERSION: u32 = 1;
 const DEFAULT_COMPATIBILITY_MATRIX_ROOT: &str = "artifacts/compatibility-matrix";
 const LEGACY_RECURRING_RULE_ERROR: &str =
@@ -462,6 +463,14 @@ fn materialize_supported_workspace_fixture(
             connection.execute_batch(MIGRATION_0004)?;
             connection.execute_batch(MIGRATION_0005)?;
         }
+        6 => {
+            connection.execute_batch(MIGRATION_0001)?;
+            connection.execute_batch(MIGRATION_0002)?;
+            connection.execute_batch(MIGRATION_0003)?;
+            connection.execute_batch(MIGRATION_0004)?;
+            connection.execute_batch(MIGRATION_0005)?;
+            connection.execute_batch(MIGRATION_0006)?;
+        }
         _ => {
             return Err(AppError::InvalidInput(format!(
                 "unsupported compatibility schema version: {schema_version}"
@@ -504,7 +513,7 @@ fn materialize_supported_workspace_fixture(
                 ],
             )?;
         }
-        2..=5 => {
+        2..=6 => {
             connection.execute(
                 "INSERT INTO tasks (
                     id, project_id, parent_id, title, description, status, priority, position, assignee_id,

@@ -13,7 +13,10 @@ import {
   prepareReleaseBuildEnv,
   resolveMacosNotarizationConfig,
   resolveUpdaterBuildEnv,
-  stageFileNameForPlan
+  sha256File,
+  stageReleaseArtifacts,
+  stageFileNameForPlan,
+  validateStagedFileName
 } from "./release-artifacts.js";
 import { resolveTauriBuildInvocation, runBuildVariant } from "./build-variant.js";
 import { createBundleFixtures } from "./release-test-fixtures.js";
@@ -239,6 +242,34 @@ test("prepareReleaseBuildEnv preserves an explicit App Store Connect API key pat
   assert.equal(prepared.childEnv.APPLE_API_KEY_PATH, "/tmp/AuthKey_ABC123XYZ.p8");
 });
 
+test("prepareReleaseBuildEnv removes temporary Apple key material after write failure", () => {
+  const plan = getReleaseVariantPlan("macos", { signUpdater: false });
+  let temporaryDirectory;
+  assert.throws(
+    () =>
+      prepareReleaseBuildEnv(
+        plan,
+        {
+          NOTARIZE_MACOS: "true",
+          APPLE_CERTIFICATE: "base64-certificate",
+          APPLE_CERTIFICATE_PASSWORD: "certificate-password",
+          APPLE_API_KEY: "ABC123XYZ",
+          APPLE_API_ISSUER: "issuer-id",
+          APPLE_API_KEY_CONTENT: "private-key"
+        },
+        {
+          writeFileSync(keyPath) {
+            temporaryDirectory = path.dirname(keyPath);
+            fs.writeFileSync(keyPath, "partial-key");
+            throw new Error("injected Apple key write failure");
+          }
+        }
+      ),
+    /injected Apple key write failure/
+  );
+  assert.equal(fs.existsSync(temporaryDirectory), false);
+});
+
 test("offline Windows staging renames installers before upload", () => {
   const plan = getReleaseVariantPlan("windows-offline", { signUpdater: false });
   assert.equal(
@@ -312,82 +343,95 @@ test("createUpdaterReleaseManifest prefers the Windows NSIS updater path", () =>
     fs.writeFileSync(path.join(root, macIntelSig), "mac-intel-signature\n");
     fs.writeFileSync(path.join(root, winExeSig), "windows-exe-signature\n");
     fs.writeFileSync(path.join(root, winMsiSig), "windows-msi-signature\n");
+    for (const fileName of [
+      "900Project_0.1.0_x64.AppImage",
+      "900Project_0.1.0_aarch64.app.tar.gz",
+      "900Project_0.1.0_x64.app.tar.gz",
+      "900Project_0.1.0_x64-setup.exe",
+      "900Project_0.1.0_x64_en-US.msi"
+    ]) {
+      fs.writeFileSync(path.join(root, fileName), `${fileName}\n`);
+    }
+    const artifact = (record) => ({
+      ...record,
+      sha256: sha256File(path.join(root, record.staged_file_name))
+    });
 
     const payload = createUpdaterReleaseManifest(
       [
         {
           variant: "linux",
           artifacts: [
-            {
+            artifact({
               kind: "standard-bundle",
               staged_file_name: "900Project_0.1.0_x64.AppImage",
               updater_target: "linux-x86_64"
-            },
-            {
+            }),
+            artifact({
               kind: "updater-signature",
               staged_file_name: linuxSig,
               subject_staged_file_name: "900Project_0.1.0_x64.AppImage",
               updater_target: "linux-x86_64"
-            }
+            })
           ]
         },
         {
           variant: "macos",
           artifacts: [
-            {
+            artifact({
               kind: "updater-bundle",
               staged_file_name: "900Project_0.1.0_aarch64.app.tar.gz",
               updater_target: "darwin-aarch64"
-            },
-            {
+            }),
+            artifact({
               kind: "updater-signature",
               staged_file_name: macSig,
               subject_staged_file_name: "900Project_0.1.0_aarch64.app.tar.gz",
               updater_target: "darwin-aarch64"
-            }
+            })
           ]
         },
         {
           variant: "macos-intel",
           artifacts: [
-            {
+            artifact({
               kind: "updater-bundle",
               staged_file_name: "900Project_0.1.0_x64.app.tar.gz",
               updater_target: "darwin-x86_64"
-            },
-            {
+            }),
+            artifact({
               kind: "updater-signature",
               staged_file_name: macIntelSig,
               subject_staged_file_name: "900Project_0.1.0_x64.app.tar.gz",
               updater_target: "darwin-x86_64"
-            }
+            })
           ]
         },
         {
           variant: "windows-online",
           artifacts: [
-            {
+            artifact({
               kind: "standard-bundle",
               staged_file_name: "900Project_0.1.0_x64-setup.exe",
               updater_target: "windows-x86_64"
-            },
-            {
+            }),
+            artifact({
               kind: "updater-signature",
               staged_file_name: winExeSig,
               subject_staged_file_name: "900Project_0.1.0_x64-setup.exe",
               updater_target: "windows-x86_64"
-            },
-            {
+            }),
+            artifact({
               kind: "standard-bundle",
               staged_file_name: "900Project_0.1.0_x64_en-US.msi",
               updater_target: "windows-x86_64"
-            },
-            {
+            }),
+            artifact({
               kind: "updater-signature",
               staged_file_name: winMsiSig,
               subject_staged_file_name: "900Project_0.1.0_x64_en-US.msi",
               updater_target: "windows-x86_64"
-            }
+            })
           ]
         }
       ],
@@ -490,4 +534,134 @@ test("stage-release-artifacts CLI accepts flag-based inputs", () => {
       true
     );
   });
+});
+
+test("stageReleaseArtifacts atomically replaces a managed output with a valid stage", () => {
+  withTempDirectory((root) => {
+    const bundleRoot = path.join(root, "bundle");
+    const outputDirectory = path.join(root, "release-artifacts", "linux");
+    writeFile(path.join(bundleRoot, "900Project.AppImage"), "appimage");
+    writeFile(path.join(outputDirectory, "stale.txt"), "stale");
+
+    const result = stageReleaseArtifacts({
+      bundleRoot,
+      outputDirectory,
+      releaseTag: "v0.1.0",
+      variant: "linux",
+      signUpdater: false
+    });
+
+    assert.equal(fs.existsSync(path.join(outputDirectory, "stale.txt")), false);
+    assert.equal(fs.existsSync(path.join(outputDirectory, "900Project.AppImage")), true);
+    assert.equal(fs.existsSync(result.manifestPath), true);
+  });
+});
+
+test("stageReleaseArtifacts rejects a macOS app containing an auxiliary CLI", () => {
+  withTempDirectory((root) => {
+    const bundleRoot = path.join(root, "bundle");
+    const contents = path.join(bundleRoot, "900Project.app", "Contents");
+    writeFile(path.join(bundleRoot, "dmg", "900Project_0.1.0_aarch64.dmg"), "dmg");
+    writeFile(
+      path.join(contents, "Info.plist"),
+      "<plist><dict><key>CFBundleExecutable</key><string>compatibility-matrix</string></dict></plist>"
+    );
+    writeFile(path.join(contents, "MacOS", "compatibility-matrix"), "fixture");
+
+    assert.throws(
+      () =>
+        stageReleaseArtifacts({
+          bundleRoot,
+          outputDirectory: path.join(root, "release-artifacts", "macos"),
+          releaseTag: "v0.1.0",
+          variant: "macos",
+          signUpdater: false
+        }),
+      /must be nine-hundred-project; received compatibility-matrix/
+    );
+  });
+});
+
+test("stageReleaseArtifacts rejects source/output overlap and symlink paths", () => {
+  withTempDirectory((root) => {
+    const bundleRoot = path.join(root, "bundle");
+    writeFile(path.join(bundleRoot, "900Project.AppImage"), "appimage");
+    assert.throws(
+      () =>
+        stageReleaseArtifacts({
+          bundleRoot,
+          outputDirectory: bundleRoot,
+          releaseTag: "v0.1.0",
+          variant: "linux"
+        }),
+      /must not overlap/
+    );
+    const managedRoot = path.join(root, "managed-root");
+    const nestedSource = path.join(managedRoot, "nested-source");
+    writeFile(path.join(nestedSource, "900Project.AppImage"), "appimage");
+    assert.throws(
+      () =>
+        stageReleaseArtifacts({
+          bundleRoot: nestedSource,
+          outputDirectory: managedRoot,
+          releaseTag: "v0.1.0",
+          variant: "linux"
+        }),
+      /must not overlap/
+    );
+    assert.throws(
+      () =>
+        stageReleaseArtifacts({
+          bundleRoot,
+          outputDirectory: path.join(bundleRoot, "output"),
+          releaseTag: "v0.1.0",
+          variant: "linux"
+        }),
+      /must not overlap/
+    );
+
+    const realParent = path.join(root, "real-parent");
+    fs.mkdirSync(realParent);
+    const linkedParent = path.join(root, "linked-parent");
+    fs.symlinkSync(realParent, linkedParent, "dir");
+    assert.throws(
+      () =>
+        stageReleaseArtifacts({
+          bundleRoot,
+          outputDirectory: path.join(linkedParent, "output"),
+          releaseTag: "v0.1.0",
+          variant: "linux"
+        }),
+      /symlink/
+    );
+
+    const linkedRoot = path.join(root, "linked-root");
+    fs.symlinkSync(bundleRoot, linkedRoot, "dir");
+    assert.throws(
+      () =>
+        stageReleaseArtifacts({
+          bundleRoot: linkedRoot,
+          outputDirectory: path.join(root, "safe-output"),
+          releaseTag: "v0.1.0",
+          variant: "linux"
+        }),
+      /symlink/
+    );
+
+    fs.symlinkSync(
+      path.join(bundleRoot, "900Project.AppImage"),
+      path.join(bundleRoot, "linked.AppImage")
+    );
+    assert.throws(
+      () => collectReleaseArtifacts(bundleRoot, getReleaseVariantPlan("linux")),
+      /symlink/
+    );
+  });
+});
+
+test("staged file names reject traversal and nested paths", () => {
+  for (const value of ["../secret", "nested/file.sig", "/tmp/secret", ".", ".."] ) {
+    assert.throws(() => validateStagedFileName(value), /safe basename/);
+  }
+  assert.equal(validateStagedFileName("900Project_0.1.0_x64.AppImage.sig"), "900Project_0.1.0_x64.AppImage.sig");
 });

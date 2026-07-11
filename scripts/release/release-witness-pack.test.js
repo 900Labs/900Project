@@ -6,6 +6,7 @@ import process from "node:process";
 import test from "node:test";
 
 import { listFilesRecursive, sha256File } from "./release-artifacts.js";
+import { copySafeFile } from "../public-safe-artifacts.js";
 import { prepareReleasePublishDirectory } from "./release-publish-assets.js";
 import { writeReleaseEvidenceLedger } from "./release-evidence-ledger.js";
 import {
@@ -132,6 +133,22 @@ function localEvidenceById(witness) {
   return new Map(witness.local_evidence.map((entry) => [entry.id, entry]));
 }
 
+function refreshLedgerPointer(rootDirectory, ledgerPath, targetPath) {
+  const ledger = JSON.parse(fs.readFileSync(ledgerPath, "utf8"));
+  const relativePath = path.relative(rootDirectory, targetPath).split(path.sep).join("/");
+  const stats = fs.lstatSync(targetPath);
+  const update = (pointer) => {
+    if (pointer?.workspace_relative_path === relativePath) {
+      pointer.size_bytes = stats.size;
+      pointer.sha256 = sha256File(targetPath);
+    }
+  };
+  update(ledger.publish_evidence.release_index);
+  update(ledger.publish_evidence.latest_json);
+  ledger.publish_evidence.upload_candidates.forEach(update);
+  fs.writeFileSync(ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`);
+}
+
 test("writeReleaseWitnessPack builds a public-safe witness folder from local release evidence", () => {
   withTempDirectory((rootDirectory) => {
     const fixture = prepareWitnessInputs(rootDirectory, {
@@ -190,7 +207,13 @@ test("writeReleaseWitnessPack builds a public-safe witness folder from local rel
 test("buildReleaseWitnessPack marks missing local release evidence explicitly", () => {
   withTempDirectory((rootDirectory) => {
     const fixture = prepareWitnessInputs(rootDirectory, { signUpdater: true });
-    fs.rmSync(path.join(fixture.assetDirectory, "latest.json"));
+    const latestPath = path.join(fixture.assetDirectory, "latest.json");
+    fs.rmSync(latestPath);
+    const ledger = JSON.parse(fs.readFileSync(fixture.ledgerPath, "utf8"));
+    ledger.publish_evidence.upload_candidates = ledger.publish_evidence.upload_candidates.filter(
+      (candidate) => candidate.workspace_relative_path !== path.relative(rootDirectory, latestPath).split(path.sep).join("/")
+    );
+    fs.writeFileSync(fixture.ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`);
 
     const witness = buildReleaseWitnessPack({
       workspaceRoot: rootDirectory,
@@ -228,7 +251,7 @@ test("buildReleaseWitnessPack rejects output directories inside the publish dire
           boundaryRepoRoot: process.cwd(),
           outputDir: path.join(fixture.assetDirectory, "release-witness")
         }),
-      /must not live inside the publish directory/
+      /must not live inside the publish directory|input and output must not overlap/
     );
   });
 });
@@ -241,6 +264,10 @@ test("writeReleaseWitnessPack clears managed output paths on rerun", () => {
       fixture.assetDirectory,
       fixture.releaseTag
     );
+    const rawSnapshot = JSON.parse(fs.readFileSync(snapshotPath, "utf8"));
+    rawSnapshot.customerEmail = "alice@example.com";
+    rawSnapshot.assets[0].internalNotes = "private customer";
+    fs.writeFileSync(snapshotPath, `${JSON.stringify(rawSnapshot, null, 2)}\n`);
 
     writeReleaseWitnessPack({
       workspaceRoot: rootDirectory,
@@ -322,6 +349,231 @@ test("release-witness-pack CLI accepts an optional GitHub release snapshot", () 
     assert.equal(
       witness.external_evidence[0].copied_output_relative_path,
       GITHUB_RELEASE_SNAPSHOT_OUTPUT_RELATIVE_PATH
+    );
+    const copiedSnapshot = fs.readFileSync(
+      path.join(outputDirectory, GITHUB_RELEASE_SNAPSHOT_OUTPUT_RELATIVE_PATH),
+      "utf8"
+    );
+    assert.equal(copiedSnapshot.includes("customerEmail"), false);
+    assert.equal(copiedSnapshot.includes("internalNotes"), false);
+  });
+});
+
+test("release witness rejects symlinked publish evidence without touching the target", () => {
+  withTempDirectory((rootDirectory) => {
+    const fixture = prepareWitnessInputs(rootDirectory, { signUpdater: false });
+    const releaseIndexPath = path.join(fixture.assetDirectory, "release-index.json");
+    const outsideSentinel = path.join(rootDirectory, "outside-release-index.json");
+    fs.copyFileSync(releaseIndexPath, outsideSentinel);
+    fs.rmSync(releaseIndexPath);
+    fs.symlinkSync(outsideSentinel, releaseIndexPath);
+    assert.throws(
+      () =>
+        writeReleaseWitnessPack({
+          workspaceRoot: rootDirectory,
+          boundaryRepoRoot: process.cwd(),
+          outputDir: "release-witness"
+        }),
+      /symlink/
+    );
+    assert.equal(fs.readFileSync(outsideSentinel, "utf8").includes("v0.1.0"), true);
+    assert.equal(fs.existsSync(path.join(rootDirectory, "release-witness")), false);
+  });
+});
+
+test("release witness rejects unsafe staged artifact names and preserves prior output", () => {
+  withTempDirectory((rootDirectory) => {
+    const fixture = prepareWitnessInputs(rootDirectory, { signUpdater: false });
+    const options = {
+      workspaceRoot: rootDirectory,
+      boundaryRepoRoot: process.cwd(),
+      outputDir: "release-witness"
+    };
+    writeReleaseWitnessPack(options);
+    const witnessPath = path.join(rootDirectory, "release-witness", RELEASE_WITNESS_FILE_NAME);
+    const priorWitness = fs.readFileSync(witnessPath, "utf8");
+    const releaseIndexPath = path.join(fixture.assetDirectory, "release-index.json");
+    const releaseIndex = JSON.parse(fs.readFileSync(releaseIndexPath, "utf8"));
+    releaseIndex.manifests[0].artifacts[0].staged_file_name = "../../outside-secret";
+    fs.writeFileSync(releaseIndexPath, `${JSON.stringify(releaseIndex, null, 2)}\n`);
+    refreshLedgerPointer(rootDirectory, fixture.ledgerPath, releaseIndexPath);
+    assert.throws(() => writeReleaseWitnessPack(options), /safe basename/);
+    assert.equal(fs.readFileSync(witnessPath, "utf8"), priorWitness);
+    assert.equal(fs.existsSync(path.join(rootDirectory, "outside-secret")), false);
+  });
+});
+
+test("release witness detects duplicate release inventory and ledger pointer drift", () => {
+  withTempDirectory((rootDirectory) => {
+    const fixture = prepareWitnessInputs(rootDirectory, { signUpdater: false });
+    const ledger = JSON.parse(fs.readFileSync(fixture.ledgerPath, "utf8"));
+    ledger.publish_evidence.release_index.sha256 = "0".repeat(64);
+    fs.writeFileSync(fixture.ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`);
+    assert.throws(
+      () =>
+        writeReleaseWitnessPack({
+          workspaceRoot: rootDirectory,
+          boundaryRepoRoot: process.cwd()
+        }),
+      /pointer digest or size mismatch/
+    );
+
+    const refreshed = prepareWitnessInputs(rootDirectory, { signUpdater: false });
+    const releaseIndexPath = path.join(refreshed.assetDirectory, "release-index.json");
+    const releaseIndex = JSON.parse(fs.readFileSync(releaseIndexPath, "utf8"));
+    releaseIndex.manifests.push(structuredClone(releaseIndex.manifests[0]));
+    releaseIndex.manifests[1].artifacts.push(
+      structuredClone(releaseIndex.manifests[1].artifacts[0])
+    );
+    fs.writeFileSync(releaseIndexPath, `${JSON.stringify(releaseIndex, null, 2)}\n`);
+    refreshLedgerPointer(rootDirectory, refreshed.ledgerPath, releaseIndexPath);
+    assert.throws(
+      () =>
+        writeReleaseWitnessPack({
+          workspaceRoot: rootDirectory,
+          boundaryRepoRoot: process.cwd()
+        }),
+      /duplicate staged file|exactly these variants/
+    );
+  });
+});
+
+test("release witness rejects identically malformed staged and published manifests", () => {
+  withTempDirectory((rootDirectory) => {
+    const fixture = prepareWitnessInputs(rootDirectory, { signUpdater: false });
+    const options = {
+      workspaceRoot: rootDirectory,
+      boundaryRepoRoot: process.cwd()
+    };
+    writeReleaseWitnessPack(options);
+    const witnessPath = path.join(rootDirectory, "release-witness", RELEASE_WITNESS_FILE_NAME);
+    const priorWitness = fs.readFileSync(witnessPath, "utf8");
+    const ledger = JSON.parse(fs.readFileSync(fixture.ledgerPath, "utf8"));
+    const stagedPath = path.join(
+      rootDirectory,
+      ledger.variant_evidence[0].manifest.workspace_relative_path
+    );
+    const staged = JSON.parse(fs.readFileSync(stagedPath, "utf8"));
+    delete staged.artifacts[0].kind;
+    fs.writeFileSync(stagedPath, `${JSON.stringify(staged, null, 2)}\n`);
+    const releaseIndexPath = path.join(fixture.assetDirectory, "release-index.json");
+    const releaseIndex = JSON.parse(fs.readFileSync(releaseIndexPath, "utf8"));
+    const publishedManifest = releaseIndex.manifests.find(
+      (manifest) => manifest.variant === staged.variant
+    );
+    delete publishedManifest.artifacts[0].kind;
+    fs.writeFileSync(releaseIndexPath, `${JSON.stringify(releaseIndex, null, 2)}\n`);
+    refreshLedgerPointer(rootDirectory, fixture.ledgerPath, stagedPath);
+    refreshLedgerPointer(rootDirectory, fixture.ledgerPath, releaseIndexPath);
+    const refreshedLedger = JSON.parse(fs.readFileSync(fixture.ledgerPath, "utf8"));
+    const stagedPointer = refreshedLedger.variant_evidence.find(
+      (entry) => entry.variant === staged.variant
+    ).manifest;
+    stagedPointer.size_bytes = fs.lstatSync(stagedPath).size;
+    stagedPointer.sha256 = sha256File(stagedPath);
+    fs.writeFileSync(fixture.ledgerPath, `${JSON.stringify(refreshedLedger, null, 2)}\n`);
+    assert.throws(() => writeReleaseWitnessPack(options), /must include kind/);
+    assert.equal(fs.readFileSync(witnessPath, "utf8"), priorWitness);
+  });
+});
+
+test("release witness rejects incomplete, duplicate, and duplicate-variant ledger evidence", () => {
+  withTempDirectory((rootDirectory) => {
+    const fixture = prepareWitnessInputs(rootDirectory, { signUpdater: false });
+    const ledger = JSON.parse(fs.readFileSync(fixture.ledgerPath, "utf8"));
+    ledger.publish_evidence.upload_candidates.pop();
+    fs.writeFileSync(fixture.ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`);
+    assert.throws(
+      () =>
+        writeReleaseWitnessPack({
+          workspaceRoot: rootDirectory,
+          boundaryRepoRoot: process.cwd()
+        }),
+      /must exactly match the publish inventory/
+    );
+  });
+
+  withTempDirectory((rootDirectory) => {
+    const fixture = prepareWitnessInputs(rootDirectory, { signUpdater: false });
+    const ledger = JSON.parse(fs.readFileSync(fixture.ledgerPath, "utf8"));
+    ledger.publish_evidence.upload_candidates.push(
+      structuredClone(ledger.publish_evidence.upload_candidates[0])
+    );
+    fs.writeFileSync(fixture.ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`);
+    assert.throws(
+      () =>
+        writeReleaseWitnessPack({
+          workspaceRoot: rootDirectory,
+          boundaryRepoRoot: process.cwd()
+        }),
+      /Duplicate release upload candidate/
+    );
+  });
+
+  withTempDirectory((rootDirectory) => {
+    const fixture = prepareWitnessInputs(rootDirectory, { signUpdater: false });
+    const ledger = JSON.parse(fs.readFileSync(fixture.ledgerPath, "utf8"));
+    ledger.variant_evidence.push(structuredClone(ledger.variant_evidence[0]));
+    fs.writeFileSync(fixture.ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`);
+    assert.throws(
+      () =>
+        writeReleaseWitnessPack({
+          workspaceRoot: rootDirectory,
+          boundaryRepoRoot: process.cwd()
+        }),
+      /Duplicate release evidence variant/
+    );
+  });
+});
+
+test("release witness inventories large publish binaries without copying them", () => {
+  withTempDirectory((rootDirectory) => {
+    const fixture = prepareWitnessInputs(rootDirectory, { signUpdater: false });
+    const largePath = path.join(fixture.assetDirectory, "large-public-installer.bin");
+    fs.writeFileSync(largePath, Buffer.alloc(9 * 1024 * 1024, 7));
+    const ledger = JSON.parse(fs.readFileSync(fixture.ledgerPath, "utf8"));
+    ledger.publish_evidence.upload_candidates.push({
+      workspace_relative_path: path.relative(rootDirectory, largePath).split(path.sep).join("/"),
+      size_bytes: fs.lstatSync(largePath).size,
+      sha256: sha256File(largePath)
+    });
+    fs.writeFileSync(fixture.ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`);
+    const witness = writeReleaseWitnessPack({
+      workspaceRoot: rootDirectory,
+      boundaryRepoRoot: process.cwd()
+    }).witness;
+    assert.ok(
+      witness.local_publish_inventory.files.some(
+        (entry) => entry.file_name === "large-public-installer.bin"
+      )
+    );
+    const copyRoot = path.join(rootDirectory, "copy-output");
+    fs.mkdirSync(copyRoot);
+    assert.throws(() => copySafeFile(largePath, copyRoot, "large.bin"), /size cap/);
+  });
+});
+
+test("release witness reports duplicate GitHub snapshot asset names", () => {
+  withTempDirectory((rootDirectory) => {
+    const fixture = prepareWitnessInputs(rootDirectory, { signUpdater: false });
+    const snapshotPath = writeGitHubReleaseSnapshot(
+      rootDirectory,
+      fixture.assetDirectory,
+      fixture.releaseTag
+    );
+    const snapshot = JSON.parse(fs.readFileSync(snapshotPath, "utf8"));
+    snapshot.assets.push(structuredClone(snapshot.assets[0]));
+    fs.writeFileSync(snapshotPath, `${JSON.stringify(snapshot, null, 2)}\n`);
+    const witness = writeReleaseWitnessPack({
+      workspaceRoot: rootDirectory,
+      boundaryRepoRoot: process.cwd(),
+      githubReleaseSnapshotPath: snapshotPath
+    }).witness;
+    assert.equal(witness.status, "warning");
+    assert.deepEqual(
+      witness.optional_github_release_state.asset_delta_vs_local_publish
+        .duplicate_asset_names,
+      [snapshot.assets[0].name]
     );
   });
 });

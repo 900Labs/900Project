@@ -25,6 +25,7 @@ The application follows a three-layer desktop architecture:
 - Sync-participating mutations write to an append-only `change_log`.
 - Transfer and merge behavior is built around replayable operations, not file-copy semantics.
 - Some tables are deliberately local-only and must not leak into `.900proj` bundle sync semantics.
+- Schema 6 makes recurring task rules sync-participating; app settings, templates, and timer state remain local-only.
 
 ## Non-Negotiable Product Constraints
 

@@ -71,6 +71,8 @@ The command fails when:
 - a scenario root or step artifact named by the report is missing, unless the current explicit prune repair step intentionally deleted the repaired orphan blob
 - a step artifact is not a file
 - scenario or step details contain absolute filesystem paths
+- scenario IDs are not strict portable slugs, step IDs do not match the maintained snake_case/hyphen grammar, or scenario/step classifications disagree with the generated drill contract
+- a source or output path overlaps, contains a symlink/hard-link escape, or changes identity during packaging
 
 Those failures are intentional. Maintainers should regenerate or repair the recovery drill first instead of hand-editing the fixture pack.
 
@@ -80,6 +82,7 @@ Those failures are intentional. Maintainers should regenerate or repair the reco
 - Do not copy scenario workspaces, attachment stores, or support-bundle payloads into the fixture pack.
 - Do not point the output root at, above, or inside the recovery-drill root.
 - Do not widen the command to read arbitrary filesystem paths outside the repo.
+- Output is bounded, privacy-scanned, built in a sibling temporary directory, and atomically replaces prior output only after validation. Each incident and the pack report carry recomputed digest inventory.
 
 ## Recommended Sequence
 

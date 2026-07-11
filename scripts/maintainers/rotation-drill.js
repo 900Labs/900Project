@@ -6,6 +6,8 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { readSafeJson, readSafeText } from "../public-safe-artifacts.js";
+
 import {
   buildIssueReproductionKit,
   DEFAULT_EVIDENCE_CATEGORIES,
@@ -383,11 +385,11 @@ const CHECKED_FILES = Object.freeze([
 ]);
 
 function readJson(filePath) {
-  return JSON.parse(fs.readFileSync(filePath, "utf8"));
+  return readSafeJson(filePath);
 }
 
 function readText(filePath) {
-  return fs.readFileSync(filePath, "utf8");
+  return readSafeText(filePath);
 }
 
 function fail(message) {
@@ -686,8 +688,8 @@ export function verifyIssueKitContract() {
       "Issue-kit rerun leaked stale broader evidence into the managed output directory."
     );
     ensure(
-      fs.existsSync(keepPath),
-      "Issue-kit rerun removed unrelated files instead of only resetting managed output paths."
+      !fs.existsSync(keepPath),
+      "Issue-kit rerun preserved an unexpected file outside the strict atomic output inventory."
     );
 
     const comparisonDir = path.join(fixture.root, "issue-kit-compare");

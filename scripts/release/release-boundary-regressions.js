@@ -10,6 +10,10 @@ import {
   getReleaseVariantPlan,
   resolveUpdaterBuildEnv
 } from "./release-artifacts.js";
+import {
+  collectWorkflowNodeScripts,
+  collectWorkflowStepsFromYaml
+} from "./workflow-yaml.js";
 
 const ALLOWED_CAPABILITY_PERMISSIONS = Object.freeze(["core:default", "dialog:default"]);
 const ALLOWED_CAPABILITY_IDENTIFIERS = Object.freeze(["default"]);
@@ -109,6 +113,26 @@ const REQUIRED_WORKFLOW_IF_CONDITIONS = Object.freeze({
 });
 const APPLE_API_KEY_CONTENT_FIXTURE =
   "-----BEGIN PRIVATE KEY-----\nfixture\n-----END PRIVATE KEY-----\n";
+const REQUIRED_PRODUCTION_CSP = Object.freeze({
+  "default-src": ["'self'"],
+  "script-src": ["'self'"],
+  "connect-src": ["'self'", "ipc:", "http://ipc.localhost"],
+  "img-src": ["'self'", "asset:", "http://asset.localhost", "blob:", "data:"],
+  "frame-src": ["data:"],
+  "style-src": ["'self'", "'unsafe-inline'"],
+  "object-src": ["'none'"],
+  "base-uri": ["'none'"],
+  "form-action": ["'none'"],
+  "frame-ancestors": ["'none'"]
+});
+const REQUIRED_DEVELOPMENT_CSP = Object.freeze({
+  ...REQUIRED_PRODUCTION_CSP,
+  "connect-src": [
+    ...REQUIRED_PRODUCTION_CSP["connect-src"],
+    "http://localhost:1420",
+    "ws://localhost:1420"
+  ]
+});
 const CHECKED_FILES = Object.freeze([
   ".github/workflows/release.yml",
   "package.json",
@@ -189,6 +213,22 @@ function collectCargoPluginDependencies(manifestText) {
   );
 }
 
+function parseCargoPackageName(manifestText) {
+  const packageStart = manifestText.search(/^\[package\]\s*$/m);
+  const followingSection =
+    packageStart < 0 ? -1 : manifestText.indexOf("\n[", packageStart + 1);
+  const packageSection =
+    packageStart < 0
+      ? ""
+      : manifestText.slice(
+          packageStart,
+          followingSection < 0 ? manifestText.length : followingSection
+        );
+  const packageName = packageSection.match(/^\s*name\s*=\s*"([^"]+)"\s*$/m)?.[1];
+  ensure(packageName, "src-tauri/Cargo.toml must declare a [package] name");
+  return packageName;
+}
+
 function assertEnvValue(step, key, expectedValue) {
   if ((step.env[key] ?? "") !== expectedValue) {
     fail(`Workflow step "${step.name}" must set ${key} to ${expectedValue}`);
@@ -243,86 +283,7 @@ export function loadReleaseBoundaryInputs({ repoRoot = process.cwd() } = {}) {
 }
 
 export function parseWorkflowSteps(workflowText) {
-  const steps = [];
-  const lines = workflowText.split(/\r?\n/);
-  let currentStep = null;
-  let inStepsBlock = false;
-  let inEnvBlock = false;
-  let envIndent = -1;
-
-  for (const line of lines) {
-    const indent = line.match(/^ */)?.[0].length ?? 0;
-    const content = line.slice(indent);
-    const trimmed = content.trim();
-
-    if (trimmed === "steps:") {
-      inStepsBlock = true;
-      currentStep = null;
-      inEnvBlock = false;
-      continue;
-    }
-
-    if (inStepsBlock && indent <= 4 && /^[a-z0-9_-]+:$/i.test(trimmed)) {
-      inStepsBlock = false;
-      currentStep = null;
-      inEnvBlock = false;
-    }
-
-    if (!inStepsBlock) {
-      continue;
-    }
-
-    if (indent === 6 && content.startsWith("- ")) {
-      currentStep = { name: null, ifCondition: null, env: {} };
-      inEnvBlock = false;
-      steps.push(currentStep);
-
-      const inlineName = /^- name:\s*(.+)$/.exec(content);
-      if (inlineName) {
-        currentStep.name = inlineName[1].trim();
-      }
-
-      continue;
-    }
-
-    if (!currentStep) {
-      continue;
-    }
-
-    if (indent === 8) {
-      const nameMatch = /^name:\s*(.+)$/.exec(content);
-      if (nameMatch) {
-        currentStep.name = nameMatch[1].trim();
-        continue;
-      }
-
-      const ifMatch = /^if:\s*(.+)$/.exec(content);
-      if (ifMatch) {
-        currentStep.ifCondition = ifMatch[1].trim();
-        continue;
-      }
-
-      if (trimmed === "env:") {
-        inEnvBlock = true;
-        envIndent = indent;
-        continue;
-      }
-    }
-
-    if (inEnvBlock) {
-      if (indent <= envIndent) {
-        inEnvBlock = false;
-      } else {
-        const envMatch = /^([A-Z0-9_]+):\s*(.*)$/.exec(content.trim());
-        if (envMatch) {
-          currentStep.env[envMatch[1]] = envMatch[2];
-          continue;
-        }
-      }
-    }
-  }
-
-  return steps.filter((step) => step.name);
+  return collectWorkflowStepsFromYaml(workflowText);
 }
 
 function getStepByName(steps, name) {
@@ -331,10 +292,6 @@ function getStepByName(steps, name) {
     fail(`Release workflow is missing the "${name}" step`);
   }
   return step;
-}
-
-function normalizeWorkflowScriptPath(scriptPath) {
-  return scriptPath.replace(/^\.\//, "");
 }
 
 function repoScriptFileExists(repoRoot, scriptPath) {
@@ -346,27 +303,7 @@ function repoScriptFileExists(repoRoot, scriptPath) {
 }
 
 export function collectWorkflowNodeScriptReferences(workflowText) {
-  const references = [];
-  const lines = workflowText.split(/\r?\n/);
-
-  lines.forEach((line, index) => {
-    const match = /^\s*run:\s*(.+)$/.exec(line);
-    if (!match) {
-      return;
-    }
-
-    const command = match[1].trim();
-    for (const scriptMatch of command.matchAll(/\bnode\s+(?:--[^\s]+\s+)*([./\w-]+\.js)\b/g)) {
-      const scriptPath = normalizeWorkflowScriptPath(scriptMatch[1]);
-      references.push({
-        line: index + 1,
-        command,
-        scriptPath
-      });
-    }
-  });
-
-  return references;
+  return collectWorkflowNodeScripts(workflowText);
 }
 
 export function verifyWorkflowScriptPaths(inputs) {
@@ -380,7 +317,10 @@ export function verifyWorkflowScriptPaths(inputs) {
   if (missingScripts.length > 0) {
     fail(
       `Release workflow references missing script paths: ${missingScripts
-        .map((reference) => `${reference.scriptPath} on line ${reference.line}`)
+        .map(
+          (reference) =>
+            `${reference.scriptPath} in ${reference.jobId}/${reference.stepName || "unnamed step"} command line ${reference.commandLine}`
+        )
         .join(", ")}`
     );
   }
@@ -462,6 +402,94 @@ export function verifyCapabilityScope(inputs) {
     runtimePluginMarkers: REQUIRED_RUNTIME_PLUGIN_MARKERS.map(
       (requirement) => requirement.label
     )
+  };
+}
+
+export function verifyMainBinarySelection(inputs) {
+  const cargoPackageName = parseCargoPackageName(inputs.cargoManifestText);
+  const configuredMainBinary = inputs.tauriConfig?.mainBinaryName;
+  ensure(
+    configuredMainBinary === cargoPackageName,
+    `tauri.conf.json mainBinaryName must be ${cargoPackageName}; received ${configuredMainBinary ?? "unset"}`
+  );
+
+  const mainSourcePath = path.join(inputs.repoRoot, "src-tauri", "src", "main.rs");
+  ensure(
+    fs.existsSync(mainSourcePath),
+    "src-tauri/src/main.rs must exist for the configured desktop binary"
+  );
+  const auxiliaryBinDirectory = path.join(
+    inputs.repoRoot,
+    "src-tauri",
+    "src",
+    "bin"
+  );
+  const auxiliaryBinaries = fs.existsSync(auxiliaryBinDirectory)
+    ? fs
+        .readdirSync(auxiliaryBinDirectory, { withFileTypes: true })
+        .filter((entry) => entry.isFile() && entry.name.endsWith(".rs"))
+        .map((entry) => entry.name.slice(0, -3))
+        .sort()
+    : [];
+  ensure(
+    !auxiliaryBinaries.includes(configuredMainBinary),
+    `Tauri main binary must not target an auxiliary CLI: ${configuredMainBinary}`
+  );
+
+  return {
+    cargoPackageName,
+    configuredMainBinary,
+    auxiliaryBinaries
+  };
+}
+
+function parseCsp(value, label) {
+  ensure(typeof value === "string" && value.trim().length > 0, `${label} must be explicit`);
+  const directives = new Map();
+  for (const segment of value.split(";").map((entry) => entry.trim()).filter(Boolean)) {
+    const [name, ...sources] = segment.split(/\s+/);
+    ensure(!directives.has(name), `${label} contains duplicate ${name}`);
+    directives.set(name, sources);
+  }
+  return directives;
+}
+
+export function verifyProductionCsp(inputs) {
+  const csp = inputs.tauriConfig?.app?.security?.csp;
+  const directives = parseCsp(csp, "Production Tauri CSP");
+  ensure(!csp.includes("*"), "Production Tauri CSP must not contain wildcards");
+  ensure(!csp.includes("'unsafe-eval'"), "Production Tauri CSP must not allow unsafe-eval");
+  ensure(
+    stableJson([...directives.keys()].sort()) ===
+      stableJson(Object.keys(REQUIRED_PRODUCTION_CSP).sort()),
+    "Production Tauri CSP directive set changed"
+  );
+  for (const [directive, expectedSources] of Object.entries(REQUIRED_PRODUCTION_CSP)) {
+    ensure(
+      stableJson([...(directives.get(directive) ?? [])].sort()) ===
+        stableJson([...expectedSources].sort()),
+      `Production Tauri CSP ${directive} sources changed`
+    );
+  }
+  const devCsp = inputs.tauriConfig?.app?.security?.devCsp;
+  const devDirectives = parseCsp(devCsp, "Development Tauri CSP");
+  ensure(!devCsp.includes("*"), "Development Tauri CSP must not contain wildcards");
+  ensure(!devCsp.includes("'unsafe-eval'"), "Development Tauri CSP must not allow unsafe-eval");
+  ensure(
+    stableJson([...devDirectives.keys()].sort()) ===
+      stableJson(Object.keys(REQUIRED_DEVELOPMENT_CSP).sort()),
+    "Development Tauri CSP directive set changed"
+  );
+  for (const [directive, expectedSources] of Object.entries(REQUIRED_DEVELOPMENT_CSP)) {
+    ensure(
+      stableJson([...(devDirectives.get(directive) ?? [])].sort()) ===
+        stableJson([...expectedSources].sort()),
+      `Development Tauri CSP ${directive} sources changed`
+    );
+  }
+  return {
+    productionDirectives: [...directives.keys()].sort(),
+    developmentConnectSources: [...(devDirectives.get("connect-src") ?? [])].sort()
   };
 }
 
@@ -744,6 +772,24 @@ export function verifyWorkflowSecretScope(inputs) {
   );
 
   for (const step of steps) {
+    const permittedSecretKeys = new Set(
+      step.name === REQUIRED_WORKFLOW_STEPS.updater
+        ? UPDATER_SIGNING_SECRET_ENV_KEYS
+        : step.name === REQUIRED_WORKFLOW_STEPS.notarized
+          ? APPLE_SECRET_ENV_KEYS
+          : step.name === REQUIRED_WORKFLOW_STEPS.notarizedUpdater
+            ? [...APPLE_SECRET_ENV_KEYS, ...UPDATER_SIGNING_SECRET_ENV_KEYS]
+            : []
+    );
+    const unexpectedSecretExpressions = Object.entries(step.env)
+      .filter(([, value]) => /\$\{\{\s*secrets(?:\.|\s*\[)/i.test(value))
+      .map(([key]) => key)
+      .filter((key) => !permittedSecretKeys.has(key));
+    if (unexpectedSecretExpressions.length > 0) {
+      fail(
+        `Workflow step "${step.name || `${step.jobId}#${step.stepIndex}`}" exposes unexpected secret expressions through: ${unexpectedSecretExpressions.join(", ")}`
+      );
+    }
     const hasAppleSecret = APPLE_WORKFLOW_ENV_KEYS.some((key) => key in step.env);
     if (
       hasAppleSecret &&
@@ -762,7 +808,15 @@ export function verifyWorkflowSecretScope(inputs) {
       fail(`Updater signing/runtime env leaked into unrelated workflow step "${step.name}"`);
     }
 
-    if (step.env.GH_TOKEN && step.name !== REQUIRED_WORKFLOW_STEPS.uploadPublishedAssets) {
+    const githubTokenKeys = Object.entries(step.env)
+      .filter(([, value]) =>
+        /\$\{\{\s*github(?:\.token|\s*\[\s*["']token["']\s*\])\s*\}\}/i.test(value)
+      )
+      .map(([key]) => key);
+    if (
+      (step.env.GH_TOKEN || githubTokenKeys.length > 0) &&
+      step.name !== REQUIRED_WORKFLOW_STEPS.uploadPublishedAssets
+    ) {
       fail(`GitHub release token leaked into unrelated workflow step "${step.name}"`);
     }
   }
@@ -1148,6 +1202,8 @@ export function verifyReleaseBoundaryRegressions({
 } = {}) {
   const verifiers = [
     ["tauri-capability-scope", () => verifyCapabilityScope(inputs)],
+    ["tauri-main-binary-selection", () => verifyMainBinarySelection(inputs)],
+    ["production-csp", () => verifyProductionCsp(inputs)],
     ["updater-gating", () => verifyUpdaterGating(inputs)],
     ["workflow-script-paths", () => verifyWorkflowScriptPaths(inputs)],
     ["workflow-secret-scope", () => verifyWorkflowSecretScope(inputs)],

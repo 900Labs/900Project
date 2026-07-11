@@ -203,6 +203,14 @@ The publish/recovery script wraps three actions behind one repo-owned entrypoint
 - optionally rebuild `latest.json` from the staged updater artifacts
 - verify the publish directory, write `release-evidence-ledger.json`, then optionally create or update the draft GitHub release and upload the verified files
 
+Sprint 77 hardens this as one atomic boundary:
+
+- download and publish roots must be canonical, non-symlinked, and non-overlapping
+- collection, updater generation, verification, and ledger generation happen in a sibling temporary directory
+- a failure preserves the prior known-good publish directory
+- an existing GitHub release must be confirmed as a draft; authentication, permission, rate-limit, network, or malformed responses never fall through to release creation
+- upload uses the exact verified inventory, rechecks size/digest immediately before `gh`, and does not use `--clobber` by default
+
 ## Boundary Regression Pack
 
 - Script: `node scripts/release/release-boundary-regressions.js`
@@ -217,6 +225,10 @@ What it proves:
 - release workflow `run: node scripts/...` commands still point at script files that exist in the repo, including `scripts/release/release-publish-assets.js`
 - workflow-step secret scoping plus child-process env scoping for updater, notarization, and publish-token inputs
 - continued absence of generic filesystem, shell, process, opener, CLI, or store Tauri plugin surfaces
+- exact production and development CSP policies
+- structured workflow/job/step secret scope from parsed YAML, including bracket-form GitHub expressions
+- shell-wrapped, quoted, continued, and option-prefixed Node script references
+- `mainBinaryName` selects the Cargo desktop binary `nine-hundred-project`, not an auxiliary fixture/tool binary
 - Runtime updater disabled reasons are still anchored by the Rust updater tests; this boundary command is intentionally the build-path and workflow/env verifier.
 
 Expected fail conditions:
@@ -322,6 +334,7 @@ Recommended GitHub Actions setup:
    - rerun `npm run release:publish:assets` locally if you downloaded the release artifacts outside the GitHub workflow and want the same collect, manifest, checksum, and draft-release logic before publication
    - if macOS notarization was enabled, validate the DMG or unpacked app with the usual maintainer-side Apple verification commands before public release
    - if a signed updater-capable build was produced, open the app and confirm the updater panel reports an enabled state instead of a missing-config reason
+   - on macOS, run `npm run release:verify:native-bundle` and refuse any app whose executable is not `nine-hundred-project`
 11. Publish the GitHub draft release manually only after any external signing/notarization requirements are satisfied.
 
 ## First Public v0.1.0 Checklist
@@ -446,4 +459,6 @@ npm run release:publish:assets -- \
 - The workflow now represents the macOS signing/notarization credential contract, but it still depends on maintainer-provided Apple credentials and a real notarized release rehearsal outside CI. The Sprint 36 branch preflight run `28619593931` confirmed Linux and both Windows variants succeed, while macOS still fails immediately when `APPLE_CERTIFICATE` is not configured.
 - Release recovery is now repo-owned, but one-bad-artifact recovery still assumes a maintainer can reproduce or otherwise obtain the corrected bundle output for the affected variant before restaging it.
 - The publish verifier and evidence ledger prove structure, checksums, updater-manifest consistency, and rollback pointers, but they do not replace maintainer-side platform trust checks such as Apple notarization inspection or installer launch smoke tests.
+- Browser E2E does not prove native Tauri IPC, asset-protocol, WebView CSP, or PDF viewer behavior.
+- The July 2026 audit found a stale pre-fix macOS app that launched `compatibility-matrix`. It is intentionally rejected by `npm run release:verify:native-bundle` and must never be published. Rebuild after the `mainBinaryName` fix and rerun the verifier.
 - The release workflow now produces separate Apple Silicon and Intel macOS artifacts. Universal macOS binaries remain out of scope for the current release contract.

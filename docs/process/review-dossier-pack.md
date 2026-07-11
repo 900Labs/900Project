@@ -87,6 +87,10 @@ That source path is the linked repo path for the copied dossier entry. The dossi
 - Treat omitted optional surfaces as not included, not as failures.
 - Reuse the reviewed fixture provenance ledger instead of inventing a second ownership map.
 - Refuse private workspace databases, attachment blobs, and secret-bearing environment material by default.
+- Validation receipts, provenance ledgers, issue kits, release witnesses, recovery packs, and incidents are normalized through path-specific schemas; a `public_safe` flag is not authorization.
+- Fixture families and paths must match the repo-maintained provenance definitions exactly. Arbitrary ledger-directed repo paths are rejected.
+- Copied inventories, digests, status counts, recovery classifications, scenario slugs/paths, and artifact proof variants are recomputed and reconciled exactly.
+- Sources and outputs must be canonical, non-overlapping, and free of symlink/hard-link escapes. Output is built in a sibling temporary directory and atomically replaces the prior dossier only after the final privacy scan passes.
 
 ## Context Rules
 

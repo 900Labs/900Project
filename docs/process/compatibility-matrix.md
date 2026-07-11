@@ -20,18 +20,12 @@ The command rebuilds ignored artifacts under `artifacts/compatibility-matrix/` a
 
 ## What The Matrix Proves
 
-Supported workspace schema upgrades:
-
-- schema `1` -> current schema
-- schema `2` -> current schema
-- schema `3` -> current schema
+Supported workspace schema upgrades are generated for every schema from `1` through the current schema (`6`).
 
 Supported bundle imports:
 
 - manifest `format_version` `1`
-- bundle `schema_version` `1`
-- bundle `schema_version` `2`
-- bundle `schema_version` `3`
+- bundle `schema_version` `1` through current schema `6`
 
 Each supported case is a real generated fixture, not a fake `user_version` toggle on a current-schema database.
 
@@ -61,9 +55,15 @@ The generated root currently includes:
 - `workspace-schema-v1/`
 - `workspace-schema-v2/`
 - `workspace-schema-v3/`
+- `workspace-schema-v4/`
+- `workspace-schema-v5/`
+- `workspace-schema-v6/`
 - `workspace-schema-v1-legacy-recurring-rules/`
 - `bundle-schema-v1/`
 - `bundle-schema-v2/`
 - `bundle-schema-v3/`
+- `bundle-schema-v4/`
+- `bundle-schema-v5/`
+- `bundle-schema-v6/`
 
 Treat the generator and report as the maintained source of truth. Do not hand-edit the generated artifacts.

@@ -524,6 +524,7 @@ export interface AvailableUpdateSummary {
 export interface AppLockConfigureRequest {
   enabled: boolean;
   pin_hash?: string | null;
+  current_pin_hash?: string | null;
 }
 
 export interface AppLockUnlockRequest {

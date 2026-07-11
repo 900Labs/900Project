@@ -5,7 +5,9 @@
 Sprint 9 adds two product slices on top of the stable offline task/project core:
 
 1. Project budgets with category breakdowns and donor-linked NGO allocations.
-2. Local recurring task rules that generate ordinary tasks without introducing duplicate history.
+2. Recurring task rules that generate ordinary tasks without introducing duplicate history and remain portable across `.900proj` transfer.
+
+Sprint 77 promotes recurring rules to schema-6 sync records. Rule create/delete/materialization history, referenced members, generated-task provenance, collision checks, and tombstones now participate in bundle export/import.
 
 Both slices are intentionally conservative. They extend the current local-first model without inventing cloud sync, background daemons, or second-class task records.
 
@@ -22,7 +24,7 @@ Both slices are intentionally conservative. They extend the current local-first 
 
 ## Recurrence Model
 
-- `recurring_task_rules` are local-only and are excluded from `.900proj` bundles.
+- `recurring_task_rules` are schema-6 sync records and are included in `.900proj` bundles with their tombstones and history.
 - The older schema-1 placeholder `recurring_task_rules` table is not part of the supported migration contract once it contains data. Sprint 46 now treats non-empty legacy rows as an explicit expected failure instead of silently dropping them during the Sprint 9 table replacement.
 - Rule cadence is intentionally date-based, not time-of-day based:
   - `daily`
@@ -47,7 +49,7 @@ Both slices are intentionally conservative. They extend the current local-first 
 
 ## Portability Boundaries
 
-- The rule definitions remain local-only by design.
+- Rule definitions remain project-scoped and portable; app settings and active timer state remain local-only.
 - Generated recurring tasks are portable because they are ordinary task records with ordinary `change_log` history.
 - Budget categories, donor allocations, and budget expense entries are portable and merge-aware because they are sync-participating tables, and expense deletion tombstones remain part of the exported bundle history.
 

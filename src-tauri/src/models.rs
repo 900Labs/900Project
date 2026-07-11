@@ -394,6 +394,32 @@ pub struct RecurringTaskRuleCreateRequest {
     pub due_date_offset_days: Option<i64>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RecurringTaskRuleRecord {
+    pub id: String,
+    pub project_id: String,
+    pub title: String,
+    pub description: Option<String>,
+    pub status: String,
+    pub priority: String,
+    pub assignee_id: Option<String>,
+    pub estimated_minutes: Option<i64>,
+    pub frequency: String,
+    pub interval_count: i64,
+    pub next_run_date: String,
+    pub last_run_date: Option<String>,
+    pub start_date_offset_days: i64,
+    pub due_date_offset_days: Option<i64>,
+    pub active: bool,
+    pub device_id: String,
+    pub version: i64,
+    pub deleted_at: Option<i64>,
+    pub created_by: Option<String>,
+    pub updated_by: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct TeamMemberSummary {
     pub id: String,
@@ -576,6 +602,7 @@ pub struct AvailableUpdateSummary {
 pub struct AppLockConfigureRequest {
     pub enabled: bool,
     pub pin_hash: Option<String>,
+    pub current_pin_hash: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -1116,6 +1143,8 @@ pub struct ProjectBundlePayload {
     pub project: ProjectRecord,
     pub team_members: Vec<TeamMemberRecord>,
     pub tasks: Vec<TaskRecord>,
+    #[serde(default)]
+    pub recurring_task_rules: Vec<RecurringTaskRuleRecord>,
     #[serde(default)]
     pub project_work_calendars: Vec<ProjectWorkCalendarRecord>,
     #[serde(default)]

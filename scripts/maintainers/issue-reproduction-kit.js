@@ -1,12 +1,18 @@
 #!/usr/bin/env node
 
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { readOption } from "../release/cli-options.js";
+import {
+  assertNoSymlinkComponents,
+  buildAtomicPublicSafeArtifact,
+  copySafeFile,
+  readSafeJson,
+  sha256File
+} from "../public-safe-artifacts.js";
 
 export const ISSUE_KIT_FORMAT_VERSION = 1;
 export const ISSUE_KIT_FILE_NAME = "issue-reproduction-kit.json";
@@ -22,16 +28,6 @@ export const DEFAULT_EVIDENCE_CATEGORIES = Object.freeze([
   "transfer-fixtures",
   "compatibility"
 ]);
-const MANAGED_OUTPUT_RELATIVE_PATHS = Object.freeze([
-  ISSUE_KIT_FILE_NAME,
-  ISSUE_SUMMARY_FILE_NAME,
-  path.join("evidence", "support-bundle"),
-  path.join("evidence", "release-publish"),
-  path.join("evidence", "artifacts", "transfer-fixtures"),
-  path.join("evidence", "artifacts", "performance-gates"),
-  path.join("evidence", "artifacts", "compatibility-matrix")
-]);
-
 export const PUBLIC_SAFE_REPO_EVIDENCE = Object.freeze([
   {
     id: "release_evidence_ledger",
@@ -77,6 +73,19 @@ function isRecord(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
+function ensureAllowedKeys(record, allowedKeys, label) {
+  const unexpected = Object.keys(record).filter((key) => !allowedKeys.includes(key));
+  ensure(unexpected.length === 0, `${label} contains unexpected keys: ${unexpected.join(", ")}`);
+}
+
+function ensureNullableString(value, label) {
+  ensure(value === null || typeof value === "string", `${label} must be a string or null`);
+}
+
+function ensureNonnegativeInteger(value, label) {
+  ensure(Number.isInteger(value) && value >= 0, `${label} must be a nonnegative integer`);
+}
+
 function toPortablePath(value) {
   return value.split(path.sep).join("/");
 }
@@ -94,23 +103,15 @@ function resolvePathFrom(baseDir, targetPath) {
 }
 
 function readJson(filePath) {
-  return JSON.parse(fs.readFileSync(filePath, "utf8"));
-}
-
-function sha256File(filePath) {
-  return crypto.createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
+  return readSafeJson(filePath);
 }
 
 function copyFileToOutput({ sourcePath, outputDir, outputRelativePath }) {
-  const absoluteOutputPath = path.join(outputDir, outputRelativePath);
-  fs.mkdirSync(path.dirname(absoluteOutputPath), { recursive: true });
-  fs.copyFileSync(sourcePath, absoluteOutputPath);
-
-  const stats = fs.statSync(absoluteOutputPath);
+  const copied = copySafeFile(sourcePath, outputDir, outputRelativePath);
   return {
     output_relative_path: toPortablePath(outputRelativePath),
-    size_bytes: stats.size,
-    sha256: sha256File(absoluteOutputPath)
+    size_bytes: copied.sizeBytes,
+    sha256: copied.sha256
   };
 }
 
@@ -264,21 +265,151 @@ function validateSupportBundleContract(supportBundle) {
     supportBundle.redactions.every((entry) => typeof entry === "string"),
     "Support bundle redactions must be strings."
   );
+  ensureAllowedKeys(
+    supportBundle,
+    ["format_version", "app", "workspace", "settings", "repo_evidence", "diagnostics", "redactions"],
+    "Support bundle"
+  );
+  ensureAllowedKeys(supportBundle.app, ["version", "platform", "arch", "updater"], "Support bundle app");
+  ensureAllowedKeys(
+    supportBundle.app.updater,
+    ["enabled", "current_version", "platform", "disabled_reason"],
+    "Support bundle updater"
+  );
+  ensure(typeof supportBundle.app.version === "string", "Support bundle app version must be a string");
+  ensure(typeof supportBundle.app.platform === "string", "Support bundle app platform must be a string");
+  ensure(typeof supportBundle.app.arch === "string", "Support bundle app arch must be a string");
+  ensure(typeof supportBundle.app.updater.enabled === "boolean", "Support bundle updater enabled must be a boolean");
+  ensureNullableString(supportBundle.app.updater.current_version, "Support bundle updater current_version");
+  ensureNullableString(supportBundle.app.updater.platform, "Support bundle updater platform");
+  ensureNullableString(supportBundle.app.updater.disabled_reason, "Support bundle updater disabled_reason");
+  ensureAllowedKeys(
+    supportBundle.workspace,
+    [
+      "encrypted",
+      "lock_enabled",
+      "lock_session_locked",
+      "total_projects",
+      "active_projects",
+      "total_tasks",
+      "overdue_tasks"
+    ],
+    "Support bundle workspace"
+  );
+  for (const key of ["encrypted", "lock_enabled", "lock_session_locked"]) {
+    ensure(typeof supportBundle.workspace[key] === "boolean", `Support bundle workspace ${key} must be a boolean`);
+  }
+  for (const key of ["total_projects", "active_projects", "total_tasks", "overdue_tasks"]) {
+    ensureNonnegativeInteger(supportBundle.workspace[key], `Support bundle workspace ${key}`);
+  }
+  ensureAllowedKeys(
+    supportBundle.settings,
+    ["total_settings", "included_settings", "redacted_keys"],
+    "Support bundle settings"
+  );
+  ensureNonnegativeInteger(supportBundle.settings.total_settings, "Support bundle settings total_settings");
+  for (const entry of supportBundle.settings.included_settings) {
+    ensureAllowedKeys(entry, ["key", "value"], "Support bundle included setting");
+    ensure(entry.key === "locale", `Support bundle included setting is not public-safe: ${entry.key}`);
+    ensure(typeof entry.value === "string", "Support bundle included setting value must be a string");
+  }
+  ensureAllowedKeys(
+    supportBundle.repo_evidence,
+    ["release_evidence_ledger", "transfer_fixture_catalog", "performance_report"],
+    "Support bundle repo evidence"
+  );
+  for (const [key, pointer] of Object.entries(supportBundle.repo_evidence)) {
+    ensure(isRecord(pointer), `Support bundle repo evidence ${key} must be an object`);
+    ensureAllowedKeys(
+      pointer,
+      ["available", "workspace_relative_path", "size_bytes", "sha256", "facts"],
+      `Support bundle repo evidence ${key}`
+    );
+    ensure(typeof pointer.available === "boolean", `Support bundle repo evidence ${key} available must be a boolean`);
+    ensure(typeof pointer.workspace_relative_path === "string", `Support bundle repo evidence ${key} path must be a string`);
+    ensure(pointer.size_bytes === null || (Number.isInteger(pointer.size_bytes) && pointer.size_bytes >= 0), `Support bundle repo evidence ${key} size must be null or nonnegative integer`);
+    ensure(pointer.sha256 === null || typeof pointer.sha256 === "string", `Support bundle repo evidence ${key} sha256 must be a string or null`);
+    ensure(Array.isArray(pointer.facts), `Support bundle repo evidence ${key} facts must be an array`);
+    for (const fact of pointer.facts) {
+      ensure(isRecord(fact), `Support bundle repo evidence ${key} fact must be an object`);
+      ensureAllowedKeys(fact, ["key", "value"], `Support bundle repo evidence ${key} fact`);
+      ensure(typeof fact.key === "string" && typeof fact.value === "string", `Support bundle repo evidence ${key} fact fields must be strings`);
+    }
+  }
+  for (const diagnostic of supportBundle.diagnostics) {
+    ensureAllowedKeys(
+      diagnostic,
+      ["source", "level", "code", "message"],
+      "Support bundle diagnostic"
+    );
+    for (const key of ["source", "level", "code", "message"]) {
+      ensure(typeof diagnostic[key] === "string", `Support bundle diagnostic ${key} must be a string`);
+    }
+  }
 }
 
-function resetManagedOutputPaths(outputDir) {
-  for (const relativePath of MANAGED_OUTPUT_RELATIVE_PATHS) {
-    fs.rmSync(path.join(outputDir, relativePath), {
-      force: true,
-      recursive: true
-    });
-  }
+function normalizedSupportBundlePayload(supportBundle) {
+  return {
+    format_version: 1,
+    app: {
+      version: supportBundle.app.version ?? null,
+      platform: supportBundle.app.platform ?? null,
+      arch: supportBundle.app.arch ?? null,
+      updater: {
+        enabled: supportBundle.app.updater.enabled ?? null,
+        current_version: supportBundle.app.updater.current_version ?? null,
+        platform: supportBundle.app.updater.platform ?? null,
+        disabled_reason: supportBundle.app.updater.disabled_reason ?? null
+      }
+    },
+    workspace: {
+      encrypted: supportBundle.workspace.encrypted ?? null,
+      lock_enabled: supportBundle.workspace.lock_enabled ?? null,
+      lock_session_locked: supportBundle.workspace.lock_session_locked ?? null,
+      total_projects: supportBundle.workspace.total_projects ?? null,
+      active_projects: supportBundle.workspace.active_projects ?? null,
+      total_tasks: supportBundle.workspace.total_tasks ?? null,
+      overdue_tasks: supportBundle.workspace.overdue_tasks ?? null
+    },
+    settings: {
+      total_settings: supportBundle.settings.total_settings ?? null,
+      included_settings: supportBundle.settings.included_settings.map((entry) => ({
+        key: entry.key,
+        value: entry.value
+      })),
+      redacted_keys: [...supportBundle.settings.redacted_keys]
+    },
+    repo_evidence: Object.fromEntries(
+      PUBLIC_SAFE_REPO_EVIDENCE.filter((descriptor) => descriptor.supportBundleKey)
+        .filter((descriptor) => isRecord(supportBundle.repo_evidence[descriptor.supportBundleKey]))
+        .map((descriptor) => {
+          const pointer = supportBundle.repo_evidence[descriptor.supportBundleKey];
+          return [
+            descriptor.supportBundleKey,
+            {
+              available: typeof pointer.available === "boolean" ? pointer.available : null,
+              workspace_relative_path:
+                typeof pointer.workspace_relative_path === "string"
+                  ? pointer.workspace_relative_path
+                  : null,
+              size_bytes: Number.isInteger(pointer.size_bytes) ? pointer.size_bytes : null,
+              sha256: typeof pointer.sha256 === "string" ? pointer.sha256 : null,
+              facts: normalizeFacts(pointer)
+            }
+          ];
+        })
+    ),
+    diagnostics: normalizeDiagnostics(supportBundle),
+    redactions: [...supportBundle.redactions]
+  };
 }
 
 function normalizeSupportBundleSummary(supportBundle, supportBundleCopy) {
   return {
     format_version: supportBundle?.format_version ?? null,
     copied_output_relative_path: supportBundleCopy.output_relative_path,
+    copied_size_bytes: supportBundleCopy.size_bytes,
+    copied_sha256: supportBundleCopy.sha256,
     file_name: path.basename(supportBundleCopy.output_relative_path),
     app: {
       version: supportBundle?.app?.version ?? null,
@@ -616,19 +747,13 @@ ${redactionLines}
 `;
 }
 
-export function buildIssueReproductionKit({
-  repoRoot = process.cwd(),
-  supportBundlePath,
-  outputDir,
+function buildIssueReproductionKitInDirectory({
+  repoRoot,
+  absoluteSupportBundlePath,
+  absoluteOutputDir,
   includeCategories = DEFAULT_EVIDENCE_CATEGORIES
 }) {
-  ensure(supportBundlePath, "--support-bundle is required");
-  ensure(outputDir, "--output-dir is required");
-
   const requestedEvidenceCategories = normalizeEvidenceCategories(includeCategories);
-  const absoluteSupportBundlePath = resolvePathFrom(repoRoot, supportBundlePath);
-  const absoluteOutputDir = resolvePathFrom(repoRoot, outputDir);
-
   ensure(
     fs.existsSync(absoluteSupportBundlePath),
     `Support bundle not found: ${path.basename(absoluteSupportBundlePath)}`
@@ -636,15 +761,24 @@ export function buildIssueReproductionKit({
 
   const supportBundle = readJson(absoluteSupportBundlePath);
   validateSupportBundleContract(supportBundle);
-
-  fs.mkdirSync(absoluteOutputDir, { recursive: true });
-  resetManagedOutputPaths(absoluteOutputDir);
-
-  const supportBundleCopy = copyFileToOutput({
-    sourcePath: absoluteSupportBundlePath,
-    outputDir: absoluteOutputDir,
-    outputRelativePath: path.join("evidence", "support-bundle", SUPPORT_BUNDLE_COPY_NAME)
-  });
+  const publicSupportBundle = normalizedSupportBundlePayload(supportBundle);
+  const supportBundleOutputRelativePath = path.join(
+    "evidence",
+    "support-bundle",
+    SUPPORT_BUNDLE_COPY_NAME
+  );
+  const supportBundleOutputPath = path.join(absoluteOutputDir, supportBundleOutputRelativePath);
+  fs.mkdirSync(path.dirname(supportBundleOutputPath), { recursive: true });
+  fs.writeFileSync(
+    supportBundleOutputPath,
+    `${JSON.stringify(publicSupportBundle, null, 2)}\n`,
+    { flag: "wx" }
+  );
+  const supportBundleCopy = {
+    output_relative_path: toPortablePath(supportBundleOutputRelativePath),
+    size_bytes: fs.lstatSync(supportBundleOutputPath).size,
+    sha256: sha256File(supportBundleOutputPath)
+  };
 
   const normalizedSupportBundle = normalizeSupportBundleSummary(
     supportBundle,
@@ -684,12 +818,34 @@ export function buildIssueReproductionKit({
   };
 
   const issueSummary = buildIssueSummaryMarkdown({ kit });
-
+  const issueSummaryPath = path.join(absoluteOutputDir, ISSUE_SUMMARY_FILE_NAME);
+  fs.writeFileSync(issueSummaryPath, issueSummary, { flag: "wx" });
+  kit.managed_inventory = [
+    {
+      output_relative_path: ISSUE_SUMMARY_FILE_NAME,
+      size_bytes: fs.lstatSync(issueSummaryPath).size,
+      sha256: sha256File(issueSummaryPath)
+    },
+    {
+      output_relative_path: normalizedSupportBundle.copied_output_relative_path,
+      size_bytes: normalizedSupportBundle.copied_size_bytes,
+      sha256: normalizedSupportBundle.copied_sha256
+    },
+    ...repoEvidence
+      .filter((record) => record.status === "copied")
+      .map((record) => ({
+        output_relative_path: record.copied_output_relative_path,
+        size_bytes: record.copied_size_bytes,
+        sha256: record.copied_sha256
+      }))
+  ].sort((left, right) =>
+    left.output_relative_path.localeCompare(right.output_relative_path)
+  );
   fs.writeFileSync(
     path.join(absoluteOutputDir, ISSUE_KIT_FILE_NAME),
-    `${JSON.stringify(kit, null, 2)}\n`
+    `${JSON.stringify(kit, null, 2)}\n`,
+    { flag: "wx" }
   );
-  fs.writeFileSync(path.join(absoluteOutputDir, ISSUE_SUMMARY_FILE_NAME), issueSummary);
 
   const copiedRepoEvidence = repoEvidence.filter((record) => record.status === "copied");
   const missingRepoEvidence = repoEvidence.filter((record) => record.status === "missing");
@@ -730,6 +886,41 @@ export function buildIssueReproductionKit({
       notes: record.notes
     }))
   };
+}
+
+export function buildIssueReproductionKit({
+  repoRoot = process.cwd(),
+  supportBundlePath,
+  outputDir,
+  includeCategories = DEFAULT_EVIDENCE_CATEGORIES
+}) {
+  ensure(supportBundlePath, "--support-bundle is required");
+  ensure(outputDir, "--output-dir is required");
+  const absoluteSupportBundlePath = resolvePathFrom(repoRoot, supportBundlePath);
+  const absoluteOutputDir = resolvePathFrom(repoRoot, outputDir);
+  ensure(
+    fs.existsSync(absoluteSupportBundlePath),
+    `Support bundle not found: ${path.basename(absoluteSupportBundlePath)}`
+  );
+  const inputPaths = [
+    absoluteSupportBundlePath,
+    ...PUBLIC_SAFE_REPO_EVIDENCE.map((descriptor) => {
+      const candidate = path.join(repoRoot, descriptor.workspaceRelativePath);
+      assertNoSymlinkComponents(candidate, { allowMissing: true });
+      return candidate;
+    }).filter((candidate) => fs.existsSync(candidate))
+  ];
+  return buildAtomicPublicSafeArtifact({
+    outputPath: absoluteOutputDir,
+    inputPaths,
+    build: (temporaryOutputDir) =>
+      buildIssueReproductionKitInDirectory({
+        repoRoot,
+        absoluteSupportBundlePath,
+        absoluteOutputDir: temporaryOutputDir,
+        includeCategories
+      })
+  }).result;
 }
 
 export function runIssueReproductionKitCommand({

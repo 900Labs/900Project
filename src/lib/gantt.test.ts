@@ -282,6 +282,235 @@ describe("buildGanttModel", () => {
     });
   });
 
+  it.each([
+    ["finish_to_start", 0, "2026-03-01", "2026-03-02", "2026-03-03", "2026-03-03"],
+    ["start_to_start", 0, "2026-03-01", "2026-03-02", "2026-03-01", "2026-03-03"],
+    ["finish_to_finish", 1440, "2026-03-01", "2026-03-02", "2026-03-03", "2026-03-03"],
+    ["start_to_finish", 4320, "2026-03-01", "2026-03-02", "2026-03-03", "2026-03-03"]
+  ] as const)(
+    "scores %s constraints when selecting the controlling path",
+    (dependencyType, lagMinutes, predecessorStart, predecessorEnd, successorStart, successorEnd) => {
+      const model = buildGanttModel(
+        [
+          makeTask({
+            id: "predecessor",
+            title: "Predecessor",
+            status: "todo",
+            start_date: predecessorStart,
+            due_date: predecessorEnd
+          }),
+          makeTask({
+            id: "successor",
+            title: "Successor",
+            status: "todo",
+            start_date: successorStart,
+            due_date: successorEnd
+          })
+        ],
+        [],
+        [
+          makeDependency({
+            id: "controlling",
+            predecessor_id: "predecessor",
+            successor_id: "successor",
+            dependency_type: dependencyType,
+            lag_minutes: lagMinutes
+          })
+        ],
+        filters,
+        "day"
+      );
+
+      expect(model.dependencies.find((edge) => edge.id === "controlling")?.isCritical).toBe(true);
+    }
+  );
+
+  it("uses signed lead time instead of clamping negative lag", () => {
+    const tasks = [
+      makeTask({ id: "long", title: "Long", status: "todo", start_date: "2026-03-01", due_date: "2026-03-05" }),
+      makeTask({ id: "short", title: "Short", status: "todo", start_date: "2026-03-01", due_date: "2026-03-02" }),
+      makeTask({ id: "join", title: "Join", status: "todo", start_date: "2026-03-06", due_date: "2026-03-06" }),
+      makeTask({ id: "finish", title: "Finish", status: "todo", start_date: "2026-03-07", due_date: "2026-03-11" })
+    ];
+    const model = buildGanttModel(
+      tasks,
+      [],
+      [
+        makeDependency({ id: "lead", predecessor_id: "long", successor_id: "join", lag_minutes: -5760 }),
+        makeDependency({ id: "control", predecessor_id: "short", successor_id: "join" }),
+        makeDependency({ id: "finish-edge", predecessor_id: "join", successor_id: "finish" })
+      ],
+      filters,
+      "day"
+    );
+
+    expect(model.dependencies.find((edge) => edge.id === "lead")?.isCritical).toBe(false);
+    expect(model.dependencies.find((edge) => edge.id === "control")?.isCritical).toBe(true);
+    expect(model.dependencies.find((edge) => edge.id === "finish-edge")?.isCritical).toBe(true);
+  });
+
+  it("marks only controlling edges between critical tasks", () => {
+    const tasks = [
+      makeTask({ id: "a", title: "A", status: "todo", start_date: "2026-03-01", due_date: "2026-03-01" }),
+      makeTask({ id: "b", title: "B", status: "todo", start_date: "2026-03-02", due_date: "2026-03-02" }),
+      makeTask({ id: "c", title: "C", status: "todo", start_date: "2026-03-03", due_date: "2026-03-03" })
+    ];
+    const model = buildGanttModel(
+      tasks,
+      [],
+      [
+        makeDependency({ id: "a-b", predecessor_id: "a", successor_id: "b" }),
+        makeDependency({ id: "b-c", predecessor_id: "b", successor_id: "c" }),
+        makeDependency({ id: "shortcut", predecessor_id: "a", successor_id: "c" })
+      ],
+      filters,
+      "day"
+    );
+
+    expect(model.rows.every((row) => row.isCritical)).toBe(true);
+    expect(model.dependencies.find((edge) => edge.id === "a-b")?.isCritical).toBe(true);
+    expect(model.dependencies.find((edge) => edge.id === "b-c")?.isCritical).toBe(true);
+    expect(model.dependencies.find((edge) => edge.id === "shortcut")?.isCritical).toBe(false);
+  });
+
+  it("keeps every exactly tied controlling dependency critical", () => {
+    const tasks = [
+      makeTask({ id: "left", title: "Left", status: "todo", start_date: "2026-03-01", due_date: "2026-03-02" }),
+      makeTask({ id: "right", title: "Right", status: "todo", start_date: "2026-03-01", due_date: "2026-03-02" }),
+      makeTask({ id: "join", title: "Join", status: "todo", start_date: "2026-03-03", due_date: "2026-03-03" })
+    ];
+    const model = buildGanttModel(
+      tasks,
+      [],
+      [
+        makeDependency({ id: "left-join", predecessor_id: "left", successor_id: "join" }),
+        makeDependency({ id: "right-join", predecessor_id: "right", successor_id: "join" })
+      ],
+      filters,
+      "day"
+    );
+
+    expect(model.dependencies.every((edge) => edge.isCritical)).toBe(true);
+    expect(model.rows.every((row) => row.isCritical)).toBe(true);
+  });
+
+  it.each([
+    ["start_to_start", "2026-03-02", "2026-03-04"],
+    ["finish_to_finish", "2026-03-04", "2026-03-03"],
+    ["start_to_finish", "2026-03-02", "2026-03-02"]
+  ] as const)(
+    "lets a competing FS path outrank a %s constraint using relation-specific math",
+    (dependencyType, competitorEnd, successorEnd) => {
+      const model = buildGanttModel(
+        [
+          makeTask({
+            id: "relation-predecessor",
+            title: "Relation predecessor",
+            status: "todo",
+            start_date: "2026-03-01",
+            due_date: "2026-03-05"
+          }),
+          makeTask({
+            id: "fs-predecessor",
+            title: "FS predecessor",
+            status: "todo",
+            start_date: "2026-03-01",
+            due_date: competitorEnd
+          }),
+          makeTask({
+            id: "join",
+            title: "Join",
+            status: "todo",
+            start_date: "2026-03-01",
+            due_date: successorEnd
+          }),
+          makeTask({
+            id: "downstream",
+            title: "Downstream",
+            status: "todo",
+            start_date: "2026-03-07",
+            due_date: "2026-03-11"
+          })
+        ],
+        [],
+        [
+          makeDependency({
+            id: "relation-edge",
+            predecessor_id: "relation-predecessor",
+            successor_id: "join",
+            dependency_type: dependencyType
+          }),
+          makeDependency({
+            id: "fs-edge",
+            predecessor_id: "fs-predecessor",
+            successor_id: "join"
+          }),
+          makeDependency({
+            id: "downstream-edge",
+            predecessor_id: "join",
+            successor_id: "downstream"
+          })
+        ],
+        filters,
+        "day"
+      );
+
+      expect(model.dependencies.find((edge) => edge.id === "relation-edge")?.isCritical).toBe(false);
+      expect(model.dependencies.find((edge) => edge.id === "fs-edge")?.isCritical).toBe(true);
+      expect(model.dependencies.find((edge) => edge.id === "downstream-edge")?.isCritical).toBe(true);
+    }
+  );
+
+  it("suppresses critical highlighting for dependency cycles", () => {
+    const tasks = [
+      makeTask({ id: "a", title: "A", status: "todo", start_date: "2026-03-01", due_date: "2026-03-01" }),
+      makeTask({ id: "b", title: "B", status: "todo", start_date: "2026-03-02", due_date: "2026-03-02" })
+    ];
+    const model = buildGanttModel(
+      tasks,
+      [],
+      [
+        makeDependency({ id: "a-b", predecessor_id: "a", successor_id: "b" }),
+        makeDependency({ id: "b-a", predecessor_id: "b", successor_id: "a" })
+      ],
+      filters,
+      "day"
+    );
+
+    expect(model.rows.every((row) => !row.isCritical)).toBe(true);
+    expect(model.dependencies.every((edge) => !edge.isCritical)).toBe(true);
+  });
+
+  it("excludes unscheduled dependency endpoints from critical-path scoring", () => {
+    const model = buildGanttModel(
+      [
+        makeTask({
+          id: "scheduled",
+          title: "Scheduled",
+          status: "todo",
+          start_date: "2026-03-01",
+          due_date: "2026-03-02"
+        }),
+        makeTask({ id: "unscheduled", title: "Unscheduled", status: "todo" })
+      ],
+      [],
+      [
+        makeDependency({
+          id: "hidden-edge",
+          predecessor_id: "scheduled",
+          successor_id: "unscheduled"
+        })
+      ],
+      filters,
+      "day"
+    );
+
+    expect(model.unscheduledCount).toBe(1);
+    expect(model.rows).toHaveLength(1);
+    expect(model.rows[0].isCritical).toBe(true);
+    expect(model.dependencies).toHaveLength(0);
+  });
+
   it("adjusts task dates for move and resize interactions", () => {
     const task = makeTask({
       id: "task-1",

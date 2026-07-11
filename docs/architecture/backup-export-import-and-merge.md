@@ -42,19 +42,31 @@ This is the first concrete step from "sync-ready" architecture toward real multi
   - budget allocations
   - budget expense entries
   - task dependencies
+  - project work calendars and capacity profiles
   - milestones
   - labels
   - task labels
   - referenced team members
+  - recurring task rules
   - time entries
   - attachments
   - relevant `change_log`
 - Local-only records are excluded:
   - `project_templates`
-  - `recurring_task_rules`
   - `app_settings`
   - `timer_state`
-- Generated recurring tasks are still exported because they are ordinary `tasks` rows with recurrence provenance columns. The rule definitions themselves remain local-only.
+- Generated recurring tasks and their rule definitions are portable in schema 6. Existing generated tasks retain recurrence provenance, and future materialization continues after transfer.
+
+## Bundle Resource Limits
+
+- physical ZIP size: 528 MiB
+- central directory: 8 MiB
+- `manifest.json`: 1 MiB
+- manifest entries: 4,096
+- expanded bytes per entry: 64 MiB
+- cumulative expanded bytes: 512 MiB
+
+The archive entry set must exactly match the manifest. Only `payload.json` and canonical `attachments/<lowercase-sha256>` paths are accepted; duplicates, traversal, undeclared files, size drift, and checksum drift fail before merge writes.
 
 ## Merge Model
 
@@ -72,14 +84,14 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 
 ## Import Semantics
 
-- Manifest and checksum validation happen before import writes.
+- Manifest, checksum, semantic, history, domain, and target-collision validation happen before import writes and inside the merge transaction where target ownership can change concurrently.
 - Manifest validation includes the bundle format version and schema version. Newer schema bundles are rejected instead of being partially interpreted by an older app build.
 - Imported budget expense entries are normalized and validated before write using the same rules as local expense creation, so malformed dates, negative amounts, or cross-project category references are rejected at import time.
 - Portable budget expense history includes deleted tombstones as well as live rows, so deleting an expense on one workspace remains replayable on another workspace that already imported the earlier live record.
 - If any conflicts are detected, the current import returns a conflict report and does not commit partial writes.
 - If no conflicts are detected, import upserts the bundle records and inserts any missing `change_log` entries.
 - Before commit, import validates that the resulting task parent graph is acyclic and that the resulting task dependency graph is a project-local DAG.
-- When live attachments are present, import also restores their deduplicated content-addressed blobs into the local workspace attachment store after validation and before committing the transaction.
+- When live attachments are present, import stages their deduplicated content-addressed blobs and coordinates publication/rollback with the database commit.
 - This gives Sprint 6 a safe transfer path and a reviewable merge report without pretending manual resolution is finished.
 
 ## Command Surface Added In Sprint 6
@@ -204,8 +216,8 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 
 - The repo now treats workspace and bundle compatibility as an explicit maintainer contract instead of an implied side effect of migrations and import code.
 - A repo-owned compatibility matrix command generates ignored artifacts under `artifacts/compatibility-matrix/` and writes one `report.json` covering:
-  - supported workspace schema upgrades from `PRAGMA user_version` 1, 2, and 3 into the current schema
-  - supported `.900proj` imports for manifest `format_version` 1 and bundle `schema_version` 1, 2, and 3
+  - supported workspace schema upgrades from every maintained `PRAGMA user_version` 1 through current schema 6
+  - supported `.900proj` imports for manifest `format_version` 1 and bundle `schema_version` 1 through 6
   - one explicit expected-failure case for schema-1 placeholder `recurring_task_rules` rows
 - The supported contract is forward-load only:
   - current builds may open older supported workspaces and import older supported bundles

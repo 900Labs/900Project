@@ -8,6 +8,10 @@ import { pathToFileURL } from "node:url";
 
 import { readBooleanOption, readOption } from "./cli-options.js";
 import { verifyReleaseBoundaryRegressions } from "./release-boundary-regressions.js";
+import {
+  collectWorkflowDispatchInputNames,
+  collectWorkflowNodeScripts
+} from "./workflow-yaml.js";
 
 export const DEFAULT_RELEASE_TAG = "v0.1.0";
 export const REQUIRED_PUBLIC_METADATA_FILES = Object.freeze([
@@ -43,56 +47,7 @@ function stripTagPrefix(releaseTag) {
 }
 
 export function collectWorkflowDispatchInputs(workflowText) {
-  const inputs = [];
-  const lines = workflowText.split(/\r?\n/);
-  let inWorkflowDispatch = false;
-  let workflowDispatchIndent = -1;
-  let inInputs = false;
-  let inputsIndent = -1;
-
-  for (const line of lines) {
-    const indent = line.match(/^ */)?.[0].length ?? 0;
-    const trimmed = line.trim();
-
-    if (!trimmed || trimmed.startsWith("#")) {
-      continue;
-    }
-
-    if (inInputs && indent <= inputsIndent) {
-      inInputs = false;
-    }
-
-    if (inWorkflowDispatch && indent <= workflowDispatchIndent) {
-      inWorkflowDispatch = false;
-      inInputs = false;
-    }
-
-    if (/^workflow_dispatch:\s*$/.test(trimmed)) {
-      inWorkflowDispatch = true;
-      workflowDispatchIndent = indent;
-      inInputs = false;
-      continue;
-    }
-
-    if (!inWorkflowDispatch) {
-      continue;
-    }
-
-    if (/^inputs:\s*$/.test(trimmed)) {
-      inInputs = true;
-      inputsIndent = indent;
-      continue;
-    }
-
-    if (inInputs && indent === inputsIndent + 2) {
-      const inputMatch = /^([A-Za-z0-9_-]+):\s*(?:#.*)?$/.exec(trimmed);
-      if (inputMatch) {
-        inputs.push(inputMatch[1]);
-      }
-    }
-  }
-
-  return inputs;
+  return collectWorkflowDispatchInputNames(workflowText);
 }
 
 function parseCargoPackageVersion(cargoManifestText) {
@@ -191,11 +146,23 @@ export function verifyPublicMetadataFiles({ repoRoot = process.cwd() } = {}) {
 export function verifyReleaseWorkflow({ repoRoot = process.cwd() } = {}) {
   const workflowPath = ".github/workflows/release.yml";
   const workflowText = readText(path.join(repoRoot, workflowPath));
-  const workflowDispatchInputs = collectWorkflowDispatchInputs(workflowText);
+  let workflowDispatchInputs;
+  let workflowScripts;
+  try {
+    workflowDispatchInputs = collectWorkflowDispatchInputs(workflowText);
+    workflowScripts = collectWorkflowNodeScripts(workflowText).map(
+      (reference) => reference.scriptPath
+    );
+  } catch (error) {
+    return failedCheck("release-workflow", "Release workflow YAML could not be parsed", {
+      workflowPath,
+      reason: error instanceof Error ? error.message : String(error)
+    });
+  }
   const missingInputs = REQUIRED_RELEASE_WORKFLOW_INPUTS.filter(
     (input) => !workflowDispatchInputs.includes(input)
   );
-  const hasPublishScript = workflowText.includes(REQUIRED_RELEASE_WORKFLOW_SCRIPT);
+  const hasPublishScript = workflowScripts.includes(REQUIRED_RELEASE_WORKFLOW_SCRIPT);
 
   if (missingInputs.length > 0 || !hasPublishScript) {
     return failedCheck("release-workflow", "Release workflow is missing required RC inputs or publish script", {
@@ -204,6 +171,7 @@ export function verifyReleaseWorkflow({ repoRoot = process.cwd() } = {}) {
       workflowDispatchInputs,
       missingInputs,
       requiredScript: REQUIRED_RELEASE_WORKFLOW_SCRIPT,
+      workflowScripts,
       hasRequiredScript: hasPublishScript
     });
   }
@@ -212,7 +180,8 @@ export function verifyReleaseWorkflow({ repoRoot = process.cwd() } = {}) {
     workflowPath,
     requiredInputs: [...REQUIRED_RELEASE_WORKFLOW_INPUTS],
     workflowDispatchInputs,
-    requiredScript: REQUIRED_RELEASE_WORKFLOW_SCRIPT
+    requiredScript: REQUIRED_RELEASE_WORKFLOW_SCRIPT,
+    workflowScripts
   });
 }
 

@@ -1,12 +1,21 @@
 #!/usr/bin/env node
 
 import { execFileSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { listFilesRecursive } from "./release-artifacts.js";
+import {
+  assertNoSymlinkComponents,
+  listFilesRecursive,
+  loadReleaseManifests,
+  sha256File,
+  validateDistinctReleaseRoots,
+  validateStagedFileName,
+  replaceDirectoryAtomically
+} from "./release-artifacts.js";
 import { buildStaticUpdaterManifest } from "./build-static-updater-json.js";
 import { readBooleanOption, readOption } from "./cli-options.js";
 import { collectPublishAssets } from "./collect-publish-assets.js";
@@ -25,6 +34,7 @@ function requireExistingDirectory(directoryPath) {
   if (!fs.statSync(directoryPath).isDirectory()) {
     throw new Error(`Asset directory is not a directory: ${directoryPath}`);
   }
+  assertNoSymlinkComponents(directoryPath);
 }
 
 export function prepareReleasePublishDirectory({
@@ -45,58 +55,91 @@ export function prepareReleasePublishDirectory({
   if (!assetDirectory) {
     throw new Error("ASSET_DIRECTORY is required");
   }
-
+  const roots = validateDistinctReleaseRoots(downloadsRoot, assetDirectory);
   if (skipCollect) {
-    requireExistingDirectory(assetDirectory);
-  } else {
-    collectPublishAssets({
-      downloadsRoot,
-      outputDirectory: assetDirectory,
-      releaseTag,
-      generatedAt
-    });
+    requireExistingDirectory(roots.output);
   }
+  fs.mkdirSync(path.dirname(roots.output), { recursive: true });
+  const temporaryDirectory = path.join(
+    path.dirname(roots.output),
+    `.${path.basename(roots.output)}.prepare-${crypto.randomUUID()}`
+  );
+  fs.mkdirSync(temporaryDirectory, { recursive: false });
 
-  if (signUpdater && !skipUpdaterManifest) {
-    buildStaticUpdaterManifest({
-      downloadsRoot,
-      outputPath: path.join(assetDirectory, "latest.json"),
+  try {
+    if (skipCollect) {
+      for (const sourcePath of listFilesRecursive(roots.output)) {
+        const relativePath = path.relative(roots.output, sourcePath);
+        const targetPath = path.join(temporaryDirectory, relativePath);
+        fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+        fs.copyFileSync(sourcePath, targetPath, fs.constants.COPYFILE_EXCL);
+      }
+    } else {
+      collectPublishAssets({
+        downloadsRoot: roots.source,
+        outputDirectory: temporaryDirectory,
+        releaseTag,
+        generatedAt
+      });
+    }
+
+    if (signUpdater && !skipUpdaterManifest) {
+      buildStaticUpdaterManifest({
+        downloadsRoot: roots.source,
+        outputPath: path.join(temporaryDirectory, "latest.json"),
+        releaseTag,
+        repo,
+        notes,
+        assetDirectory: temporaryDirectory,
+        generatedAt
+      });
+    }
+
+    const verification = verifyPublishedRelease({
+      downloadsRoot: roots.source,
+      assetDirectory: temporaryDirectory,
       releaseTag,
       repo,
-      notes,
-      assetDirectory,
-      generatedAt
+      signUpdater,
+      notes
     });
+    writeReleaseEvidenceLedger({
+      downloadsRoot: roots.source,
+      assetDirectory: temporaryDirectory,
+      logicalAssetDirectory: roots.output,
+      releaseTag,
+      repo,
+      signUpdater,
+      notes,
+      generatedAt,
+      workflowRunUrl,
+      workflowRunId,
+      workflowName,
+      transferFixtureCatalogPath
+    });
+    validateReleaseUploadSet({
+      releaseTag,
+      assetDirectory: temporaryDirectory,
+      downloadsRoot: roots.source,
+      repo,
+      signUpdater,
+      notes
+    });
+    replaceDirectoryAtomically(temporaryDirectory, roots.output);
+
+    return {
+      ...verification,
+      assetDirectory: roots.output,
+      releaseTag,
+      releaseEvidenceLedgerPath: path.join(
+        roots.output,
+        "release-evidence-ledger.json"
+      )
+    };
+  } catch (error) {
+    fs.rmSync(temporaryDirectory, { recursive: true, force: true });
+    throw error;
   }
-
-  const verification = verifyPublishedRelease({
-    downloadsRoot,
-    assetDirectory,
-    releaseTag,
-    repo,
-    signUpdater,
-    notes
-  });
-  const evidenceLedger = writeReleaseEvidenceLedger({
-    downloadsRoot,
-    assetDirectory,
-    releaseTag,
-    repo,
-    signUpdater,
-    notes,
-    generatedAt,
-    workflowRunUrl,
-    workflowRunId,
-    workflowName,
-    transferFixtureCatalogPath
-  });
-
-  return {
-    ...verification,
-    assetDirectory,
-    releaseTag,
-    releaseEvidenceLedgerPath: evidenceLedger.outputPath
-  };
 }
 
 export function ensureDraftReleaseExists({
@@ -105,14 +148,28 @@ export function ensureDraftReleaseExists({
   cwd = process.cwd(),
   env = process.env
 }) {
+  let output;
   try {
-    execFile("gh", ["release", "view", releaseTag], {
+    output = execFile("gh", ["release", "view", releaseTag, "--json", "isDraft"], {
       cwd,
       env,
-      stdio: "ignore"
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"]
     });
-    return { created: false };
-  } catch {
+  } catch (error) {
+    const details = [error?.message, error?.stderr?.toString?.(), error?.stdout?.toString?.()]
+      .filter(Boolean)
+      .join("\n");
+    const fatalInspectionError =
+      /(auth|credential|permission|forbidden|rate.?limit|network|timed?\s*out|timeout|ECONN|ENOTFOUND|could not resolve|TLS|certificate)/i.test(
+        details
+      );
+    const releaseMissing =
+      /release not found|no release found/i.test(details) ||
+      /HTTP 404: Not Found.*\/releases\/tags\//i.test(details);
+    if (fatalInspectionError || !releaseMissing) {
+      throw new Error(`Unable to inspect draft release ${releaseTag}: ${details || "unknown gh error"}`);
+    }
     execFile(
       "gh",
       [
@@ -132,8 +189,92 @@ export function ensureDraftReleaseExists({
       }
     );
 
-    return { created: true };
+    return { created: true, isDraft: true };
   }
+
+  let release;
+  try {
+    release = JSON.parse(String(output || ""));
+  } catch (error) {
+    throw new Error(
+      `Unable to inspect draft release ${releaseTag}: malformed gh JSON: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+  if (release.isDraft !== true) {
+    throw new Error(`Release ${releaseTag} already exists and is not a draft`);
+  }
+  return { created: false, isDraft: true };
+}
+
+export function validateReleaseUploadSet({
+  releaseTag,
+  assetDirectory,
+  downloadsRoot,
+  repo,
+  signUpdater = false,
+  notes = ""
+}) {
+  requireExistingDirectory(assetDirectory);
+  verifyPublishedRelease({
+    downloadsRoot,
+    assetDirectory,
+    releaseTag,
+    repo,
+    signUpdater,
+    notes
+  });
+  const manifests = loadReleaseManifests(downloadsRoot);
+  const expectedNames = new Set();
+  for (const manifest of manifests) {
+    for (const artifact of manifest.artifacts) {
+      const fileName = validateStagedFileName(artifact.staged_file_name);
+      if (expectedNames.has(fileName)) {
+        throw new Error(`Duplicate release upload file name: ${fileName}`);
+      }
+      expectedNames.add(fileName);
+    }
+  }
+  for (const metadataName of [
+    "release-index.json",
+    "release-evidence-ledger.json",
+    ...(signUpdater ? ["latest.json"] : [])
+  ]) {
+    if (expectedNames.has(metadataName)) {
+      throw new Error(`Duplicate release metadata file name: ${metadataName}`);
+    }
+    expectedNames.add(metadataName);
+  }
+
+  const files = listFilesRecursive(assetDirectory);
+  const actualByName = new Map();
+  for (const filePath of files) {
+    const relative = path.relative(assetDirectory, filePath);
+    const fileName = validateStagedFileName(relative, "release upload path");
+    if (actualByName.has(fileName)) {
+      throw new Error(`Duplicate release upload path: ${fileName}`);
+    }
+    actualByName.set(fileName, filePath);
+  }
+  const missing = [...expectedNames].filter((fileName) => !actualByName.has(fileName));
+  const extras = [...actualByName.keys()].filter((fileName) => !expectedNames.has(fileName));
+  if (missing.length > 0 || extras.length > 0) {
+    throw new Error(
+      `Release upload allowlist mismatch; missing: ${missing.join(", ") || "none"}; extras: ${extras.join(", ") || "none"}`
+    );
+  }
+  const ledger = JSON.parse(
+    fs.readFileSync(actualByName.get("release-evidence-ledger.json"), "utf8")
+  );
+  if (ledger.release_tag !== releaseTag) {
+    throw new Error(`Release evidence ledger tag does not match ${releaseTag}`);
+  }
+  return [...expectedNames]
+    .sort()
+    .map((fileName) => ({
+      fileName,
+      filePath: actualByName.get(fileName),
+      sha256: sha256File(actualByName.get(fileName))
+    }));
 }
 
 export function uploadReleaseAssets({
@@ -141,16 +282,23 @@ export function uploadReleaseAssets({
   assetDirectory,
   execFile = execFileSync,
   cwd = process.cwd(),
-  env = process.env
+  env = process.env,
+  downloadsRoot,
+  repo,
+  signUpdater = false,
+  notes = ""
 }) {
-  requireExistingDirectory(assetDirectory);
+  const uploadPlan = validateReleaseUploadSet({
+    releaseTag,
+    assetDirectory,
+    downloadsRoot,
+    repo,
+    signUpdater,
+    notes
+  });
+  const files = uploadPlan.map((entry) => entry.filePath);
 
-  const files = listFilesRecursive(assetDirectory);
-  if (files.length === 0) {
-    throw new Error(`No files were available to upload from ${assetDirectory}`);
-  }
-
-  execFile("gh", ["release", "upload", releaseTag, ...files, "--clobber"], {
+  execFile("gh", ["release", "upload", releaseTag, ...files], {
     cwd,
     env,
     stdio: "inherit"
@@ -176,6 +324,14 @@ export function publishReleaseAssets({
     };
   }
 
+  validateReleaseUploadSet({
+    releaseTag: prepared.releaseTag,
+    assetDirectory: prepared.assetDirectory,
+    downloadsRoot: options.downloadsRoot,
+    repo: options.repo,
+    signUpdater: options.signUpdater,
+    notes: options.notes
+  });
   const draftRelease = ensureDraftReleaseExists({
     releaseTag: prepared.releaseTag,
     execFile,
@@ -187,7 +343,11 @@ export function publishReleaseAssets({
     assetDirectory: prepared.assetDirectory,
     execFile,
     cwd,
-    env
+    env,
+    downloadsRoot: options.downloadsRoot,
+    repo: options.repo,
+    signUpdater: options.signUpdater,
+    notes: options.notes
   });
 
   return {
