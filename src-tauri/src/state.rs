@@ -242,7 +242,7 @@ impl AppState {
 
         if !lock_state.enabled {
             lock_state.locked = false;
-        } else if !context.database.verify_app_lock_pin(&request.pin_hash)? {
+        } else if !context.database.verify_app_lock_pin(&request.pin)? {
             return Err(AppError::InvalidInput("incorrect workspace pin".into()));
         } else {
             lock_state.locked = false;
@@ -352,13 +352,13 @@ mod tests {
         state
             .configure_app_lock(AppLockConfigureRequest {
                 enabled: true,
-                pin_hash: Some("guard-hash".into()),
-                current_pin_hash: None,
+                pin: Some("guard-pin".into()),
+                current_pin: None,
             })
             .expect("enable guard lock");
         state
             .unlock_app_lock(AppLockUnlockRequest {
-                pin_hash: "guard-hash".into(),
+                pin: "guard-pin".into(),
             })
             .expect("unlock guarded workspace");
         state
@@ -378,15 +378,15 @@ mod tests {
         state
             .configure_app_lock(AppLockConfigureRequest {
                 enabled: true,
-                pin_hash: Some("hash-1".into()),
-                current_pin_hash: None,
+                pin: Some("pin-1".into()),
+                current_pin: None,
             })
             .expect("initially enable lock");
         let rejected = state
             .configure_app_lock(AppLockConfigureRequest {
                 enabled: false,
-                pin_hash: None,
-                current_pin_hash: Some("wrong".into()),
+                pin: None,
+                current_pin: Some("wrong".into()),
             })
             .expect_err("reject direct lock reconfiguration without current pin");
 
@@ -395,7 +395,7 @@ mod tests {
         assert!(runtime.enabled);
         assert!(runtime.locked);
         assert!(state
-            .with_workspace_any(|db| db.verify_app_lock_pin("hash-1"))
+            .with_workspace_any(|db| db.verify_app_lock_pin("pin-1"))
             .expect("persisted pin remains valid"));
     }
 
@@ -431,8 +431,8 @@ mod tests {
                 configure_barrier.wait();
                 configure_state.configure_app_lock(AppLockConfigureRequest {
                     enabled: true,
-                    pin_hash: Some("configured-hash".into()),
-                    current_pin_hash: None,
+                    pin: Some("configured-pin".into()),
+                    current_pin: None,
                 })
             });
             let replace_state = Arc::clone(&state);
@@ -580,8 +580,8 @@ mod tests {
         replacement
             .configure_app_lock(AppLockConfigureRequest {
                 enabled: true,
-                pin_hash: Some("replacement-hash".into()),
-                current_pin_hash: None,
+                pin: Some("replacement-pin".into()),
+                current_pin: None,
             })
             .expect("lock replacement workspace");
 

@@ -2,6 +2,7 @@
   import { onMount, tick } from "svelte";
 
   import UpdaterPanel from "./lib/UpdaterPanel.svelte";
+  import OverviewCards from "./lib/OverviewCards.svelte";
   import PdfPreviewFrame from "./lib/PdfPreviewFrame.svelte";
   import {
     archiveProject,
@@ -2029,14 +2030,14 @@
     }
 
     await run(async () => {
-      const pinHash = appLockEnabled ? await hashPin(appLockPin.trim()) : null;
-      const currentPinHash = appLockStatus.enabled
-        ? await hashPin(currentAppLockPin.trim())
+      const pin = appLockEnabled ? appLockPin.trim() : null;
+      const currentPin = appLockStatus.enabled
+        ? currentAppLockPin.trim()
         : null;
       appLockStatus = await configureAppLock({
         enabled: appLockEnabled,
-        pin_hash: pinHash,
-        current_pin_hash: currentPinHash,
+        pin,
+        current_pin: currentPin,
       });
       appLockPin = "";
       currentAppLockPin = "";
@@ -2052,7 +2053,7 @@
 
     await run(async () => {
       appLockStatus = await unlockAppLock({
-        pin_hash: await hashPin(unlockPin.trim()),
+        pin: unlockPin.trim(),
       });
       unlockPin = "";
       await refreshWorkspaceData();
@@ -3426,16 +3427,6 @@
     return `${hours}h ${minutes}m`;
   }
 
-  async function hashPin(pin: string) {
-    const digest = await crypto.subtle.digest(
-      "SHA-256",
-      new TextEncoder().encode(pin),
-    );
-    return Array.from(new Uint8Array(digest), (byte) =>
-      byte.toString(16).padStart(2, "0"),
-    ).join("");
-  }
-
   onMount(() => {
     const handlePointerMove = (event: PointerEvent) => {
       if (!ganttDragState) {
@@ -3588,25 +3579,7 @@
       </div>
     </section>
 
-    <section class="grid overview">
-      <article class="card">
-        <h3>{t("overview.deviceId")}</h3>
-        <p>{status?.device_id ?? t("common.loading")}</p>
-      </article>
-      <article class="card">
-        <h3>{t("overview.workspace")}</h3>
-        <p>{status?.workspace_name ?? t("overview.notOpen")}</p>
-        <small>{status?.workspace_path ?? t("overview.emptyHint")}</small>
-      </article>
-      <article class="card">
-        <h3>{t("overview.projects")}</h3>
-        <p>{overview ? formatLocalizedNumber(overview.total_projects) : "0"}</p>
-      </article>
-      <article class="card">
-        <h3>{t("overview.tasks")}</h3>
-        <p>{overview ? formatLocalizedNumber(overview.total_tasks) : "0"}</p>
-      </article>
-    </section>
+    <OverviewCards {status} {overview} {currentLocale} />
 
     {#if appLockStatus.locked}
       <section class="workspace-panel">

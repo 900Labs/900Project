@@ -601,13 +601,13 @@ pub struct AvailableUpdateSummary {
 #[derive(Debug, Clone, Deserialize)]
 pub struct AppLockConfigureRequest {
     pub enabled: bool,
-    pub pin_hash: Option<String>,
-    pub current_pin_hash: Option<String>,
+    pub pin: Option<String>,
+    pub current_pin: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct AppLockUnlockRequest {
-    pub pin_hash: String,
+    pub pin: String,
 }
 
 #[derive(Debug, Clone, Serialize)]

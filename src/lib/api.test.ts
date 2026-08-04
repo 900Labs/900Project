@@ -60,8 +60,8 @@ describe("api invoke wrapper", () => {
     mocks.invoke.mockResolvedValue({ enabled: false, locked: false });
     const request = {
       enabled: false,
-      pin_hash: null,
-      current_pin_hash: "current-hash",
+      pin: null,
+      current_pin: "current-pin",
     };
 
     await expect(configureAppLock(request)).resolves.toEqual({

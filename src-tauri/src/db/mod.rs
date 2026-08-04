@@ -3021,12 +3021,12 @@ impl WorkspaceDatabase {
     ) -> Result<AppLockStatus, AppError> {
         if request.enabled
             && request
-                .pin_hash
+                .pin
                 .as_deref()
                 .is_none_or(|value| value.trim().is_empty())
         {
             return Err(AppError::InvalidInput(
-                "a pin hash is required when enabling app lock".into(),
+                "a pin is required when enabling app lock".into(),
             ));
         }
 
@@ -3040,14 +3040,12 @@ impl WorkspaceDatabase {
             .unwrap_or(false);
 
         if currently_enabled {
-            let stored_hash =
-                read_app_setting(&transaction, "app_lock.pin_hash")?.unwrap_or_default();
-            let current_hash = request
-                .current_pin_hash
-                .as_deref()
-                .unwrap_or_default()
-                .trim();
-            if stored_hash.is_empty() || current_hash.is_empty() || stored_hash != current_hash {
+            let stored = read_app_setting(&transaction, "app_lock.pin_hash")?.unwrap_or_default();
+            let current_pin = request.current_pin.as_deref().unwrap_or_default().trim();
+            if stored.is_empty()
+                || current_pin.is_empty()
+                || !verify_pin_against_stored(&stored, current_pin)
+            {
                 return Err(AppError::InvalidInput(
                     "current workspace pin is required to change app lock settings".into(),
                 ));
@@ -3061,11 +3059,16 @@ impl WorkspaceDatabase {
         )?;
 
         if request.enabled {
-            upsert_app_setting_value(
-                &transaction,
-                "app_lock.pin_hash",
-                request.pin_hash.as_deref().unwrap_or_default(),
-            )?;
+            let pin = request.pin.as_deref().unwrap_or_default().trim();
+            let salt = Uuid::new_v4();
+            let hash = compute_pin_hash(pin, salt.as_bytes(), APP_LOCK_PIN_ITERATIONS);
+            let formatted = format!(
+                "{}${}${}",
+                APP_LOCK_PIN_ITERATIONS,
+                hex_encode(salt.as_bytes()),
+                hex_encode(&hash)
+            );
+            upsert_app_setting_value(&transaction, "app_lock.pin_hash", &formatted)?;
         } else {
             transaction.execute(
                 "DELETE FROM app_settings WHERE key = ?1",
@@ -3081,7 +3084,7 @@ impl WorkspaceDatabase {
         })
     }
 
-    pub fn verify_app_lock_pin(&self, candidate_hash: &str) -> Result<bool, AppError> {
+    pub fn verify_app_lock_pin(&self, candidate_pin: &str) -> Result<bool, AppError> {
         let connection = self.open_read_connection()?;
         let enabled = read_app_setting(&connection, "app_lock.enabled")?
             .map(|value| value == "true")
@@ -3091,8 +3094,8 @@ impl WorkspaceDatabase {
             return Ok(true);
         }
 
-        let stored_hash = read_app_setting(&connection, "app_lock.pin_hash")?.unwrap_or_default();
-        Ok(!stored_hash.is_empty() && stored_hash == candidate_hash)
+        let stored = read_app_setting(&connection, "app_lock.pin_hash")?.unwrap_or_default();
+        Ok(!stored.is_empty() && verify_pin_against_stored(&stored, candidate_pin.trim()))
     }
 
     pub fn timer_state(&self) -> Result<Option<TimerStateSummary>, AppError> {
@@ -10525,6 +10528,87 @@ fn upsert_app_setting_value(
     Ok(())
 }
 
+const APP_LOCK_PIN_ITERATIONS: u32 = 100_000;
+
+fn hex_encode(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        out.push_str(&format!("{byte:02x}"));
+    }
+    out
+}
+
+fn hex_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn hex_decode(value: &str) -> Option<Vec<u8>> {
+    let bytes = value.as_bytes();
+    if bytes.len() % 2 != 0 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(bytes.len() / 2);
+    for chunk in bytes.chunks_exact(2) {
+        let high = hex_value(chunk[0])?;
+        let low = hex_value(chunk[1])?;
+        out.push((high << 4) | low);
+    }
+    Some(out)
+}
+
+fn compute_pin_hash(pin: &str, salt: &[u8], iterations: u32) -> [u8; 32] {
+    let mut current = {
+        let mut digest = Sha256::new();
+        digest.update(salt);
+        digest.update(pin.as_bytes());
+        digest.finalize()
+    };
+    for _ in 1..iterations {
+        let mut digest = Sha256::new();
+        digest.update(&current);
+        current = digest.finalize();
+    }
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&current);
+    out
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    let mut diff = 0u8;
+    let shared = a.len().min(b.len());
+    for index in 0..shared {
+        diff |= a[index] ^ b[index];
+    }
+    diff |= u8::from(a.len() != b.len());
+    diff == 0
+}
+
+fn verify_pin_against_stored(stored: &str, candidate: &str) -> bool {
+    let parts: Vec<&str> = stored.split('$').collect();
+    if parts.len() != 3 {
+        return false;
+    }
+    let iterations = match parts[0].parse::<u32>() {
+        Ok(value) => value,
+        Err(_) => return false,
+    };
+    let salt = match hex_decode(parts[1]) {
+        Some(value) if !value.is_empty() => value,
+        _ => return false,
+    };
+    let expected = match hex_decode(parts[2]) {
+        Some(value) => value,
+        None => return false,
+    };
+    let computed = compute_pin_hash(candidate, &salt, iterations);
+    constant_time_eq(&computed, &expected)
+}
+
 fn list_budget_category_records(
     connection: &Connection,
     project_id: &str,
@@ -12947,9 +13031,10 @@ mod tests {
 
     use chrono::{Datelike, Days, Local};
     use rusqlite::{params, Connection};
+    use sha2::{Digest, Sha256};
     use tempfile::TempDir;
 
-    use super::{format_iso_date, WorkspaceDatabase};
+    use super::{format_iso_date, hex_encode, WorkspaceDatabase};
     use crate::models::{
         AppLockConfigureRequest, AppSettingUpsertRequest, AttachmentCreateRequest,
         AttachmentRecord, AttachmentUpdateRequest, BudgetAllocationCreateRequest,
@@ -16072,12 +16157,12 @@ mod tests {
         let lock_status = db
             .configure_app_lock(AppLockConfigureRequest {
                 enabled: true,
-                pin_hash: Some("hash-1".into()),
-                current_pin_hash: None,
+                pin: Some("pin-1".into()),
+                current_pin: None,
             })
             .expect("enable app lock");
         assert!(lock_status.enabled);
-        assert!(db.verify_app_lock_pin("hash-1").expect("verify stored pin"));
+        assert!(db.verify_app_lock_pin("pin-1").expect("verify stored pin"));
         assert!(!db.verify_app_lock_pin("wrong").expect("reject wrong pin"));
         let raw_setting_error = db
             .upsert_app_setting(AppSettingUpsertRequest {
@@ -16095,34 +16180,73 @@ mod tests {
         let rejected = db
             .configure_app_lock(AppLockConfigureRequest {
                 enabled: false,
-                pin_hash: None,
-                current_pin_hash: Some("wrong".into()),
+                pin: None,
+                current_pin: Some("wrong".into()),
             })
             .expect_err("reject app-lock change without the current pin");
         assert!(rejected.to_string().contains("current workspace pin"));
         assert!(db.app_lock_status().expect("read lock status").enabled);
-        assert!(db.verify_app_lock_pin("hash-1").expect("old pin remains"));
+        assert!(db.verify_app_lock_pin("pin-1").expect("old pin remains"));
 
         let changed = db
             .configure_app_lock(AppLockConfigureRequest {
                 enabled: true,
-                pin_hash: Some("hash-2".into()),
-                current_pin_hash: Some("hash-1".into()),
+                pin: Some("pin-2".into()),
+                current_pin: Some("pin-1".into()),
             })
             .expect("change app-lock pin with current pin proof");
         assert!(changed.enabled);
-        assert!(!db.verify_app_lock_pin("hash-1").expect("old pin rejected"));
-        assert!(db.verify_app_lock_pin("hash-2").expect("new pin accepted"));
+        assert!(!db.verify_app_lock_pin("pin-1").expect("old pin rejected"));
+        assert!(db.verify_app_lock_pin("pin-2").expect("new pin accepted"));
 
         let disabled = db
             .configure_app_lock(AppLockConfigureRequest {
                 enabled: false,
-                pin_hash: None,
-                current_pin_hash: Some("hash-2".into()),
+                pin: None,
+                current_pin: Some("pin-2".into()),
             })
             .expect("disable app lock with current pin proof");
         assert!(!disabled.enabled);
         assert!(db.app_lock_pin_hash().expect("read removed pin").is_none());
+    }
+
+    #[test]
+    fn app_lock_pin_uses_salted_iterated_constant_time_hash() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("workspace.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+
+        db.configure_app_lock(AppLockConfigureRequest {
+            enabled: true,
+            pin: Some("secret-pin".into()),
+            current_pin: None,
+        })
+        .expect("enable app lock");
+
+        assert!(db
+            .verify_app_lock_pin("secret-pin")
+            .expect("verify correct pin"));
+        assert!(!db
+            .verify_app_lock_pin("secret-pun")
+            .expect("reject wrong pin"));
+
+        let stored = db
+            .app_lock_pin_hash()
+            .expect("read stored pin hash")
+            .expect("pin hash present");
+        let mut digest = Sha256::new();
+        digest.update(b"secret-pin");
+        let unsalted = hex_encode(&digest.finalize());
+        assert_ne!(stored, unsalted);
+
+        let parts: Vec<&str> = stored.split('$').collect();
+        assert_eq!(parts.len(), 3);
+        let iterations: u32 = parts[0].parse().expect("iterations parsed");
+        assert!(iterations >= 100_000);
+        assert_ne!(parts[1], unsalted);
+        assert_ne!(parts[2], unsalted);
+        assert!(!parts[1].is_empty());
+        assert_eq!(parts[2].len(), 64);
     }
 
     #[test]

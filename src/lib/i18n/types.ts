@@ -1,7 +1,7 @@
 export const LOCALE_OPTIONS = [
   { value: "en", label: "English" },
-  { value: "fr", label: "Francais" },
-  { value: "es", label: "Espanol" },
+  { value: "fr", label: "Français" },
+  { value: "es", label: "Español" },
   { value: "ar", label: "العربية" },
   { value: "sw", label: "Kiswahili" },
   { value: "hi", label: "हिन्दी" },
