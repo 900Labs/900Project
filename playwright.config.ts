@@ -8,7 +8,7 @@ export default defineConfig({
     ? [["line"], ["html", { open: "never" }]]
     : [["list"], ["html", { open: "never" }]],
   webServer: {
-    command: "pnpm run dev -- --host 127.0.0.1",
+    command: "pnpm dev",
     url: "http://127.0.0.1:1420",
     reuseExistingServer: !process.env.CI,
     timeout: 120_000
