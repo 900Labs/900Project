@@ -3,7 +3,6 @@ use std::{
     fs,
     io::{ErrorKind, Read},
     path::{Path, PathBuf},
-    process::Command,
     sync::Mutex,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -13,7 +12,6 @@ use chrono::{Datelike, Days, Local, Months, NaiveDate, Utc};
 use rusqlite::{
     backup::Backup, params, Connection, OpenFlags, OptionalExtension, Row, Transaction,
 };
-use sha2::{Digest, Sha256};
 use uuid::Uuid;
 use zip::ZipArchive;
 
@@ -49,8 +47,19 @@ use crate::{
     pdf::{render_project_pdf as render_print_ready_pdf, ProjectPdfMode, ProjectPdfRenderData},
 };
 
+mod app_lock;
+mod attachments;
 mod bundle_archive;
+mod shell;
 
+use app_lock::{compute_pin_hash, hex_encode, verify_pin_against_stored, APP_LOCK_PIN_ITERATIONS};
+use attachments::{
+    attachment_archive_path, attachment_blob_path, attachment_storage_root,
+    classify_attachment_preview, ensure_valid_sha256_hex, infer_media_type, read_file_prefix,
+    sanitize_attachment_file_name, sha256_hex, unavailable_attachment_preview,
+    write_attachment_blob, AttachmentPreviewKind, MAX_BINARY_ATTACHMENT_PREVIEW_BYTES,
+    MAX_TEXT_ATTACHMENT_PREVIEW_BYTES,
+};
 use bundle_archive::{
     archive_paths, open_bundle_archive, read_zip_entry_limited, read_zip_entry_prefix_limited,
     validate_archive_inventory, validate_bundle_entry_path, write_bundle_archive,
@@ -62,6 +71,8 @@ use bundle_archive::{
     MAX_BUNDLE_ARCHIVE_BYTES, MAX_BUNDLE_CENTRAL_DIRECTORY_BYTES,
     MAX_BUNDLE_CENTRAL_DIRECTORY_OFFSET,
 };
+pub(crate) use shell::{open_path_with_default_app, reveal_path_in_file_manager};
+use shell::{paths_refer_to_same_location, remove_empty_dir_if_exists};
 
 const MIGRATION_0001: &str = include_str!("../../migrations/0001_initial.sql");
 const MIGRATION_0002: &str = include_str!("../../migrations/0002_recurrence_budgets.sql");
@@ -7328,26 +7339,6 @@ fn read_validated_bundle_manifest<R: Read + std::io::Seek>(
     Ok(manifest)
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(bytes);
-    let digest = hasher.finalize();
-    digest.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
-fn attachment_storage_root(workspace_path: &Path) -> PathBuf {
-    PathBuf::from(format!("{}.attachments", workspace_path.display()))
-}
-
-fn attachment_blob_path(root: &Path, sha256: &str) -> PathBuf {
-    let prefix = sha256.get(0..2).unwrap_or("xx");
-    root.join("blobs").join(prefix).join(sha256)
-}
-
-fn attachment_archive_path(sha256: &str) -> String {
-    format!("attachments/{sha256}")
-}
-
 struct AttachmentBlobPublicationEntry {
     final_path: PathBuf,
     staged_path: PathBuf,
@@ -7454,277 +7445,6 @@ impl Drop for AttachmentBlobPublication {
             self.rollback();
         }
     }
-}
-
-fn paths_refer_to_same_location(left: &Path, right: &Path) -> Result<bool, AppError> {
-    if left == right {
-        return Ok(true);
-    }
-
-    if let (Ok(left_metadata), Ok(right_metadata)) = (fs::metadata(left), fs::metadata(right)) {
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::MetadataExt;
-
-            if left_metadata.dev() == right_metadata.dev()
-                && left_metadata.ino() == right_metadata.ino()
-            {
-                return Ok(true);
-            }
-        }
-    }
-
-    Ok(normalize_macos_var_alias(normalize_path_for_compare(left)?)
-        == normalize_macos_var_alias(normalize_path_for_compare(right)?))
-}
-
-fn normalize_path_for_compare(path: &Path) -> Result<PathBuf, AppError> {
-    if let Ok(canonical) = fs::canonicalize(path) {
-        return Ok(canonical);
-    }
-
-    let absolute = if path.is_absolute() {
-        path.to_path_buf()
-    } else {
-        std::env::current_dir()?.join(path)
-    };
-
-    if let (Some(parent), Some(file_name)) = (absolute.parent(), absolute.file_name()) {
-        if let Ok(canonical_parent) = fs::canonicalize(parent) {
-            return Ok(canonical_parent.join(file_name));
-        }
-    }
-
-    Ok(absolute)
-}
-
-fn normalize_macos_var_alias(path: PathBuf) -> PathBuf {
-    if let Ok(suffix) = path.strip_prefix("/private/var") {
-        return PathBuf::from("/var").join(suffix);
-    }
-
-    path
-}
-
-fn write_attachment_blob(
-    workspace_path: &Path,
-    sha256: &str,
-    bytes: &[u8],
-) -> Result<(), AppError> {
-    let path = attachment_blob_path(&attachment_storage_root(workspace_path), sha256);
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    if path.exists() {
-        let existing = fs::read(&path)?;
-        if sha256_hex(&existing) == sha256 {
-            return Ok(());
-        }
-    }
-    fs::write(path, bytes)?;
-    Ok(())
-}
-
-const MAX_TEXT_ATTACHMENT_PREVIEW_BYTES: usize = 128 * 1024;
-const MAX_BINARY_ATTACHMENT_PREVIEW_BYTES: usize = 5 * 1024 * 1024;
-
-const TEXT_LIKE_ATTACHMENT_SUFFIXES: &[&str] = &[
-    ".txt",
-    ".text",
-    ".md",
-    ".markdown",
-    ".csv",
-    ".tsv",
-    ".json",
-    ".jsonl",
-    ".ndjson",
-    ".yaml",
-    ".yml",
-    ".toml",
-    ".xml",
-    ".log",
-    ".ini",
-    ".cfg",
-    ".conf",
-    ".env",
-    ".properties",
-    ".html",
-    ".htm",
-    ".css",
-    ".js",
-    ".mjs",
-    ".cjs",
-    ".jsx",
-    ".ts",
-    ".tsx",
-    ".sql",
-    ".sh",
-    ".svg",
-];
-const TEXT_LIKE_ATTACHMENT_MEDIA_TYPES: &[&str] = &[
-    "application/json",
-    "application/ld+json",
-    "application/x-ndjson",
-    "application/xml",
-    "application/yaml",
-    "application/x-yaml",
-    "application/toml",
-    "application/javascript",
-    "application/typescript",
-    "application/x-sh",
-];
-const OFFICE_ATTACHMENT_SUFFIXES: &[&str] = &[
-    ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".odt", ".ods", ".odp", ".rtf",
-];
-const OFFICE_ATTACHMENT_MEDIA_TYPES: &[&str] = &[
-    "application/msword",
-    "application/vnd.ms-excel",
-    "application/vnd.ms-powerpoint",
-    "application/rtf",
-];
-const OFFICE_ATTACHMENT_MEDIA_PREFIXES: &[&str] = &[
-    "application/vnd.openxmlformats-officedocument.",
-    "application/vnd.oasis.opendocument.",
-];
-const ARCHIVE_ATTACHMENT_SUFFIXES: &[&str] =
-    &[".zip", ".tar", ".tgz", ".gz", ".bz2", ".xz", ".7z", ".rar"];
-const ARCHIVE_ATTACHMENT_MEDIA_TYPES: &[&str] = &[
-    "application/zip",
-    "application/x-zip-compressed",
-    "application/x-tar",
-    "application/gzip",
-    "application/x-gzip",
-    "application/x-bzip2",
-    "application/x-xz",
-    "application/x-7z-compressed",
-    "application/vnd.rar",
-    "application/x-rar-compressed",
-];
-const MEDIA_ATTACHMENT_SUFFIXES: &[&str] = &[
-    ".mp3", ".wav", ".ogg", ".m4a", ".aac", ".flac", ".mp4", ".m4v", ".mov", ".avi", ".mkv",
-    ".webm",
-];
-
-enum AttachmentPreviewKind {
-    Image,
-    Pdf,
-    Text,
-    Unsupported(&'static str),
-}
-
-fn lower_media_type_matches(lower_media_type: Option<&str>, values: &[&str]) -> bool {
-    lower_media_type.is_some_and(|value| values.iter().any(|candidate| value == *candidate))
-}
-
-fn lower_media_type_has_prefix(lower_media_type: Option<&str>, prefixes: &[&str]) -> bool {
-    lower_media_type.is_some_and(|value| prefixes.iter().any(|prefix| value.starts_with(prefix)))
-}
-
-fn lower_file_name_has_suffix(lower_file_name: &str, suffixes: &[&str]) -> bool {
-    suffixes
-        .iter()
-        .any(|suffix| lower_file_name.ends_with(suffix))
-}
-
-fn classify_attachment_preview(file_name: &str, media_type: Option<&str>) -> AttachmentPreviewKind {
-    let lower_media_type = media_type.map(|value| value.to_ascii_lowercase());
-    let lower_file_name = file_name.to_ascii_lowercase();
-
-    if lower_media_type.as_deref().is_some_and(|value| {
-        matches!(
-            value,
-            "image/png" | "image/jpeg" | "image/gif" | "image/webp" | "image/bmp" | "image/avif"
-        )
-    }) {
-        return AttachmentPreviewKind::Image;
-    }
-    if lower_media_type
-        .as_deref()
-        .is_some_and(|value| value.starts_with("image/"))
-    {
-        return AttachmentPreviewKind::Unsupported("active_content");
-    }
-    if lower_media_type.as_deref() == Some("application/pdf") {
-        return AttachmentPreviewKind::Pdf;
-    }
-    if lower_file_name.ends_with(".pdf") {
-        return if lower_media_type.is_none() {
-            AttachmentPreviewKind::Pdf
-        } else {
-            AttachmentPreviewKind::Unsupported("media_type_mismatch")
-        };
-    }
-    if lower_media_type.as_deref().is_some_and(|value| {
-        value.starts_with("text/") || value.ends_with("+json") || value.ends_with("+xml")
-    }) || lower_media_type_matches(
-        lower_media_type.as_deref(),
-        TEXT_LIKE_ATTACHMENT_MEDIA_TYPES,
-    ) || lower_file_name_has_suffix(&lower_file_name, TEXT_LIKE_ATTACHMENT_SUFFIXES)
-    {
-        return AttachmentPreviewKind::Text;
-    }
-    if lower_media_type_matches(lower_media_type.as_deref(), OFFICE_ATTACHMENT_MEDIA_TYPES)
-        || lower_media_type_has_prefix(
-            lower_media_type.as_deref(),
-            OFFICE_ATTACHMENT_MEDIA_PREFIXES,
-        )
-        || lower_file_name_has_suffix(&lower_file_name, OFFICE_ATTACHMENT_SUFFIXES)
-    {
-        return AttachmentPreviewKind::Unsupported("office_document");
-    }
-    if lower_media_type_matches(lower_media_type.as_deref(), ARCHIVE_ATTACHMENT_MEDIA_TYPES)
-        || lower_file_name_has_suffix(&lower_file_name, ARCHIVE_ATTACHMENT_SUFFIXES)
-    {
-        return AttachmentPreviewKind::Unsupported("archive_file");
-    }
-    if lower_media_type
-        .as_deref()
-        .is_some_and(|value| value.starts_with("audio/") || value.starts_with("video/"))
-        || lower_file_name_has_suffix(&lower_file_name, MEDIA_ATTACHMENT_SUFFIXES)
-    {
-        return AttachmentPreviewKind::Unsupported("media_file");
-    }
-
-    AttachmentPreviewKind::Unsupported("unsupported_type")
-}
-
-fn unavailable_attachment_preview(
-    display_name: &str,
-    media_type: Option<&str>,
-    byte_size: i64,
-    reason: &str,
-) -> AttachmentPreview {
-    AttachmentPreview {
-        display_name: display_name.into(),
-        media_type: media_type.map(str::to_owned),
-        byte_size,
-        kind: "unsupported".into(),
-        reason: Some(reason.into()),
-        data_url: None,
-        text_content: None,
-        truncated: false,
-    }
-}
-
-fn read_preview_prefix<R: Read>(reader: &mut R, byte_limit: usize) -> Result<Vec<u8>, AppError> {
-    let mut bytes = Vec::new();
-    reader.take(byte_limit as u64).read_to_end(&mut bytes)?;
-    Ok(bytes)
-}
-
-fn read_file_prefix(path: &Path, byte_limit: usize) -> Result<Vec<u8>, AppError> {
-    let mut file = fs::File::open(path)?;
-    read_preview_prefix(&mut file, byte_limit)
-}
-
-fn ensure_valid_sha256_hex(sha256: &str) -> Result<(), AppError> {
-    if sha256.len() != 64 || !sha256.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return Err(AppError::InvalidInput(format!(
-            "invalid attachment checksum: {sha256}"
-        )));
-    }
-
-    Ok(())
 }
 
 fn build_attachment_preview(
@@ -7898,25 +7618,6 @@ fn read_bundle_attachment_prefix(
     )
 }
 
-fn sanitize_attachment_file_name(file_name: &str) -> String {
-    let sanitized = file_name
-        .chars()
-        .map(|character| {
-            if character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_') {
-                character
-            } else {
-                '_'
-            }
-        })
-        .collect::<String>();
-
-    if sanitized.is_empty() {
-        "attachment-preview".into()
-    } else {
-        sanitized
-    }
-}
-
 pub(crate) fn materialize_bundle_attachment(
     input_path: &Path,
     attachment: &AttachmentConflictPreview,
@@ -7987,132 +7688,6 @@ pub(crate) fn build_bundle_attachment_preview(
             ))
         }
     }
-}
-
-pub(crate) fn open_path_with_default_app(path: &Path) -> Result<(), AppError> {
-    let mut command = if cfg!(target_os = "macos") {
-        let mut command = Command::new("open");
-        command.arg(path);
-        command
-    } else if cfg!(target_os = "windows") {
-        let mut command = Command::new("explorer");
-        command.arg(path);
-        command
-    } else {
-        let mut command = Command::new("xdg-open");
-        command.arg(path);
-        command
-    };
-
-    run_external_command(&mut command, "open attachment")
-}
-
-pub(crate) fn reveal_path_in_file_manager(path: &Path) -> Result<(), AppError> {
-    let mut command = if cfg!(target_os = "macos") {
-        let mut command = Command::new("open");
-        command.arg("-R").arg(path);
-        command
-    } else if cfg!(target_os = "windows") {
-        let mut command = Command::new("explorer");
-        command.arg(format!("/select,{}", path.display()));
-        command
-    } else {
-        let parent = path.parent().ok_or_else(|| {
-            AppError::State(format!(
-                "cannot open containing folder for attachment path: {}",
-                path.display()
-            ))
-        })?;
-        let mut command = Command::new("xdg-open");
-        command.arg(parent);
-        command
-    };
-
-    run_external_command(&mut command, "show attachment in folder")
-}
-
-fn run_external_command(command: &mut Command, action: &str) -> Result<(), AppError> {
-    let status = command.status()?;
-    if status.success() {
-        return Ok(());
-    }
-
-    Err(AppError::State(format!(
-        "failed to {action}: process exited with status {status}"
-    )))
-}
-
-fn remove_empty_dir_if_exists(path: &Path) -> Result<(), AppError> {
-    match fs::remove_dir(path) {
-        Ok(()) => Ok(()),
-        Err(error)
-            if matches!(
-                error.kind(),
-                ErrorKind::NotFound | ErrorKind::DirectoryNotEmpty
-            ) =>
-        {
-            Ok(())
-        }
-        Err(error) => Err(error.into()),
-    }
-}
-
-fn infer_media_type(path: &Path) -> Option<String> {
-    let extension = path.extension()?.to_string_lossy().to_ascii_lowercase();
-    let media_type = match extension.as_str() {
-        "pdf" => "application/pdf",
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "gif" => "image/gif",
-        "svg" => "image/svg+xml",
-        "txt" => "text/plain",
-        "md" | "markdown" => "text/markdown",
-        "csv" => "text/csv",
-        "tsv" => "text/tab-separated-values",
-        "json" => "application/json",
-        "jsonl" | "ndjson" => "application/x-ndjson",
-        "yaml" | "yml" => "application/yaml",
-        "toml" => "application/toml",
-        "xml" => "application/xml",
-        "log" | "ini" | "cfg" | "conf" | "env" | "properties" => "text/plain",
-        "html" | "htm" => "text/html",
-        "css" => "text/css",
-        "js" | "mjs" | "cjs" => "application/javascript",
-        "ts" => "application/typescript",
-        "jsx" | "tsx" => "text/plain",
-        "sql" => "text/plain",
-        "sh" => "application/x-sh",
-        "doc" => "application/msword",
-        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "xls" => "application/vnd.ms-excel",
-        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "ppt" => "application/vnd.ms-powerpoint",
-        "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        "odt" => "application/vnd.oasis.opendocument.text",
-        "ods" => "application/vnd.oasis.opendocument.spreadsheet",
-        "odp" => "application/vnd.oasis.opendocument.presentation",
-        "rtf" => "application/rtf",
-        "zip" => "application/zip",
-        "tar" => "application/x-tar",
-        "tgz" | "gz" => "application/gzip",
-        "bz2" => "application/x-bzip2",
-        "xz" => "application/x-xz",
-        "7z" => "application/x-7z-compressed",
-        "rar" => "application/vnd.rar",
-        "mp3" => "audio/mpeg",
-        "wav" => "audio/wav",
-        "ogg" => "audio/ogg",
-        "m4a" | "aac" => "audio/aac",
-        "flac" => "audio/flac",
-        "mp4" | "m4v" => "video/mp4",
-        "mov" => "video/quicktime",
-        "avi" => "video/x-msvideo",
-        "mkv" => "video/x-matroska",
-        "webm" => "video/webm",
-        _ => return None,
-    };
-
-    Some(media_type.to_string())
 }
 
 fn fetch_project_record(
@@ -10526,87 +10101,6 @@ fn upsert_app_setting_value(
     )?;
 
     Ok(())
-}
-
-const APP_LOCK_PIN_ITERATIONS: u32 = 100_000;
-
-fn hex_encode(bytes: &[u8]) -> String {
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        out.push_str(&format!("{byte:02x}"));
-    }
-    out
-}
-
-fn hex_value(byte: u8) -> Option<u8> {
-    match byte {
-        b'0'..=b'9' => Some(byte - b'0'),
-        b'a'..=b'f' => Some(byte - b'a' + 10),
-        b'A'..=b'F' => Some(byte - b'A' + 10),
-        _ => None,
-    }
-}
-
-fn hex_decode(value: &str) -> Option<Vec<u8>> {
-    let bytes = value.as_bytes();
-    if bytes.len() % 2 != 0 {
-        return None;
-    }
-    let mut out = Vec::with_capacity(bytes.len() / 2);
-    for chunk in bytes.chunks_exact(2) {
-        let high = hex_value(chunk[0])?;
-        let low = hex_value(chunk[1])?;
-        out.push((high << 4) | low);
-    }
-    Some(out)
-}
-
-fn compute_pin_hash(pin: &str, salt: &[u8], iterations: u32) -> [u8; 32] {
-    let mut current = {
-        let mut digest = Sha256::new();
-        digest.update(salt);
-        digest.update(pin.as_bytes());
-        digest.finalize()
-    };
-    for _ in 1..iterations {
-        let mut digest = Sha256::new();
-        digest.update(&current);
-        current = digest.finalize();
-    }
-    let mut out = [0u8; 32];
-    out.copy_from_slice(&current);
-    out
-}
-
-fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
-    let mut diff = 0u8;
-    let shared = a.len().min(b.len());
-    for index in 0..shared {
-        diff |= a[index] ^ b[index];
-    }
-    diff |= u8::from(a.len() != b.len());
-    diff == 0
-}
-
-fn verify_pin_against_stored(stored: &str, candidate: &str) -> bool {
-    let parts: Vec<&str> = stored.split('$').collect();
-    if parts.len() != 3 {
-        return false;
-    }
-    let iterations = match parts[0].parse::<u32>() {
-        Ok(value) => value,
-        Err(_) => return false,
-    };
-    let salt = match hex_decode(parts[1]) {
-        Some(value) if !value.is_empty() => value,
-        _ => return false,
-    };
-    let expected = match hex_decode(parts[2]) {
-        Some(value) => value,
-        None => return false,
-    };
-    let computed = compute_pin_hash(candidate, &salt, iterations);
-    constant_time_eq(&computed, &expected)
 }
 
 fn list_budget_category_records(
@@ -18645,6 +18139,341 @@ mod tests {
             schedule.capacity_profiles[0].notes.as_deref(),
             Some("Two-day field rota")
         );
+    }
+
+    #[test]
+    fn workspace_lifecycle_round_trips_unencrypted() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("workspace.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Health rollout".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+
+        let task = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Survey clinics".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                    assignee_id: None,
+                },
+                "device-test",
+            )
+            .expect("create task");
+
+        drop(db);
+
+        let reopened = WorkspaceDatabase::open(&workspace_path, false, None).expect("reopen db");
+        let projects = reopened.list_projects().expect("list projects");
+        assert_eq!(projects.len(), 1);
+        assert_eq!(projects[0].id, project.id);
+        assert_eq!(projects[0].name, "Health rollout");
+
+        let tasks = reopened.list_tasks(&project.id).expect("list tasks");
+        assert_eq!(tasks.len(), 1);
+        assert_eq!(tasks[0].id, task.id);
+        assert_eq!(tasks[0].title, "Survey clinics");
+    }
+
+    #[test]
+    fn encrypted_workspace_round_trips_with_passphrase_and_rejects_wrong_key() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("encrypted.sqlite");
+        let passphrase = "correct horse battery staple".to_string();
+        let db = WorkspaceDatabase::create(&workspace_path, true, Some(passphrase.clone()))
+            .expect("create encrypted db");
+
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Encrypted project".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+        drop(db);
+
+        let reopened =
+            WorkspaceDatabase::open(&workspace_path, true, Some(passphrase)).expect("reopen db");
+        let projects = reopened.list_projects().expect("list projects");
+        assert_eq!(projects.len(), 1);
+        assert_eq!(projects[0].id, project.id);
+        assert_eq!(projects[0].name, "Encrypted project");
+        drop(reopened);
+
+        let wrong_key =
+            WorkspaceDatabase::open(&workspace_path, true, Some("definitely-wrong".into()));
+        assert!(
+            wrong_key.is_err(),
+            "opening an encrypted workspace with the wrong passphrase must fail"
+        );
+    }
+
+    #[test]
+    fn task_hierarchy_and_search_workflow() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("hierarchy.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Operations".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+
+        let parent = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Procurement kickoff".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                    assignee_id: None,
+                },
+                "device-test",
+            )
+            .expect("create parent task");
+
+        let child = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: Some(parent.id.clone()),
+                    title: "Order medical supplies".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                    assignee_id: None,
+                },
+                "device-test",
+            )
+            .expect("create child task");
+
+        let standalone = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Stakeholder briefing".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                    assignee_id: None,
+                },
+                "device-test",
+            )
+            .expect("create standalone task");
+
+        let tasks = db.list_tasks(&project.id).expect("list tasks");
+        assert_eq!(tasks.len(), 3);
+
+        let tree = db.task_tree(&project.id).expect("task tree");
+        let parent_node = tree
+            .iter()
+            .find(|node| node.id == parent.id)
+            .expect("parent in tree");
+        assert_eq!(parent_node.depth, 0);
+        assert!(parent_node.parent_id.is_none());
+
+        let child_node = tree
+            .iter()
+            .find(|node| node.id == child.id)
+            .expect("child in tree");
+        assert_eq!(child_node.depth, 1);
+        assert_eq!(child_node.parent_id.as_deref(), Some(parent.id.as_str()));
+
+        let results = db
+            .search_tasks(TaskSearchRequest {
+                query: "procurement".into(),
+                project_id: Some(project.id.clone()),
+            })
+            .expect("search tasks");
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].id, parent.id);
+        assert_ne!(results[0].id, child.id);
+        assert_ne!(results[0].id, standalone.id);
+    }
+
+    #[test]
+    fn project_archive_hides_from_active_list() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("archive.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+
+        let active = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Active programme".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create active project");
+
+        let archived = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Closed programme".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project to archive");
+
+        let overview_before = db.overview().expect("overview before archive");
+        assert_eq!(overview_before.active_projects, 2);
+        assert_eq!(overview_before.total_projects, 2);
+
+        db.archive_project(&archived.id, "device-test")
+            .expect("archive project");
+
+        let projects = db.list_projects().expect("list projects");
+        assert_eq!(projects.len(), 2, "archived projects remain in the roster");
+
+        let archived_summary = projects
+            .iter()
+            .find(|project| project.id == archived.id)
+            .expect("archived project present");
+        assert_eq!(archived_summary.status, "archived");
+
+        let active_summary = projects
+            .iter()
+            .find(|project| project.id == active.id)
+            .expect("active project present");
+        assert_eq!(active_summary.status, "active");
+
+        let overview_after = db.overview().expect("overview after archive");
+        assert_eq!(overview_after.total_projects, 2);
+        assert_eq!(
+            overview_after.active_projects, 1,
+            "archiving a project removes it from the active count"
+        );
+    }
+
+    #[test]
+    fn delete_task_cascades_and_preserves_change_log() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("delete-task.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Removal programme".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+
+        let task = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Draft report".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                    assignee_id: None,
+                },
+                "device-test",
+            )
+            .expect("create task");
+
+        {
+            let connection = db.open_read_connection().expect("open read connection");
+            let insert_operation: String = connection
+                .query_row(
+                    "SELECT operation FROM change_log
+                     WHERE entity_type = 'tasks' AND entity_id = ?1
+                     ORDER BY version ASC LIMIT 1",
+                    [task.id.as_str()],
+                    |row| row.get(0),
+                )
+                .expect("fetch insert change log");
+            assert_eq!(insert_operation, "insert");
+        }
+
+        db.delete_task(&task.id, "device-test")
+            .expect("delete task");
+
+        let remaining = db.list_tasks(&project.id).expect("list tasks");
+        assert!(
+            !remaining.iter().any(|summary| summary.id == task.id),
+            "deleted task must not appear in list_tasks"
+        );
+
+        {
+            let connection = db.open_read_connection().expect("open read connection");
+            let operations: Vec<String> = connection
+                .prepare(
+                    "SELECT operation FROM change_log
+                     WHERE entity_type = 'tasks' AND entity_id = ?1
+                     ORDER BY version ASC",
+                )
+                .expect("prepare change log query")
+                .query_map([task.id.as_str()], |row| row.get::<_, String>(0))
+                .expect("query change log")
+                .collect::<Result<Vec<_>, _>>()
+                .expect("collect change log");
+            assert_eq!(
+                operations,
+                vec!["insert".to_string(), "delete".to_string()],
+                "change log must preserve the insert and append the delete"
+            );
+        }
     }
 }
 
