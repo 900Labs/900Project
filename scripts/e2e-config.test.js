@@ -3,15 +3,22 @@ import fs from "node:fs";
 import test from "node:test";
 
 const playwrightConfig = fs.readFileSync("playwright.config.ts", "utf8");
+const viteConfig = fs.readFileSync("vite.config.ts", "utf8");
 const ciWorkflow = fs.readFileSync(".github/workflows/ci.yml", "utf8");
 const smokeSpec = fs.readFileSync("tests/e2e/smoke.spec.ts", "utf8");
 
 test("Playwright owns a bounded Chromium web server lifecycle", () => {
-  assert.match(playwrightConfig, /command: "pnpm run dev -- --host 127\.0\.0\.1"/);
+  assert.match(playwrightConfig, /command: "pnpm dev"/);
   assert.match(playwrightConfig, /url: "http:\/\/127\.0\.0\.1:1420"/);
   assert.match(playwrightConfig, /reuseExistingServer: !process\.env\.CI/);
   assert.match(playwrightConfig, /name: "chromium"/);
   assert.match(playwrightConfig, /trace: "retain-on-failure"/);
+});
+
+test("dev server stays reachable on IPv4 loopback for the browser shell", () => {
+  assert.match(viteConfig, /host: true/);
+  assert.match(viteConfig, /port: 1420/);
+  assert.match(viteConfig, /strictPort: true/);
 });
 
 test("CI installs Chromium and retains failure evidence", () => {
