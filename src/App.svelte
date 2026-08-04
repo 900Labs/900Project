@@ -4,6 +4,7 @@
   import UpdaterPanel from "./lib/UpdaterPanel.svelte";
   import OverviewCards from "./lib/OverviewCards.svelte";
   import PdfPreviewFrame from "./lib/PdfPreviewFrame.svelte";
+  import WorkspaceHero from "./lib/WorkspaceHero.svelte";
   import {
     archiveProject,
     checkForUpdate,
@@ -3561,23 +3562,7 @@
   </aside>
 
   <main class="content">
-    <section class="hero">
-      <div>
-        <p class="eyebrow">v0.1.0</p>
-        <h2>{t("overview.workspace")}</h2>
-      </div>
-      <div
-        class:locked={appLockStatus.locked}
-        class:open={status?.is_open && !appLockStatus.locked}
-        class="status-pill"
-      >
-        {#if appLockStatus.locked}
-          {t("common.locked")}
-        {:else}
-          {status?.is_open ? t("status.open") : t("status.closed")}
-        {/if}
-      </div>
-    </section>
+    <WorkspaceHero {status} {appLockStatus} {currentLocale} />
 
     <OverviewCards {status} {overview} {currentLocale} />
 
