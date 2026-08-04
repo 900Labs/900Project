@@ -3,6 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { verifyNativeBundleIdentity } from "./native-bundle-identity.js";
+
 export const RELEASE_VARIANTS = Object.freeze({
   linux: {
     variant: "linux",
@@ -250,7 +252,11 @@ export function resolveMacosNotarizationConfig(plan, env) {
   );
 }
 
-export function prepareReleaseBuildEnv(plan, env) {
+export function prepareReleaseBuildEnv(
+  plan,
+  env,
+  { writeFileSync = fs.writeFileSync } = {}
+) {
   const childEnv = resolveUpdaterBuildEnv(plan, env);
   delete childEnv.NOTARIZE_MACOS;
   deleteEnvKeys(childEnv, MACOS_SIGNING_ENV_KEYS);
@@ -297,7 +303,16 @@ export function prepareReleaseBuildEnv(plan, env) {
 
   const tempDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "900project-apple-api-key-"));
   const keyPath = path.join(tempDirectory, `AuthKey_${notarization.auth.keyId}.p8`);
-  fs.writeFileSync(keyPath, notarization.auth.keyContent, "utf8");
+  try {
+    writeFileSync(keyPath, notarization.auth.keyContent, {
+      encoding: "utf8",
+      flag: "wx",
+      mode: 0o600
+    });
+  } catch (error) {
+    fs.rmSync(tempDirectory, { recursive: true, force: true });
+    throw error;
+  }
   childEnv.APPLE_API_KEY_PATH = keyPath;
 
   return {
@@ -313,6 +328,116 @@ export function ensureEmptyDirectory(directoryPath) {
   fs.mkdirSync(directoryPath, { recursive: true });
 }
 
+export function assertNoSymlinkComponents(
+  targetPath,
+  { allowMissingLeaf = false } = {}
+) {
+  let absolute = path.resolve(targetPath);
+  if (process.platform === "darwin") {
+    if (absolute === "/var" || absolute.startsWith("/var/")) {
+      absolute = path.join("/private/var", absolute.slice("/var".length));
+    } else if (absolute === "/tmp" || absolute.startsWith("/tmp/")) {
+      absolute = path.join("/private/tmp", absolute.slice("/tmp".length));
+    }
+  }
+  const parsed = path.parse(absolute);
+  const components = absolute.slice(parsed.root.length).split(path.sep).filter(Boolean);
+  let current = parsed.root;
+  for (let index = 0; index < components.length; index += 1) {
+    current = path.join(current, components[index]);
+    let stats;
+    try {
+      stats = fs.lstatSync(current);
+    } catch (error) {
+      if (error?.code === "ENOENT" && allowMissingLeaf) {
+        return;
+      }
+      throw error;
+    }
+    if (stats.isSymbolicLink()) {
+      throw new Error(`Release path must not contain symlinks: ${current}`);
+    }
+  }
+}
+
+function isSameOrNestedPath(candidate, parent) {
+  const relative = path.relative(parent, candidate);
+  return relative === "" || (!relative.startsWith(`..${path.sep}`) && relative !== "..");
+}
+
+function canonicalizePotentialPath(targetPath) {
+  const missing = [];
+  let cursor = path.resolve(targetPath);
+  while (!fs.existsSync(cursor)) {
+    missing.unshift(path.basename(cursor));
+    const parent = path.dirname(cursor);
+    if (parent === cursor) {
+      break;
+    }
+    cursor = parent;
+  }
+  return path.join(fs.realpathSync(cursor), ...missing);
+}
+
+export function validateDistinctReleaseRoots(sourceRoot, outputDirectory) {
+  const source = path.resolve(sourceRoot);
+  const output = path.resolve(outputDirectory);
+  assertNoSymlinkComponents(source);
+  assertNoSymlinkComponents(path.dirname(output), { allowMissingLeaf: true });
+  assertNoSymlinkComponents(output, { allowMissingLeaf: true });
+  const sourceStats = fs.lstatSync(source);
+  if (!sourceStats.isDirectory()) {
+    throw new Error(`Bundle root is not a directory: ${sourceRoot}`);
+  }
+  if (isSameOrNestedPath(output, source) || isSameOrNestedPath(source, output)) {
+    throw new Error("Release source and output roots must not overlap");
+  }
+  const canonicalSource = fs.realpathSync(source);
+  const canonicalOutput = canonicalizePotentialPath(output);
+  if (
+    isSameOrNestedPath(canonicalOutput, canonicalSource) ||
+    isSameOrNestedPath(canonicalSource, canonicalOutput)
+  ) {
+    throw new Error("Canonical release source and output roots must not overlap");
+  }
+  return { source: canonicalSource, output: canonicalOutput };
+}
+
+export function validateStagedFileName(fileName, label = "staged_file_name") {
+  if (
+    typeof fileName !== "string" ||
+    fileName.length === 0 ||
+    fileName !== path.basename(fileName) ||
+    fileName === "." ||
+    fileName === ".." ||
+    !/^[A-Za-z0-9][A-Za-z0-9._+()-]*$/.test(fileName)
+  ) {
+    throw new Error(`${label} must be a safe basename: ${String(fileName)}`);
+  }
+  return fileName;
+}
+
+export function replaceDirectoryAtomically(stagedDirectory, outputDirectory) {
+  const backupDirectory = `${outputDirectory}.backup-${crypto.randomUUID()}`;
+  const hadOutput = fs.existsSync(outputDirectory);
+  try {
+    if (hadOutput) {
+      fs.renameSync(outputDirectory, backupDirectory);
+    }
+    fs.renameSync(stagedDirectory, outputDirectory);
+    if (hadOutput) {
+      fs.rmSync(backupDirectory, { recursive: true, force: true });
+    }
+  } catch (error) {
+    if (!fs.existsSync(outputDirectory) && fs.existsSync(backupDirectory)) {
+      fs.renameSync(backupDirectory, outputDirectory);
+    }
+    throw error;
+  } finally {
+    fs.rmSync(stagedDirectory, { recursive: true, force: true });
+  }
+}
+
 export function listFilesRecursive(rootDirectory) {
   const files = [];
   const pending = [rootDirectory];
@@ -322,6 +447,10 @@ export function listFilesRecursive(rootDirectory) {
     const entries = fs.readdirSync(current, { withFileTypes: true });
     for (const entry of entries) {
       const absolutePath = path.join(current, entry.name);
+      const entryStats = fs.lstatSync(absolutePath);
+      if (entryStats.isSymbolicLink()) {
+        throw new Error(`Release directory contains a symlink: ${absolutePath}`);
+      }
       if (entry.isDirectory()) {
         pending.push(absolutePath);
         continue;
@@ -382,6 +511,7 @@ function appendSuffixBeforeExtension(fileName, suffix) {
 }
 
 export function stageFileNameForPlan(fileName, plan) {
+  validateStagedFileName(fileName, "artifact file name");
   if (plan.variant !== "windows-offline") {
     return fileName;
   }
@@ -514,10 +644,16 @@ export function classifyBundleArtifact(relativePath, plan) {
 }
 
 export function collectReleaseArtifacts(bundleRoot, plan) {
+  assertNoSymlinkComponents(bundleRoot);
+  const canonicalRoot = fs.realpathSync(bundleRoot);
   const artifacts = [];
   const seenStagedNames = new Set();
 
   for (const absolutePath of listFilesRecursive(bundleRoot)) {
+    const canonicalPath = fs.realpathSync(absolutePath);
+    if (!isSameOrNestedPath(canonicalPath, canonicalRoot) || canonicalPath === canonicalRoot) {
+      throw new Error(`Release artifact escapes bundle root: ${absolutePath}`);
+    }
     const relativePath = path.relative(bundleRoot, absolutePath);
     const classification = classifyBundleArtifact(relativePath, plan);
     if (!classification) {
@@ -527,6 +663,8 @@ export function collectReleaseArtifacts(bundleRoot, plan) {
     if (seenStagedNames.has(classification.stagedFileName)) {
       throw new Error(`Duplicate staged artifact name: ${classification.stagedFileName}`);
     }
+
+    validateStagedFileName(classification.stagedFileName);
 
     seenStagedNames.add(classification.stagedFileName);
     artifacts.push({
@@ -547,43 +685,95 @@ export function stageReleaseArtifacts({
   signUpdater = false
 }) {
   const plan = getReleaseVariantPlan(variant, { signUpdater });
-  ensureEmptyDirectory(outputDirectory);
+  const roots = validateDistinctReleaseRoots(bundleRoot, outputDirectory);
+  if (plan.platform === "macos") {
+    verifyNativeBundleIdentity({ bundleRoot: roots.source });
+  }
+  fs.mkdirSync(path.dirname(roots.output), { recursive: true });
+  const stagedDirectory = path.join(
+    path.dirname(roots.output),
+    `.${path.basename(roots.output)}.stage-${crypto.randomUUID()}`
+  );
+  fs.mkdirSync(stagedDirectory, { recursive: false });
 
-  const artifacts = collectReleaseArtifacts(bundleRoot, plan);
+  const artifacts = collectReleaseArtifacts(roots.source, plan);
   const manifestArtifacts = [];
+  let manifest;
+  try {
+    for (const artifact of artifacts) {
+      const stagedFileName = validateStagedFileName(artifact.stagedFileName);
+      const stagedPath = path.join(stagedDirectory, stagedFileName);
+      fs.copyFileSync(artifact.absolutePath, stagedPath, fs.constants.COPYFILE_EXCL);
+      const stats = fs.lstatSync(stagedPath);
+      if (!stats.isFile() || stats.isSymbolicLink()) {
+        throw new Error(`Staged artifact is not a regular file: ${stagedFileName}`);
+      }
+      manifestArtifacts.push({
+        file_name: artifact.fileName,
+        staged_file_name: stagedFileName,
+        source_relative_path: artifact.sourceRelativePath,
+        kind: artifact.kind,
+        platform: plan.platform,
+        variant: plan.variant,
+        windows_flavor: plan.windowsFlavor,
+        updater_target: artifact.updaterTarget,
+        subject_file_name: artifact.subjectFileName,
+        subject_staged_file_name: artifact.subjectStagedFileName,
+        sha256: sha256File(stagedPath),
+        size_bytes: stats.size
+      });
+    }
 
-  for (const artifact of artifacts) {
-    const stagedPath = path.join(outputDirectory, artifact.stagedFileName);
-    fs.copyFileSync(artifact.absolutePath, stagedPath);
-    const stats = fs.statSync(stagedPath);
-    manifestArtifacts.push({
-      file_name: artifact.fileName,
-      staged_file_name: artifact.stagedFileName,
-      source_relative_path: artifact.sourceRelativePath,
-      kind: artifact.kind,
-      platform: plan.platform,
+    const artifactsByName = new Map(
+      manifestArtifacts.map((artifact) => [artifact.staged_file_name, artifact])
+    );
+    for (const signature of manifestArtifacts.filter(
+      (artifact) => artifact.kind === "updater-signature"
+    )) {
+      const subjectName = validateStagedFileName(
+        signature.subject_staged_file_name,
+        "subject_staged_file_name"
+      );
+      const subject = artifactsByName.get(subjectName);
+      if (!subject || subject.kind === "updater-signature") {
+        throw new Error(`Updater signature subject is missing or invalid: ${subjectName}`);
+      }
+      if (subject.updater_target !== signature.updater_target) {
+        throw new Error(`Updater signature target does not match subject: ${signature.staged_file_name}`);
+      }
+      const signaturePath = path.join(stagedDirectory, signature.staged_file_name);
+      if (!fs.readFileSync(signaturePath, "utf8").trim()) {
+        throw new Error(`Updater signature is empty: ${signature.staged_file_name}`);
+      }
+      if (sha256File(path.join(stagedDirectory, subjectName)) !== subject.sha256) {
+        throw new Error(`Updater subject digest drifted during staging: ${subjectName}`);
+      }
+      if (sha256File(signaturePath) !== signature.sha256) {
+        throw new Error(`Updater signature digest drifted during staging: ${signature.staged_file_name}`);
+      }
+    }
+
+    manifest = {
+      release_tag: releaseTag,
+      generated_at: new Date().toISOString(),
       variant: plan.variant,
+      platform: plan.platform,
       windows_flavor: plan.windowsFlavor,
-      updater_target: artifact.updaterTarget,
-      subject_file_name: artifact.subjectFileName,
-      subject_staged_file_name: artifact.subjectStagedFileName,
-      sha256: sha256File(stagedPath),
-      size_bytes: stats.size
+      include_updater_artifacts: plan.includeUpdaterArtifacts,
+      artifacts: manifestArtifacts
+    };
+
+    const stagedManifestPath = path.join(stagedDirectory, "release-manifest.json");
+    fs.writeFileSync(stagedManifestPath, `${JSON.stringify(manifest, null, 2)}\n`, {
+      flag: "wx"
     });
+    replaceDirectoryAtomically(stagedDirectory, roots.output);
+  } catch (error) {
+    fs.rmSync(stagedDirectory, { recursive: true, force: true });
+    throw error;
   }
 
-  const manifest = {
-    release_tag: releaseTag,
-    generated_at: new Date().toISOString(),
-    variant: plan.variant,
-    platform: plan.platform,
-    windows_flavor: plan.windowsFlavor,
-    include_updater_artifacts: plan.includeUpdaterArtifacts,
-    artifacts: manifestArtifacts
-  };
-
-  const manifestPath = path.join(outputDirectory, "release-manifest.json");
-  fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  const manifestPath = path.join(roots.output, "release-manifest.json");
 
   return {
     plan,
@@ -614,6 +804,8 @@ export function createUpdaterReleaseManifest(
   if (!assetDirectory) {
     throw new Error("assetDirectory is required");
   }
+  assertNoSymlinkComponents(assetDirectory);
+  const canonicalAssetDirectory = fs.realpathSync(assetDirectory);
 
   const version = releaseTag.startsWith("v") ? releaseTag.slice(1) : releaseTag;
   const platforms = {};
@@ -624,6 +816,35 @@ export function createUpdaterReleaseManifest(
       variant_manifest: manifest.variant
     }))
   );
+  const artifactsByName = new Map();
+  for (const artifact of allArtifacts) {
+    const fileName = validateStagedFileName(artifact.staged_file_name);
+    if (artifactsByName.has(fileName)) {
+      throw new Error(`Duplicate updater manifest artifact name: ${fileName}`);
+    }
+    artifactsByName.set(fileName, artifact);
+  }
+  for (const signature of allArtifacts.filter(
+    (artifact) => artifact.kind === "updater-signature"
+  )) {
+    const subjectName = validateStagedFileName(
+      signature.subject_staged_file_name,
+      "subject_staged_file_name"
+    );
+    const subject = artifactsByName.get(subjectName);
+    if (!subject || subject.kind === "updater-signature") {
+      throw new Error(`Updater signature has missing or invalid subject: ${subjectName}`);
+    }
+    if (
+      signature.staged_file_name !== `${subjectName}.sig` ||
+      signature.updater_target !== subject.updater_target ||
+      signature.variant_manifest !== subject.variant_manifest
+    ) {
+      throw new Error(
+        `Updater signature relationship is invalid: ${signature.staged_file_name}`
+      );
+    }
+  }
 
   const collectUpdaterPairs = (matcher) => {
     const signatures = allArtifacts.filter(
@@ -633,25 +854,57 @@ export function createUpdaterReleaseManifest(
     );
 
     return signatures
-      .map((signature) => ({
-        subjectFileName: signature.subject_staged_file_name,
-        signatureFileName: signature.staged_file_name,
-        target: signature.updater_target
-      }))
+      .map((signature) => {
+        const subject = artifactsByName.get(signature.subject_staged_file_name);
+        return {
+          subjectFileName: signature.subject_staged_file_name,
+          signatureFileName: signature.staged_file_name,
+          target: signature.updater_target,
+          subjectSha256: subject?.sha256,
+          signatureSha256: signature.sha256,
+          subjectTarget: subject?.updater_target,
+          validSubject: Boolean(subject && subject.kind !== "updater-signature")
+        };
+      })
       .filter(
         (pair) =>
           typeof pair.subjectFileName === "string" &&
           typeof pair.signatureFileName === "string" &&
-          typeof pair.target === "string"
+          typeof pair.target === "string" &&
+          pair.validSubject &&
+          pair.subjectTarget === pair.target
       )
       .sort((left, right) => left.target.localeCompare(right.target));
   };
 
   const addUpdaterPair = (pair) => {
+    validateStagedFileName(pair.subjectFileName, "subject_staged_file_name");
+    validateStagedFileName(pair.signatureFileName, "signature staged_file_name");
+    const signaturePath = path.join(canonicalAssetDirectory, pair.signatureFileName);
+    const subjectPath = path.join(canonicalAssetDirectory, pair.subjectFileName);
+    const canonicalSignaturePath = fs.realpathSync(signaturePath);
+    const canonicalSubjectPath = fs.realpathSync(subjectPath);
+    if (!isSameOrNestedPath(canonicalSignaturePath, canonicalAssetDirectory)) {
+      throw new Error(`Updater signature escapes asset directory: ${pair.signatureFileName}`);
+    }
+    if (!isSameOrNestedPath(canonicalSubjectPath, canonicalAssetDirectory)) {
+      throw new Error(`Updater subject escapes asset directory: ${pair.subjectFileName}`);
+    }
+    const signature = fs.readFileSync(canonicalSignaturePath, "utf8").trim();
+    if (!signature) {
+      throw new Error(`Updater signature is empty: ${pair.signatureFileName}`);
+    }
+    if (sha256File(canonicalSignaturePath) !== pair.signatureSha256) {
+      throw new Error(`Updater signature digest mismatch: ${pair.signatureFileName}`);
+    }
+    if (sha256File(canonicalSubjectPath) !== pair.subjectSha256) {
+      throw new Error(`Updater subject digest mismatch: ${pair.subjectFileName}`);
+    }
+    if (platforms[pair.target]) {
+      throw new Error(`Duplicate updater target: ${pair.target}`);
+    }
     platforms[pair.target] = {
-      signature: fs
-        .readFileSync(path.join(assetDirectory, pair.signatureFileName), "utf8")
-        .trim(),
+      signature,
       url: `https://github.com/${repo}/releases/download/${releaseTag}/${encodeURIComponent(pair.subjectFileName)}`
     };
   };

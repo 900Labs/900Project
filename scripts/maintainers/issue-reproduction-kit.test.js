@@ -249,7 +249,7 @@ test("buildIssueReproductionKit reuses an output directory without leaking stale
     "transfer-fixtures",
     "compatibility"
   ]);
-  assert.ok(fs.existsSync(keepPath));
+  assert.equal(fs.existsSync(keepPath), false);
   assert.ok(
     !fs.existsSync(
       path.join(fixture.outputDir, "evidence", "release-publish", "release-evidence-ledger.json")
@@ -360,4 +360,123 @@ test("runIssueReproductionKitCommand rejects unsupported evidence categories", (
 
   assert.equal(result.status, "failed");
   assert.match(result.message, /Unsupported evidence categories/);
+});
+
+test("issue kit rejects secret extras and absolute paths while preserving prior output", () => {
+  const fixture = createFixtureRepo();
+  buildIssueReproductionKit({
+    repoRoot: fixture.root,
+    supportBundlePath: fixture.supportBundlePath,
+    outputDir: fixture.outputDir
+  });
+  const priorManifestPath = path.join(fixture.outputDir, "issue-reproduction-kit.json");
+  const priorManifest = fs.readFileSync(priorManifestPath, "utf8");
+  const supportBundle = JSON.parse(fs.readFileSync(fixture.supportBundlePath, "utf8"));
+  supportBundle.api_secret = "super-secret-value";
+  writeJson(fixture.supportBundlePath, supportBundle);
+  assert.throws(
+    () =>
+      buildIssueReproductionKit({
+        repoRoot: fixture.root,
+        supportBundlePath: fixture.supportBundlePath,
+        outputDir: fixture.outputDir
+      }),
+    /unexpected keys: api_secret/
+  );
+  assert.equal(fs.readFileSync(priorManifestPath, "utf8"), priorManifest);
+
+  delete supportBundle.api_secret;
+  supportBundle.diagnostics[0].message = "Read private state from /Users/alice/workspace.sqlite";
+  writeJson(fixture.supportBundlePath, supportBundle);
+  assert.throws(
+    () =>
+      buildIssueReproductionKit({
+        repoRoot: fixture.root,
+        supportBundlePath: fixture.supportBundlePath,
+        outputDir: fixture.outputDir
+      }),
+    /absolute filesystem path/
+  );
+  assert.equal(fs.readFileSync(priorManifestPath, "utf8"), priorManifest);
+  assert.equal(
+    fs.readFileSync(
+      path.join(fixture.outputDir, "evidence", "support-bundle", "support-bundle.json"),
+      "utf8"
+    ).includes("super-secret-value"),
+    false
+  );
+});
+
+test("issue kit rejects nested object and array values in normalized scalar fields", () => {
+  for (const mutate of [
+    (bundle) => {
+      bundle.app.version = { customerEmail: "alice@example.com" };
+    },
+    (bundle) => {
+      bundle.workspace.total_projects = [{ customerName: "Private Co" }];
+    }
+  ]) {
+    const fixture = createFixtureRepo();
+    const supportBundle = JSON.parse(fs.readFileSync(fixture.supportBundlePath, "utf8"));
+    mutate(supportBundle);
+    writeJson(fixture.supportBundlePath, supportBundle);
+    assert.throws(
+      () =>
+        buildIssueReproductionKit({
+          repoRoot: fixture.root,
+          supportBundlePath: fixture.supportBundlePath,
+          outputDir: fixture.outputDir
+        }),
+      /must be a string|must be a nonnegative integer/
+    );
+    assert.equal(fs.existsSync(fixture.outputDir), false);
+  }
+});
+
+test("issue kit rejects symlinked inputs, symlinked output parents, and input-output overlap", () => {
+  const fixture = createFixtureRepo();
+  const originalSupportBundle = fs.readFileSync(fixture.supportBundlePath, "utf8");
+  const outsideSentinel = path.join(fixture.root, "outside-sentinel.json");
+  writeJson(outsideSentinel, { value: "unchanged" });
+  fs.rmSync(fixture.supportBundlePath);
+  fs.symlinkSync(outsideSentinel, fixture.supportBundlePath);
+  assert.throws(
+    () =>
+      buildIssueReproductionKit({
+        repoRoot: fixture.root,
+        supportBundlePath: fixture.supportBundlePath,
+        outputDir: fixture.outputDir
+      }),
+    /symlink/
+  );
+  assert.deepEqual(JSON.parse(fs.readFileSync(outsideSentinel, "utf8")), {
+    value: "unchanged"
+  });
+
+  fs.rmSync(fixture.supportBundlePath);
+  fs.writeFileSync(fixture.supportBundlePath, originalSupportBundle);
+  assert.throws(
+    () =>
+      buildIssueReproductionKit({
+        repoRoot: fixture.root,
+        supportBundlePath: fixture.supportBundlePath,
+        outputDir: fixture.supportBundlePath
+      }),
+    /must not overlap/
+  );
+
+  const realParent = path.join(fixture.root, "real-output-parent");
+  const linkedParent = path.join(fixture.root, "linked-output-parent");
+  fs.mkdirSync(realParent);
+  fs.symlinkSync(realParent, linkedParent);
+  assert.throws(
+    () =>
+      buildIssueReproductionKit({
+        repoRoot: fixture.root,
+        supportBundlePath: fixture.supportBundlePath,
+        outputDir: path.join(linkedParent, "kit")
+      }),
+    /symlink/
+  );
+  assert.equal(fs.existsSync(path.join(realParent, "kit")), false);
 });

@@ -80,6 +80,11 @@ interface ScheduledTask {
   end: Date;
 }
 
+interface CriticalPath {
+  taskIds: Set<string>;
+  dependencyIds: Set<string>;
+}
+
 function dependencyAnchorPoints(
   dependency: TaskDependencySummary,
   predecessor: GanttTaskBar,
@@ -155,7 +160,7 @@ export function buildGanttModel(
   const headers = buildHeaders(rangeStart, rangeEnd, zoom, locale);
   const milestoneHeight =
     scheduledMilestones.length > 0 ? scheduledMilestones.length * MILESTONE_ROW_HEIGHT : 0;
-  const criticalTaskIds = computeCriticalPathTaskIds(scheduledTasks, dependencies);
+  const criticalPath = computeCriticalPath(scheduledTasks, dependencies);
   const unitWidth = unitWidthForZoom(zoom);
   const rows = scheduledTasks.map((entry, index) => ({
     id: entry.task.id,
@@ -166,7 +171,7 @@ export function buildGanttModel(
     y: HEADER_HEIGHT + milestoneHeight + index * ROW_HEIGHT + 8,
     startLabel: toIsoDate(entry.start),
     endLabel: toIsoDate(entry.end),
-    isCritical: criticalTaskIds.has(entry.task.id)
+    isCritical: criticalPath.taskIds.has(entry.task.id)
   }));
   const milestonesForRender = scheduledMilestones.map((entry, index) => ({
     id: entry.milestone.id,
@@ -199,9 +204,7 @@ export function buildGanttModel(
         successor_id: dependency.successor_id,
         successorTitle: dependency.successor_title,
         path: `M ${startX} ${startY} C ${startX + controlOffset} ${startY}, ${endX - controlOffset} ${endY}, ${endX} ${endY}`,
-        isCritical:
-          criticalTaskIds.has(dependency.predecessor_id) &&
-          criticalTaskIds.has(dependency.successor_id),
+        isCritical: criticalPath.dependencyIds.has(dependency.id),
         startX,
         startY,
         endX,
@@ -305,10 +308,10 @@ export function applyTaskDateDelta(
   };
 }
 
-function computeCriticalPathTaskIds(
+function computeCriticalPath(
   scheduledTasks: ScheduledTask[],
   dependencies: TaskDependencySummary[]
-): Set<string> {
+): CriticalPath {
   const scheduledLookup = new Map(scheduledTasks.map((entry) => [entry.task.id, entry]));
   const nodes = scheduledTasks.map((entry) => entry.task.id);
   const indegree = new Map(nodes.map((id) => [id, 0]));
@@ -350,11 +353,15 @@ function computeCriticalPathTaskIds(
   }
 
   if (topo.length !== nodes.length) {
-    return new Set();
+    return { taskIds: new Set(), dependencyIds: new Set() };
   }
 
   const finishScores = new Map<string, number>();
-  const parent = new Map<string, string | null>();
+  const durationMinutes = new Map<string, number>();
+  const controllingParents = new Map<
+    string,
+    Array<{ predecessorId: string; dependencyId: string }>
+  >();
 
   for (const id of topo) {
     const scheduled = scheduledLookup.get(id);
@@ -362,45 +369,74 @@ function computeCriticalPathTaskIds(
       continue;
     }
 
-    const duration = Math.max(1, spanDays(scheduled.start, scheduled.end));
+    const duration = Math.max(1, spanDays(scheduled.start, scheduled.end)) * 1440;
+    durationMinutes.set(id, duration);
     finishScores.set(id, duration);
-    parent.set(id, null);
+    controllingParents.set(id, []);
   }
 
   for (const id of topo) {
     for (const edge of adjacency.get(id) ?? []) {
-      const predecessorFinish = finishScores.get(id) ?? 0;
-      const successor = scheduledLookup.get(edge.successor_id);
-      if (!successor) {
+      const predecessorFinish = finishScores.get(id);
+      const predecessorDuration = durationMinutes.get(id);
+      const successorDuration = durationMinutes.get(edge.successor_id);
+      if (
+        predecessorFinish === undefined ||
+        predecessorDuration === undefined ||
+        successorDuration === undefined
+      ) {
         continue;
       }
 
-      const successorDuration = Math.max(1, spanDays(successor.start, successor.end));
-      const candidate =
-        predecessorFinish + successorDuration + Math.max(0, edge.lag_minutes / 1440);
+      const predecessorStart = predecessorFinish - predecessorDuration;
+      const candidate = (() => {
+        switch (edge.dependency_type || "finish_to_start") {
+          case "start_to_start":
+            return predecessorStart + edge.lag_minutes + successorDuration;
+          case "finish_to_finish":
+            return predecessorFinish + edge.lag_minutes;
+          case "start_to_finish":
+            return predecessorStart + edge.lag_minutes;
+          default:
+            return predecessorFinish + edge.lag_minutes + successorDuration;
+        }
+      })();
+      const currentScore = finishScores.get(edge.successor_id) ?? successorDuration;
 
-      if (candidate > (finishScores.get(edge.successor_id) ?? 0)) {
+      if (candidate > currentScore) {
         finishScores.set(edge.successor_id, candidate);
-        parent.set(edge.successor_id, id);
+        controllingParents.set(edge.successor_id, [
+          { predecessorId: id, dependencyId: edge.id }
+        ]);
+      } else if (candidate === currentScore) {
+        controllingParents.set(edge.successor_id, [
+          ...(controllingParents.get(edge.successor_id) ?? []),
+          { predecessorId: id, dependencyId: edge.id }
+        ]);
       }
     }
   }
 
-  const endTaskId = Array.from(finishScores.entries()).sort((left, right) => right[1] - left[1])[0]?.[0];
-  const criticalIds = new Set<string>();
-  let cursor = endTaskId ?? null;
+  const maximumFinish = Math.max(...finishScores.values());
+  const taskIds = new Set<string>();
+  const dependencyIds = new Set<string>();
+  const pending = Array.from(finishScores.entries())
+    .filter(([, finish]) => finish === maximumFinish)
+    .map(([id]) => id);
 
-  while (cursor !== null) {
-    const current = cursor;
-    criticalIds.add(current);
-    const nextCursor = parent.get(current) ?? null;
-    if (nextCursor === null) {
-      break;
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (!current || taskIds.has(current)) {
+      continue;
     }
-    cursor = nextCursor;
+    taskIds.add(current);
+    for (const parent of controllingParents.get(current) ?? []) {
+      dependencyIds.add(parent.dependencyId);
+      pending.push(parent.predecessorId);
+    }
   }
 
-  return criticalIds;
+  return { taskIds, dependencyIds };
 }
 
 function buildHeaders(

@@ -54,6 +54,10 @@ The expected CLI shape is one JSON object on stdout on both success and failure 
   - workflow `run: node scripts/...` commands still point at scripts that exist in the repo, including `scripts/release/release-publish-assets.js`
   - child-process env passed to Tauri strips secrets and updater config from unrelated build variants
   - notarized Apple Silicon and Intel macOS child builds materialize `APPLE_API_KEY_CONTENT` into a temp `APPLE_API_KEY_PATH` and never pass the raw key content through to Tauri
+- Workflow inspection uses parsed YAML rather than line regexes. Effective environment values include workflow, job, and step inheritance; secret detection covers dot and bracket context syntax.
+- Node script discovery covers inline and block scalar commands, quoting, continuations, subshells, brace groups, `env`, `command`, `exec`, `builtin`, and value-taking Node options.
+- Production CSP is exact. Development CSP is the same policy plus only the bounded Vite HTTP/WebSocket connect endpoints.
+- `mainBinaryName` must equal the Cargo package application binary and cannot select a helper under `src/bin/`.
 - The repo still avoids generic Tauri shell/filesystem/process/opener/store/CLI plugin surfaces it does not need.
 
 ## Expected Fail Conditions
@@ -70,6 +74,10 @@ The command should fail when any of these drift:
 - a notarized child build starts passing raw `APPLE_API_KEY_CONTENT` instead of a temp `APPLE_API_KEY_PATH`
 - a signed updater build no longer fails when both `NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS` and `GITHUB_REPOSITORY` are absent
 - the offline Windows variant starts loading updater config or stops using the offline WebView2 config
+- production or development CSP gains wildcards, unsafe script evaluation, remote frames/assets, or loses the deny directives
+- workflow-level or job-level secret inheritance reaches an unauthorized step
+- a quoted, continued, wrapped, or option-prefixed Node command references a missing repo script
+- Tauri's main binary is unset or points at an auxiliary tool such as `compatibility-matrix`
 
 ## Focused Test Coverage
 

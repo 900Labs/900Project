@@ -165,6 +165,7 @@ function describeTransferFixtureEvidence({
 export function buildReleaseEvidenceLedger({
   downloadsRoot,
   assetDirectory,
+  logicalAssetDirectory = assetDirectory,
   releaseTag,
   repo,
   signUpdater = false,
@@ -216,13 +217,23 @@ export function buildReleaseEvidenceLedger({
     workspaceRoot,
     path.join(assetDirectory, "release-index.json"),
     "publish-asset",
-    { label: "Published release index" }
+    {
+      label: "Published release index",
+      workspace_relative_path: toWorkspaceRelativePath(
+        workspaceRoot,
+        path.join(logicalAssetDirectory, "release-index.json")
+      )
+    }
   );
   const latestPath = path.join(assetDirectory, "latest.json");
   const latestJson =
     signUpdater && fs.existsSync(latestPath)
       ? filePointer(workspaceRoot, latestPath, "publish-asset", {
-          label: "Published updater manifest"
+          label: "Published updater manifest",
+          workspace_relative_path: toWorkspaceRelativePath(
+            workspaceRoot,
+            path.join(logicalAssetDirectory, "latest.json")
+          )
         })
       : null;
 
@@ -254,7 +265,7 @@ export function buildReleaseEvidenceLedger({
         publish_pointer: {
           workspace_relative_path: toWorkspaceRelativePath(
             workspaceRoot,
-            path.join(assetDirectory, artifact.staged_file_name)
+            path.join(logicalAssetDirectory, artifact.staged_file_name)
           )
         }
       }))
@@ -263,7 +274,14 @@ export function buildReleaseEvidenceLedger({
 
   const publishAssets = listFilesRecursive(assetDirectory)
     .filter((absolutePath) => path.basename(absolutePath) !== "release-evidence-ledger.json")
-    .map((absolutePath) => filePointer(workspaceRoot, absolutePath, "publish-asset"))
+    .map((absolutePath) =>
+      filePointer(workspaceRoot, absolutePath, "publish-asset", {
+        workspace_relative_path: toWorkspaceRelativePath(
+          workspaceRoot,
+          path.join(logicalAssetDirectory, path.basename(absolutePath))
+        )
+      })
+    )
     .sort((left, right) => left.workspace_relative_path.localeCompare(right.workspace_relative_path));
 
   return {

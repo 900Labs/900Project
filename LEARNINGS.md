@@ -75,7 +75,7 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 
 ## Sprint 9 Recurrence and Budgets
 
-- Keep recurring rule definitions local-only, but make generated tasks portable by giving them explicit recurrence provenance columns and a unique `(recurrence_rule_id, recurrence_key)` guard. That keeps catch-up generation idempotent without polluting bundle payloads with local-only rules.
+- Generated tasks need explicit recurrence provenance columns and a unique `(recurrence_rule_id, recurrence_key)` guard. Since schema 6, rule definitions and tombstones are portable too, so catch-up remains idempotent and future recurrence behavior survives project transfer.
 - If money affects merge/export behavior, treat it like any other sync-participating entity instead of burying it under project metadata. Dedicated `budget_categories` and `budget_allocations` tables make integer-only budget math and donor-link history much easier to reason about than ad hoc JSON.
 - Date-based recurrence is easier to keep deterministic than timestamp-based recurrence for this product. ISO `YYYY-MM-DD` rule anchors line up with existing task date fields and avoid timezone noise in offline desktop catch-up logic.
 - In this Codex desktop environment, Sprint 9 again hit the same frontend validation stall on `npm run check`: the command printed the startup banner for `svelte-check --tsconfig ./tsconfig.json` and then produced no diagnostics before manual interruption. Keep CI as the authoritative frontend signal when this pattern repeats.
@@ -539,3 +539,13 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Repository metadata is part of the public documentation surface. Keep the GitHub About description, homepage, topics, package metadata, and root README aligned so discovery does not depend on one page alone.
 - If a drift checker forces internal sprint prose into the root README, update the checker to protect stable public claims instead of preserving the wrong document shape.
 - Be explicit when a source tag exists without a GitHub Release or installable assets. A public version number should not imply a download path that the repository does not actually provide.
+
+## Sprint 77 Audit Remediation
+
+- Authorization checks must cover the whole sensitive operation. A check-then-act `is_locked()` call is not a lock boundary when another thread can lock or replace the workspace before the database or preview action returns.
+- Portable imports need both resource limits and semantic limits. Bound the ZIP before parser allocation, then validate exact inventory, project ownership, domain values, history identity, versions, timestamps, target collisions, and blob publication before commit.
+- Export consistency matters as much as import validation. Build portable payloads from one SQLite read snapshot and include every merge-supported tombstone and operational rule needed to preserve future behavior.
+- Public-safe packaging cannot trust flags, filenames, digests, or top-level allowlists in isolation. Use path-specific recursive schemas, exact inventories, canonical maintained families, source identity checks, bounded atomic output, and final privacy scans.
+- Release automation should preserve the prior known-good directory until a new exact set is fully verified. Draft-state inspection, updater pairing, and pre-upload digest checks belong before the mutation boundary.
+- Multi-bin Cargo packages need an explicit Tauri `mainBinaryName` plus artifact inspection. A successful compile is not proof that the app launches the intended executable.
+- Centralize security-sensitive sinks. One sandboxed PDF iframe component is easier to guard than five duplicated sinks, and low-level archive parsing belongs behind a narrow database submodule.

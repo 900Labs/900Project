@@ -10,7 +10,7 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: mocks.invoke,
 }));
 
-const { workspaceStatus } = await import("./api");
+const { configureAppLock, workspaceStatus } = await import("./api");
 
 describe("api invoke wrapper", () => {
   beforeEach(() => {
@@ -54,5 +54,22 @@ describe("api invoke wrapper", () => {
     mocks.invoke.mockRejectedValue(new TypeError("Invalid task payload"));
 
     await expect(workspaceStatus()).rejects.toThrow("Invalid task payload");
+  });
+
+  it("passes current-pin proof through app-lock reconfiguration", async () => {
+    mocks.invoke.mockResolvedValue({ enabled: false, locked: false });
+    const request = {
+      enabled: false,
+      pin: null,
+      current_pin: "current-pin",
+    };
+
+    await expect(configureAppLock(request)).resolves.toEqual({
+      enabled: false,
+      locked: false,
+    });
+    expect(mocks.invoke).toHaveBeenCalledWith("app_lock_configure", {
+      request,
+    });
   });
 });

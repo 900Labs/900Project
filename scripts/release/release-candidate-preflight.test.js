@@ -8,7 +8,8 @@ import {
   REQUIRED_PUBLIC_METADATA_FILES,
   buildReleaseCandidatePreflightReport,
   collectWorkflowDispatchInputs,
-  verifyReleaseVersions
+  verifyReleaseVersions,
+  verifyReleaseWorkflow
 } from "./release-candidate-preflight.js";
 
 function withTempRepo(callback) {
@@ -181,6 +182,109 @@ on:
     "sign_updater",
     "notarize_macos"
   ]);
+});
+
+test("candidate workflow validation recognizes quoted and continued Node script paths", () => {
+  withTempRepo((repoRoot) => {
+    const workflowPath = path.join(repoRoot, ".github", "workflows", "release.yml");
+    const original = fs.readFileSync(workflowPath, "utf8");
+    fs.writeFileSync(
+      workflowPath,
+      original.replace(
+        "run: node scripts/release/release-publish-assets.js",
+        'run: node "scripts/release/release-publish-assets.js"'
+      )
+    );
+    assert.equal(verifyReleaseWorkflow({ repoRoot }).status, "ok");
+
+    fs.writeFileSync(
+      workflowPath,
+      original.replace(
+        "run: node scripts/release/release-publish-assets.js",
+        "run: |\n          node \\\n            scripts/release/release-publish-assets.js"
+      )
+    );
+    assert.equal(verifyReleaseWorkflow({ repoRoot }).status, "ok");
+
+    fs.writeFileSync(
+      workflowPath,
+      original.replace(
+        "run: node scripts/release/release-publish-assets.js",
+        "run: |\n          node \\\n            scripts/release/missing-publish.js"
+      )
+    );
+    assert.equal(verifyReleaseWorkflow({ repoRoot }).status, "failed");
+  });
+});
+
+test("candidate workflow validation recognizes subshell and option-prefixed Node scripts", () => {
+  withTempRepo((repoRoot) => {
+    const workflowPath = path.join(repoRoot, ".github", "workflows", "release.yml");
+    const original = fs.readFileSync(workflowPath, "utf8");
+    for (const command of [
+      "(node scripts/release/release-publish-assets.js)",
+      "node --require dotenv/config scripts/release/release-publish-assets.js",
+      "node --loader ts-node/esm scripts/release/release-publish-assets.js"
+    ]) {
+      fs.writeFileSync(
+        workflowPath,
+        original.replace(
+          "node scripts/release/release-publish-assets.js",
+          command
+        )
+      );
+      assert.equal(verifyReleaseWorkflow({ repoRoot }).status, "ok");
+    }
+
+    for (const command of [
+      "(node scripts/release/missing-subshell.js)",
+      "node --require dotenv/config scripts/release/missing-require.js",
+      "node --loader ts-node/esm scripts/release/missing-loader.js"
+    ]) {
+      fs.writeFileSync(
+        workflowPath,
+        original.replace(
+          "node scripts/release/release-publish-assets.js",
+          command
+        )
+      );
+      assert.equal(verifyReleaseWorkflow({ repoRoot }).status, "failed");
+    }
+  });
+});
+
+test("candidate workflow validation recognizes wrapper-prefixed and grouped Node scripts", () => {
+  withTempRepo((repoRoot) => {
+    const workflowPath = path.join(repoRoot, ".github", "workflows", "release.yml");
+    const original = fs.readFileSync(workflowPath, "utf8");
+    for (const command of [
+      "env FOO=bar node scripts/release/release-publish-assets.js",
+      "command node scripts/release/release-publish-assets.js",
+      "exec node scripts/release/release-publish-assets.js",
+      '"{ node scripts/release/release-publish-assets.js; }"',
+      "builtin command node scripts/release/release-publish-assets.js"
+    ]) {
+      fs.writeFileSync(
+        workflowPath,
+        original.replace("node scripts/release/release-publish-assets.js", command)
+      );
+      assert.equal(verifyReleaseWorkflow({ repoRoot }).status, "ok");
+    }
+
+    for (const command of [
+      "env FOO=bar node scripts/release/missing-env.js",
+      "command node scripts/release/missing-command.js",
+      "exec node scripts/release/missing-exec.js",
+      '"{ node scripts/release/missing-brace.js; }"',
+      "builtin command node scripts/release/missing-builtin.js"
+    ]) {
+      fs.writeFileSync(
+        workflowPath,
+        original.replace("node scripts/release/release-publish-assets.js", command)
+      );
+      assert.equal(verifyReleaseWorkflow({ repoRoot }).status, "failed");
+    }
+  });
 });
 
 test("release version check fails on version mismatch and tag mismatch", () => {

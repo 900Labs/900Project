@@ -9,6 +9,7 @@ import {
   verifyReleaseManifests
 } from "./release-verification.js";
 import { buildPublishedFixture, withTempDirectory } from "./release-test-fixtures.js";
+import { loadReleaseManifests } from "./release-artifacts.js";
 
 test("verifyPublishedRelease accepts unsigned published assets", () => {
   withTempDirectory((rootDirectory) => {
@@ -105,6 +106,134 @@ test("verifyReleaseManifests rejects offline Windows artifacts without the suffi
           signUpdater: false
         }),
       /offline-webview2/
+    );
+  });
+});
+
+test("verifyReleaseManifests rejects staged path traversal before file access", () => {
+  withTempDirectory((rootDirectory) => {
+    const fixture = buildPublishedFixture(rootDirectory, { signUpdater: true });
+    const manifests = loadReleaseManifests(fixture.downloadsRoot);
+    manifests[0].artifacts[0].staged_file_name = "../../local-secret";
+    assert.throws(
+      () =>
+        verifyReleaseManifests(manifests, {
+          releaseTag: fixture.releaseTag,
+          signUpdater: true
+        }),
+      /safe basename/
+    );
+  });
+});
+
+test("verifyPublishedRelease rejects a symlinked asset root", () => {
+  withTempDirectory((rootDirectory) => {
+    const fixture = buildPublishedFixture(rootDirectory, { signUpdater: false });
+    const linkedAssets = path.join(rootDirectory, "linked-assets");
+    fs.symlinkSync(fixture.assetDirectory, linkedAssets, "dir");
+    assert.throws(
+      () =>
+        verifyPublishedRelease({
+          downloadsRoot: fixture.downloadsRoot,
+          assetDirectory: linkedAssets,
+          releaseTag: fixture.releaseTag,
+          signUpdater: false
+        }),
+      /symlink/
+    );
+  });
+});
+
+test("updater manifest validation rejects dropped, tampered, and mispaired signatures", () => {
+  const freshManifests = (rootDirectory) => {
+    const fixture = buildPublishedFixture(rootDirectory, { signUpdater: true });
+    return {
+      fixture,
+      manifests: loadReleaseManifests(fixture.downloadsRoot)
+    };
+  };
+
+  withTempDirectory((rootDirectory) => {
+    const { fixture, manifests } = freshManifests(rootDirectory);
+    const linux = manifests.find((manifest) => manifest.variant === "linux");
+    linux.artifacts = linux.artifacts.filter(
+      (artifact) => artifact.kind !== "updater-signature"
+    );
+    assert.throws(
+      () =>
+        verifyReleaseManifests(manifests, {
+          releaseTag: fixture.releaseTag,
+          signUpdater: true
+        }),
+      /missing updater signature|missing its exact signature/
+    );
+  });
+
+  withTempDirectory((rootDirectory) => {
+    const { fixture, manifests } = freshManifests(rootDirectory);
+    const mac = manifests.find((manifest) => manifest.variant === "macos");
+    const signature = mac.artifacts.find(
+      (artifact) => artifact.kind === "updater-signature"
+    );
+    signature.updater_target = "darwin-x86_64";
+    assert.throws(
+      () =>
+        verifyReleaseManifests(manifests, {
+          releaseTag: fixture.releaseTag,
+          signUpdater: true
+        }),
+      /has target|classification|variant\/platform\/target/
+    );
+  });
+
+  withTempDirectory((rootDirectory) => {
+    const { fixture, manifests } = freshManifests(rootDirectory);
+    const windows = manifests.find((manifest) => manifest.variant === "windows-online");
+    const signatures = windows.artifacts.filter(
+      (artifact) => artifact.kind === "updater-signature"
+    );
+    const firstSubject = signatures[0].subject_staged_file_name;
+    signatures[0].subject_staged_file_name = signatures[1].subject_staged_file_name;
+    signatures[1].subject_staged_file_name = firstSubject;
+    assert.throws(
+      () =>
+        verifyReleaseManifests(manifests, {
+          releaseTag: fixture.releaseTag,
+          signUpdater: true
+        }),
+      /named exactly|exact signature/
+    );
+  });
+});
+
+test("release classification rejects platform-inappropriate payload extensions", () => {
+  withTempDirectory((rootDirectory) => {
+    const fixture = buildPublishedFixture(rootDirectory, { signUpdater: true });
+    const manifests = loadReleaseManifests(fixture.downloadsRoot);
+    const linux = manifests.find((manifest) => manifest.variant === "linux");
+    const payload = linux.artifacts.find((artifact) => artifact.kind === "standard-bundle");
+    payload.file_name = "payload.exe";
+    payload.staged_file_name = "payload.exe";
+    payload.source_relative_path = "nsis/payload.exe";
+    assert.throws(
+      () =>
+        verifyReleaseManifests(manifests, {
+          releaseTag: fixture.releaseTag,
+          signUpdater: true
+        }),
+      /release classification/
+    );
+
+    payload.file_name = "payload.bin";
+    payload.staged_file_name = "payload.bin";
+    payload.source_relative_path = "payload.bin";
+    assert.throws(
+      () =>
+        verifyReleaseManifests(manifests, {
+          releaseTag: fixture.releaseTag,
+          signUpdater: true
+        }),
+      /release classification/
     );
   });
 });

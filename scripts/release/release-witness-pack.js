@@ -7,8 +7,22 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { readOption } from "./cli-options.js";
-import { listFilesRecursive, sha256File } from "./release-artifacts.js";
+import { listFilesRecursive, validateStagedFileName } from "./release-artifacts.js";
 import { verifyReleaseBoundaryRegressions } from "./release-boundary-regressions.js";
+import { verifyReleaseManifests } from "./release-verification.js";
+import {
+  assertNoSymlinkComponents,
+  assertSafeInputPath,
+  buildAtomicPublicSafeArtifact,
+  canonicalizePotentialPath,
+  inspectSafeTree,
+  RELEASE_SOURCE_INVENTORY_LIMITS,
+  pathIsWithinRoot as canonicalPathIsWithinRoot,
+  readSafeJson,
+  readSafeText,
+  sha256File,
+  sha256LargeFile
+} from "../public-safe-artifacts.js";
 
 export const RELEASE_WITNESS_FORMAT_VERSION = 1;
 export const RELEASE_WITNESS_FILE_NAME = "release-witness.json";
@@ -22,14 +36,6 @@ export const GITHUB_RELEASE_SNAPSHOT_OUTPUT_RELATIVE_PATH = path.join(
   "github-release",
   "github-release-snapshot.json"
 );
-
-const MANAGED_OUTPUT_RELATIVE_PATHS = Object.freeze([
-  RELEASE_WITNESS_FILE_NAME,
-  path.join("evidence", "release-downloads"),
-  path.join("evidence", "release-publish"),
-  path.join("evidence", "release-boundary"),
-  path.join("evidence", "github-release")
-]);
 
 function fail(message) {
   throw new Error(message);
@@ -73,6 +79,22 @@ function resolveWorkspaceOwnedPath(workspaceRoot, workspaceRelativePath) {
       reason: `Refused to read ${workspaceRelativePath} because it escapes the configured workspace root.`
     };
   }
+  try {
+    assertNoSymlinkComponents(absolutePath, { allowMissing: true });
+    const canonicalWorkspaceRoot = assertSafeInputPath(workspaceRoot, { kind: "directory" });
+    const canonicalPath = canonicalizePotentialPath(absolutePath);
+    if (!canonicalPathIsWithinRoot(canonicalWorkspaceRoot, canonicalPath)) {
+      return {
+        ok: false,
+        reason: `Refused to read ${workspaceRelativePath} because it escapes the canonical workspace root.`
+      };
+    }
+  } catch (error) {
+    return {
+      ok: false,
+      reason: error instanceof Error ? error.message : String(error)
+    };
+  }
 
   return {
     ok: true,
@@ -94,7 +116,7 @@ function resolveWitnessPath(workspaceRoot, targetPath) {
 }
 
 function readJson(filePath) {
-  return JSON.parse(fs.readFileSync(filePath, "utf8"));
+  return readSafeJson(filePath);
 }
 
 function tryReadJson(filePath) {
@@ -113,28 +135,6 @@ function tryReadJson(filePath) {
 
 function sha256Text(value) {
   return crypto.createHash("sha256").update(value, "utf8").digest("hex");
-}
-
-function copyFileToOutput({ sourcePath, outputDir, outputRelativePath }) {
-  const absoluteOutputPath = path.join(outputDir, outputRelativePath);
-  fs.mkdirSync(path.dirname(absoluteOutputPath), { recursive: true });
-  fs.copyFileSync(sourcePath, absoluteOutputPath);
-
-  const stats = fs.statSync(absoluteOutputPath);
-  return {
-    output_relative_path: toPortablePath(outputRelativePath),
-    size_bytes: stats.size,
-    sha256: sha256File(absoluteOutputPath)
-  };
-}
-
-function resetManagedOutputPaths(outputDir) {
-  for (const relativePath of MANAGED_OUTPUT_RELATIVE_PATHS) {
-    fs.rmSync(path.join(outputDir, relativePath), {
-      force: true,
-      recursive: true
-    });
-  }
 }
 
 function buildMissingRecord({
@@ -193,7 +193,8 @@ function copyWorkspaceEvidence({
   workspaceRelativePath,
   applicable = true,
   missingReason,
-  notes = []
+  notes = [],
+  expectedPointer = null
 }) {
   if (!applicable) {
     return {
@@ -211,6 +212,9 @@ function copyWorkspaceEvidence({
 
   const resolved = resolveWorkspaceOwnedPath(workspaceRoot, workspaceRelativePath);
   if (!resolved.ok) {
+    if (typeof workspaceRelativePath === "string" && workspaceRelativePath.trim().length > 0) {
+      fail(resolved.reason);
+    }
     return {
       record: buildMissingRecord({
         id,
@@ -241,12 +245,25 @@ function copyWorkspaceEvidence({
       sourceAbsolutePath: null
     };
   }
-
-  const copied = copyFileToOutput({
-    sourcePath: resolved.absolutePath,
-    outputDir,
-    outputRelativePath: path.join("evidence", resolved.workspaceRelativePath)
-  });
+  const sourceStats = fs.lstatSync(assertSafeInputPath(resolved.absolutePath, { kind: "file" }));
+  const sourceDigest = sha256File(resolved.absolutePath);
+  if (expectedPointer) {
+    ensure(
+      expectedPointer.size_bytes === sourceStats.size && expectedPointer.sha256 === sourceDigest,
+      `Release ledger pointer digest or size mismatch: ${resolved.workspaceRelativePath}`
+    );
+  }
+  const sourcePayload = readJson(resolved.absolutePath);
+  const normalizedPayload = normalizeLocalEvidencePayload(kind, sourcePayload);
+  const outputRelativePath = path.join("evidence", resolved.workspaceRelativePath);
+  const outputPath = path.join(outputDir, outputRelativePath);
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+  fs.writeFileSync(outputPath, `${JSON.stringify(normalizedPayload, null, 2)}\n`, { flag: "wx" });
+  const copied = {
+    output_relative_path: toPortablePath(outputRelativePath),
+    size_bytes: fs.lstatSync(outputPath).size,
+    sha256: sha256File(outputPath)
+  };
 
   return {
     record: {
@@ -266,55 +283,193 @@ function copyWorkspaceEvidence({
   };
 }
 
-function normalizeArtifact(artifact) {
+function normalizePointer(pointer) {
   return {
-    staged_file_name:
-      typeof artifact?.staged_file_name === "string" ? artifact.staged_file_name : null,
-    source_relative_path:
-      typeof artifact?.source_relative_path === "string" ? artifact.source_relative_path : null,
-    kind: typeof artifact?.kind === "string" ? artifact.kind : null,
-    subject_file_name:
-      typeof artifact?.subject_file_name === "string" ? artifact.subject_file_name : null,
-    subject_staged_file_name:
-      typeof artifact?.subject_staged_file_name === "string"
-        ? artifact.subject_staged_file_name
+    workspace_relative_path: pointer.workspace_relative_path,
+    size_bytes: pointer.size_bytes,
+    sha256: pointer.sha256
+  };
+}
+
+function normalizeLatestPayload(payload) {
+  ensure(isRecord(payload), "latest.json must be an object");
+  const platforms = isRecord(payload.platforms) ? payload.platforms : {};
+  return {
+    version: typeof payload.version === "string" ? payload.version : null,
+    notes: typeof payload.notes === "string" ? payload.notes : "",
+    pub_date: typeof payload.pub_date === "string" ? payload.pub_date : null,
+    platforms: Object.fromEntries(
+      Object.entries(platforms)
+        .map(([target, entry]) => {
+          ensure(isRecord(entry), `latest.json platform ${target} must be an object`);
+          return [
+            target,
+            {
+              signature: typeof entry.signature === "string" ? entry.signature : null,
+              url: typeof entry.url === "string" ? entry.url : null
+            }
+          ];
+        })
+        .sort(([left], [right]) => left.localeCompare(right))
+    )
+  };
+}
+
+function normalizeLedgerPayload(payload) {
+  validateLedger(payload);
+  return {
+    schema_version: payload.schema_version,
+    release_tag: payload.release_tag,
+    repo: typeof payload.repo === "string" ? payload.repo : null,
+    sign_updater: Boolean(payload.sign_updater),
+    notes: typeof payload.notes === "string" ? payload.notes : "",
+    workflow_context: normalizeWorkflowContext(payload.workflow_context),
+    variant_evidence: payload.variant_evidence.map((entry) => ({
+      variant: typeof entry?.variant === "string" ? entry.variant : null,
+      manifest: normalizePointer(entry?.manifest)
+    })),
+    publish_evidence: {
+      release_index: normalizePointer(payload.publish_evidence.release_index),
+      latest_json: payload.publish_evidence.latest_json
+        ? normalizePointer(payload.publish_evidence.latest_json)
         : null,
-    updater_target:
-      typeof artifact?.updater_target === "string" ? artifact.updater_target : null,
-    size_bytes: typeof artifact?.size_bytes === "number" ? artifact.size_bytes : null,
-    sha256: typeof artifact?.sha256 === "string" ? artifact.sha256 : null
+      upload_candidates: payload.publish_evidence.upload_candidates.map((entry) =>
+        normalizePointer(entry)
+      )
+    }
+  };
+}
+
+function normalizeLocalEvidencePayload(kind, payload) {
+  switch (kind) {
+    case "release-evidence-ledger":
+      return normalizeLedgerPayload(payload);
+    case "staged-manifest":
+      return normalizeManifest(payload);
+    case "publish-manifest":
+      return normalizeReleaseIndex(payload);
+    case "updater-manifest":
+      return normalizeLatestPayload(payload);
+    default:
+      fail(`Unsupported local release evidence kind: ${kind}`);
+  }
+}
+
+function validateManifestShape(manifest) {
+  ensure(isRecord(manifest), "Release manifest must be a JSON object");
+  for (const field of ["release_tag", "variant", "platform"]) {
+    ensure(
+      typeof manifest[field] === "string" && manifest[field].length > 0,
+      `Release manifest must include ${field}`
+    );
+  }
+  ensure(
+    manifest.windows_flavor === null || typeof manifest.windows_flavor === "string",
+    "Release manifest windows_flavor must be a string or null"
+  );
+  ensure(
+    typeof manifest.include_updater_artifacts === "boolean",
+    "Release manifest include_updater_artifacts must be a boolean"
+  );
+  ensure(
+    Array.isArray(manifest.artifacts) && manifest.artifacts.length > 0,
+    `Release manifest ${manifest.variant} must include artifacts`
+  );
+  const stagedNames = new Set();
+  for (const artifact of manifest.artifacts) {
+    ensure(isRecord(artifact), `Release manifest ${manifest.variant} contains an invalid artifact`);
+    for (const field of [
+      "file_name",
+      "staged_file_name",
+      "source_relative_path",
+      "kind",
+      "platform",
+      "variant"
+    ]) {
+      ensure(
+        typeof artifact[field] === "string" && artifact[field].length > 0,
+        `Release artifact in ${manifest.variant} must include ${field}`
+      );
+    }
+    validateStagedFileName(artifact.staged_file_name);
+    ensure(
+      !stagedNames.has(artifact.staged_file_name),
+      `Release manifest ${manifest.variant} contains duplicate staged file ${artifact.staged_file_name}`
+    );
+    stagedNames.add(artifact.staged_file_name);
+    ensure(
+      artifact.platform === manifest.platform && artifact.variant === manifest.variant,
+      `Release artifact ${artifact.staged_file_name} does not match its manifest platform and variant`
+    );
+    ensure(
+      (artifact.windows_flavor ?? null) === manifest.windows_flavor,
+      `Release artifact ${artifact.staged_file_name} does not match its manifest windows flavor`
+    );
+    ensure(
+      Number.isInteger(artifact.size_bytes) && artifact.size_bytes > 0,
+      `Release artifact ${artifact.staged_file_name} must include a positive integer size`
+    );
+    ensure(
+      /^[a-f0-9]{64}$/.test(artifact.sha256),
+      `Release artifact ${artifact.staged_file_name} must include a valid sha256`
+    );
+    for (const field of ["subject_file_name", "subject_staged_file_name", "updater_target"]) {
+      ensure(
+        artifact[field] === null || typeof artifact[field] === "string",
+        `Release artifact ${artifact.staged_file_name} ${field} must be a string or null`
+      );
+    }
+  }
+}
+
+function normalizeArtifact(artifact) {
+  validateStagedFileName(artifact.staged_file_name);
+  if (artifact.subject_staged_file_name !== null) {
+    validateStagedFileName(artifact.subject_staged_file_name, "subject_staged_file_name");
+  }
+  return {
+    file_name: artifact.file_name,
+    staged_file_name: artifact.staged_file_name,
+    source_relative_path: artifact.source_relative_path,
+    kind: artifact.kind,
+    platform: artifact.platform,
+    variant: artifact.variant,
+    windows_flavor: artifact.windows_flavor,
+    subject_file_name: artifact.subject_file_name,
+    subject_staged_file_name: artifact.subject_staged_file_name,
+    updater_target: artifact.updater_target,
+    size_bytes: artifact.size_bytes,
+    sha256: artifact.sha256
   };
 }
 
 function normalizeManifest(manifest) {
+  validateManifestShape(manifest);
   return {
-    release_tag: typeof manifest?.release_tag === "string" ? manifest.release_tag : null,
-    variant: typeof manifest?.variant === "string" ? manifest.variant : null,
-    platform: typeof manifest?.platform === "string" ? manifest.platform : null,
-    windows_flavor:
-      typeof manifest?.windows_flavor === "string" ? manifest.windows_flavor : null,
-    include_updater_artifacts: Boolean(manifest?.include_updater_artifacts),
-    artifacts: Array.isArray(manifest?.artifacts)
-      ? manifest.artifacts
-          .map((artifact) => normalizeArtifact(artifact))
-          .filter((artifact) => artifact.staged_file_name)
-          .sort((left, right) =>
-            left.staged_file_name.localeCompare(right.staged_file_name)
-          )
-      : []
+    release_tag: manifest.release_tag,
+    variant: manifest.variant,
+    platform: manifest.platform,
+    windows_flavor: manifest.windows_flavor,
+    include_updater_artifacts: manifest.include_updater_artifacts,
+    artifacts: manifest.artifacts
+      .map((artifact) => normalizeArtifact(artifact))
+      .sort((left, right) => left.staged_file_name.localeCompare(right.staged_file_name))
   };
 }
 
 function normalizeReleaseIndex(payload) {
+  ensure(isRecord(payload), "release-index.json must be an object");
+  ensure(
+    typeof payload.release_tag === "string" && payload.release_tag.length > 0,
+    "release-index.json must include a release_tag"
+  );
+  ensure(Array.isArray(payload.manifests), "release-index.json must include manifests");
   return {
-    release_tag: typeof payload?.release_tag === "string" ? payload.release_tag : null,
+    release_tag: payload.release_tag,
     generated_at: typeof payload?.generated_at === "string" ? payload.generated_at : null,
-    manifests: Array.isArray(payload?.manifests)
-      ? payload.manifests
-          .map((manifest) => normalizeManifest(manifest))
-          .filter((manifest) => manifest.variant)
-          .sort((left, right) => left.variant.localeCompare(right.variant))
-      : []
+    manifests: payload.manifests
+      .map((manifest) => normalizeManifest(manifest))
+      .sort((left, right) => left.variant.localeCompare(right.variant))
   };
 }
 
@@ -335,6 +490,27 @@ function normalizeGitHubReleaseSnapshot(payload) {
   ensure(isRecord(payload), "GitHub release snapshot must be a JSON object.");
   ensure(Array.isArray(payload.assets), "GitHub release snapshot must include an assets array.");
 
+  ensure(typeof payload.tag_name === "string", "GitHub release snapshot tag_name must be a string");
+  ensure(typeof payload.draft === "boolean", "GitHub release snapshot draft must be a boolean");
+  ensure(typeof payload.prerelease === "boolean", "GitHub release snapshot prerelease must be a boolean");
+  const assets = payload.assets.map((asset, index) => {
+    ensure(isRecord(asset) && typeof asset.name === "string", `GitHub release asset ${index} must have a name`);
+    ensure(Number.isInteger(asset.size) && asset.size >= 0, `GitHub release asset ${asset.name} size must be a nonnegative integer`);
+    return {
+      name: asset.name,
+      size_bytes: asset.size,
+      sha256: normalizeDigest(asset.digest ?? asset.sha256),
+      content_type: typeof asset.content_type === "string" ? asset.content_type : null,
+      browser_download_url:
+        typeof asset.browser_download_url === "string" ? asset.browser_download_url : null,
+      download_count:
+        Number.isInteger(asset.download_count) && asset.download_count >= 0
+          ? asset.download_count
+          : null,
+      created_at: typeof asset.created_at === "string" ? asset.created_at : null,
+      updated_at: typeof asset.updated_at === "string" ? asset.updated_at : null
+    };
+  });
   return {
     tag_name: typeof payload.tag_name === "string" ? payload.tag_name : null,
     name: typeof payload.name === "string" ? payload.name : null,
@@ -343,21 +519,7 @@ function normalizeGitHubReleaseSnapshot(payload) {
     html_url: typeof payload.html_url === "string" ? payload.html_url : null,
     created_at: typeof payload.created_at === "string" ? payload.created_at : null,
     published_at: typeof payload.published_at === "string" ? payload.published_at : null,
-    assets: payload.assets
-      .filter((asset) => isRecord(asset) && typeof asset.name === "string")
-      .map((asset) => ({
-        name: asset.name,
-        size_bytes: typeof asset.size === "number" ? asset.size : null,
-        sha256: normalizeDigest(asset.digest ?? asset.sha256),
-        content_type: typeof asset.content_type === "string" ? asset.content_type : null,
-        browser_download_url:
-          typeof asset.browser_download_url === "string" ? asset.browser_download_url : null,
-        download_count:
-          typeof asset.download_count === "number" ? asset.download_count : null,
-        created_at: typeof asset.created_at === "string" ? asset.created_at : null,
-        updated_at: typeof asset.updated_at === "string" ? asset.updated_at : null
-      }))
-      .sort((left, right) => left.name.localeCompare(right.name))
+    assets: assets.sort((left, right) => left.name.localeCompare(right.name))
   };
 }
 
@@ -387,7 +549,48 @@ function normalizeWorkflowContext(workflowContext) {
   };
 }
 
+function normalizeBoundaryReport(report) {
+  const normalized = structuredClone(report);
+  for (const check of normalized.checks ?? []) {
+    if (Array.isArray(check?.detail?.appleSecretEnvKeys)) {
+      check.detail.appleSensitiveEnvKeys = check.detail.appleSecretEnvKeys;
+      delete check.detail.appleSecretEnvKeys;
+    }
+    const scopedSteps = check?.detail?.workflowSecretSteps;
+    if (!isRecord(scopedSteps)) {
+      continue;
+    }
+    check.detail.workflowSensitiveSteps = {
+      apple: Array.isArray(scopedSteps.apple) ? scopedSteps.apple : [],
+      updater: Array.isArray(scopedSteps.updater) ? scopedSteps.updater : [],
+      releasePublish: Array.isArray(scopedSteps.releasePublishToken)
+        ? scopedSteps.releasePublishToken
+        : []
+    };
+    delete check.detail.workflowSecretSteps;
+  }
+  return normalized;
+}
+
 function compareManifestSets({ stagedManifests, releaseIndexManifests }) {
+  const duplicateValues = (values) =>
+    [...new Set(values.filter((value, index) => values.indexOf(value) !== index))].sort();
+  const duplicates = {
+    duplicate_staged_variants: duplicateValues(stagedManifests.map((entry) => entry.variant)),
+    duplicate_release_index_variants: duplicateValues(
+      releaseIndexManifests.map((entry) => entry.variant)
+    ),
+    duplicate_staged_artifacts: duplicateValues(
+      stagedManifests.flatMap((manifest) =>
+        manifest.artifacts.map((artifact) => artifact.staged_file_name)
+      )
+    ),
+    duplicate_release_index_artifacts: duplicateValues(
+      releaseIndexManifests.flatMap((manifest) =>
+        manifest.artifacts.map((artifact) => artifact.staged_file_name)
+      )
+    )
+  };
   if (stagedManifests.length === 0) {
     return {
       status: "warning",
@@ -399,6 +602,7 @@ function compareManifestSets({ stagedManifests, releaseIndexManifests }) {
       missing_artifacts: [],
       unexpected_artifacts: [],
       artifact_field_mismatches: [],
+      ...duplicates,
       notes: ["No staged release manifests were available for comparison."]
     };
   }
@@ -414,6 +618,7 @@ function compareManifestSets({ stagedManifests, releaseIndexManifests }) {
       missing_artifacts: [],
       unexpected_artifacts: [],
       artifact_field_mismatches: [],
+      ...duplicates,
       notes: ["release-index.json did not contain any manifests to compare."]
     };
   }
@@ -507,7 +712,8 @@ function compareManifestSets({ stagedManifests, releaseIndexManifests }) {
     variantFieldMismatches.length > 0 ||
     missingArtifacts.length > 0 ||
     unexpectedArtifacts.length > 0 ||
-    artifactFieldMismatches.length > 0
+    artifactFieldMismatches.length > 0 ||
+    Object.values(duplicates).some((values) => values.length > 0)
       ? "warning"
       : "ok";
 
@@ -521,6 +727,7 @@ function compareManifestSets({ stagedManifests, releaseIndexManifests }) {
     missing_artifacts: missingArtifacts,
     unexpected_artifacts: unexpectedArtifacts,
     artifact_field_mismatches: artifactFieldMismatches,
+    ...duplicates,
     notes: []
   };
 }
@@ -530,14 +737,15 @@ function buildPublishInventory({ workspaceRoot, publishRoot }) {
     return [];
   }
 
+  inspectSafeTree(publishRoot, RELEASE_SOURCE_INVENTORY_LIMITS);
   return listFilesRecursive(publishRoot).map((absolutePath) => {
     const publishRelativePath = toPortablePath(path.relative(publishRoot, absolutePath));
-    const stats = fs.statSync(absolutePath);
+    const stats = fs.lstatSync(absolutePath);
     return {
       file_name: publishRelativePath,
       workspace_relative_path: toWorkspaceRelativePath(workspaceRoot, absolutePath),
       size_bytes: stats.size,
-      sha256: sha256File(absolutePath)
+      sha256: sha256LargeFile(absolutePath)
     };
   });
 }
@@ -744,7 +952,7 @@ function buildUpdaterProvenance({
       const signatureFilePresent =
         Boolean(signatureFilePath) && fs.existsSync(signatureFilePath);
       const signatureFileContents = signatureFilePresent
-        ? fs.readFileSync(signatureFilePath, "utf8").trim()
+        ? readSafeText(signatureFilePath).trim()
         : null;
       const expectedDownloadUrl =
         repo && signatureArtifact?.subject_staged_file_name
@@ -827,6 +1035,13 @@ function compareGitHubReleaseSnapshot({ snapshot, publishInventory, releaseTag }
   const sizeMismatches = [];
   const sha256Mismatches = [];
   const assetsWithoutSnapshotDigest = [];
+  const duplicateAssetNames = [
+    ...new Set(
+      snapshot.assets
+        .map((asset) => asset.name)
+        .filter((name, index, names) => names.indexOf(name) !== index)
+    )
+  ].sort();
 
   for (const [fileName, localAsset] of localByFileName.entries()) {
     const externalAsset = snapshotByName.get(fileName);
@@ -865,6 +1080,7 @@ function compareGitHubReleaseSnapshot({ snapshot, publishInventory, releaseTag }
     unexpectedSnapshotAssets.length > 0 ||
     sizeMismatches.length > 0 ||
     sha256Mismatches.length > 0 ||
+    duplicateAssetNames.length > 0 ||
     tagMatches === false
       ? "warning"
       : "ok";
@@ -881,7 +1097,8 @@ function compareGitHubReleaseSnapshot({ snapshot, publishInventory, releaseTag }
     sha256_mismatches: sha256Mismatches.sort((left, right) =>
       left.file_name.localeCompare(right.file_name)
     ),
-    assets_without_snapshot_digest: assetsWithoutSnapshotDigest.sort()
+    assets_without_snapshot_digest: assetsWithoutSnapshotDigest.sort(),
+    duplicate_asset_names: duplicateAssetNames
   };
 }
 
@@ -903,6 +1120,56 @@ function validateLedger(ledger) {
     isRecord(ledger.publish_evidence),
     "Release evidence ledger must include publish_evidence."
   );
+  const validatePointer = (pointer, label, { required = true } = {}) => {
+    if (!required && (pointer === null || pointer === undefined)) {
+      return;
+    }
+    ensure(isRecord(pointer), `${label} must be an evidence pointer`);
+    ensure(
+      typeof pointer.workspace_relative_path === "string" &&
+        pointer.workspace_relative_path.length > 0,
+      `${label} must include workspace_relative_path`
+    );
+    ensure(
+      Number.isInteger(pointer.size_bytes) && pointer.size_bytes >= 0,
+      `${label} must include a nonnegative integer size_bytes`
+    );
+    ensure(/^[a-f0-9]{64}$/.test(pointer.sha256), `${label} must include a valid sha256`);
+  };
+  const variants = new Set();
+  const manifestPaths = new Set();
+  for (const entry of ledger.variant_evidence) {
+    ensure(isRecord(entry), "Release evidence ledger variant entry must be an object");
+    ensure(
+      typeof entry.variant === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(entry.variant),
+      "Release evidence ledger variants must be nonempty slugs"
+    );
+    ensure(!variants.has(entry.variant), `Duplicate release evidence variant: ${entry.variant}`);
+    variants.add(entry.variant);
+    validatePointer(entry.manifest, `Release evidence variant ${entry.variant} manifest`);
+    ensure(
+      !manifestPaths.has(entry.manifest.workspace_relative_path),
+      `Duplicate staged manifest pointer: ${entry.manifest.workspace_relative_path}`
+    );
+    manifestPaths.add(entry.manifest.workspace_relative_path);
+  }
+  validatePointer(ledger.publish_evidence.release_index, "Release evidence release_index");
+  validatePointer(ledger.publish_evidence.latest_json, "Release evidence latest_json", {
+    required: Boolean(ledger.sign_updater)
+  });
+  ensure(
+    Array.isArray(ledger.publish_evidence.upload_candidates),
+    "Release evidence ledger upload_candidates must be an array"
+  );
+  const uploadPaths = new Set();
+  for (const candidate of ledger.publish_evidence.upload_candidates) {
+    validatePointer(candidate, "Release evidence upload candidate");
+    ensure(
+      !uploadPaths.has(candidate.workspace_relative_path),
+      `Duplicate release upload candidate: ${candidate.workspace_relative_path}`
+    );
+    uploadPaths.add(candidate.workspace_relative_path);
+  }
 }
 
 function buildStagedManifestDescriptors(ledger) {
@@ -913,6 +1180,7 @@ function buildStagedManifestDescriptors(ledger) {
       label: `${variantEvidence.variant} staged release manifest`,
       kind: "staged-manifest",
       workspaceRelativePath: variantEvidence?.manifest?.workspace_relative_path ?? null,
+      expectedPointer: variantEvidence?.manifest ?? null,
       notes: []
     }));
 }
@@ -949,7 +1217,7 @@ function ensureOutputDoesNotPollutePublishRoot(outputDir, publishRoot) {
   }
 }
 
-export function buildReleaseWitnessPack({
+function buildReleaseWitnessPackInDirectory({
   ledgerPath = "release-publish/release-evidence-ledger.json",
   outputDir = "release-witness",
   githubReleaseSnapshotPath = "",
@@ -977,8 +1245,8 @@ export function buildReleaseWitnessPack({
     ledger,
     resolvedLedger.absolutePath
   );
+  assertSafeInputPath(publishRoot, { kind: "directory" });
   ensureOutputDoesNotPollutePublishRoot(resolvedOutputDir, publishRoot);
-  resetManagedOutputPaths(resolvedOutputDir);
 
   const localEvidenceEntries = [];
   const localEvidenceSources = new Map();
@@ -1002,6 +1270,7 @@ export function buildReleaseWitnessPack({
       workspaceRoot,
       outputDir: resolvedOutputDir,
       workspaceRelativePath: descriptor.workspaceRelativePath,
+      expectedPointer: descriptor.expectedPointer,
       missingReason:
         descriptor.workspaceRelativePath && descriptor.workspaceRelativePath.length > 0
           ? `The staged manifest referenced by the release ledger is missing from the current checkout: ${descriptor.workspaceRelativePath}.`
@@ -1019,6 +1288,7 @@ export function buildReleaseWitnessPack({
     workspaceRoot,
     outputDir: resolvedOutputDir,
     workspaceRelativePath: releaseIndexPath,
+    expectedPointer: ledger?.publish_evidence?.release_index ?? null,
     missingReason:
       releaseIndexPath && releaseIndexPath.length > 0
         ? `release-index.json is missing from the current checkout: ${releaseIndexPath}.`
@@ -1036,6 +1306,7 @@ export function buildReleaseWitnessPack({
     workspaceRoot,
     outputDir: resolvedOutputDir,
     workspaceRelativePath: latestPath,
+    expectedPointer: ledger?.publish_evidence?.latest_json ?? null,
     applicable: latestApplicable,
     missingReason:
       ledger.sign_updater
@@ -1045,14 +1316,18 @@ export function buildReleaseWitnessPack({
   localEvidenceEntries.push(latestEvidence.record);
   localEvidenceSources.set("latest_json", latestEvidence);
 
-  const boundaryReport = verifyReleaseBoundaryRegressions({ repoRoot: boundaryRepoRoot });
+  const boundaryReport = normalizeBoundaryReport(
+    verifyReleaseBoundaryRegressions({ repoRoot: boundaryRepoRoot })
+  );
   const boundaryOutputPath = path.join(
     resolvedOutputDir,
     BOUNDARY_REPORT_OUTPUT_RELATIVE_PATH
   );
   fs.mkdirSync(path.dirname(boundaryOutputPath), { recursive: true });
-  fs.writeFileSync(boundaryOutputPath, `${JSON.stringify(boundaryReport, null, 2)}\n`);
-  const boundaryCopiedStats = fs.statSync(boundaryOutputPath);
+  fs.writeFileSync(boundaryOutputPath, `${JSON.stringify(boundaryReport, null, 2)}\n`, {
+    flag: "wx"
+  });
+  const boundaryCopiedStats = fs.lstatSync(boundaryOutputPath);
   localEvidenceEntries.push({
     id: "release_boundary_report",
     label: "Release boundary regression report",
@@ -1096,6 +1371,12 @@ export function buildReleaseWitnessPack({
     .filter((entry) => entry.ok && entry.manifest.variant)
     .map((entry) => entry.manifest)
     .sort((left, right) => left.variant.localeCompare(right.variant));
+  if (stagedManifestNotes.length === 0) {
+    verifyReleaseManifests(stagedManifests, {
+      releaseTag: ledger.release_tag,
+      signUpdater: Boolean(ledger.sign_updater)
+    });
+  }
 
   let normalizedReleaseIndex = null;
   const releaseIndexNotes = [];
@@ -1106,6 +1387,10 @@ export function buildReleaseWitnessPack({
     const parsed = tryReadJson(releaseIndexEvidence.sourceAbsolutePath);
     if (parsed.ok) {
       normalizedReleaseIndex = normalizeReleaseIndex(parsed.value);
+      verifyReleaseManifests(normalizedReleaseIndex.manifests, {
+        releaseTag: ledger.release_tag,
+        signUpdater: Boolean(ledger.sign_updater)
+      });
     } else {
       releaseIndexNotes.push(`Could not parse release-index.json: ${parsed.error}`);
     }
@@ -1130,9 +1415,34 @@ export function buildReleaseWitnessPack({
     stagedManifests,
     releaseIndexManifests: normalizedReleaseIndex?.manifests ?? []
   });
+  manifestComparison.release_index_tag_matches_ledger =
+    normalizedReleaseIndex?.release_tag === ledger.release_tag;
+  if (manifestComparison.release_index_tag_matches_ledger === false) {
+    manifestComparison.status = "warning";
+  }
   manifestComparison.notes = [...manifestComparison.notes, ...stagedManifestNotes, ...releaseIndexNotes];
 
   const publishInventory = buildPublishInventory({ workspaceRoot, publishRoot });
+  const publishByWorkspacePath = new Map(
+    publishInventory.map((entry) => [entry.workspace_relative_path, entry])
+  );
+  const expectedUploadPaths = [...publishByWorkspacePath.keys()]
+    .filter((workspacePath) => path.basename(workspacePath) !== "release-evidence-ledger.json")
+    .sort();
+  const ledgerUploadPaths = ledger.publish_evidence.upload_candidates
+    .map((pointer) => pointer.workspace_relative_path)
+    .sort();
+  ensure(
+    JSON.stringify(ledgerUploadPaths) === JSON.stringify(expectedUploadPaths),
+    "Release evidence upload candidates must exactly match the publish inventory excluding the ledger"
+  );
+  for (const pointer of ledger.publish_evidence.upload_candidates) {
+    const actual = publishByWorkspacePath.get(pointer?.workspace_relative_path);
+    ensure(
+      actual && actual.size_bytes === pointer.size_bytes && actual.sha256 === pointer.sha256,
+      `Release evidence upload candidate does not match publish inventory: ${pointer.workspace_relative_path}`
+    );
+  }
   const publishDirectoryComparison = comparePublishInventory({
     manifestSourceManifests:
       normalizedReleaseIndex?.manifests?.length > 0
@@ -1150,6 +1460,7 @@ export function buildReleaseWitnessPack({
     ...releaseIndexNotes,
     ...(normalizedReleaseIndex?.manifests?.length > 0 ? [] : stagedManifestNotes)
   ];
+  publishDirectoryComparison.ledger_upload_candidate_mismatches = [];
 
   const updaterProvenance = buildUpdaterProvenance({
     manifests:
@@ -1188,11 +1499,19 @@ export function buildReleaseWitnessPack({
     const snapshotParse = tryReadJson(resolvedGitHubReleaseSnapshotPath);
     ensure(snapshotParse.ok, `Could not parse GitHub release snapshot: ${snapshotParse.error}`);
     const normalizedSnapshot = normalizeGitHubReleaseSnapshot(snapshotParse.value);
-    const copiedSnapshot = copyFileToOutput({
-      sourcePath: resolvedGitHubReleaseSnapshotPath,
-      outputDir: resolvedOutputDir,
-      outputRelativePath: GITHUB_RELEASE_SNAPSHOT_OUTPUT_RELATIVE_PATH
+    const snapshotOutputPath = path.join(
+      resolvedOutputDir,
+      GITHUB_RELEASE_SNAPSHOT_OUTPUT_RELATIVE_PATH
+    );
+    fs.mkdirSync(path.dirname(snapshotOutputPath), { recursive: true });
+    fs.writeFileSync(snapshotOutputPath, `${JSON.stringify(normalizedSnapshot, null, 2)}\n`, {
+      flag: "wx"
     });
+    const copiedSnapshot = {
+      output_relative_path: toPortablePath(GITHUB_RELEASE_SNAPSHOT_OUTPUT_RELATIVE_PATH),
+      size_bytes: fs.lstatSync(snapshotOutputPath).size,
+      sha256: sha256File(snapshotOutputPath)
+    };
     externalEvidence.push({
       id: "github_release_snapshot",
       label: "GitHub release snapshot",
@@ -1294,6 +1613,16 @@ export function buildReleaseWitnessPack({
     missing_local_evidence_count: missingLocalEvidenceCount,
     not_applicable_local_evidence_count: notApplicableLocalEvidenceCount,
     external_evidence: externalEvidence,
+    managed_inventory: [...localEvidenceEntries, ...externalEvidence]
+      .filter((record) => record.status === "copied")
+      .map((record) => ({
+        output_relative_path: record.copied_output_relative_path,
+        size_bytes: record.copied_size_bytes,
+        sha256: record.copied_sha256
+      }))
+      .sort((left, right) =>
+        left.output_relative_path.localeCompare(right.output_relative_path)
+      ),
     copied_external_evidence_count: copiedExternalEvidenceCount,
     not_provided_external_evidence_count: notProvidedExternalEvidenceCount,
     local_publish_inventory: {
@@ -1323,20 +1652,95 @@ export function buildReleaseWitnessPack({
   };
 }
 
+function resolveReleaseWitnessInputs({
+  workspaceRoot,
+  ledgerPath,
+  githubReleaseSnapshotPath
+}) {
+  const resolvedLedger = resolveWorkspaceOwnedPath(workspaceRoot, ledgerPath);
+  ensure(resolvedLedger.ok, resolvedLedger.reason);
+  const canonicalLedger = assertSafeInputPath(resolvedLedger.absolutePath, { kind: "file" });
+  const ledger = readJson(canonicalLedger);
+  validateLedger(ledger);
+  const { publishRoot } = derivePublishRoot(workspaceRoot, ledger, canonicalLedger);
+  const inputPaths = [canonicalLedger, assertSafeInputPath(publishRoot, { kind: "directory" })];
+  for (const descriptor of buildStagedManifestDescriptors(ledger)) {
+    if (!descriptor.workspaceRelativePath) {
+      continue;
+    }
+    const resolved = resolveWorkspaceOwnedPath(workspaceRoot, descriptor.workspaceRelativePath);
+    ensure(resolved.ok, resolved.reason);
+    if (fs.existsSync(resolved.absolutePath)) {
+      inputPaths.push(assertSafeInputPath(resolved.absolutePath, { kind: "file" }));
+    }
+  }
+  if (githubReleaseSnapshotPath) {
+    inputPaths.push(
+      assertSafeInputPath(resolveWitnessPath(workspaceRoot, githubReleaseSnapshotPath), {
+        kind: "file"
+      })
+    );
+  }
+  return inputPaths;
+}
+
+export function buildReleaseWitnessPack({
+  ledgerPath = "release-publish/release-evidence-ledger.json",
+  outputDir = "release-witness",
+  githubReleaseSnapshotPath = "",
+  workspaceRoot = process.cwd(),
+  boundaryRepoRoot = workspaceRoot
+}) {
+  const resolvedOutputDir = resolveWitnessPath(workspaceRoot, outputDir);
+  const inputPaths = resolveReleaseWitnessInputs({
+    workspaceRoot,
+    ledgerPath,
+    githubReleaseSnapshotPath
+  });
+  return buildAtomicPublicSafeArtifact({
+    outputPath: resolvedOutputDir,
+    inputPaths,
+    build: (temporaryOutputDir) =>
+      buildReleaseWitnessPackInDirectory({
+        ledgerPath,
+        outputDir: temporaryOutputDir,
+        githubReleaseSnapshotPath,
+        workspaceRoot,
+        boundaryRepoRoot
+      })
+  }).result;
+}
+
 export function writeReleaseWitnessPack({
   workspaceRoot = process.cwd(),
   outputDir = "release-witness",
   ...options
 } = {}) {
   const resolvedOutputDir = resolveWitnessPath(workspaceRoot, outputDir);
-  const witness = buildReleaseWitnessPack({
+  const inputPaths = resolveReleaseWitnessInputs({
     workspaceRoot,
-    outputDir: resolvedOutputDir,
-    ...options
+    ledgerPath: options.ledgerPath ?? "release-publish/release-evidence-ledger.json",
+    githubReleaseSnapshotPath: options.githubReleaseSnapshotPath ?? ""
   });
-  const outputPath = path.join(resolvedOutputDir, RELEASE_WITNESS_FILE_NAME);
-  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-  fs.writeFileSync(outputPath, `${JSON.stringify(witness, null, 2)}\n`);
+  const atomic = buildAtomicPublicSafeArtifact({
+    outputPath: resolvedOutputDir,
+    inputPaths,
+    build(temporaryOutputDir) {
+      const witness = buildReleaseWitnessPackInDirectory({
+        workspaceRoot,
+        outputDir: temporaryOutputDir,
+        ...options
+      });
+      fs.writeFileSync(
+        path.join(temporaryOutputDir, RELEASE_WITNESS_FILE_NAME),
+        `${JSON.stringify(witness, null, 2)}\n`,
+        { flag: "wx" }
+      );
+      return witness;
+    }
+  });
+  const witness = atomic.result;
+  const outputPath = path.join(atomic.outputPath, RELEASE_WITNESS_FILE_NAME);
 
   return {
     witness,

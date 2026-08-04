@@ -10,6 +10,14 @@ The baseline sprint closeout command is:
 ./scripts/verify-local.sh
 ```
 
+Sprint 77 also makes the browser-shell smoke a CI-owned gate. Run it locally with:
+
+```bash
+pnpm run test:e2e
+```
+
+Playwright starts and stops Vite through `webServer`; no separately running dev server is required. The smoke deliberately asserts that native Tauri IPC is absent, so it proves only the limited browser shell. Native workspace, asset-protocol, CSP enforcement, and PDF-preview behavior require a desktop smoke.
+
 When the host disk is near capacity, fresh Rust target directories under `/var/folders/.../T` can fail with `No space left on device` even when the repo itself is healthy. If a rerun fails that way after frontend or docs-only changes, inspect `df -h`, clean stale verifier target dirs, and prefer reusing a previously successful `CARGO_TARGET_DIR` before treating the failure as a product regression.
 
 Use `npm run maintainer:temp-hygiene` before ad hoc shell cleanup when the likely problem is stale `900project-*` verifier or sprint artifacts under the temp roots. That command reports and can remove only repo-prefixed temp artifacts; it is the reviewed repo-owned path for this class of disk-pressure triage.
@@ -67,13 +75,35 @@ VERIFY_FRONTEND_RUNNER=npm-exec ./scripts/verify-local.sh
 The default script path runs:
 
 - `./node_modules/.bin/svelte-check --tsconfig ./tsconfig.json`
-- `./node_modules/.bin/eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js scripts/release/*.js scripts/maintainers/*.js scripts/contributors/*.js`
+- `./node_modules/.bin/eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js scripts/*.js scripts/release/*.js scripts/maintainers/*.js scripts/contributors/*.js`
 - `./node_modules/.bin/vitest run`
-- `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js scripts/release/release-witness-pack.test.js scripts/release/release-candidate-preflight.test.js scripts/maintainers/rotation-drill.test.js scripts/maintainers/issue-reproduction-kit.test.js scripts/maintainers/evidence-freshness.test.js scripts/maintainers/durability-stewardship.test.js scripts/maintainers/temp-artifact-hygiene.test.js scripts/maintainers/repo-artifact-hygiene.test.js scripts/maintainers/recovery-incident-fixtures.test.js scripts/maintainers/validation-receipts.test.js scripts/maintainers/fixture-provenance-ledger.test.js scripts/maintainers/review-dossier-pack.test.js scripts/contributors/starter-kit.test.js scripts/contributors/validation-sandbox.test.js`
+- `node --test scripts/e2e-config.test.js scripts/public-safe-artifacts.test.js scripts/release/native-bundle-identity.test.js ...` plus the maintained release, maintainer, and contributor Node suites from `package.json`
 - `./node_modules/.bin/vite build`
 - `cargo fmt --check --manifest-path src-tauri/Cargo.toml`
 - `cargo check --manifest-path src-tauri/Cargo.toml`
 - `cargo test --lib --bins --tests --manifest-path src-tauri/Cargo.toml`
+
+## Audit Hardening Validation
+
+After portability, CSP, release-boundary, or native packaging changes, also run the relevant focused gates:
+
+```bash
+npm run test:release
+npm run test:maintainers
+npm run release:boundary
+cargo audit --file src-tauri/Cargo.lock
+pnpm run test:e2e
+```
+
+On macOS, after producing an app bundle, verify that Tauri selected the desktop executable rather than an auxiliary Cargo binary:
+
+```bash
+npm run release:verify:native-bundle
+```
+
+The command skips clean checkouts with no built app, but fails a present bundle unless both `Info.plist` and `Contents/MacOS/` identify `nine-hundred-project`.
+
+The Sprint 77 audit closed RUSTSEC-2026-0190, RUSTSEC-2026-0194, and RUSTSEC-2026-0195 with lock-only updates. Cargo audit may still report informational unmaintained/unsound warnings; record them separately rather than calling the vulnerability gate clean without qualification.
 
 Vitest now resolves the `browser` condition in `vitest.config.ts` so Svelte component tests can use the public `mount(...)` API under jsdom. If App-level component tests start failing with `mount(...) is not available on the server`, check the Vitest resolve conditions before changing the application code.
 
@@ -87,7 +117,7 @@ With `VERIFY_FRONTEND_RUNNER=pnpm`, the frontend half uses:
 With `VERIFY_FRONTEND_RUNNER=npm-exec`, the frontend half uses:
 
 - `npm exec -- svelte-check --tsconfig ./tsconfig.json`
-- `npm exec -- eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js scripts/release/*.js scripts/maintainers/*.js scripts/contributors/*.js`
+- `npm exec -- eslint src/lib src/main.ts vite.config.ts vitest.config.ts playwright.config.ts eslint.config.js scripts/*.js scripts/release/*.js scripts/maintainers/*.js scripts/contributors/*.js`
 - `npm exec -- vitest run`
 - `node --test scripts/release/release-artifacts.test.js scripts/release/release-verification.test.js scripts/release/release-evidence-ledger.test.js scripts/release/release-publish-assets.test.js scripts/release/release-boundary-regressions.test.js scripts/release/release-witness-pack.test.js scripts/release/release-candidate-preflight.test.js scripts/maintainers/rotation-drill.test.js scripts/maintainers/issue-reproduction-kit.test.js scripts/maintainers/evidence-freshness.test.js scripts/maintainers/durability-stewardship.test.js scripts/maintainers/temp-artifact-hygiene.test.js scripts/maintainers/repo-artifact-hygiene.test.js scripts/maintainers/recovery-incident-fixtures.test.js scripts/maintainers/validation-receipts.test.js scripts/maintainers/fixture-provenance-ledger.test.js scripts/maintainers/review-dossier-pack.test.js scripts/contributors/starter-kit.test.js scripts/contributors/validation-sandbox.test.js`
 - `npm exec -- vite build`
@@ -204,17 +234,23 @@ cargo run --manifest-path src-tauri/Cargo.toml --bin compatibility-matrix -- run
 The command writes ignored artifacts under `artifacts/compatibility-matrix/`:
 
 - `report.json`
-  - supported workspace schema upgrade results for schema versions 1, 2, and 3
-  - supported `.900proj` import results for bundle schema versions 1, 2, and 3
+  - supported workspace schema upgrade results for schema versions 1 through current schema 6
+  - supported `.900proj` import results for bundle schema versions 1 through 6
   - explicit expected-failure output for the unsupported schema-1 placeholder recurring-rule case
 - generated case directories for:
   - `workspace-schema-v1`
   - `workspace-schema-v2`
   - `workspace-schema-v3`
+  - `workspace-schema-v4`
+  - `workspace-schema-v5`
+  - `workspace-schema-v6`
   - `workspace-schema-v1-legacy-recurring-rules`
   - `bundle-schema-v1`
   - `bundle-schema-v2`
   - `bundle-schema-v3`
+  - `bundle-schema-v4`
+  - `bundle-schema-v5`
+  - `bundle-schema-v6`
 
 Sprint 46 also adds focused Rust coverage under the `compatibility_matrix` test target, but the maintainer-facing command is the source of truth for the compatibility report artifact.
 

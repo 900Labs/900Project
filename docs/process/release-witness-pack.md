@@ -59,13 +59,17 @@ The witness manifest records:
 - `optional_github_release_state`
   - optional supplied external release facts and the delta versus the current local publish inventory
 
+Every imported manifest, ledger pointer, updater relationship, and optional snapshot is validated against a path-specific schema. Variant, artifact, snapshot-name, and upload-candidate sets must be exact and unique. The pack writes normalized evidence rather than copying raw JSON with unreviewed extra fields.
+
 ## Maintained Boundaries
 
 - No live network requests are made. Optional GitHub release state must come from an explicit supplied JSON snapshot.
 - No secrets, environment dumps, or maintainer-local credential files are copied into the witness pack.
 - Relative input paths are resolved against the current workspace root and are rejected if they escape it.
 - The output directory must not live inside the publish directory. Evidence packaging is intentionally separate from release publication.
-- Reruns into the same output directory clear only the witness pack's managed files so stale optional evidence cannot survive a narrower rerun.
+- Input/output roots cannot overlap and no symlink or hard-link source is followed.
+- Reruns build and scan a sibling temporary directory, then atomically replace the prior witness output. A failure preserves the prior known-good output.
+- Large release binaries are inventoried with streaming hashes; public copied text/JSON output retains bounded file/count/total limits.
 
 ## Intended Workflow
 

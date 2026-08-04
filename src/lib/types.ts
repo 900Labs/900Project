@@ -523,11 +523,12 @@ export interface AvailableUpdateSummary {
 
 export interface AppLockConfigureRequest {
   enabled: boolean;
-  pin_hash?: string | null;
+  pin?: string | null;
+  current_pin?: string | null;
 }
 
 export interface AppLockUnlockRequest {
-  pin_hash: string;
+  pin: string;
 }
 
 export interface TimerStateSummary {

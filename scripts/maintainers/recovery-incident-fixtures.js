@@ -1,12 +1,20 @@
 #!/usr/bin/env node
 
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { readOption } from "../release/cli-options.js";
+import {
+  assertNoSymlinkComponents,
+  assertSafeInputPath,
+  buildAtomicPublicSafeArtifact,
+  canonicalizePotentialPath,
+  pathIsWithinRoot,
+  readSafeJson,
+  sha256File
+} from "../public-safe-artifacts.js";
 
 export const RECOVERY_INCIDENT_FIXTURE_PACK_FORMAT_VERSION = 1;
 export const DEFAULT_RECOVERY_DRILL_ROOT = "artifacts/recovery-drill";
@@ -84,21 +92,22 @@ function resolveDrillArtifactPath(drillRoot, relativeArtifactPath, label) {
       !path.isAbsolute(relative),
     `${label} must stay inside the recovery drill root: ${relativeArtifactPath}`
   );
+  assertNoSymlinkComponents(resolved, { allowMissing: true });
+  ensure(
+    pathIsWithinRoot(fs.realpathSync(drillRoot), canonicalizePotentialPath(resolved)),
+    `${label} must stay canonically inside the recovery drill root: ${relativeArtifactPath}`
+  );
 
   return resolved;
 }
 
 function readJson(filePath) {
-  return JSON.parse(fs.readFileSync(filePath, "utf8"));
+  return readSafeJson(filePath);
 }
 
 function writeJson(filePath, payload) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, `${JSON.stringify(payload, null, 2)}\n`);
-}
-
-function sha256File(filePath) {
-  return crypto.createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
 }
 
 function containsAbsolutePathFragment(value) {
@@ -145,13 +154,18 @@ function artifactProvenance(repoRoot, drillRoot, relativeArtifactPath, label, op
     };
   }
 
-  const stats = fs.statSync(absolutePath);
+  const canonicalPath = assertSafeInputPath(absolutePath, { kind: "file" });
+  ensure(
+    pathIsWithinRoot(fs.realpathSync(drillRoot), canonicalPath),
+    `${label} must stay canonically inside the recovery drill root`
+  );
+  const stats = fs.lstatSync(canonicalPath);
   ensure(stats.isFile(), `${label} must point to a file: ${relativeArtifactPath}`);
 
   return {
     workspace_relative_path: workspaceRelativePath,
     size_bytes: stats.size,
-    sha256: sha256File(absolutePath)
+    sha256: sha256File(canonicalPath)
   };
 }
 
@@ -218,7 +232,10 @@ function validateReport({
 
   const incidents = reportScenarios.map((scenario, index) => {
     ensure(isRecord(scenario), `Scenario at index ${index} must be a JSON object`);
-    ensure(typeof scenario.id === "string" && scenario.id.length > 0, "Scenario id is required");
+    ensure(
+      typeof scenario.id === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(scenario.id),
+      "Scenario id must be a strict lowercase slug"
+    );
     ensure(!scenarioIds.has(scenario.id), `Scenario id must be unique: ${scenario.id}`);
     scenarioIds.add(scenario.id);
     ensure(
@@ -239,8 +256,13 @@ function validateReport({
       scenario.scenario_root,
       `Scenario ${scenario.id} root`
     );
+    const canonicalScenarioRoot = assertSafeInputPath(scenarioRootPath, { kind: "directory" });
     ensure(
-      fs.existsSync(scenarioRootPath) && fs.statSync(scenarioRootPath).isDirectory(),
+      pathIsWithinRoot(fs.realpathSync(drillRoot), canonicalScenarioRoot),
+      `Scenario ${scenario.id} root must stay canonically inside the recovery drill root`
+    );
+    ensure(
+      fs.existsSync(canonicalScenarioRoot) && fs.lstatSync(canonicalScenarioRoot).isDirectory(),
       `Scenario ${scenario.id} root directory is missing: ${scenario.scenario_root}`
     );
     const details = sanitizeStringList(
@@ -345,6 +367,7 @@ export function buildRecoveryIncidentFixturePack({
   ensure(typeof repoRoot === "string" && repoRoot.length > 0, "repoRoot is required");
 
   const drillRootPath = resolveRepoPath(repoRoot, recoveryDrillRoot);
+  assertSafeInputPath(drillRootPath, { kind: "directory" });
   ensure(
     fs.existsSync(drillRootPath) && fs.statSync(drillRootPath).isDirectory(),
     `Recovery drill root is missing: ${recoveryDrillRoot}`
@@ -353,12 +376,14 @@ export function buildRecoveryIncidentFixturePack({
   const recoveryReportPath = reportPath
     ? resolveRepoPath(repoRoot, reportPath)
     : path.join(drillRootPath, "report.json");
+  assertSafeInputPath(recoveryReportPath, { kind: "file" });
   ensure(
     fs.existsSync(recoveryReportPath) && fs.statSync(recoveryReportPath).isFile(),
     `Recovery drill report is missing: ${relativeFromRepo(repoRoot, recoveryReportPath)}`
   );
 
   const outputRootPath = resolveRepoPath(repoRoot, outputRoot);
+  assertNoSymlinkComponents(outputRootPath, { allowMissing: true });
   ensure(
     !rootsOverlap(path.resolve(outputRootPath), path.resolve(drillRootPath)),
     "Recovery incident fixture output root must not overlap the recovery drill root"
@@ -372,48 +397,53 @@ export function buildRecoveryIncidentFixturePack({
     report
   });
 
-  fs.rmSync(outputRootPath, { recursive: true, force: true });
-
   const reportRelativePath = relativeFromRepo(repoRoot, recoveryReportPath);
-  for (const incident of validated.incidents) {
-    writeJson(
-      path.join(
-        outputRootPath,
-        RECOVERY_INCIDENT_FIXTURE_INCIDENTS_DIRECTORY,
-        `${incident.scenario_id}.json`
-      ),
-      incident
-    );
-  }
+  const atomic = buildAtomicPublicSafeArtifact({
+    outputPath: outputRootPath,
+    inputPaths: [drillRootPath, recoveryReportPath],
+    build(temporaryOutputRoot) {
+      const incidentInventory = [];
+      for (const incident of validated.incidents) {
+        const relativePath = path.join(
+          RECOVERY_INCIDENT_FIXTURE_INCIDENTS_DIRECTORY,
+          `${incident.scenario_id}.json`
+        );
+        const incidentPath = path.join(temporaryOutputRoot, relativePath);
+        writeJson(incidentPath, incident);
+        incidentInventory.push({
+          scenario_id: incident.scenario_id,
+          classification: incident.classification,
+          title: incident.title,
+          incident_relative_path: toPortablePath(relativePath),
+          size_bytes: fs.lstatSync(incidentPath).size,
+          sha256: sha256File(incidentPath)
+        });
+      }
 
-  const summary = {
-    format_version: RECOVERY_INCIDENT_FIXTURE_PACK_FORMAT_VERSION,
-    source: {
-      recovery_drill_root: relativeFromRepo(repoRoot, drillRootPath),
-      recovery_drill_report_path: reportRelativePath,
-      recovery_drill_report_sha256: sha256File(recoveryReportPath),
-      compatibility_report: validated.compatibilityReport
-    },
-    classifications: validated.classifications,
-    incident_count: validated.incidents.length,
-    incidents: validated.incidents.map((incident) => ({
-      scenario_id: incident.scenario_id,
-      classification: incident.classification,
-      title: incident.title,
-      incident_relative_path: toPortablePath(
-        path.join(RECOVERY_INCIDENT_FIXTURE_INCIDENTS_DIRECTORY, `${incident.scenario_id}.json`)
-      )
-    }))
-  };
-
-  writeJson(
-    path.join(outputRootPath, RECOVERY_INCIDENT_FIXTURE_PACK_FILE_NAME),
-    summary
-  );
+      const summary = {
+        format_version: RECOVERY_INCIDENT_FIXTURE_PACK_FORMAT_VERSION,
+        source: {
+          recovery_drill_root: relativeFromRepo(repoRoot, drillRootPath),
+          recovery_drill_report_path: reportRelativePath,
+          recovery_drill_report_sha256: sha256File(recoveryReportPath),
+          compatibility_report: validated.compatibilityReport
+        },
+        classifications: validated.classifications,
+        incident_count: validated.incidents.length,
+        incidents: incidentInventory
+      };
+      writeJson(
+        path.join(temporaryOutputRoot, RECOVERY_INCIDENT_FIXTURE_PACK_FILE_NAME),
+        summary
+      );
+      return summary;
+    }
+  });
+  const summary = atomic.result;
 
   return {
     status: "ok",
-    output_root: relativeFromRepo(repoRoot, outputRootPath),
+    output_root: relativeFromRepo(repoRoot, atomic.outputPath),
     summary_relative_path: toPortablePath(RECOVERY_INCIDENT_FIXTURE_PACK_FILE_NAME),
     incident_count: summary.incident_count,
     classifications: summary.classifications

@@ -2,6 +2,8 @@
   import { onMount, tick } from "svelte";
 
   import UpdaterPanel from "./lib/UpdaterPanel.svelte";
+  import OverviewCards from "./lib/OverviewCards.svelte";
+  import PdfPreviewFrame from "./lib/PdfPreviewFrame.svelte";
   import {
     archiveProject,
     checkForUpdate,
@@ -368,7 +370,8 @@
   let backupOutputPath = "";
   let supportBundleOutputPath = "";
   let workspaceIntegrityReport: WorkspaceIntegrityAuditReport | null = null;
-  let lastWorkspaceIntegrityRepair: WorkspaceIntegrityRepairResult | null = null;
+  let lastWorkspaceIntegrityRepair: WorkspaceIntegrityRepairResult | null =
+    null;
   let bundleOutputPath = "";
   let bundleInputPath = "";
   let importReviewHandoffOutputPath = "";
@@ -408,6 +411,7 @@
   let calendarMonthAnchor = currentCalendarMonthAnchor();
   let appLockEnabled = false;
   let appLockPin = "";
+  let currentAppLockPin = "";
   let unlockPin = "";
   let ganttDragState: {
     taskId: string;
@@ -459,9 +463,7 @@
   );
   let currentProjectSchedule: ProjectScheduleSummary | null = null;
   function currentCalendarWorkCalendar() {
-    return currentProjectSchedule
-      ? currentProjectSchedule.work_calendar
-      : null;
+    return currentProjectSchedule ? currentProjectSchedule.work_calendar : null;
   }
   let calendarModel = buildCalendarMonth(
     [],
@@ -551,12 +553,15 @@
       )
     : tasks;
   $: selectedDependency = selectedDependencyId
-    ? (taskDependencies.find((dependency) => dependency.id === selectedDependencyId) ??
-        null)
+    ? (taskDependencies.find(
+        (dependency) => dependency.id === selectedDependencyId,
+      ) ?? null)
     : null;
   $: if (
     selectedDependencyId &&
-    !taskDependencies.some((dependency) => dependency.id === selectedDependencyId)
+    !taskDependencies.some(
+      (dependency) => dependency.id === selectedDependencyId,
+    )
   ) {
     selectedDependencyId = "";
   }
@@ -578,7 +583,10 @@
     currentLocale,
   );
   $: calendarWeekdayLabels = buildCalendarWeekdayLabels(currentLocale);
-  $: if (currentProjectSchedule && currentProjectSchedule.project_id === selectedProjectId) {
+  $: if (
+    currentProjectSchedule &&
+    currentProjectSchedule.project_id === selectedProjectId
+  ) {
     projectWorkCalendarName = currentProjectSchedule.work_calendar.name;
     projectWorkCalendarCapacityMinutes = String(
       currentProjectSchedule.work_calendar.default_daily_capacity_minutes,
@@ -1469,7 +1477,9 @@
   function toggleWorkCalendarWeekday(weekday: number) {
     projectWorkCalendarWeekdays = projectWorkCalendarWeekdays.includes(weekday)
       ? projectWorkCalendarWeekdays.filter((value) => value !== weekday)
-      : [...projectWorkCalendarWeekdays, weekday].sort((left, right) => left - right);
+      : [...projectWorkCalendarWeekdays, weekday].sort(
+          (left, right) => left - right,
+        );
   }
 
   async function handleSaveProjectWorkCalendar() {
@@ -1485,7 +1495,9 @@
       error = "Select at least one working weekday.";
       return;
     }
-    const { dates, invalidEntries } = parseHolidayDateList(projectWorkCalendarHolidayText);
+    const { dates, invalidEntries } = parseHolidayDateList(
+      projectWorkCalendarHolidayText,
+    );
     if (invalidEntries.length > 0) {
       error = `Holiday dates must use YYYY-MM-DD. Invalid: ${invalidEntries.join(", ")}`;
       return;
@@ -2012,14 +2024,23 @@
       error = "Workspace PIN is required.";
       return;
     }
+    if (appLockStatus.enabled && !currentAppLockPin.trim()) {
+      error = "Current workspace PIN is required.";
+      return;
+    }
 
     await run(async () => {
-      const pinHash = appLockEnabled ? await hashPin(appLockPin.trim()) : null;
+      const pin = appLockEnabled ? appLockPin.trim() : null;
+      const currentPin = appLockStatus.enabled
+        ? currentAppLockPin.trim()
+        : null;
       appLockStatus = await configureAppLock({
         enabled: appLockEnabled,
-        pin_hash: pinHash,
+        pin,
+        current_pin: currentPin,
       });
       appLockPin = "";
+      currentAppLockPin = "";
       await refreshWorkspaceData();
     });
   }
@@ -2032,7 +2053,7 @@
 
     await run(async () => {
       appLockStatus = await unlockAppLock({
-        pin_hash: await hashPin(unlockPin.trim()),
+        pin: unlockPin.trim(),
       });
       unlockPin = "";
       await refreshWorkspaceData();
@@ -2221,7 +2242,9 @@
       const path = await pickSavePath({
         title: t("dialog.supportBundleSave"),
         defaultPath:
-          supportBundleOutputPath || suggestedSupportBundleOutputPath || undefined,
+          supportBundleOutputPath ||
+          suggestedSupportBundleOutputPath ||
+          undefined,
         filters: SUPPORT_BUNDLE_DIALOG_FILTERS,
       });
 
@@ -3194,7 +3217,10 @@
     return formatNumber(value, currentLocale);
   }
 
-  function formatBudgetMinor(value: number, currency: string | null | undefined) {
+  function formatBudgetMinor(
+    value: number,
+    currency: string | null | undefined,
+  ) {
     return currency
       ? `${formatLocalizedNumber(value)} ${currency}`
       : formatLocalizedNumber(value);
@@ -3401,16 +3427,6 @@
     return `${hours}h ${minutes}m`;
   }
 
-  async function hashPin(pin: string) {
-    const digest = await crypto.subtle.digest(
-      "SHA-256",
-      new TextEncoder().encode(pin),
-    );
-    return Array.from(new Uint8Array(digest), (byte) =>
-      byte.toString(16).padStart(2, "0"),
-    ).join("");
-  }
-
   onMount(() => {
     const handlePointerMove = (event: PointerEvent) => {
       if (!ganttDragState) {
@@ -3457,7 +3473,10 @@
     <div>
       <div class="section-header brand-header">
         <p class="eyebrow">900 Labs</p>
-        <small class="status-pill release-badge" aria-label="Release version v0.1.0">
+        <small
+          class="status-pill release-badge"
+          aria-label="Release version v0.1.0"
+        >
           v0.1.0
         </small>
       </div>
@@ -3560,25 +3579,7 @@
       </div>
     </section>
 
-    <section class="grid overview">
-      <article class="card">
-        <h3>{t("overview.deviceId")}</h3>
-        <p>{status?.device_id ?? t("common.loading")}</p>
-      </article>
-      <article class="card">
-        <h3>{t("overview.workspace")}</h3>
-        <p>{status?.workspace_name ?? t("overview.notOpen")}</p>
-        <small>{status?.workspace_path ?? t("overview.emptyHint")}</small>
-      </article>
-      <article class="card">
-        <h3>{t("overview.projects")}</h3>
-        <p>{overview ? formatLocalizedNumber(overview.total_projects) : "0"}</p>
-      </article>
-      <article class="card">
-        <h3>{t("overview.tasks")}</h3>
-        <p>{overview ? formatLocalizedNumber(overview.total_tasks) : "0"}</p>
-      </article>
-    </section>
+    <OverviewCards {status} {overview} {currentLocale} />
 
     {#if appLockStatus.locked}
       <section class="workspace-panel">
@@ -4043,18 +4044,19 @@
                       {/if}
 
                       {#each ganttModel.dependencies as dependency}
-                        {@const dependencyPosition = dependencyCuePosition(
-                          dependency,
-                        )}
+                        {@const dependencyPosition =
+                          dependencyCuePosition(dependency)}
                         <g>
                           <title>
-                            {dependency.predecessorTitle} to {dependency.successorTitle} · {dependency.dependencyTypeLabel} · {dependency.lagLabel}
+                            {dependency.predecessorTitle} to {dependency.successorTitle}
+                            · {dependency.dependencyTypeLabel} · {dependency.lagLabel}
                           </title>
                           <path
                             aria-label={dependencyAccessibleLabel(dependency)}
                             class="gantt-dependency-hitbox"
                             d={dependency.path}
-                            on:click={() => handleSelectDependency(dependency.id)}
+                            on:click={() =>
+                              handleSelectDependency(dependency.id)}
                             on:keydown={(event) => {
                               if (event.key === "Enter" || event.key === " ") {
                                 event.preventDefault();
@@ -4083,11 +4085,7 @@
                             stroke-dasharray={dependency.strokeDasharray ??
                               undefined}
                           />
-                          {#if dependencyPosition &&
-                            (selectedDependencyId === dependency.id ||
-                              hoveredDependencyId === dependency.id ||
-                              dependency.dependencyType !== "finish_to_start" ||
-                              dependency.lagMinutes !== 0)}
+                          {#if dependencyPosition && (selectedDependencyId === dependency.id || hoveredDependencyId === dependency.id || dependency.dependencyType !== "finish_to_start" || dependency.lagMinutes !== 0)}
                             <g class="gantt-dependency-badge">
                               <rect
                                 class="gantt-dependency-badge-fill"
@@ -4338,11 +4336,13 @@
             <div class="task-scroll">
               <p class="kanban-hint">
                 {#if boardPointerDragEnabled}
-                  Drag from a card handle to drop before, after, or at the end of
-                  a lane. The move buttons remain the keyboard-first fallback.
+                  Drag from a card handle to drop before, after, or at the end
+                  of a lane. The move buttons remain the keyboard-first
+                  fallback.
                 {:else}
-                  Clear search and board filters to enable pointer drag. Persisted
-                  board order stays guarded against partial visible subsets.
+                  Clear search and board filters to enable pointer drag.
+                  Persisted board order stays guarded against partial visible
+                  subsets.
                 {/if}
               </p>
               <div class="kanban-board">
@@ -4370,7 +4370,8 @@
                           <article
                             class="kanban-card"
                             class:selected={selectedTaskId === task.id}
-                            class:drag-source={boardDragState?.taskId === task.id}
+                            class:drag-source={boardDragState?.taskId ===
+                              task.id}
                             class:drop-before={boardDragState?.target?.kind ===
                               "task" &&
                               boardDragState.target.taskId === task.id &&
@@ -4651,9 +4652,10 @@
                 Add dependency
               </button>
               {#if selectedDependency}
-                {@const selectedVisibleDependency = ganttModel.dependencies.find(
-                  (dependency) => dependency.id === selectedDependency.id,
-                )}
+                {@const selectedVisibleDependency =
+                  ganttModel.dependencies.find(
+                    (dependency) => dependency.id === selectedDependency.id,
+                  )}
                 <div class="selection-audit">
                   <strong
                     >{selectedDependency.predecessor_title} -> {selectedDependency.successor_title}</strong
@@ -4687,7 +4689,9 @@
                           >{dependency.predecessor_title} -> {dependency.successor_title}</strong
                         >
                         <p>
-                          {formatDependencyTypeLabel(dependency.dependency_type)} ·
+                          {formatDependencyTypeLabel(
+                            dependency.dependency_type,
+                          )} ·
                           {formatDependencyLagLabel(dependency.lag_minutes)}
                         </p>
                       </div>
@@ -4900,8 +4904,8 @@
                         )} variance
                       </p>
                       <p>
-                        {formatLocalizedNumber(category.expense_count)} expense
-                        entries · {formatBudgetMinor(
+                        {formatLocalizedNumber(category.expense_count)} expense entries
+                        · {formatBudgetMinor(
                           category.remaining_minor,
                           projectBudgetSummary?.budget_currency ??
                             selectedProject.budget_currency,
@@ -4983,8 +4987,7 @@
                       </p>
                       <p>
                         {formatLocalizedNumber(donor.allocation_count)} allocations
-                        · {formatLocalizedNumber(donor.expense_count)} expense
-                        entries
+                        · {formatLocalizedNumber(donor.expense_count)} expense entries
                       </p>
                     </div>
                   </div>
@@ -5070,7 +5073,9 @@
               </label>
             </div>
             <button
-              disabled={loading || !selectedProjectId || !budgetExpenseCategoryId}
+              disabled={loading ||
+                !selectedProjectId ||
+                !budgetExpenseCategoryId}
               on:click={handleCreateBudgetExpenseEntry}
             >
               Add expense entry
@@ -5123,7 +5128,8 @@
                 <span>Capacity basis</span>
                 <strong
                   >{formatCapacityMinutes(
-                    currentProjectSchedule.work_calendar.default_daily_capacity_minutes,
+                    currentProjectSchedule.work_calendar
+                      .default_daily_capacity_minutes,
                   )}/day</strong
                 >
               </div>
@@ -5219,7 +5225,8 @@
                         {projectCapacityProfileFor(member.id)
                           ? "Custom override active"
                           : `Using default ${formatCapacityMinutes(
-                              currentProjectSchedule.work_calendar.default_daily_capacity_minutes,
+                              currentProjectSchedule.work_calendar
+                                .default_daily_capacity_minutes,
                             )}/day`}
                       </p>
                     </div>
@@ -5229,9 +5236,11 @@
                         <input
                           inputmode="numeric"
                           placeholder={String(
-                            currentProjectSchedule.work_calendar.default_daily_capacity_minutes,
+                            currentProjectSchedule.work_calendar
+                              .default_daily_capacity_minutes,
                           )}
-                          value={projectCapacityMinutesByMember[member.id] ?? ""}
+                          value={projectCapacityMinutesByMember[member.id] ??
+                            ""}
                           on:input={(event) =>
                             setProjectCapacityMinutes(
                               member.id,
@@ -5255,13 +5264,15 @@
                     <div class="row-actions">
                       <button
                         disabled={loading}
-                        on:click={() => handleSaveProjectCapacityProfile(member.id)}
+                        on:click={() =>
+                          handleSaveProjectCapacityProfile(member.id)}
                       >
                         Save override
                       </button>
                       <button
                         class="secondary-button"
-                        disabled={loading || !projectCapacityProfileFor(member.id)}
+                        disabled={loading ||
+                          !projectCapacityProfileFor(member.id)}
                         on:click={() =>
                           handleDeleteProjectCapacityOverride(member.id)}
                       >
@@ -5480,7 +5491,8 @@
               )} working days from {formatWorkingWeekdayLabels(
                 projectReportSummary.schedule.work_calendar.working_weekdays,
               )} with a default capacity of {formatCapacityMinutes(
-                projectReportSummary.schedule.work_calendar.default_daily_capacity_minutes,
+                projectReportSummary.schedule.work_calendar
+                  .default_daily_capacity_minutes,
               )}
               /day. Budget actuals currently include {formatLocalizedNumber(
                 projectReportSummary.budget.expenses.length,
@@ -5699,9 +5711,13 @@
           <p class="panel-note">{t("settings.workspaceLockHelp")}</p>
           {#if appLockStatus.enabled}
             <p class="panel-note">{t("lock.enabled")}</p>
+            <label>
+              {t("lock.currentPin")}
+              <input bind:value={currentAppLockPin} type="password" />
+            </label>
           {/if}
           <label>
-            {t("lock.pin")}
+            {appLockStatus.enabled ? t("lock.newPin") : t("lock.pin")}
             <input bind:value={appLockPin} type="password" />
           </label>
           <div class="row-actions">
@@ -5824,7 +5840,8 @@
             <div class="metric-grid">
               <div class="metric-tile">
                 <span>Integrity status</span>
-                <strong>{workspaceIntegrityReport.healthy
+                <strong
+                  >{workspaceIntegrityReport.healthy
                     ? "Healthy"
                     : "Issues found"}</strong
                 >
@@ -5849,8 +5866,8 @@
             <p class="panel-note">
               Generated {formatLocalizedDateTime(
                 workspaceIntegrityReport.generated_at,
-              )}. This audit is read-only; only deterministic orphan-blob cleanup
-              is surfaced as an explicit repair action.
+              )}. This audit is read-only; only deterministic orphan-blob
+              cleanup is surfaced as an explicit repair action.
             </p>
             {#if lastWorkspaceIntegrityRepair}
               <p class="panel-note">
@@ -5867,14 +5884,15 @@
                 {#each workspaceIntegrityReport.findings as finding}
                   <div class="task-row">
                     <div>
-                      <strong>{formatIntegrityFindingCode(finding.code)}</strong>
+                      <strong>{formatIntegrityFindingCode(finding.code)}</strong
+                      >
                       <p>{finding.message}</p>
                       <p>
                         {finding.level} · {finding.blocking
                           ? "blocking"
                           : "advisory"} · {formatIntegrityRepairAction(
-                            finding.repair_action,
-                          )}
+                          finding.repair_action,
+                        )}
                       </p>
                       <p>
                         {formatLocalizedNumber(finding.evidence.length)} reference
@@ -5882,7 +5900,8 @@
                       </p>
                       {#each summarizeIntegrityEvidence(finding) as evidence}
                         <p>
-                          {evidence.subject_type} {evidence.subject_id}: {evidence.detail}
+                          {evidence.subject_type}
+                          {evidence.subject_id}: {evidence.detail}
                         </p>
                       {/each}
                       {#if finding.evidence.length > 3}
@@ -6120,13 +6139,13 @@
                                 .data_url}
                             />
                           {:else if attachmentPreviewById[attachment.id].kind === "pdf" && attachmentPreviewById[attachment.id].data_url}
-                            <iframe
-                              class="attachment-preview-frame"
+                            <PdfPreviewFrame
+                              marker="attachment"
                               src={attachmentPreviewById[attachment.id]
                                 .data_url}
                               title={attachmentPreviewById[attachment.id]
                                 .display_name}
-                            ></iframe>
+                            />
                           {:else if attachmentPreviewById[attachment.id].kind === "text" && attachmentPreviewById[attachment.id].text_content !== null}
                             <pre class="attachment-preview-text">
 {attachmentPreviewById[attachment.id].text_content}</pre>
@@ -7094,15 +7113,15 @@
                                                 ].data_url}
                                               />
                                             {:else if conflictLocalPreviewById[conflict.entity_id].kind === "pdf" && conflictLocalPreviewById[conflict.entity_id].data_url}
-                                              <iframe
-                                                class="attachment-preview-frame"
+                                              <PdfPreviewFrame
+                                                marker="conflict-local-grouped"
                                                 src={conflictLocalPreviewById[
                                                   conflict.entity_id
                                                 ].data_url}
                                                 title={conflictLocalPreviewById[
                                                   conflict.entity_id
                                                 ].display_name}
-                                              ></iframe>
+                                              />
                                             {:else if conflictLocalPreviewById[conflict.entity_id].kind === "text" && conflictLocalPreviewById[conflict.entity_id].text_content !== null}
                                               <pre
                                                 class="attachment-preview-text">
@@ -7178,15 +7197,15 @@
                                                 ].data_url}
                                               />
                                             {:else if conflictIncomingPreviewById[conflict.entity_id].kind === "pdf" && conflictIncomingPreviewById[conflict.entity_id].data_url}
-                                              <iframe
-                                                class="attachment-preview-frame"
+                                              <PdfPreviewFrame
+                                                marker="conflict-incoming-grouped"
                                                 src={conflictIncomingPreviewById[
                                                   conflict.entity_id
                                                 ].data_url}
                                                 title={conflictIncomingPreviewById[
                                                   conflict.entity_id
                                                 ].display_name}
-                                              ></iframe>
+                                              />
                                             {:else if conflictIncomingPreviewById[conflict.entity_id].kind === "text" && conflictIncomingPreviewById[conflict.entity_id].text_content !== null}
                                               <pre
                                                 class="attachment-preview-text">
@@ -7264,15 +7283,15 @@
                                               ].data_url}
                                             />
                                           {:else if conflictLocalPreviewById[conflict.entity_id].kind === "pdf" && conflictLocalPreviewById[conflict.entity_id].data_url}
-                                            <iframe
-                                              class="attachment-preview-frame"
+                                            <PdfPreviewFrame
+                                              marker="conflict-local-flat"
                                               src={conflictLocalPreviewById[
                                                 conflict.entity_id
                                               ].data_url}
                                               title={conflictLocalPreviewById[
                                                 conflict.entity_id
                                               ].display_name}
-                                            ></iframe>
+                                            />
                                           {:else if conflictLocalPreviewById[conflict.entity_id].kind === "text" && conflictLocalPreviewById[conflict.entity_id].text_content !== null}
                                             <pre
                                               class="attachment-preview-text">
@@ -7348,15 +7367,15 @@
                                               ].data_url}
                                             />
                                           {:else if conflictIncomingPreviewById[conflict.entity_id].kind === "pdf" && conflictIncomingPreviewById[conflict.entity_id].data_url}
-                                            <iframe
-                                              class="attachment-preview-frame"
+                                            <PdfPreviewFrame
+                                              marker="conflict-incoming-flat"
                                               src={conflictIncomingPreviewById[
                                                 conflict.entity_id
                                               ].data_url}
                                               title={conflictIncomingPreviewById[
                                                 conflict.entity_id
                                               ].display_name}
-                                            ></iframe>
+                                            />
                                           {:else if conflictIncomingPreviewById[conflict.entity_id].kind === "text" && conflictIncomingPreviewById[conflict.entity_id].text_content !== null}
                                             <pre
                                               class="attachment-preview-text">

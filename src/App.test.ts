@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, tick, unmount } from "svelte";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 import App from "./App.svelte";
 import type {
   AppOverview,
   AppSettingEntry,
+  AttachmentPreview,
+  AttachmentSummary,
   ProjectBudgetSnapshot,
   ProjectDashboard,
   ProjectReportSnapshot,
@@ -34,7 +38,8 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 }));
 
 function makeTask(
-  overrides: Partial<TaskSummary> & Pick<TaskSummary, "id" | "status" | "title">,
+  overrides: Partial<TaskSummary> &
+    Pick<TaskSummary, "id" | "status" | "title">,
 ): TaskSummary {
   return {
     id: overrides.id,
@@ -161,6 +166,8 @@ function buildScenario(options?: {
   dependencies?: TaskDependencySummary[];
   searchResults?: TaskSummary[];
   workspaceOpen?: boolean;
+  attachments?: AttachmentSummary[];
+  attachmentPreview?: AttachmentPreview;
 }) {
   const workspaceOpen = options?.workspaceOpen ?? true;
   const project: ProjectSummary = {
@@ -204,48 +211,46 @@ function buildScenario(options?: {
     enabled: false,
     disabled_reason: "missing_public_key",
   };
-  const tasks =
-    options?.tasks?.map((task) => ({ ...task })) ??
-    [
-      makeTask({
-        id: "backlog-1",
-        title: "Backlog intake",
-        status: "backlog",
-        position: 1_000,
-        start_date: "2026-07-01",
-        due_date: "2026-07-03",
-      }),
-      makeTask({
-        id: "backlog-2",
-        title: "Field visit",
-        status: "backlog",
-        position: 2_000,
-        start_date: "2026-07-04",
-        due_date: "2026-07-05",
-      }),
-      makeTask({
-        id: "todo-1",
-        title: "Review signoff",
-        status: "todo",
-        position: 3_000,
-        start_date: "2026-07-06",
-        due_date: "2026-07-08",
-      }),
-    ];
-  const dependencies =
-    options?.dependencies?.map((dependency) => ({ ...dependency })) ??
-    [
-      {
-        id: "dep-1",
-        predecessor_id: "backlog-1",
-        predecessor_title: "Backlog intake",
-        successor_id: "todo-1",
-        successor_title: "Review signoff",
-        dependency_type: "start_to_start",
-        lag_minutes: 120,
-        version: 1,
-      },
-    ];
+  const tasks = options?.tasks?.map((task) => ({ ...task })) ?? [
+    makeTask({
+      id: "backlog-1",
+      title: "Backlog intake",
+      status: "backlog",
+      position: 1_000,
+      start_date: "2026-07-01",
+      due_date: "2026-07-03",
+    }),
+    makeTask({
+      id: "backlog-2",
+      title: "Field visit",
+      status: "backlog",
+      position: 2_000,
+      start_date: "2026-07-04",
+      due_date: "2026-07-05",
+    }),
+    makeTask({
+      id: "todo-1",
+      title: "Review signoff",
+      status: "todo",
+      position: 3_000,
+      start_date: "2026-07-06",
+      due_date: "2026-07-08",
+    }),
+  ];
+  const dependencies = options?.dependencies?.map((dependency) => ({
+    ...dependency,
+  })) ?? [
+    {
+      id: "dep-1",
+      predecessor_id: "backlog-1",
+      predecessor_title: "Backlog intake",
+      successor_id: "todo-1",
+      successor_title: "Review signoff",
+      dependency_type: "start_to_start",
+      lag_minutes: 120,
+      version: 1,
+    },
+  ];
   const taskTree = tasks.map((task) => makeTreeRow(task));
   const dashboard: ProjectDashboard = {
     project_id: "project-1",
@@ -258,8 +263,15 @@ function buildScenario(options?: {
   };
   const budget = makeBudgetSnapshot();
   const report = makeReportSnapshot(dashboard, budget);
-  const searchResults = options?.searchResults?.map((task) => ({ ...task })) ?? [];
-  const updateRequests: Array<{ id: string; status: string; position: number }> = [];
+  const searchResults =
+    options?.searchResults?.map((task) => ({ ...task })) ?? [];
+  const updateRequests: Array<{
+    id: string;
+    status: string;
+    position: number;
+  }> = [];
+  const attachments = options?.attachments ?? [];
+  const attachmentPreview = options?.attachmentPreview ?? null;
 
   return {
     project,
@@ -276,6 +288,8 @@ function buildScenario(options?: {
     report,
     searchResults,
     updateRequests,
+    attachments,
+    attachmentPreview,
   };
 }
 
@@ -317,8 +331,11 @@ function installScenario(scenario: Scenario) {
           return scenario.budget;
         case "task_recurrence_list":
         case "time_entry_list":
-        case "attachment_list":
           return [];
+        case "attachment_list":
+          return scenario.attachments;
+        case "attachment_preview":
+          return scenario.attachmentPreview;
         case "task_search":
           return scenario.searchResults.map((task) => ({ ...task }));
         case "task_update": {
@@ -417,7 +434,9 @@ describe("App sprint 65 wiring", () => {
     vi.restoreAllMocks();
   });
 
-  async function renderWithScenario(options?: Parameters<typeof buildScenario>[0]) {
+  async function renderWithScenario(
+    options?: Parameters<typeof buildScenario>[0],
+  ) {
     const scenario = buildScenario(options);
     installScenario(scenario);
     target = document.createElement("div");
@@ -438,7 +457,9 @@ describe("App sprint 65 wiring", () => {
       "Release version v0.1.0",
     );
     expect(
-      mocks.invoke.mock.calls.some(([command]) => command === "workspace_overview"),
+      mocks.invoke.mock.calls.some(
+        ([command]) => command === "workspace_overview",
+      ),
     ).toBe(false);
   });
 
@@ -590,9 +611,7 @@ describe("App sprint 65 wiring", () => {
     );
     expect(dependencyHitbox).not.toBeNull();
 
-    dependencyHitbox!.dispatchEvent(
-      new MouseEvent("click", { bubbles: true }),
-    );
+    dependencyHitbox!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await settle();
 
     const dependencyTypeField = findField<HTMLSelectElement>(
@@ -605,7 +624,8 @@ describe("App sprint 65 wiring", () => {
       "Lag minutes",
       "input",
     );
-    const selectionAudit = target.querySelector<HTMLElement>(".selection-audit");
+    const selectionAudit =
+      target.querySelector<HTMLElement>(".selection-audit");
 
     expect(dependencyTypeField.value).toBe("start_to_start");
     expect(dependencyLagField.value).toBe("120");
@@ -615,8 +635,10 @@ describe("App sprint 65 wiring", () => {
     expect(selectionAudit?.textContent).toContain("Start to start");
     expect(selectionAudit?.textContent).toContain("Lag 2h");
 
-    const selectedRow = Array.from(target.querySelectorAll(".task-row.selected")).find(
-      (row) => row.textContent?.includes("Backlog intake -> Review signoff"),
+    const selectedRow = Array.from(
+      target.querySelectorAll(".task-row.selected"),
+    ).find((row) =>
+      row.textContent?.includes("Backlog intake -> Review signoff"),
     );
     expect(selectedRow?.textContent).toContain("Selected");
   });
@@ -632,9 +654,7 @@ describe("App sprint 65 wiring", () => {
     );
     expect(dependencyHitbox).not.toBeNull();
 
-    dependencyHitbox!.dispatchEvent(
-      new MouseEvent("click", { bubbles: true }),
-    );
+    dependencyHitbox!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await settle();
 
     const statusFilter = findField<HTMLSelectElement>(
@@ -656,17 +676,84 @@ describe("App sprint 65 wiring", () => {
       "Successor",
       "select",
     );
-    const selectionAudit = target.querySelector<HTMLElement>(".selection-audit");
+    const selectionAudit =
+      target.querySelector<HTMLElement>(".selection-audit");
 
     expect(predecessorField.value).toBe("backlog-1");
     expect(successorField.value).toBe("todo-1");
     expect(
       Array.from(successorField.options).some(
-        (option) => option.value === "todo-1" && option.textContent === "Review signoff",
+        (option) =>
+          option.value === "todo-1" && option.textContent === "Review signoff",
       ),
     ).toBe(true);
     expect(selectionAudit?.textContent).toContain(
       "Backlog intake -> Review signoff",
     );
+  });
+
+  it("renders PDF attachment previews in a fully sandboxed iframe", async () => {
+    const { target } = await renderWithScenario({
+      attachments: [
+        {
+          id: "attachment-1",
+          project_id: "project-1",
+          task_id: null,
+          task_title: null,
+          file_name: "report.pdf",
+          media_type: "application/pdf",
+          byte_size: 8,
+          sha256: "a".repeat(64),
+          storage_path: "/tmp/report.pdf",
+          created_at: 1,
+          updated_at: 1,
+        },
+      ],
+      attachmentPreview: {
+        display_name: "report.pdf",
+        media_type: "application/pdf",
+        byte_size: 8,
+        kind: "pdf",
+        reason: null,
+        data_url: "data:application/pdf;base64,JVBERi0xLjc=",
+        text_content: null,
+        truncated: false,
+      },
+    });
+
+    findButton(target, "Preview").click();
+    await settle();
+
+    const previewFrame = target.querySelector<HTMLIFrameElement>(
+      ".attachment-preview-frame",
+    );
+    expect(previewFrame).not.toBeNull();
+    expect(previewFrame?.getAttribute("sandbox")).toBe("");
+    expect(previewFrame?.dataset.previewSink).toBe("attachment");
+    expect(previewFrame?.getAttribute("src")).toBe(
+      "data:application/pdf;base64,JVBERi0xLjc=",
+    );
+  });
+
+  it("keeps every declared attachment iframe sink fully sandboxed", () => {
+    const source = readFileSync(
+      resolve(process.cwd(), "src/App.svelte"),
+      "utf8",
+    );
+    const previewComponents =
+      source.match(/<PdfPreviewFrame[\s\S]*?\/>/g) ?? [];
+    const expectedSinks = [
+      "attachment",
+      "conflict-local-grouped",
+      "conflict-incoming-grouped",
+      "conflict-local-flat",
+      "conflict-incoming-flat",
+    ];
+
+    expect(source).not.toContain("<iframe");
+    expect(previewComponents).toHaveLength(expectedSinks.length);
+    expect(
+      previewComponents.map((tag) => tag.match(/marker="([^"]+)"/)?.[1]),
+    ).toEqual(expectedSinks);
   });
 });

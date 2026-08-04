@@ -60,6 +60,35 @@ jobs:
       - name: Cargo test
         run: cargo test --lib --bins --tests --manifest-path src-tauri/Cargo.toml
 
+  browser-e2e:
+    name: Browser Shell E2E
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.6.2
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Test browser shell
+        run: pnpm run test:e2e
+      - name: Upload Playwright failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: playwright-failure-evidence
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
   tauri-smoke:
     name: Tauri Smoke
     runs-on: ubuntu-latest

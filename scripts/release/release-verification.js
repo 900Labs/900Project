@@ -3,10 +3,13 @@ import path from "node:path";
 
 import {
   RELEASE_VARIANTS,
+  assertNoSymlinkComponents,
+  classifyBundleArtifact,
   createUpdaterReleaseManifest,
   getReleaseVariantPlan,
   loadReleaseManifests,
-  sha256File
+  sha256File,
+  validateStagedFileName
 } from "./release-artifacts.js";
 
 function stableJson(value) {
@@ -35,8 +38,13 @@ export function verifyReleaseManifests(manifests, { releaseTag, signUpdater = fa
   }
 
   let totalArtifacts = 0;
+  const expectedUpdaterTargets = new Set();
+  const actualUpdaterTargets = new Set();
   for (const manifest of manifests) {
     const plan = getReleaseVariantPlan(manifest.variant, { signUpdater });
+    if (plan.includeUpdaterArtifacts) {
+      expectedUpdaterTargets.add(plan.updaterTarget);
+    }
     if (manifest.release_tag !== releaseTag) {
       throw new Error(
         `Manifest ${manifest.variant} has release tag ${manifest.release_tag}; expected ${releaseTag}`
@@ -69,6 +77,7 @@ export function verifyReleaseManifests(manifests, { releaseTag, signUpdater = fa
     let updaterBundleCount = 0;
     let updaterSignatureCount = 0;
     const seenStagedNames = new Set();
+    const artifactsByName = new Map();
 
     for (const artifact of manifest.artifacts) {
       totalArtifacts += 1;
@@ -94,6 +103,36 @@ export function verifyReleaseManifests(manifests, { releaseTag, signUpdater = fa
       if (!artifact.staged_file_name) {
         throw new Error(`Manifest ${manifest.variant} contains an artifact without staged_file_name`);
       }
+      validateStagedFileName(artifact.staged_file_name);
+      if (artifact.subject_staged_file_name) {
+        validateStagedFileName(
+          artifact.subject_staged_file_name,
+          "subject_staged_file_name"
+        );
+      }
+      if (
+        manifest.variant === "windows-offline" &&
+        !artifact.staged_file_name.includes("-offline-webview2")
+      ) {
+        throw new Error(
+          `Offline Windows artifact ${artifact.staged_file_name} must include the -offline-webview2 suffix`
+        );
+      }
+      const classification = classifyBundleArtifact(
+        artifact.source_relative_path || artifact.file_name || artifact.staged_file_name,
+        plan
+      );
+      if (
+        !classification ||
+        classification.kind !== artifact.kind ||
+        classification.fileName !== artifact.file_name ||
+        classification.stagedFileName !== artifact.staged_file_name ||
+        classification.updaterTarget !== (artifact.updater_target ?? null)
+      ) {
+        throw new Error(
+          `Artifact ${artifact.staged_file_name} does not match the ${manifest.variant} release classification`
+        );
+      }
 
       if (seenStagedNames.has(artifact.staged_file_name)) {
         throw new Error(
@@ -102,6 +141,7 @@ export function verifyReleaseManifests(manifests, { releaseTag, signUpdater = fa
       }
 
       seenStagedNames.add(artifact.staged_file_name);
+      artifactsByName.set(artifact.staged_file_name, artifact);
 
       if (!/^[a-f0-9]{64}$/.test(artifact.sha256 ?? "")) {
         throw new Error(
@@ -144,6 +184,7 @@ export function verifyReleaseManifests(manifests, { releaseTag, signUpdater = fa
               `Updater signature ${artifact.staged_file_name} is missing subject_staged_file_name`
             );
           }
+          actualUpdaterTargets.add(artifact.updater_target);
           break;
         default:
           throw new Error(
@@ -151,14 +192,57 @@ export function verifyReleaseManifests(manifests, { releaseTag, signUpdater = fa
           );
       }
 
-      if (
-        manifest.variant === "windows-offline" &&
-        !artifact.staged_file_name.includes("-offline-webview2")
-      ) {
+    }
+
+    const updaterSubjects = manifest.artifacts.filter(
+      (artifact) =>
+        plan.includeUpdaterArtifacts &&
+        artifact.kind !== "updater-signature" &&
+        artifact.updater_target === plan.updaterTarget
+    );
+    const signatures = manifest.artifacts.filter(
+      (artifact) => artifact.kind === "updater-signature"
+    );
+    const signatureBySubject = new Map();
+    for (const signature of signatures) {
+      const subjectName = signature.subject_staged_file_name;
+      const subject = artifactsByName.get(subjectName);
+      if (!subject || subject.kind === "updater-signature") {
         throw new Error(
-          `Offline Windows artifact ${artifact.staged_file_name} must include the -offline-webview2 suffix`
+          `Updater signature ${signature.staged_file_name} has a missing or invalid subject ${subjectName}`
         );
       }
+      if (
+        signature.staged_file_name !== `${subjectName}.sig` ||
+        signature.file_name !== `${subject.file_name}.sig`
+      ) {
+        throw new Error(
+          `Updater signature ${signature.staged_file_name} must be named exactly ${subjectName}.sig`
+        );
+      }
+      if (
+        signature.updater_target !== subject.updater_target ||
+        signature.variant !== subject.variant ||
+        signature.platform !== subject.platform
+      ) {
+        throw new Error(
+          `Updater signature ${signature.staged_file_name} does not match its subject variant/platform/target`
+        );
+      }
+      if (signatureBySubject.has(subjectName)) {
+        throw new Error(`Updater subject has duplicate signatures: ${subjectName}`);
+      }
+      signatureBySubject.set(subjectName, signature);
+    }
+    for (const subject of updaterSubjects) {
+      if (!signatureBySubject.has(subject.staged_file_name)) {
+        throw new Error(
+          `Updater subject is missing its exact signature: ${subject.staged_file_name}`
+        );
+      }
+    }
+    if (!plan.includeUpdaterArtifacts && signatures.length > 0) {
+      throw new Error(`Manifest ${manifest.variant} contains unexpected updater signatures`);
     }
 
     if (standardCount === 0) {
@@ -172,6 +256,15 @@ export function verifyReleaseManifests(manifests, { releaseTag, signUpdater = fa
     if (plan.platform === "macos" && plan.includeUpdaterArtifacts && updaterBundleCount === 0) {
       throw new Error(`Manifest ${manifest.variant} is missing the updater app.tar.gz bundle`);
     }
+  }
+
+  if (
+    stableJson([...actualUpdaterTargets].sort()) !==
+    stableJson([...expectedUpdaterTargets].sort())
+  ) {
+    throw new Error(
+      `Updater signature targets must exactly match signed variants: ${[...expectedUpdaterTargets].sort().join(", ")}`
+    );
   }
 
   return {
@@ -189,7 +282,10 @@ export function verifyPublishedAssetFiles(manifests, assetDirectory) {
         throw new Error(`Published asset is missing: ${artifact.staged_file_name}`);
       }
 
-      const stats = fs.statSync(stagedPath);
+      const stats = fs.lstatSync(stagedPath);
+      if (!stats.isFile() || stats.isSymbolicLink()) {
+        throw new Error(`Published asset is not a regular file: ${artifact.staged_file_name}`);
+      }
       if (stats.size !== artifact.size_bytes) {
         throw new Error(
           `Published asset ${artifact.staged_file_name} has size ${stats.size}; expected ${artifact.size_bytes}`
@@ -307,6 +403,8 @@ export function verifyPublishedRelease({
   if (!releaseTag) {
     throw new Error("releaseTag is required");
   }
+  assertNoSymlinkComponents(downloadsRoot);
+  assertNoSymlinkComponents(assetDirectory);
 
   const manifests = loadReleaseManifests(downloadsRoot);
   const manifestSummary = verifyReleaseManifests(manifests, { releaseTag, signUpdater });

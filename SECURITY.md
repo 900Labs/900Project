@@ -33,6 +33,10 @@ In scope:
 - Tauri capability or plugin-surface regressions
 - support-bundle or issue-kit privacy leaks
 
+## Workspace App Lock
+
+The in-app workspace lock is a convenience gate, not the primary at-rest protection. The lock's PIN is never persisted in plaintext: Rust stores only a salted, iterated SHA-256 digest under `app_lock.pin_hash`, and verification uses a constant-time comparison. SQLCipher workspace encryption remains the primary at-rest confidentiality control. Treat the app lock as defense in depth on top of an encrypted workspace, not as a replacement for it.
+
 Out of scope:
 
 - social engineering

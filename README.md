@@ -115,7 +115,7 @@ The repository's baseline validation command runs frontend checks, linting, unit
 ./scripts/verify-local.sh
 ```
 
-The end-to-end Playwright test and heavier generated compatibility, transfer, recovery, and performance fixtures are separate opt-in profiles. See [local validation](docs/process/local-validation.md) for the exact commands and environment notes.
+The Playwright browser-shell smoke also runs in CI with an owned Vite server. Heavier generated compatibility, transfer, recovery, and performance fixtures remain separate opt-in profiles. See [local validation](docs/process/local-validation.md) for the exact commands and environment notes.
 
 ## Contributing
 
@@ -132,6 +132,7 @@ Please keep changes compatible with the project's core constraints: offline oper
 ## Project documentation
 
 - [Architecture overview](docs/architecture/overview.md)
+- [Audit hardening boundaries](docs/architecture/audit-hardening.md)
 - [Core data and search architecture](docs/architecture/core-entities-and-search.md)
 - [Backup, export/import, and merge architecture](docs/architecture/backup-export-import-and-merge.md)
 - [Print-ready PDF architecture](docs/architecture/print-ready-pdf-layouts.md)

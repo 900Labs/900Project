@@ -357,3 +357,39 @@ test("buildRecoveryIncidentFixturePack fails when the drill report misses a requ
     /must include at least one manual_intervention_required scenario/
   );
 });
+
+test("recovery fixture pack rejects traversal scenario ids and preserves prior output", () => {
+  const fixture = createRecoveryDrillFixtureRepo();
+  buildRecoveryIncidentFixturePack({ repoRoot: fixture.root });
+  const priorSummaryPath = path.join(fixture.outputRoot, "report.json");
+  const priorSummary = fs.readFileSync(priorSummaryPath, "utf8");
+  const reportPath = path.join(fixture.drillRoot, "report.json");
+  const report = JSON.parse(fs.readFileSync(reportPath, "utf8"));
+  report.scenarios[0].id = "../../outside";
+  writeJson(reportPath, report);
+  assert.throws(
+    () => buildRecoveryIncidentFixturePack({ repoRoot: fixture.root }),
+    /strict lowercase slug/
+  );
+  assert.equal(fs.readFileSync(priorSummaryPath, "utf8"), priorSummary);
+  assert.equal(fs.existsSync(path.join(fixture.root, "outside.json")), false);
+});
+
+test("recovery fixture pack rejects symlinked drill artifacts without touching the target", () => {
+  const fixture = createRecoveryDrillFixtureRepo();
+  const report = JSON.parse(
+    fs.readFileSync(path.join(fixture.drillRoot, "report.json"), "utf8")
+  );
+  const artifactRelativePath = report.scenarios[0].steps[0].artifact_path;
+  const artifactPath = path.join(fixture.drillRoot, artifactRelativePath);
+  const outsideSentinel = path.join(fixture.root, "outside-sentinel.bin");
+  fs.writeFileSync(outsideSentinel, "unchanged\n");
+  fs.rmSync(artifactPath);
+  fs.symlinkSync(outsideSentinel, artifactPath);
+  assert.throws(
+    () => buildRecoveryIncidentFixturePack({ repoRoot: fixture.root }),
+    /symlink/
+  );
+  assert.equal(fs.readFileSync(outsideSentinel, "utf8"), "unchanged\n");
+  assert.equal(fs.existsSync(fixture.outputRoot), false);
+});
