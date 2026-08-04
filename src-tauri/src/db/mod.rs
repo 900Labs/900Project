@@ -18140,6 +18140,341 @@ mod tests {
             Some("Two-day field rota")
         );
     }
+
+    #[test]
+    fn workspace_lifecycle_round_trips_unencrypted() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("workspace.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Health rollout".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+
+        let task = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Survey clinics".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                    assignee_id: None,
+                },
+                "device-test",
+            )
+            .expect("create task");
+
+        drop(db);
+
+        let reopened = WorkspaceDatabase::open(&workspace_path, false, None).expect("reopen db");
+        let projects = reopened.list_projects().expect("list projects");
+        assert_eq!(projects.len(), 1);
+        assert_eq!(projects[0].id, project.id);
+        assert_eq!(projects[0].name, "Health rollout");
+
+        let tasks = reopened.list_tasks(&project.id).expect("list tasks");
+        assert_eq!(tasks.len(), 1);
+        assert_eq!(tasks[0].id, task.id);
+        assert_eq!(tasks[0].title, "Survey clinics");
+    }
+
+    #[test]
+    fn encrypted_workspace_round_trips_with_passphrase_and_rejects_wrong_key() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("encrypted.sqlite");
+        let passphrase = "correct horse battery staple".to_string();
+        let db = WorkspaceDatabase::create(&workspace_path, true, Some(passphrase.clone()))
+            .expect("create encrypted db");
+
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Encrypted project".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+        drop(db);
+
+        let reopened =
+            WorkspaceDatabase::open(&workspace_path, true, Some(passphrase)).expect("reopen db");
+        let projects = reopened.list_projects().expect("list projects");
+        assert_eq!(projects.len(), 1);
+        assert_eq!(projects[0].id, project.id);
+        assert_eq!(projects[0].name, "Encrypted project");
+        drop(reopened);
+
+        let wrong_key =
+            WorkspaceDatabase::open(&workspace_path, true, Some("definitely-wrong".into()));
+        assert!(
+            wrong_key.is_err(),
+            "opening an encrypted workspace with the wrong passphrase must fail"
+        );
+    }
+
+    #[test]
+    fn task_hierarchy_and_search_workflow() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("hierarchy.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Operations".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+
+        let parent = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Procurement kickoff".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                    assignee_id: None,
+                },
+                "device-test",
+            )
+            .expect("create parent task");
+
+        let child = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: Some(parent.id.clone()),
+                    title: "Order medical supplies".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                    assignee_id: None,
+                },
+                "device-test",
+            )
+            .expect("create child task");
+
+        let standalone = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Stakeholder briefing".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                    assignee_id: None,
+                },
+                "device-test",
+            )
+            .expect("create standalone task");
+
+        let tasks = db.list_tasks(&project.id).expect("list tasks");
+        assert_eq!(tasks.len(), 3);
+
+        let tree = db.task_tree(&project.id).expect("task tree");
+        let parent_node = tree
+            .iter()
+            .find(|node| node.id == parent.id)
+            .expect("parent in tree");
+        assert_eq!(parent_node.depth, 0);
+        assert!(parent_node.parent_id.is_none());
+
+        let child_node = tree
+            .iter()
+            .find(|node| node.id == child.id)
+            .expect("child in tree");
+        assert_eq!(child_node.depth, 1);
+        assert_eq!(child_node.parent_id.as_deref(), Some(parent.id.as_str()));
+
+        let results = db
+            .search_tasks(TaskSearchRequest {
+                query: "procurement".into(),
+                project_id: Some(project.id.clone()),
+            })
+            .expect("search tasks");
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].id, parent.id);
+        assert_ne!(results[0].id, child.id);
+        assert_ne!(results[0].id, standalone.id);
+    }
+
+    #[test]
+    fn project_archive_hides_from_active_list() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("archive.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+
+        let active = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Active programme".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create active project");
+
+        let archived = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Closed programme".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project to archive");
+
+        let overview_before = db.overview().expect("overview before archive");
+        assert_eq!(overview_before.active_projects, 2);
+        assert_eq!(overview_before.total_projects, 2);
+
+        db.archive_project(&archived.id, "device-test")
+            .expect("archive project");
+
+        let projects = db.list_projects().expect("list projects");
+        assert_eq!(projects.len(), 2, "archived projects remain in the roster");
+
+        let archived_summary = projects
+            .iter()
+            .find(|project| project.id == archived.id)
+            .expect("archived project present");
+        assert_eq!(archived_summary.status, "archived");
+
+        let active_summary = projects
+            .iter()
+            .find(|project| project.id == active.id)
+            .expect("active project present");
+        assert_eq!(active_summary.status, "active");
+
+        let overview_after = db.overview().expect("overview after archive");
+        assert_eq!(overview_after.total_projects, 2);
+        assert_eq!(
+            overview_after.active_projects, 1,
+            "archiving a project removes it from the active count"
+        );
+    }
+
+    #[test]
+    fn delete_task_cascades_and_preserves_change_log() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("delete-task.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Removal programme".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+
+        let task = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Draft report".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                    assignee_id: None,
+                },
+                "device-test",
+            )
+            .expect("create task");
+
+        {
+            let connection = db.open_read_connection().expect("open read connection");
+            let insert_operation: String = connection
+                .query_row(
+                    "SELECT operation FROM change_log
+                     WHERE entity_type = 'tasks' AND entity_id = ?1
+                     ORDER BY version ASC LIMIT 1",
+                    [task.id.as_str()],
+                    |row| row.get(0),
+                )
+                .expect("fetch insert change log");
+            assert_eq!(insert_operation, "insert");
+        }
+
+        db.delete_task(&task.id, "device-test")
+            .expect("delete task");
+
+        let remaining = db.list_tasks(&project.id).expect("list tasks");
+        assert!(
+            !remaining.iter().any(|summary| summary.id == task.id),
+            "deleted task must not appear in list_tasks"
+        );
+
+        {
+            let connection = db.open_read_connection().expect("open read connection");
+            let operations: Vec<String> = connection
+                .prepare(
+                    "SELECT operation FROM change_log
+                     WHERE entity_type = 'tasks' AND entity_id = ?1
+                     ORDER BY version ASC",
+                )
+                .expect("prepare change log query")
+                .query_map([task.id.as_str()], |row| row.get::<_, String>(0))
+                .expect("query change log")
+                .collect::<Result<Vec<_>, _>>()
+                .expect("collect change log");
+            assert_eq!(
+                operations,
+                vec!["insert".to_string(), "delete".to_string()],
+                "change log must preserve the insert and append the delete"
+            );
+        }
+    }
 }
 
 fn to_fts_query(query: &str) -> String {
