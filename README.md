@@ -6,7 +6,30 @@
 
 It is built with [Tauri](https://tauri.app/), [Svelte](https://svelte.dev/), Rust, SQLite, and optional SQLCipher encryption. The application targets Windows, macOS, and Linux.
 
-> **Release status:** `v0.1.0` is an early public source release. The repository does not currently publish ready-to-install binaries through GitHub Releases; build the app from source using the instructions below.
+> **Release status:** `v0.1.0` is an early public release. Download pre-built binaries from the [Releases page](https://github.com/900Labs/900Project/releases), or build from source using the instructions below.
+>
+> These binaries are **not code-signed**. Your operating system may show a security warning on first launch — see [Installing unsigned builds](#installing-unsigned-builds) below.
+
+## Download
+
+Pre-built binaries are available on the [Releases page](https://github.com/900Labs/900Project/releases) for:
+
+| Platform | Download |
+|---|---|
+| **Windows** | `.msi` installer or `.exe` |
+| **macOS (Apple Silicon)** | `.dmg` |
+| **macOS (Intel)** | `.dmg` |
+| **Linux** | `.deb` or `.AppImage` |
+
+### Installing unsigned builds
+
+These builds are **not code-signed or notarized**. Your operating system will warn you on first launch:
+
+- **macOS:** Right-click the app → *Open* → confirm in the dialog. Gatekeeper will warn that the app is from an unidentified developer.
+- **Windows:** Click *More info* → *Run anyway* in the SmartScreen dialog.
+- **Linux:** `.deb` installs normally. For `.AppImage`, run `chmod +x` then double-click.
+
+If you prefer to build from source, see the [Build from source](#build-from-source) section below. If you can contribute code-signing certificates (Apple Developer ID, Windows EV), please [open an issue](https://github.com/900Labs/900Project/issues).
 
 ## Why it exists
 
