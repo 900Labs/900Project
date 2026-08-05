@@ -439,6 +439,7 @@ export function replaceDirectoryAtomically(stagedDirectory, outputDirectory) {
 }
 
 export function listFilesRecursive(rootDirectory) {
+  const canonicalRoot = fs.realpathSync(rootDirectory);
   const files = [];
   const pending = [rootDirectory];
 
@@ -449,6 +450,10 @@ export function listFilesRecursive(rootDirectory) {
       const absolutePath = path.join(current, entry.name);
       const entryStats = fs.lstatSync(absolutePath);
       if (entryStats.isSymbolicLink()) {
+        const resolvedTarget = fs.realpathSync(absolutePath);
+        if (isSameOrNestedPath(resolvedTarget, canonicalRoot)) {
+          continue;
+        }
         throw new Error(`Release directory contains a symlink: ${absolutePath}`);
       }
       if (entry.isDirectory()) {

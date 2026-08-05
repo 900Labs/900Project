@@ -652,6 +652,15 @@ test("stageReleaseArtifacts rejects source/output overlap and symlink paths", ()
       path.join(bundleRoot, "900Project.AppImage"),
       path.join(bundleRoot, "linked.AppImage")
     );
+    assert.doesNotThrow(() =>
+      collectReleaseArtifacts(bundleRoot, getReleaseVariantPlan("linux"))
+    );
+
+    writeFile(path.join(root, "outside-secret"), "secret");
+    fs.symlinkSync(
+      path.join(root, "outside-secret"),
+      path.join(bundleRoot, "escaped.AppImage")
+    );
     assert.throws(
       () => collectReleaseArtifacts(bundleRoot, getReleaseVariantPlan("linux")),
       /symlink/
