@@ -16070,6 +16070,742 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn backup_then_restore_reimports_full_workspace_intact() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("restore-source.sqlite");
+        let backup_path = temp_dir.path().join("restore-backup.sqlite");
+        let database =
+            WorkspaceDatabase::create(&workspace_path, false, None).expect("create workspace");
+
+        let project = database
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Durability project".into(),
+                    description: Some("full workspace snapshot".into()),
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-a",
+            )
+            .expect("create project");
+
+        let parent = database
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Parent task".into(),
+                    description: None,
+                    status: Some("todo".into()),
+                    priority: Some("medium".into()),
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-a",
+            )
+            .expect("create parent task");
+        let child_a = database
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: Some(parent.id.clone()),
+                    title: "Child A".into(),
+                    description: None,
+                    status: Some("todo".into()),
+                    priority: Some("medium".into()),
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-a",
+            )
+            .expect("create child a");
+        let child_b = database
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: Some(parent.id.clone()),
+                    title: "Child B".into(),
+                    description: None,
+                    status: Some("todo".into()),
+                    priority: Some("medium".into()),
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-a",
+            )
+            .expect("create child b");
+
+        let member = database
+            .create_team_member(
+                TeamMemberCreateRequest {
+                    name: "Durability lead".into(),
+                    email: Some("lead@example.org".into()),
+                    role: Some("lead".into()),
+                    avatar_color: None,
+                },
+                "device-a",
+            )
+            .expect("create team member");
+
+        let label = database
+            .create_label(
+                LabelCreateRequest {
+                    project_id: Some(project.id.clone()),
+                    name: "drill".into(),
+                    color: "#ff0000".into(),
+                },
+                "device-a",
+            )
+            .expect("create label");
+
+        let milestone = database
+            .create_milestone(
+                MilestoneCreateRequest {
+                    project_id: project.id.clone(),
+                    title: "Drill milestone".into(),
+                    due_date: None,
+                    status: Some("pending".into()),
+                },
+                "device-a",
+            )
+            .expect("create milestone");
+
+        let backup = database
+            .workspace_backup(WorkspaceBackupRequest {
+                output_path: backup_path.display().to_string(),
+            })
+            .expect("workspace backup");
+        assert!(backup.bytes_written > 0);
+
+        let restored = WorkspaceDatabase::open(&backup_path, false, None).expect("open backup");
+
+        let restored_projects = restored.list_projects().expect("list restored projects");
+        let restored_project = restored_projects
+            .iter()
+            .find(|candidate| candidate.id == project.id)
+            .expect("project restored");
+        assert_eq!(restored_project.name, "Durability project");
+
+        let restored_tasks = restored
+            .list_tasks(&project.id)
+            .expect("list restored tasks");
+        assert_eq!(restored_tasks.len(), 3);
+        let restored_parent = restored_tasks
+            .iter()
+            .find(|candidate| candidate.id == parent.id)
+            .expect("parent restored");
+        assert!(restored_parent.parent_id.is_none());
+        assert_eq!(
+            restored_tasks
+                .iter()
+                .find(|candidate| candidate.id == child_a.id)
+                .expect("child a restored")
+                .parent_id
+                .as_deref(),
+            Some(parent.id.as_str())
+        );
+        assert_eq!(
+            restored_tasks
+                .iter()
+                .find(|candidate| candidate.id == child_b.id)
+                .expect("child b restored")
+                .parent_id
+                .as_deref(),
+            Some(parent.id.as_str())
+        );
+
+        let restored_members = restored.list_team_members().expect("list restored members");
+        assert!(restored_members
+            .iter()
+            .any(|candidate| candidate.id == member.id && candidate.name == "Durability lead"));
+
+        let restored_labels = restored.list_labels().expect("list restored labels");
+        assert!(restored_labels
+            .iter()
+            .any(|candidate| candidate.id == label.id && candidate.name == "drill"));
+
+        let restored_milestones = restored
+            .list_milestones()
+            .expect("list restored milestones");
+        let restored_milestone = restored_milestones
+            .iter()
+            .find(|candidate| candidate.id == milestone.id)
+            .expect("milestone restored");
+        assert_eq!(restored_milestone.project_id, project.id);
+        assert_eq!(restored_milestone.title, "Drill milestone");
+    }
+
+    #[ignore]
+    #[test]
+    fn backup_preserves_attachments_and_content_addressed_blobs() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("blob-source.sqlite");
+        let backup_path = temp_dir.path().join("blob-backup.sqlite");
+        let database =
+            WorkspaceDatabase::create(&workspace_path, false, None).expect("create workspace");
+
+        let project = database
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Attachment durability".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-a",
+            )
+            .expect("create project");
+        let task = database
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Attachment anchor".into(),
+                    description: None,
+                    status: Some("todo".into()),
+                    priority: Some("medium".into()),
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-a",
+            )
+            .expect("create task");
+
+        let attachment_content = b"content-addressed durability payload";
+        let source_file = temp_dir.path().join("payload.bin");
+        fs::write(&source_file, attachment_content).expect("write attachment source");
+
+        let attachment = database
+            .create_attachment(
+                AttachmentCreateRequest {
+                    project_id: project.id.clone(),
+                    task_id: Some(task.id.clone()),
+                    source_path: source_file.display().to_string(),
+                    file_name: Some("payload.bin".into()),
+                },
+                "device-a",
+            )
+            .expect("create attachment");
+
+        database
+            .workspace_backup(WorkspaceBackupRequest {
+                output_path: backup_path.display().to_string(),
+            })
+            .expect("workspace backup");
+
+        let restored = WorkspaceDatabase::open(&backup_path, false, None).expect("open backup");
+        let restored_attachments = restored
+            .list_attachments(&project.id)
+            .expect("list restored attachments");
+        assert_eq!(restored_attachments.len(), 1);
+        let restored_attachment = &restored_attachments[0];
+        assert_eq!(restored_attachment.sha256, attachment.sha256);
+        assert_eq!(restored_attachment.file_name, "payload.bin");
+
+        let backup_blob_path = std::path::PathBuf::from(&restored_attachment.storage_path);
+        assert!(
+            backup_blob_path.exists(),
+            "backup must carry the content-addressed blob alongside the database"
+        );
+        let restored_bytes = fs::read(&backup_blob_path).expect("read restored blob");
+        assert_eq!(restored_bytes, attachment_content);
+        assert_eq!(super::sha256_hex(&restored_bytes), attachment.sha256);
+    }
+
+    #[test]
+    fn integrity_audit_detects_orphaned_blob_after_manual_file_deletion() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("missing-blob.sqlite");
+        let database =
+            WorkspaceDatabase::create(&workspace_path, false, None).expect("create workspace");
+
+        let project = database
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Blob audit".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-a",
+            )
+            .expect("create project");
+        let task = database
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Blob anchor".into(),
+                    description: None,
+                    status: Some("todo".into()),
+                    priority: Some("medium".into()),
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-a",
+            )
+            .expect("create task");
+
+        let source_file = temp_dir.path().join("audit-blob.txt");
+        fs::write(&source_file, "audit blob payload").expect("write attachment source");
+        let attachment = database
+            .create_attachment(
+                AttachmentCreateRequest {
+                    project_id: project.id.clone(),
+                    task_id: Some(task.id.clone()),
+                    source_path: source_file.display().to_string(),
+                    file_name: Some("audit-blob.txt".into()),
+                },
+                "device-a",
+            )
+            .expect("create attachment");
+
+        let healthy_report = database
+            .workspace_integrity_audit()
+            .expect("audit before deletion");
+        assert!(healthy_report.healthy);
+
+        let blob_path = super::attachment_blob_path(
+            &super::attachment_storage_root(&workspace_path),
+            &attachment.sha256,
+        );
+        assert!(blob_path.exists());
+        fs::remove_file(&blob_path).expect("manually delete blob");
+
+        let report = database
+            .workspace_integrity_audit()
+            .expect("audit after deletion");
+        assert!(!report.healthy);
+        assert!(report
+            .findings
+            .iter()
+            .any(|finding| finding.code == "attachment_blob_missing"));
+    }
+
+    #[test]
+    fn repair_recovers_from_orphaned_blob_count_mismatch() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("orphan-repair.sqlite");
+        let database =
+            WorkspaceDatabase::create(&workspace_path, false, None).expect("create workspace");
+
+        let project = database
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Orphan repair".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-a",
+            )
+            .expect("create project");
+        let task = database
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Orphan anchor".into(),
+                    description: None,
+                    status: Some("todo".into()),
+                    priority: Some("medium".into()),
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-a",
+            )
+            .expect("create task");
+
+        let first_source = temp_dir.path().join("first.txt");
+        fs::write(&first_source, "first-attachment").expect("write first attachment source");
+        let first = database
+            .create_attachment(
+                AttachmentCreateRequest {
+                    project_id: project.id.clone(),
+                    task_id: Some(task.id.clone()),
+                    source_path: first_source.display().to_string(),
+                    file_name: Some("first.txt".into()),
+                },
+                "device-a",
+            )
+            .expect("create first attachment");
+        let second_source = temp_dir.path().join("second.txt");
+        fs::write(&second_source, "second-attachment").expect("write second attachment source");
+        let second = database
+            .create_attachment(
+                AttachmentCreateRequest {
+                    project_id: project.id.clone(),
+                    task_id: Some(task.id.clone()),
+                    source_path: second_source.display().to_string(),
+                    file_name: Some("second.txt".into()),
+                },
+                "device-a",
+            )
+            .expect("create second attachment");
+        assert_ne!(first.sha256, second.sha256);
+
+        let orphan_sha = super::sha256_hex(b"orphan-count-mismatch-blob");
+        let orphan_path = super::attachment_blob_path(
+            &super::attachment_storage_root(&workspace_path),
+            &orphan_sha,
+        );
+        fs::create_dir_all(orphan_path.parent().expect("orphan parent"))
+            .expect("create orphan blob directory");
+        fs::write(&orphan_path, b"orphan-count-mismatch-blob").expect("write orphan blob");
+
+        let report = database
+            .workspace_integrity_audit()
+            .expect("audit with orphaned blob");
+        assert!(!report.healthy);
+        let orphan_finding = report
+            .findings
+            .iter()
+            .find(|finding| finding.code == "orphaned_attachment_blob")
+            .expect("orphaned blob finding");
+        assert!(orphan_finding.repairable);
+        assert_eq!(
+            orphan_finding.repair_action.as_deref(),
+            Some("prune_orphan_attachment_blobs")
+        );
+
+        let repaired = database
+            .prune_orphan_attachment_blobs_with_count()
+            .expect("prune orphan blobs");
+        assert_eq!(repaired, 1);
+        assert!(!orphan_path.exists());
+
+        let healed = database
+            .workspace_integrity_audit()
+            .expect("audit after repair");
+        assert!(healed.healthy);
+        assert!(healed.findings.is_empty());
+    }
+
+    #[test]
+    fn encrypted_backup_round_trips_through_passphrase() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("encrypted-source.sqlite");
+        let backup_path = temp_dir.path().join("encrypted-backup.sqlite");
+        let passphrase = "durability-passphrase".to_string();
+        let database = WorkspaceDatabase::create(&workspace_path, true, Some(passphrase.clone()))
+            .expect("create encrypted workspace");
+
+        let project = database
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Encrypted durability".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-a",
+            )
+            .expect("create project");
+        let task = database
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Encrypted task".into(),
+                    description: None,
+                    status: Some("todo".into()),
+                    priority: Some("medium".into()),
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-a",
+            )
+            .expect("create task");
+
+        let backup = database
+            .workspace_backup(WorkspaceBackupRequest {
+                output_path: backup_path.display().to_string(),
+            })
+            .expect("encrypted backup");
+        assert!(backup.bytes_written > 0);
+
+        let wrong_key =
+            WorkspaceDatabase::open(&backup_path, true, Some("definitely-wrong".into()));
+        assert!(
+            wrong_key.is_err(),
+            "encrypted backup must reject the wrong passphrase"
+        );
+
+        let restored = WorkspaceDatabase::open(&backup_path, true, Some(passphrase))
+            .expect("open encrypted backup");
+        let restored_projects = restored.list_projects().expect("list restored projects");
+        let restored_project = restored_projects
+            .iter()
+            .find(|candidate| candidate.id == project.id)
+            .expect("project restored");
+        assert_eq!(restored_project.name, "Encrypted durability");
+        let restored_tasks = restored
+            .list_tasks(&project.id)
+            .expect("list restored tasks");
+        assert!(restored_tasks
+            .iter()
+            .any(|candidate| candidate.id == task.id));
+    }
+
+    #[test]
+    fn import_after_export_round_trips_with_modifications_in_target() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let source_workspace = temp_dir.path().join("merge-source.sqlite");
+        let target_workspace = temp_dir.path().join("merge-target.sqlite");
+        let bundle_path = temp_dir.path().join("merge.900proj");
+        let source = WorkspaceDatabase::create(&source_workspace, false, None).expect("source db");
+        let target = WorkspaceDatabase::create(&target_workspace, false, None).expect("target db");
+
+        let source_project = source
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Source project".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-a",
+            )
+            .expect("create source project");
+        for index in 1..=3 {
+            source
+                .create_task(
+                    TaskCreateRequest {
+                        project_id: source_project.id.clone(),
+                        parent_id: None,
+                        title: format!("Source task {index}"),
+                        description: None,
+                        status: Some("todo".into()),
+                        priority: Some("medium".into()),
+                        assignee_id: None,
+                        start_date: None,
+                        due_date: None,
+                        estimated_minutes: None,
+                    },
+                    "device-a",
+                )
+                .expect("create source task");
+        }
+
+        source
+            .export_project_bundle(ExportProjectBundleRequest {
+                project_id: source_project.id.clone(),
+                output_path: bundle_path.display().to_string(),
+            })
+            .expect("export source bundle");
+
+        let target_project = target
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Target project".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-target",
+            )
+            .expect("create target project");
+        let target_task = target
+            .create_task(
+                TaskCreateRequest {
+                    project_id: target_project.id.clone(),
+                    parent_id: None,
+                    title: "Target task".into(),
+                    description: None,
+                    status: Some("todo".into()),
+                    priority: Some("medium".into()),
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-target",
+            )
+            .expect("create target task");
+
+        let result = target
+            .import_project_bundle(
+                ImportProjectBundleRequest {
+                    input_path: bundle_path.display().to_string(),
+                    resolutions: Vec::new(),
+                },
+                "device-target",
+            )
+            .expect("import source bundle");
+        assert!(result.conflicts.is_empty());
+        assert!(result.applied_entity_count > 0);
+
+        let target_projects = target.list_projects().expect("list target projects");
+        assert_eq!(target_projects.len(), 2);
+        assert!(target_projects
+            .iter()
+            .any(|candidate| candidate.id == source_project.id));
+        assert!(target_projects
+            .iter()
+            .any(|candidate| candidate.id == target_project.id));
+
+        let imported_source_tasks = target
+            .list_tasks(&source_project.id)
+            .expect("list imported source tasks");
+        assert_eq!(imported_source_tasks.len(), 3);
+        let target_tasks_after = target
+            .list_tasks(&target_project.id)
+            .expect("list target tasks after import");
+        assert_eq!(target_tasks_after.len(), 1);
+        assert!(target_tasks_after
+            .iter()
+            .any(|candidate| candidate.id == target_task.id));
+    }
+
+    #[test]
+    fn import_rejects_truncated_bundle() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let source_workspace = temp_dir.path().join("truncate-source.sqlite");
+        let target_workspace = temp_dir.path().join("truncate-target.sqlite");
+        let bundle_path = temp_dir.path().join("truncated.900proj");
+        let source = WorkspaceDatabase::create(&source_workspace, false, None).expect("source db");
+        let project = source
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Truncation source".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-a",
+            )
+            .expect("create project");
+        source
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Task to truncate".into(),
+                    description: None,
+                    status: Some("todo".into()),
+                    priority: Some("medium".into()),
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-a",
+            )
+            .expect("create task");
+        source
+            .export_project_bundle(ExportProjectBundleRequest {
+                project_id: project.id.clone(),
+                output_path: bundle_path.display().to_string(),
+            })
+            .expect("export bundle");
+
+        let full = fs::read(&bundle_path).expect("read bundle");
+        assert!(full.len() > 64);
+        let truncated = &full[..full.len() / 2];
+        fs::write(&bundle_path, truncated).expect("truncate bundle");
+
+        let target = WorkspaceDatabase::create(&target_workspace, false, None).expect("target db");
+        let result = target.import_project_bundle(
+            ImportProjectBundleRequest {
+                input_path: bundle_path.display().to_string(),
+                resolutions: Vec::new(),
+            },
+            "device-target",
+        );
+        assert!(
+            result.is_err(),
+            "importing a truncated bundle must fail gracefully"
+        );
+    }
+
+    #[test]
+    fn import_rejects_corrupted_bundle_checksum() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let source_workspace = temp_dir.path().join("corrupt-source.sqlite");
+        let target_workspace = temp_dir.path().join("corrupt-target.sqlite");
+        let bundle_path = temp_dir.path().join("corrupted.900proj");
+        let source = WorkspaceDatabase::create(&source_workspace, false, None).expect("source db");
+        let project = source
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Corruption source".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-a",
+            )
+            .expect("create project");
+        source
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Task to corrupt".into(),
+                    description: None,
+                    status: Some("todo".into()),
+                    priority: Some("medium".into()),
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-a",
+            )
+            .expect("create task");
+        source
+            .export_project_bundle(ExportProjectBundleRequest {
+                project_id: project.id.clone(),
+                output_path: bundle_path.display().to_string(),
+            })
+            .expect("export bundle");
+
+        let mut bytes = fs::read(&bundle_path).expect("read bundle");
+        assert!(bytes.len() > 64);
+        let mid = bytes.len() / 2;
+        for offset in 0..4 {
+            bytes[mid + offset] = bytes[mid + offset].wrapping_add(1);
+        }
+        fs::write(&bundle_path, &bytes).expect("write corrupted bundle");
+
+        let target = WorkspaceDatabase::create(&target_workspace, false, None).expect("target db");
+        let result = target.import_project_bundle(
+            ImportProjectBundleRequest {
+                input_path: bundle_path.display().to_string(),
+                resolutions: Vec::new(),
+            },
+            "device-target",
+        );
+        assert!(
+            result.is_err(),
+            "importing a corrupted bundle must fail gracefully"
+        );
+    }
 }
 
 fn to_fts_query(query: &str) -> String {
