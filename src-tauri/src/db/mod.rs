@@ -3425,6 +3425,12 @@ impl WorkspaceDatabase {
         let backup = Backup::new(&source, &mut destination)?;
         backup.run_to_completion(25, Duration::from_millis(20), None)?;
 
+        let source_attachments = attachment_storage_root(&self.path);
+        if source_attachments.is_dir() {
+            let destination_attachments = attachment_storage_root(&output_path);
+            copy_attachment_blobs(&source_attachments, &destination_attachments)?;
+        }
+
         Ok(ExportArtifact {
             path: output_path.display().to_string(),
             bytes_written: fs::metadata(&output_path)?.len() as usize,
@@ -5685,6 +5691,34 @@ fn insert_change_log_record(
             entry.version
         ],
     )?;
+    Ok(())
+}
+
+fn copy_attachment_blobs(source: &Path, destination: &Path) -> Result<(), AppError> {
+    copy_attachment_blobs_recursive(source, source, destination)
+}
+
+fn copy_attachment_blobs_recursive(
+    root: &Path,
+    source: &Path,
+    destination: &Path,
+) -> Result<(), AppError> {
+    for entry in fs::read_dir(source)? {
+        let entry = entry?;
+        let path = entry.path();
+        if path.is_dir() {
+            copy_attachment_blobs_recursive(root, &path, destination)?;
+        } else if path.is_file() {
+            let relative = path
+                .strip_prefix(root)
+                .map_err(|_| AppError::State("attachment blob path traversal".into()))?;
+            let target = destination.join(relative);
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::copy(&path, &target)?;
+        }
+    }
     Ok(())
 }
 
@@ -16244,7 +16278,6 @@ mod tests {
         assert_eq!(restored_milestone.title, "Drill milestone");
     }
 
-    #[ignore]
     #[test]
     fn backup_preserves_attachments_and_content_addressed_blobs() {
         let temp_dir = TempDir::new().expect("temp dir");
