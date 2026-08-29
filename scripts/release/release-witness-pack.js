@@ -6,7 +6,7 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { readOption } from "./cli-options.js";
+import { readBooleanOption, readOption } from "./cli-options.js";
 import { listFilesRecursive, validateStagedFileName } from "./release-artifacts.js";
 import { verifyReleaseBoundaryRegressions } from "./release-boundary-regressions.js";
 import { verifyReleaseManifests } from "./release-verification.js";
@@ -1764,6 +1764,7 @@ function runReleaseWitnessPackCli({ argv = process.argv, env = process.env } = {
     env.GITHUB_RELEASE_SNAPSHOT_PATH || "",
     argv
   );
+  const strict = readBooleanOption("strict", env.RELEASE_WITNESS_STRICT ?? false, argv);
 
   const result = writeReleaseWitnessPack({
     ledgerPath,
@@ -1776,11 +1777,26 @@ function runReleaseWitnessPackCli({ argv = process.argv, env = process.env } = {
   console.log(
     `Wrote release witness pack for ${result.witness.release_tag} to ${result.outputPath}: ${result.witness.copied_local_evidence_count} local evidence files copied, ${result.witness.missing_local_evidence_count} missing, status ${result.witness.status}.`
   );
+
+  return {
+    strict,
+    status: result.witness.status,
+    exitCode:
+      strict && result.witness.status === "warning"
+        ? 1
+        : 0
+  };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    runReleaseWitnessPackCli();
+    const cliResult = runReleaseWitnessPackCli();
+    if (cliResult.exitCode !== 0) {
+      console.error(
+        `Release witness pack status is "${cliResult.status}"; failing because --strict was requested.`
+      );
+      process.exit(cliResult.exitCode);
+    }
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);

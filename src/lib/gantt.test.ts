@@ -524,6 +524,74 @@ describe("buildGanttModel", () => {
     expect(applyTaskDateDelta(task, "resize-end", 1, "day").due_date).toBe("2026-03-13");
   });
 
+  it("preserves the day of month when moving tasks in month zoom", () => {
+    const task = makeTask({
+      id: "task-1",
+      title: "Rollout",
+      status: "todo",
+      start_date: "2026-08-15",
+      due_date: "2026-08-20"
+    });
+
+    const moved = applyTaskDateDelta(task, "move", 1, "month");
+
+    expect(moved.start_date).toBe("2026-09-15");
+    expect(moved.due_date).toBe("2026-09-20");
+  });
+
+  it("clamps month shifts to the last day of shorter months", () => {
+    const task = makeTask({
+      id: "task-1",
+      title: "Rollout",
+      status: "todo",
+      start_date: "2026-01-31",
+      due_date: "2026-03-31"
+    });
+
+    expect(applyTaskDateDelta(task, "move", 1, "month").start_date).toBe("2026-02-28");
+    expect(applyTaskDateDelta(task, "move", -1, "month").due_date).toBe("2026-02-28");
+  });
+
+  it("clamps month shifts to February 29 in leap years", () => {
+    const task = makeTask({
+      id: "task-1",
+      title: "Rollout",
+      status: "todo",
+      start_date: "2024-01-31",
+      due_date: "2024-01-31"
+    });
+
+    expect(applyTaskDateDelta(task, "move", 1, "month").start_date).toBe("2024-02-29");
+  });
+
+  it("shifts months symmetrically for negative deltas", () => {
+    const task = makeTask({
+      id: "task-1",
+      title: "Rollout",
+      status: "todo",
+      start_date: "2026-08-15",
+      due_date: "2026-08-15"
+    });
+
+    expect(applyTaskDateDelta(task, "move", -1, "month").start_date).toBe("2026-07-15");
+    expect(applyTaskDateDelta(task, "move", -6, "month").start_date).toBe("2026-02-15");
+  });
+
+  it("persists day-accurate dates for multi-month drags in month zoom", () => {
+    const task = makeTask({
+      id: "task-1",
+      title: "Rollout",
+      status: "todo",
+      start_date: "2026-08-15",
+      due_date: "2026-10-31"
+    });
+
+    const moved = applyTaskDateDelta(task, "move", 2, "month");
+
+    expect(moved.start_date).toBe("2026-10-15");
+    expect(moved.due_date).toBe("2026-12-31");
+  });
+
   it("chooses a broader zoom for wider schedules", () => {
     expect(
       chooseZoomToFit([

@@ -549,3 +549,14 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Release automation should preserve the prior known-good directory until a new exact set is fully verified. Draft-state inspection, updater pairing, and pre-upload digest checks belong before the mutation boundary.
 - Multi-bin Cargo packages need an explicit Tauri `mainBinaryName` plus artifact inspection. A successful compile is not proof that the app launches the intended executable.
 - Centralize security-sensitive sinks. One sandboxed PDF iframe component is easier to guard than five duplicated sinks, and low-level archive parsing belongs behind a narrow database submodule.
+
+## Sprint 78 Audit Follow-Up Remediation
+
+- Crash-safety between schema DDL and the `user_version` bump makes workspaces unopenable after power loss. SQLite DDL is transactional, so each migration step should commit its schema and version bump in one transaction.
+- Catch-up guards on recurrence must never fail workspace open. Cap the materialized window, persist an advanced `next_run_date`, and keep the workspace reachable so the user can fix the rule.
+- Deletion semantics and the integrity audit are one contract. If the audit treats orphans as blocking, every delete path must cascade the same soft-delete tombstones the audit expects.
+- Tauri command failures reject with a serialized payload object, not an `Error`. Frontend error formatting that does `String(cause)` renders `[object Object]`; handle the payload shape in one shared helper.
+- Calendar-unit date math must preserve the day component. Month zooms that anchor to day 1 silently rewrite task dates; clamp to the target month's last day instead.
+- Release tooling must resolve artifacts by content discovery, not one hardcoded directory layout. Local staging and `download-artifact` extraction layouts differ, and tests should cover both.
+- Advisory CLI statuses need an explicit strict mode. A witness pack that only prints `warning` while exiting 0 gives CI a false pass; strict belongs in the workflow, not the default.
+- Pin workflow actions to commit SHAs whenever secrets or signing material flow through them, and re-verify each SHA against its tag through the API rather than trusting the tag.
