@@ -51,18 +51,18 @@ jobs:
           - os: windows-2022
             variant: windows-offline
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
         with:
           version: 10.6.2
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
           cache: pnpm
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
 
       - name: Install Linux system dependencies
         if: matrix.os == 'ubuntu-24.04'
@@ -158,7 +158,7 @@ jobs:
         run: node scripts/release/stage-release-artifacts.js
 
       - name: Upload staged artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: 900project-${{ matrix.variant }}-${{ inputs.release_tag }}
           path: release-artifacts/${{ matrix.variant }}/**
@@ -175,14 +175,14 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
 
       - name: Download staged artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
         with:
           pattern: 900project-*-${{ inputs.release_tag }}
           path: release-downloads
@@ -208,3 +208,9 @@ jobs:
           SKIP_COLLECT: true
           SKIP_UPDATER_MANIFEST: true
         run: node scripts/release/release-publish-assets.js
+
+      - name: Generate release witness pack
+        env:
+          RELEASE_WITNESS_LEDGER_PATH: release-publish/release-evidence-ledger.json
+          RELEASE_WITNESS_OUTPUT_DIR: release-witness
+        run: node scripts/release/release-witness-pack.js --strict

@@ -20,5 +20,23 @@ export function readOption(name, fallback, argv = process.argv) {
 }
 
 export function readBooleanOption(name, fallback = false, argv = process.argv) {
-  return parseBoolean(readOption(name, fallback, argv), fallback);
+  const equalsPrefix = `--${name}=`;
+  for (const argument of argv.slice(2)) {
+    if (argument.startsWith(equalsPrefix)) {
+      return parseBoolean(argument.slice(equalsPrefix.length), fallback);
+    }
+  }
+
+  const flag = `--${name}`;
+  const index = argv.indexOf(flag);
+  if (index >= 0) {
+    const next = argv[index + 1];
+    if (next !== undefined && !next.startsWith("-")) {
+      return parseBoolean(next, fallback);
+    }
+
+    return true;
+  }
+
+  return parseBoolean(fallback, fallback);
 }

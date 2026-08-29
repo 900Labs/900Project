@@ -5,9 +5,18 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 
-import { buildStagedDownloadsFixture, withTempDirectory, writeFile } from "./release-test-fixtures.js";
+import {
+  buildStagedDownloadsFixture,
+  ciArtifactDirectoryName,
+  withTempDirectory,
+  writeFile
+} from "./release-test-fixtures.js";
 import { prepareReleasePublishDirectory } from "./release-publish-assets.js";
-import { buildReleaseEvidenceLedger, writeReleaseEvidenceLedger } from "./release-evidence-ledger.js";
+import {
+  buildReleaseEvidenceLedger,
+  resolveStagedManifestLocation,
+  writeReleaseEvidenceLedger
+} from "./release-evidence-ledger.js";
 
 test("buildReleaseEvidenceLedger describes staged and published release evidence", () => {
   withTempDirectory((rootDirectory) => {
@@ -36,6 +45,136 @@ test("buildReleaseEvidenceLedger describes staged and published release evidence
     assert.equal(ledger.variant_evidence[0].artifacts.length > 0, true);
     assert.equal(ledger.publication_steps.some((step) => step.id === "write-release-evidence-ledger"), true);
     assert.equal(ledger.transfer_fixture_evidence.available, false);
+  });
+});
+
+const REPO = "900Labs/900Project";
+
+function writeLedgerDocFixtures(rootDirectory) {
+  writeFile(path.join(rootDirectory, "docs", "process", "release.md"), "# Release\n");
+  writeFile(
+    path.join(rootDirectory, "docs", "process", "release-rollback-drill.md"),
+    "# Rollback\n"
+  );
+  writeFile(
+    path.join(rootDirectory, "docs", "process", "transfer-fixtures.md"),
+    "# Transfer fixtures\n"
+  );
+}
+
+function runLedgerFixtureCase(rootDirectory, { artifactLayout }) {
+  writeLedgerDocFixtures(rootDirectory);
+  const fixture = buildStagedDownloadsFixture(rootDirectory, {
+    signUpdater: true,
+    artifactLayout
+  });
+  const assetDirectory = path.join(rootDirectory, "release-publish");
+
+  prepareReleasePublishDirectory({
+    downloadsRoot: fixture.downloadsRoot,
+    assetDirectory,
+    releaseTag: fixture.releaseTag,
+    repo: REPO,
+    signUpdater: true
+  });
+
+  return {
+    ...fixture,
+    assetDirectory,
+    ledger: writeReleaseEvidenceLedger({
+      downloadsRoot: fixture.downloadsRoot,
+      assetDirectory,
+      releaseTag: fixture.releaseTag,
+      repo: REPO,
+      signUpdater: true,
+      workspaceRoot: rootDirectory
+    }).ledger
+  };
+}
+
+function assertStagedPointerLayout(fixture, directoryNameForVariant) {
+  const { ledger } = fixture;
+  assert.equal(ledger.verification_summary.variantCount, 5);
+  assert.equal(ledger.variant_evidence.length, 5);
+  for (const entry of ledger.variant_evidence) {
+    const artifactDirectoryName = directoryNameForVariant(entry.variant);
+    assert.equal(
+      entry.manifest.workspace_relative_path,
+      `release-downloads/${artifactDirectoryName}/release-manifest.json`
+    );
+    assert.equal(
+      fs.existsSync(path.join(fixture.downloadsRoot, artifactDirectoryName, "release-manifest.json")),
+      true
+    );
+    for (const artifact of entry.artifacts) {
+      assert.equal(
+        artifact.staged_pointer.workspace_relative_path,
+        `release-downloads/${artifactDirectoryName}/${artifact.staged_file_name}`
+      );
+      assert.equal(
+        fs.existsSync(
+          path.join(fixture.downloadsRoot, artifactDirectoryName, artifact.staged_file_name)
+        ),
+        true
+      );
+    }
+  }
+}
+
+test("ledger pointers resolve the flat local staged-download layout", () => {
+  withTempDirectory((rootDirectory) => {
+    const fixture = runLedgerFixtureCase(rootDirectory, { artifactLayout: "flat" });
+    assertStagedPointerLayout(fixture, (variant) => variant);
+  });
+});
+
+test("ledger pointers resolve the CI download-artifact layout", () => {
+  withTempDirectory((rootDirectory) => {
+    const fixture = runLedgerFixtureCase(rootDirectory, { artifactLayout: "ci" });
+    assertStagedPointerLayout(fixture, (variant) =>
+      ciArtifactDirectoryName(variant, fixture.releaseTag)
+    );
+  });
+});
+
+test("resolveStagedManifestLocation falls back to discovery and reports searched locations", () => {
+  withTempDirectory((rootDirectory) => {
+    const downloadsRoot = path.join(rootDirectory, "release-downloads");
+    const nestedManifestPath = path.join(
+      downloadsRoot,
+      "nested-upload",
+      "linux",
+      "release-manifest.json"
+    );
+    writeFile(nestedManifestPath, `${JSON.stringify({ variant: "linux" })}\n`);
+
+    assert.equal(
+      resolveStagedManifestLocation({
+        downloadsRoot,
+        releaseTag: "v0.1.0",
+        variant: "linux",
+        discoveredLocations: new Map([
+          ["linux", { manifest: { variant: "linux" }, manifestPath: nestedManifestPath }]
+        ])
+      }),
+      nestedManifestPath
+    );
+
+    assert.throws(
+      () =>
+        resolveStagedManifestLocation({
+          downloadsRoot,
+          releaseTag: "v0.1.0",
+          variant: "macos"
+        }),
+      (error) => {
+        assert.match(error.message, /Unable to locate release-manifest\.json for variant macos/);
+        assert.match(error.message, /release-downloads\/macos\/release-manifest\.json/);
+        assert.match(error.message, /release-downloads\/900project-macos-v0\.1\.0\/release-manifest\.json/);
+        assert.match(error.message, /release-downloads\/\*\*\/release-manifest\.json/);
+        return true;
+      }
+    );
   });
 });
 

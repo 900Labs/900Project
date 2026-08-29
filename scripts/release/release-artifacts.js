@@ -787,19 +787,26 @@ export function stageReleaseArtifacts({
   };
 }
 
-export function loadReleaseManifests(downloadsRoot) {
-  const manifests = [];
+export function loadReleaseManifestsWithPaths(downloadsRoot) {
+  const locations = [];
 
   for (const absolutePath of listFilesRecursive(downloadsRoot)) {
     if (path.basename(absolutePath) !== "release-manifest.json") {
       continue;
     }
 
-    manifests.push(JSON.parse(fs.readFileSync(absolutePath, "utf8")));
+    locations.push({
+      manifestPath: absolutePath,
+      manifest: JSON.parse(fs.readFileSync(absolutePath, "utf8"))
+    });
   }
 
-  manifests.sort((left, right) => left.variant.localeCompare(right.variant));
-  return manifests;
+  locations.sort((left, right) => left.manifest.variant.localeCompare(right.manifest.variant));
+  return locations;
+}
+
+export function loadReleaseManifests(downloadsRoot) {
+  return loadReleaseManifestsWithPaths(downloadsRoot).map((location) => location.manifest);
 }
 
 export function createUpdaterReleaseManifest(

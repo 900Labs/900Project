@@ -6,7 +6,11 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { readBooleanOption, readOption } from "./cli-options.js";
-import { listFilesRecursive, loadReleaseManifests, sha256File } from "./release-artifacts.js";
+import {
+  listFilesRecursive,
+  loadReleaseManifestsWithPaths,
+  sha256File
+} from "./release-artifacts.js";
 import { verifyPublishedRelease } from "./release-verification.js";
 
 function toPortablePath(value) {
@@ -27,6 +31,77 @@ function toWorkspaceRelativePath(workspaceRoot, absolutePath) {
 
 function readJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, "utf8"));
+}
+
+function stagedManifestCandidatePaths(downloadsRoot, variant, releaseTag) {
+  return [
+    path.join(downloadsRoot, variant, "release-manifest.json"),
+    path.join(downloadsRoot, `900project-${variant}-${releaseTag}`, "release-manifest.json")
+  ];
+}
+
+export function resolveStagedManifestLocation({
+  downloadsRoot,
+  releaseTag,
+  variant,
+  discoveredLocations = new Map()
+}) {
+  if (!downloadsRoot) {
+    throw new Error("downloadsRoot is required");
+  }
+
+  if (!variant) {
+    throw new Error("variant is required");
+  }
+
+  const candidatePaths = stagedManifestCandidatePaths(downloadsRoot, variant, releaseTag ?? "");
+  for (const candidatePath of candidatePaths) {
+    if (fs.existsSync(candidatePath)) {
+      return candidatePath;
+    }
+  }
+
+  const discovered = discoveredLocations.get(variant);
+  if (discovered) {
+    return discovered.manifestPath;
+  }
+
+  throw new Error(
+    `Unable to locate release-manifest.json for variant ${variant}; searched ${[
+      ...candidatePaths,
+      path.join(downloadsRoot ?? "", "**", "release-manifest.json")
+    ]
+      .map(toPortablePath)
+      .join(", ")}`
+  );
+}
+
+function buildDiscoveredManifestLocations(downloadsRoot) {
+  const discoveredLocations = new Map();
+  for (const location of loadReleaseManifestsWithPaths(downloadsRoot)) {
+    const variant = location.manifest?.variant;
+    if (typeof variant !== "string" || variant.length === 0) {
+      throw new Error(
+        `Staged release manifest is missing a variant: ${toPortablePath(location.manifestPath)}`
+      );
+    }
+
+    const existing = discoveredLocations.get(variant);
+    if (existing) {
+      throw new Error(
+        `Staged release manifests for variant ${variant} were found in multiple locations: ${[
+          existing.manifestPath,
+          location.manifestPath
+        ]
+          .map(toPortablePath)
+          .join(", ")}`
+      );
+    }
+
+    discoveredLocations.set(variant, location);
+  }
+
+  return discoveredLocations;
 }
 
 function filePointer(workspaceRoot, absolutePath, kind, extra = {}) {
@@ -200,7 +275,8 @@ export function buildReleaseEvidenceLedger({
     signUpdater,
     notes
   });
-  const manifests = loadReleaseManifests(downloadsRoot);
+  const discoveredLocations = buildDiscoveredManifestLocations(downloadsRoot);
+  const manifests = [...discoveredLocations.values()].map((location) => location.manifest);
   const releaseProcessDoc = filePointer(
     workspaceRoot,
     resolveWorkspacePath(workspaceRoot, releaseProcessDocPath),
@@ -238,7 +314,13 @@ export function buildReleaseEvidenceLedger({
       : null;
 
   const variantEvidence = manifests.map((manifest) => {
-    const manifestPath = path.join(downloadsRoot, manifest.variant, "release-manifest.json");
+    const manifestPath = resolveStagedManifestLocation({
+      downloadsRoot,
+      releaseTag,
+      variant: manifest.variant,
+      discoveredLocations
+    });
+    const stagedRoot = path.dirname(manifestPath);
     return {
       variant: manifest.variant,
       platform: manifest.platform,
@@ -259,7 +341,7 @@ export function buildReleaseEvidenceLedger({
         staged_pointer: {
           workspace_relative_path: toWorkspaceRelativePath(
             workspaceRoot,
-            path.join(downloadsRoot, manifest.variant, artifact.staged_file_name)
+            path.join(stagedRoot, artifact.staged_file_name)
           )
         },
         publish_pointer: {

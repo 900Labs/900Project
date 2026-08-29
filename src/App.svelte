@@ -103,6 +103,7 @@
     currentCalendarMonthAnchor,
     shiftCalendarMonth,
   } from "./lib/calendar";
+  import { formatErrorCause } from "./lib/errors";
   import {
     BUNDLE_DIALOG_FILTERS,
     IMPORT_REVIEW_HANDOFF_DIALOG_FILTERS,
@@ -868,7 +869,7 @@
     try {
       await action();
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = formatErrorCause(cause);
     } finally {
       loading = false;
     }
@@ -880,7 +881,7 @@
     try {
       await action();
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = formatErrorCause(cause);
     }
   }
 
@@ -1951,7 +1952,7 @@
       };
     } catch (cause) {
       expandedAttachmentPreviewId = "";
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = formatErrorCause(cause);
     } finally {
       if (attachmentPreviewLoadingId === attachmentId) {
         attachmentPreviewLoadingId = "";
@@ -2698,7 +2699,7 @@
       await loadLocalImportConflictPreview(conflict);
     } catch (cause) {
       expandedConflictLocalPreviewId = "";
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = formatErrorCause(cause);
     }
   }
 
@@ -2720,7 +2721,7 @@
       await loadIncomingImportConflictPreview(conflict);
     } catch (cause) {
       expandedConflictIncomingPreviewId = "";
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = formatErrorCause(cause);
     }
   }
 
@@ -2754,7 +2755,7 @@
     } catch (cause) {
       expandedConflictLocalPreviewId = "";
       expandedConflictIncomingPreviewId = "";
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = formatErrorCause(cause);
     }
   }
 
