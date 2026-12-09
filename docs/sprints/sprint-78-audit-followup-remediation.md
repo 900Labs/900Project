@@ -30,5 +30,5 @@ Close the highest-severity findings from the August 2026 follow-up review: works
 
 ## Release Caveats
 
-- The pinned `dtolnay/rust-toolchain` SHA freezes `stable` as of 2026-08-05; repin deliberately when a toolchain update is wanted.
+- The `dtolnay/rust-toolchain` SHA pins the setup action. It installs the current stable compiler, and the Rust CI job explicitly requests `rustfmt`.
 - The witness pack output directory is not yet uploaded as a workflow artifact; a strict failure leaves the evidence pack ephemeral on the runner.

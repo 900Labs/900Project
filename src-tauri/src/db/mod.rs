@@ -451,7 +451,12 @@ impl WorkspaceDatabase {
         )?;
         let project_task_ids = collect_live_project_task_ids(&transaction, project_id)?;
         soft_delete_task_rows(&transaction, &project_task_ids, device_id, now)?;
-        soft_delete_dependencies_referencing_tasks(&transaction, &project_task_ids, device_id, now)?;
+        soft_delete_dependencies_referencing_tasks(
+            &transaction,
+            &project_task_ids,
+            device_id,
+            now,
+        )?;
         soft_delete_attachments_for_project(
             &transaction,
             Some(project_id),
@@ -459,7 +464,12 @@ impl WorkspaceDatabase {
             device_id,
             now,
         )?;
-        soft_delete_time_entries_referencing_tasks(&transaction, &project_task_ids, device_id, now)?;
+        soft_delete_time_entries_referencing_tasks(
+            &transaction,
+            &project_task_ids,
+            device_id,
+            now,
+        )?;
         transaction.commit()?;
         self.prune_orphan_attachment_blobs()?;
         Ok(())
@@ -817,9 +827,19 @@ impl WorkspaceDatabase {
         let mut deleted_task_ids = Vec::with_capacity(child_task_ids.len() + 1);
         deleted_task_ids.push(task_id.to_string());
         deleted_task_ids.extend(child_task_ids.iter().cloned());
-        soft_delete_dependencies_referencing_tasks(&transaction, &deleted_task_ids, device_id, now)?;
+        soft_delete_dependencies_referencing_tasks(
+            &transaction,
+            &deleted_task_ids,
+            device_id,
+            now,
+        )?;
         soft_delete_attachments_referencing_tasks(&transaction, &deleted_task_ids, device_id, now)?;
-        soft_delete_time_entries_referencing_tasks(&transaction, &deleted_task_ids, device_id, now)?;
+        soft_delete_time_entries_referencing_tasks(
+            &transaction,
+            &deleted_task_ids,
+            device_id,
+            now,
+        )?;
         transaction.commit()?;
         self.prune_orphan_attachment_blobs()?;
         Ok(())
@@ -11944,8 +11964,7 @@ mod tests {
     fn stale_recurrence_rule_catches_up_without_blocking_workspace() {
         let temp_dir = TempDir::new().expect("temp dir");
         let workspace_path = temp_dir.path().join("recurrence.sqlite");
-        let db =
-            WorkspaceDatabase::create(&workspace_path, false, None).expect("create workspace");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create workspace");
         let project = db
             .create_project(
                 ProjectCreateRequest {
@@ -17301,7 +17320,9 @@ mod tests {
 
         let reopened =
             WorkspaceDatabase::open(&workspace_path, false, None).expect("reopen workspace");
-        let connection = reopened.open_read_connection().expect("open read connection");
+        let connection = reopened
+            .open_read_connection()
+            .expect("open read connection");
         let version: i64 = connection
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .expect("reread user_version");
@@ -17364,7 +17385,9 @@ mod tests {
 
         let recovered =
             WorkspaceDatabase::open(&workspace_path, false, None).expect("recover workspace");
-        let connection = recovered.open_read_connection().expect("open read connection");
+        let connection = recovered
+            .open_read_connection()
+            .expect("open read connection");
         let version: i64 = connection
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .expect("read recovered user_version");
@@ -17470,9 +17493,7 @@ mod tests {
         db.stop_timer(TimerStopRequest { description: None }, "device-test")
             .expect("stop timer");
 
-        let before = db
-            .workspace_integrity_audit()
-            .expect("audit before delete");
+        let before = db.workspace_integrity_audit().expect("audit before delete");
         assert!(before.healthy);
 
         db.delete_project(&project.id, "device-test")
@@ -17652,9 +17673,7 @@ mod tests {
         db.stop_timer(TimerStopRequest { description: None }, "device-test")
             .expect("stop timer");
 
-        let before = db
-            .workspace_integrity_audit()
-            .expect("audit before delete");
+        let before = db.workspace_integrity_audit().expect("audit before delete");
         assert!(before.healthy);
 
         db.delete_task(&parent.id, "device-test")
@@ -17667,7 +17686,8 @@ mod tests {
         let remaining = db.list_tasks(&project.id).expect("list remaining tasks");
         assert_eq!(remaining.len(), 1);
         assert_eq!(remaining[0].id, unrelated.id);
-        assert!(db.list_task_dependencies(&project.id)
+        assert!(db
+            .list_task_dependencies(&project.id)
             .expect("list remaining dependencies")
             .is_empty());
         assert!(db
