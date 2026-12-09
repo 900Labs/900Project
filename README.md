@@ -12,14 +12,15 @@ It is built with [Tauri](https://tauri.app/), [Svelte](https://svelte.dev/), Rus
 
 ## Download
 
-Pre-built binaries are available on the [Releases page](https://github.com/900Labs/900Project/releases) for:
+The [v0.1.0 release](https://github.com/900Labs/900Project/releases/tag/v0.1.0) includes these downloads:
 
 | Platform | Download |
 |---|---|
-| **Windows** | `.msi` installer or `.exe` |
+| **Windows (x64)** | `.msi` or `.exe`, with online and offline WebView2 options |
 | **macOS (Apple Silicon)** | `.dmg` |
-| **macOS (Intel)** | `.dmg` |
-| **Linux** | `.deb` or `.AppImage` |
+| **Linux (x86-64)** | `.deb`, `.rpm`, or `.AppImage` |
+
+For Intel Macs, see [Build from source](#build-from-source).
 
 ### Installing unsigned builds
 

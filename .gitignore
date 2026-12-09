@@ -30,3 +30,6 @@ release-downloads/
 release-publish/
 release-witness/
 .tmp-release-witness-*/
+
+# Local project wiki
+/wiki/
