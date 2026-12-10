@@ -19,7 +19,7 @@ The redesign moves all PIN handling into Rust:
 - `verify_app_lock_pin` parses the stored format, recomputes the hash from the candidate PIN plus the stored salt and iteration count, and compares digests with a constant-time equality function (`constant_time_eq`) that XORs and accumulates every byte without short-circuiting.
 - The persisted key name `app_lock.pin_hash` is unchanged; only its value format changed.
 
-This is a pre-release product with no published binaries and no existing users, so the credential-format change requires no migration.
+The public v0.1.0 app stored unsalted SHA-256 digests. The first successful unlock with a v0.1.0 PIN replaces its digest with the salted format in the workspace database. A wrong PIN leaves the stored digest unchanged.
 
 ### Dependency floor alignment
 

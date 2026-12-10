@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import { version } from "../package.json";
 
   import UpdaterPanel from "./lib/UpdaterPanel.svelte";
   import OverviewCards from "./lib/OverviewCards.svelte";
@@ -114,7 +115,12 @@
     pickOpenPath,
     pickSavePath,
   } from "./lib/file-dialog";
-  import { formatDate, formatDateTime, formatNumber } from "./lib/format";
+  import {
+    formatDate,
+    formatDateTime,
+    formatNumber,
+    parseIntegerInput,
+  } from "./lib/format";
   import {
     applyTaskDateDelta,
     buildGanttModel,
@@ -273,6 +279,12 @@
   let recentTimeEntries: TimeEntrySummary[] = [];
   let error = "";
   let loading = false;
+  let pendingActions = 0;
+  let workspaceTransitionPending = false;
+  // Async results can outlive the workspace, attachment list, or review that requested them.
+  let workspaceGeneration = 0;
+  let attachmentPreviewGeneration = 0;
+  let importReviewGeneration = 0;
   let updaterStatusSummary: UpdaterStatusSummary | null = null;
   let availableUpdate: AvailableUpdateSummary | null = null;
   let updaterPhase: UpdaterPhase = "idle";
@@ -862,30 +874,57 @@
     document.documentElement.dir = localeDirection(currentLocale);
   }
 
-  async function run(action: () => Promise<void>) {
+  async function run(action: () => Promise<void>, isCurrent = () => true) {
+    if (workspaceTransitionPending) {
+      return;
+    }
+
     error = "";
+    pendingActions++;
     loading = true;
 
     try {
       await action();
     } catch (cause) {
-      error = formatErrorCause(cause);
+      if (isCurrent()) {
+        error = formatErrorCause(cause);
+      }
     } finally {
-      loading = false;
+      pendingActions--;
+      loading = pendingActions > 0;
     }
   }
 
-  async function browse(action: () => Promise<void>) {
+  async function runWorkspaceTransition(action: () => Promise<void>) {
+    await run(async () => {
+      workspaceTransitionPending = true;
+      try {
+        await action();
+      } finally {
+        workspaceTransitionPending = false;
+      }
+    });
+  }
+
+  async function browse(
+    action: (isCurrentWorkspace: () => boolean) => Promise<void>,
+    isCurrent = () => true,
+  ) {
     error = "";
+    const generation = workspaceGeneration;
+    const isCurrentWorkspace = () => generation === workspaceGeneration;
 
     try {
-      await action();
+      await action(isCurrentWorkspace);
     } catch (cause) {
-      error = formatErrorCause(cause);
+      if (isCurrentWorkspace() && isCurrent()) {
+        error = formatErrorCause(cause);
+      }
     }
   }
 
   function resetAttachmentPreviewState() {
+    attachmentPreviewGeneration++;
     expandedAttachmentPreviewId = "";
     attachmentPreviewLoadingId = "";
     attachmentPreviewById = {};
@@ -898,6 +937,57 @@
     conflictIncomingPreviewLoadingId = "";
     conflictLocalPreviewById = {};
     conflictIncomingPreviewById = {};
+  }
+
+  function resetWorkspaceData() {
+    workspaceGeneration++;
+    createPassphrase = "";
+    openPassphrase = "";
+    appLockPin = "";
+    currentAppLockPin = "";
+    unlockPin = "";
+    clearImportReport();
+    bundleInputPath = "";
+    bundleOutputPath = "";
+    suggestedBundleOutputPath = "";
+    pdfOutputPath = "";
+    suggestedPdfOutputPath = "";
+    reportCsvOutputPath = "";
+    suggestedReportCsvOutputPath = "";
+    backupOutputPath = "";
+    suggestedBackupOutputPath = "";
+    supportBundleOutputPath = "";
+    suggestedSupportBundleOutputPath = "";
+    overview = null;
+    workspaceIntegrityReport = null;
+    lastWorkspaceIntegrityRepair = null;
+    projects = [];
+    projectTemplates = [];
+    selectedTemplateId = "";
+    appSettings = [];
+    resetAttachmentPreviewState();
+    attachments = [];
+    attachmentTaskId = "";
+    attachmentSourcePath = "";
+    attachmentFileName = "";
+    attachmentScopeSelections = {};
+    tasks = [];
+    taskDependencies = [];
+    taskTreeRows = [];
+    clearSearch();
+    teamMembers = [];
+    labels = [];
+    milestones = [];
+    recentTimeEntries = [];
+    projectDashboardSummary = null;
+    projectReportSummary = null;
+    projectBudgetSummary = null;
+    recurringTaskRules = [];
+    workspaceTimer = null;
+    selectedProjectId = "";
+    selectedTaskId = "";
+    projectBudgetEditProjectId = "";
+    cancelPointerInteractions();
   }
 
   function importConflictDisplayName(conflict: ConflictSummary) {
@@ -1077,7 +1167,20 @@
   }
 
   async function refreshStatus() {
-    status = await workspaceStatus();
+    const generation = workspaceGeneration;
+    const nextStatus = await workspaceStatus();
+    if (generation !== workspaceGeneration) {
+      return;
+    }
+
+    if (
+      status &&
+      (status.is_open !== nextStatus.is_open ||
+        status.workspace_path !== nextStatus.workspace_path)
+    ) {
+      resetWorkspaceData();
+    }
+    status = nextStatus;
   }
 
   async function refreshUpdaterStatus() {
@@ -1093,80 +1196,60 @@
 
   async function refreshWorkspaceData() {
     await refreshStatus();
+    const generation = workspaceGeneration;
+    const nextAppLockStatus = await getAppLockStatus();
+    if (generation !== workspaceGeneration) {
+      return;
+    }
+    if (nextAppLockStatus.locked && !appLockStatus.locked) {
+      resetWorkspaceData();
+    }
+    appLockStatus = nextAppLockStatus;
+    appLockEnabled = nextAppLockStatus.enabled;
     await refreshUpdaterStatus();
-    appLockStatus = await getAppLockStatus();
-    appLockEnabled = appLockStatus.enabled;
-
-    if (!status?.is_open) {
-      overview = null;
-      workspaceIntegrityReport = null;
-      lastWorkspaceIntegrityRepair = null;
-      projects = [];
-      projectTemplates = [];
-      appSettings = [];
-      resetAttachmentPreviewState();
-      resetImportConflictPreviewState();
-      attachments = [];
-      tasks = [];
-      taskDependencies = [];
-      taskTreeRows = [];
-      searchResults = [];
-      teamMembers = [];
-      labels = [];
-      milestones = [];
-      recentTimeEntries = [];
-      projectDashboardSummary = null;
-      projectReportSummary = null;
-      projectBudgetSummary = null;
-      recurringTaskRules = [];
-      workspaceTimer = null;
-      selectedProjectId = "";
-      selectedTaskId = "";
-      activeSearchQuery = "";
+    if (
+      generation !== workspaceGeneration ||
+      !status?.is_open ||
+      appLockStatus.locked
+    ) {
       return;
     }
 
-    if (appLockStatus.locked) {
-      overview = null;
-      workspaceIntegrityReport = null;
-      lastWorkspaceIntegrityRepair = null;
-      projects = [];
-      projectTemplates = [];
-      appSettings = [];
-      resetAttachmentPreviewState();
-      resetImportConflictPreviewState();
-      attachments = [];
-      tasks = [];
-      taskDependencies = [];
-      taskTreeRows = [];
-      searchResults = [];
-      teamMembers = [];
-      labels = [];
-      milestones = [];
-      recentTimeEntries = [];
-      projectDashboardSummary = null;
-      projectReportSummary = null;
-      projectBudgetSummary = null;
-      recurringTaskRules = [];
-      workspaceTimer = null;
-      selectedProjectId = "";
-      selectedTaskId = "";
-      activeSearchQuery = "";
+    const [
+      nextOverview,
+      nextProjects,
+      nextTemplates,
+      nextAppSettings,
+      nextTimer,
+      nextTeamMembers,
+      nextLabels,
+      nextMilestones,
+    ] = await Promise.all([
+      workspaceOverview(),
+      listProjects(),
+      listProjectTemplates(),
+      listAppSettings(),
+      timerState(),
+      listTeamMembers(),
+      listLabels(),
+      listMilestones(),
+    ]);
+    if (generation !== workspaceGeneration) {
       return;
     }
 
-    overview = await workspaceOverview();
-    projects = await listProjects();
-    projectTemplates = await listProjectTemplates();
-    appSettings = await listAppSettings();
+    overview = nextOverview;
+    projects = nextProjects;
+    projectTemplates = nextTemplates;
+    appSettings = nextAppSettings;
     currentLocale = normalizeLocale(
       appSettings.find((setting) => setting.key === "locale")?.value ??
         currentLocale,
     );
-    workspaceTimer = await timerState();
-    teamMembers = await listTeamMembers();
-    labels = await listLabels();
-    milestones = await listMilestones();
+    workspaceTimer = nextTimer;
+    teamMembers = nextTeamMembers;
+    labels = nextLabels;
+    milestones = nextMilestones;
 
     if (
       selectedProjectId &&
@@ -1194,7 +1277,12 @@
   }
 
   async function refreshProjectData(projectId: string) {
+    if (selectedProjectId !== projectId) {
+      attachments = [];
+      resetAttachmentPreviewState();
+    }
     selectedProjectId = projectId;
+    const generation = workspaceGeneration;
     const [
       nextTasks,
       nextDependencies,
@@ -1220,6 +1308,9 @@
       timerState(),
       listAttachments(projectId),
     ]);
+    if (generation !== workspaceGeneration || selectedProjectId !== projectId) {
+      return;
+    }
 
     tasks = nextTasks;
     taskDependencies = nextDependencies;
@@ -1235,10 +1326,20 @@
     resetAttachmentPreviewState();
 
     if (activeSearchQuery) {
-      searchResults = await searchTasks({
-        query: activeSearchQuery,
+      const query = activeSearchQuery;
+      const results = await searchTasks({
+        query,
         project_id: projectId,
       });
+      if (
+        generation !== workspaceGeneration ||
+        selectedProjectId !== projectId
+      ) {
+        return;
+      }
+      if (query === activeSearchQuery) {
+        searchResults = results;
+      }
     } else {
       searchResults = [];
     }
@@ -1249,49 +1350,56 @@
   }
 
   async function handleCreateWorkspace() {
-    await run(async () => {
-      await createWorkspace({
+    await runWorkspaceTransition(async () => {
+      const request = {
         workspace_path: createPath,
         encrypted: createEncrypted,
         passphrase: createEncrypted ? createPassphrase : null,
-      });
-      openPath = createPath;
-      openEncrypted = createEncrypted;
-      workspaceIntegrityReport = null;
-      lastWorkspaceIntegrityRepair = null;
+      };
+      createPassphrase = "";
+      openPassphrase = "";
+      const nextStatus = await createWorkspace(request);
+      resetWorkspaceData();
+      status = nextStatus;
+      openPath = request.workspace_path;
+      openEncrypted = request.encrypted;
       await refreshWorkspaceData();
     });
   }
 
   async function handleOpenWorkspace() {
-    await run(async () => {
-      await openWorkspace({
+    await runWorkspaceTransition(async () => {
+      const request = {
         workspace_path: openPath,
         encrypted: openEncrypted,
         passphrase: openEncrypted ? openPassphrase : null,
-      });
-      workspaceIntegrityReport = null;
-      lastWorkspaceIntegrityRepair = null;
+      };
+      createPassphrase = "";
+      openPassphrase = "";
+      const nextStatus = await openWorkspace(request);
+      resetWorkspaceData();
+      status = nextStatus;
       await refreshWorkspaceData();
     });
   }
 
   async function handleBrowseCreateWorkspace() {
-    await browse(async () => {
+    await browse(async (isCurrentWorkspace) => {
       const path = await pickSavePath({
         title: t("dialog.workspaceCreate"),
         defaultPath: createPath || "900project.sqlite",
         filters: WORKSPACE_DIALOG_FILTERS,
       });
 
-      if (path) {
+      if (path && path !== createPath && isCurrentWorkspace()) {
         createPath = path;
+        createPassphrase = "";
       }
     });
   }
 
   async function handleBrowseOpenWorkspace() {
-    await browse(async () => {
+    await browse(async (isCurrentWorkspace) => {
       const path = await pickOpenPath({
         title: t("dialog.workspaceOpen"),
         defaultPath:
@@ -1299,10 +1407,30 @@
         filters: WORKSPACE_DIALOG_FILTERS,
       });
 
-      if (path) {
+      if (path && path !== openPath && isCurrentWorkspace()) {
         openPath = path;
+        openPassphrase = "";
       }
     });
+  }
+
+  function readOptionalInteger(value: string, minimum?: 0 | 1) {
+    if (value === "") {
+      return null;
+    }
+
+    const number = parseIntegerInput(value);
+    if (number === null || (minimum !== undefined && number < minimum)) {
+      const message = t(
+        minimum === 0
+          ? "error.invalidNonnegativeInteger"
+          : minimum === 1
+            ? "error.invalidPositiveInteger"
+            : "error.invalidInteger",
+      );
+      throw new Error(message);
+    }
+    return number;
   }
 
   async function handleCreateProject() {
@@ -1312,12 +1440,13 @@
     }
 
     await run(async () => {
+      const budgetAmount = readOptionalInteger(projectBudgetAmount);
       const project = await createProject({
         name: projectName,
         description: projectDescription || null,
         template_id: selectedTemplateId || null,
-        budget_amount: projectBudgetAmount ? Number(projectBudgetAmount) : null,
-        budget_currency: projectBudgetAmount ? projectBudgetCurrency : null,
+        budget_amount: budgetAmount,
+        budget_currency: budgetAmount === null ? null : projectBudgetCurrency,
       });
       projectName = "";
       projectDescription = "";
@@ -1334,17 +1463,15 @@
     }
 
     await run(async () => {
+      const budgetAmount = readOptionalInteger(projectBudgetEditAmount);
       await updateProject({
         id: selectedProject.id,
         name: selectedProject.name,
         description: selectedProject.description,
         status: selectedProject.status,
-        budget_amount: projectBudgetEditAmount
-          ? Number(projectBudgetEditAmount)
-          : null,
-        budget_currency: projectBudgetEditAmount
-          ? projectBudgetEditCurrency
-          : null,
+        budget_amount: budgetAmount,
+        budget_currency:
+          budgetAmount === null ? null : projectBudgetEditCurrency,
       });
       projects = await listProjects();
       await refreshProjectData(selectedProject.id);
@@ -1365,7 +1492,7 @@
       await createBudgetCategory({
         project_id: selectedProjectId,
         name: budgetCategoryName,
-        amount_minor: budgetCategoryAmount ? Number(budgetCategoryAmount) : 0,
+        amount_minor: readOptionalInteger(budgetCategoryAmount, 0) ?? 0,
         notes: budgetCategoryNotes || null,
       });
       budgetCategoryName = "";
@@ -1405,9 +1532,7 @@
         project_id: selectedProjectId,
         category_id: budgetAllocationCategoryId,
         donor_name: budgetAllocationDonorName,
-        amount_minor: budgetAllocationAmount
-          ? Number(budgetAllocationAmount)
-          : 0,
+        amount_minor: readOptionalInteger(budgetAllocationAmount, 0) ?? 0,
         notes: budgetAllocationNotes || null,
       });
       budgetAllocationDonorName = "";
@@ -1452,7 +1577,7 @@
         category_id: budgetExpenseCategoryId,
         donor_name: budgetExpenseDonorName || null,
         description: budgetExpenseDescription,
-        amount_minor: budgetExpenseAmount ? Number(budgetExpenseAmount) : 0,
+        amount_minor: readOptionalInteger(budgetExpenseAmount, 0) ?? 0,
         spent_on: budgetExpenseSpentOn,
         notes: budgetExpenseNotes || null,
       });
@@ -1511,9 +1636,8 @@
         name: projectWorkCalendarName,
         working_weekdays: projectWorkCalendarWeekdays,
         holiday_dates: dates,
-        default_daily_capacity_minutes: projectWorkCalendarCapacityMinutes
-          ? Number(projectWorkCalendarCapacityMinutes)
-          : 0,
+        default_daily_capacity_minutes:
+          readOptionalInteger(projectWorkCalendarCapacityMinutes, 0) ?? 0,
       });
       await refreshProjectData(selectedProjectId);
     });
@@ -1525,7 +1649,7 @@
       return;
     }
 
-    const rawMinutes = projectCapacityMinutesByMember[memberId]?.trim() ?? "";
+    const rawMinutes = projectCapacityMinutesByMember[memberId] ?? "";
     if (!rawMinutes) {
       error = "Capacity override minutes are required to save an override.";
       return;
@@ -1535,7 +1659,7 @@
       await upsertProjectCapacityProfile({
         project_id: selectedProjectId,
         member_id: memberId,
-        daily_capacity_minutes: Number(rawMinutes),
+        daily_capacity_minutes: readOptionalInteger(rawMinutes, 0) ?? 0,
         notes: projectCapacityNotesByMember[memberId]?.trim() || null,
       });
       await refreshProjectData(selectedProjectId);
@@ -1574,20 +1698,13 @@
         status: recurrenceStatus,
         priority: recurrencePriority,
         assignee_id: recurrenceAssigneeId || null,
-        estimated_minutes: recurrenceEstimatedMinutes
-          ? Number(recurrenceEstimatedMinutes)
-          : null,
+        estimated_minutes: readOptionalInteger(recurrenceEstimatedMinutes),
         frequency: recurrenceFrequency,
-        interval_count: recurrenceIntervalCount
-          ? Number(recurrenceIntervalCount)
-          : 1,
+        interval_count: readOptionalInteger(recurrenceIntervalCount, 1) ?? 1,
         next_run_date: recurrenceNextRunDate,
-        start_date_offset_days: recurrenceStartOffsetDays
-          ? Number(recurrenceStartOffsetDays)
-          : 0,
-        due_date_offset_days: recurrenceDueOffsetDays
-          ? Number(recurrenceDueOffsetDays)
-          : null,
+        start_date_offset_days:
+          readOptionalInteger(recurrenceStartOffsetDays) ?? 0,
+        due_date_offset_days: readOptionalInteger(recurrenceDueOffsetDays),
       });
       recurrenceTitle = "";
       recurrenceDescription = "";
@@ -1668,9 +1785,7 @@
         assignee_id: taskAssigneeId || null,
         start_date: taskStartDate || null,
         due_date: taskDueDate || null,
-        estimated_minutes: taskEstimatedMinutes
-          ? Number(taskEstimatedMinutes)
-          : null,
+        estimated_minutes: readOptionalInteger(taskEstimatedMinutes),
       });
       taskTitle = "";
       taskDescription = "";
@@ -1712,7 +1827,7 @@
         predecessor_id: dependencyPredecessorId,
         successor_id: dependencySuccessorId,
         dependency_type: dependencyType,
-        lag_minutes: dependencyLagMinutes ? Number(dependencyLagMinutes) : 0,
+        lag_minutes: readOptionalInteger(dependencyLagMinutes) ?? 0,
       });
       dependencyType = "finish_to_start";
       dependencyLagMinutes = "0";
@@ -1944,31 +2059,48 @@
 
     error = "";
     attachmentPreviewLoadingId = attachmentId;
+    const generation = attachmentPreviewGeneration;
 
     try {
-      attachmentPreviewById = {
-        ...attachmentPreviewById,
-        [attachmentId]: await previewAttachment(attachmentId),
-      };
+      const preview = await previewAttachment(attachmentId);
+      if (generation === attachmentPreviewGeneration) {
+        attachmentPreviewById = {
+          ...attachmentPreviewById,
+          [attachmentId]: preview,
+        };
+      }
     } catch (cause) {
-      expandedAttachmentPreviewId = "";
-      error = formatErrorCause(cause);
+      if (
+        generation === attachmentPreviewGeneration &&
+        expandedAttachmentPreviewId === attachmentId
+      ) {
+        expandedAttachmentPreviewId = "";
+        error = formatErrorCause(cause);
+      }
     } finally {
-      if (attachmentPreviewLoadingId === attachmentId) {
+      if (
+        generation === attachmentPreviewGeneration &&
+        attachmentPreviewLoadingId === attachmentId
+      ) {
         attachmentPreviewLoadingId = "";
       }
     }
   }
 
   async function handleBrowseAttachmentSource() {
-    await browse(async () => {
+    await browse(async (isCurrentWorkspace) => {
+      const projectId = selectedProjectId;
       const path = await pickOpenPath({
         title: t("dialog.attachmentOpen"),
         defaultPath:
           attachmentSourcePath || status?.workspace_path || undefined,
       });
 
-      if (path) {
+      if (
+        path &&
+        isCurrentWorkspace() &&
+        projectId === selectedProjectId
+      ) {
         attachmentSourcePath = path;
       }
     });
@@ -2053,18 +2185,18 @@
       return;
     }
 
-    await run(async () => {
-      appLockStatus = await unlockAppLock({
-        pin: unlockPin.trim(),
-      });
+    await runWorkspaceTransition(async () => {
+      const pin = unlockPin.trim();
       unlockPin = "";
+      appLockStatus = await unlockAppLock({ pin });
       await refreshWorkspaceData();
     });
   }
 
   async function handleLockWorkspace() {
-    await run(async () => {
+    await runWorkspaceTransition(async () => {
       appLockStatus = await lockAppLock();
+      resetWorkspaceData();
       await refreshWorkspaceData();
     });
   }
@@ -2131,14 +2263,14 @@
   }
 
   async function handleBrowsePdfOutputPath() {
-    await browse(async () => {
+    await browse(async (isCurrentWorkspace) => {
       const path = await pickSavePath({
         title: t("dialog.pdfSave"),
         defaultPath: pdfOutputPath || suggestedPdfOutputPath || undefined,
         filters: PDF_DIALOG_FILTERS,
       });
 
-      if (path) {
+      if (path && isCurrentWorkspace()) {
         pdfOutputPath = path;
       }
     });
@@ -2164,7 +2296,7 @@
   }
 
   async function handleBrowseReportCsvOutputPath() {
-    await browse(async () => {
+    await browse(async (isCurrentWorkspace) => {
       const path = await pickSavePath({
         title: t("dialog.reportCsvSave"),
         defaultPath:
@@ -2172,7 +2304,7 @@
         filters: REPORT_CSV_DIALOG_FILTERS,
       });
 
-      if (path) {
+      if (path && isCurrentWorkspace()) {
         reportCsvOutputPath = path;
       }
     });
@@ -2226,21 +2358,21 @@
   }
 
   async function handleBrowseBackupOutputPath() {
-    await browse(async () => {
+    await browse(async (isCurrentWorkspace) => {
       const path = await pickSavePath({
         title: t("dialog.backupSave"),
         defaultPath: backupOutputPath || suggestedBackupOutputPath || undefined,
         filters: WORKSPACE_DIALOG_FILTERS,
       });
 
-      if (path) {
+      if (path && isCurrentWorkspace()) {
         backupOutputPath = path;
       }
     });
   }
 
   async function handleBrowseSupportBundleOutputPath() {
-    await browse(async () => {
+    await browse(async (isCurrentWorkspace) => {
       const path = await pickSavePath({
         title: t("dialog.supportBundleSave"),
         defaultPath:
@@ -2250,7 +2382,7 @@
         filters: SUPPORT_BUNDLE_DIALOG_FILTERS,
       });
 
-      if (path) {
+      if (path && isCurrentWorkspace()) {
         supportBundleOutputPath = path;
       }
     });
@@ -2276,14 +2408,14 @@
   }
 
   async function handleBrowseBundleOutputPath() {
-    await browse(async () => {
+    await browse(async (isCurrentWorkspace) => {
       const path = await pickSavePath({
         title: t("dialog.bundleExport"),
         defaultPath: bundleOutputPath || suggestedBundleOutputPath || undefined,
         filters: BUNDLE_DIALOG_FILTERS,
       });
 
-      if (path) {
+      if (path && isCurrentWorkspace()) {
         bundleOutputPath = path;
       }
     });
@@ -2300,15 +2432,26 @@
       return;
     }
 
+    const generation = importReviewGeneration;
+    const feedbackKey = importReviewHandoffExportFeedbackKey;
+    const isCurrent = () =>
+      generation === importReviewGeneration &&
+      feedbackKey === importReviewHandoffExportFeedbackKey;
+    const artifact = importReviewHandoffArtifact;
     await run(async () => {
-      lastImportReviewHandoffExport = await exportImportReviewHandoff({
+      const result = await exportImportReviewHandoff({
         output_path: importReviewHandoffOutputPath.trim(),
-        artifact: importReviewHandoffArtifact,
+        artifact,
       });
-    });
+      if (isCurrent()) {
+        lastImportReviewHandoffExport = result;
+      }
+    }, isCurrent);
   }
 
   async function handleBrowseImportReviewHandoffOutputPath() {
+    const generation = importReviewGeneration;
+    const isCurrent = () => generation === importReviewGeneration;
     await browse(async () => {
       const path = await pickSavePath({
         title: t("dialog.importReviewHandoffSave"),
@@ -2319,10 +2462,10 @@
         filters: IMPORT_REVIEW_HANDOFF_DIALOG_FILTERS,
       });
 
-      if (path) {
+      if (path && isCurrent()) {
         importReviewHandoffOutputPath = path;
       }
-    });
+    }, isCurrent);
   }
 
   async function handleCopyImportReviewHandoffSummary() {
@@ -2331,6 +2474,11 @@
       return;
     }
 
+    const generation = importReviewGeneration;
+    const summary = importReviewHandoffSummaryText;
+    const isCurrent = () =>
+      generation === importReviewGeneration &&
+      summary === importReviewHandoffSummaryText;
     await browse(async () => {
       if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) {
         throw new Error(
@@ -2338,9 +2486,11 @@
         );
       }
 
-      await navigator.clipboard.writeText(importReviewHandoffSummaryText);
-      importReviewHandoffSummaryCopied = true;
-    });
+      await navigator.clipboard.writeText(summary);
+      if (isCurrent()) {
+        importReviewHandoffSummaryCopied = true;
+      }
+    }, isCurrent);
   }
 
   async function handleImportBundle() {
@@ -2349,17 +2499,19 @@
       return;
     }
 
+    clearImportReport();
+    const generation = importReviewGeneration;
+    const isCurrent = () => generation === importReviewGeneration;
     await run(async () => {
-      lastImportResult = await importProjectBundle({
+      const result = await importProjectBundle({
         input_path: bundleInputPath.trim(),
         resolutions: [],
       });
-      importResolutionSelections = {};
-      importConflictVisibilityMode = "unresolved";
-      resetImportFocusFilters();
-      resetImportConflictPreviewState();
+      if (isCurrent()) {
+        lastImportResult = result;
+      }
       await refreshWorkspaceData();
-    });
+    }, isCurrent);
   }
 
   async function handleApplyImportResolutions() {
@@ -2377,23 +2529,26 @@
       return;
     }
 
+    const selections = importResolutionSelections;
+    const generation = ++importReviewGeneration;
+    resetImportConflictPreviewState();
+    const isCurrent = () => generation === importReviewGeneration;
     await run(async () => {
-      lastImportResult = await importProjectBundle({
+      const result = await importProjectBundle({
         input_path: bundleInputPath.trim(),
         resolutions: pendingImportResolutions,
       });
-      resetImportConflictPreviewState();
-      importConflictVisibilityMode = "unresolved";
-      resetImportFocusFilters();
-      importResolutionSelections =
-        lastImportResult.conflicts.length === 0
-          ? {}
-          : retainMatchingResolutionSelections(
-              lastImportResult.conflicts,
-              importResolutionSelections,
-            );
+      if (isCurrent()) {
+        lastImportResult = result;
+        importConflictVisibilityMode = "unresolved";
+        resetImportFocusFilters();
+        importResolutionSelections = retainMatchingResolutionSelections(
+          result.conflicts,
+          selections,
+        );
+      }
       await refreshWorkspaceData();
-    });
+    }, isCurrent);
   }
 
   function handleSelectImportResolution(
@@ -2575,9 +2730,14 @@
       return;
     }
 
+    const generation = importReviewGeneration;
     await run(async () => {
       await refreshProjectData(conflict.project_id!);
-      if (conflict.related_task_id) {
+      if (
+        generation === importReviewGeneration &&
+        selectedProjectId === conflict.project_id &&
+        conflict.related_task_id
+      ) {
         selectedTaskId = conflict.related_task_id;
         taskViewMode = "list";
         searchQuery = "";
@@ -2644,16 +2804,21 @@
 
     error = "";
     conflictLocalPreviewLoadingId = conflict.entity_id;
+    const generation = importReviewGeneration;
 
     try {
       const preview = await previewAttachment(conflict.entity_id);
-      conflictLocalPreviewById = {
-        ...conflictLocalPreviewById,
-        [conflict.entity_id]: preview,
-      };
-      return preview;
+      if (generation === importReviewGeneration) {
+        conflictLocalPreviewById = {
+          ...conflictLocalPreviewById,
+          [conflict.entity_id]: preview,
+        };
+      }
     } finally {
-      if (conflictLocalPreviewLoadingId === conflict.entity_id) {
+      if (
+        generation === importReviewGeneration &&
+        conflictLocalPreviewLoadingId === conflict.entity_id
+      ) {
         conflictLocalPreviewLoadingId = "";
       }
     }
@@ -2666,16 +2831,21 @@
 
     error = "";
     conflictIncomingPreviewLoadingId = conflict.entity_id;
+    const generation = importReviewGeneration;
 
     try {
       const preview = await previewImportConflictAttachment(conflict.entity_id);
-      conflictIncomingPreviewById = {
-        ...conflictIncomingPreviewById,
-        [conflict.entity_id]: preview,
-      };
-      return preview;
+      if (generation === importReviewGeneration) {
+        conflictIncomingPreviewById = {
+          ...conflictIncomingPreviewById,
+          [conflict.entity_id]: preview,
+        };
+      }
     } finally {
-      if (conflictIncomingPreviewLoadingId === conflict.entity_id) {
+      if (
+        generation === importReviewGeneration &&
+        conflictIncomingPreviewLoadingId === conflict.entity_id
+      ) {
         conflictIncomingPreviewLoadingId = "";
       }
     }
@@ -2694,12 +2864,18 @@
     }
 
     expandedConflictLocalPreviewId = conflict.entity_id;
+    const generation = importReviewGeneration;
 
     try {
       await loadLocalImportConflictPreview(conflict);
     } catch (cause) {
-      expandedConflictLocalPreviewId = "";
-      error = formatErrorCause(cause);
+      if (
+        generation === importReviewGeneration &&
+        expandedConflictLocalPreviewId === conflict.entity_id
+      ) {
+        expandedConflictLocalPreviewId = "";
+        error = formatErrorCause(cause);
+      }
     }
   }
 
@@ -2716,12 +2892,18 @@
     }
 
     expandedConflictIncomingPreviewId = conflict.entity_id;
+    const generation = importReviewGeneration;
 
     try {
       await loadIncomingImportConflictPreview(conflict);
     } catch (cause) {
-      expandedConflictIncomingPreviewId = "";
-      error = formatErrorCause(cause);
+      if (
+        generation === importReviewGeneration &&
+        expandedConflictIncomingPreviewId === conflict.entity_id
+      ) {
+        expandedConflictIncomingPreviewId = "";
+        error = formatErrorCause(cause);
+      }
     }
   }
 
@@ -2746,6 +2928,7 @@
 
     expandedConflictLocalPreviewId = conflict.entity_id;
     expandedConflictIncomingPreviewId = conflict.entity_id;
+    const generation = importReviewGeneration;
 
     try {
       await Promise.all([
@@ -2753,9 +2936,14 @@
         loadIncomingImportConflictPreview(conflict),
       ]);
     } catch (cause) {
-      expandedConflictLocalPreviewId = "";
-      expandedConflictIncomingPreviewId = "";
-      error = formatErrorCause(cause);
+      if (
+        generation === importReviewGeneration &&
+        isComparingImportConflictAttachments(conflict)
+      ) {
+        expandedConflictLocalPreviewId = "";
+        expandedConflictIncomingPreviewId = "";
+        error = formatErrorCause(cause);
+      }
     }
   }
 
@@ -2800,14 +2988,31 @@
   }
 
   function clearImportReport() {
+    importReviewGeneration++;
+    importReviewFocusRequestId++;
     lastImportResult = null;
     importResolutionSelections = {};
     importConflictVisibilityMode = "unresolved";
+    importReviewHandoffOutputPath = "";
+    suggestedImportReviewHandoffOutputPath = "";
+    importReviewHandoffSummaryCopied = false;
+    importReviewHandoffCopyFeedbackKey = "";
+    lastImportReviewHandoffExport = null;
+    importReviewHandoffExportFeedbackKey = "";
     resetImportFocusFilters();
     resetImportConflictPreviewState();
   }
 
+  function setBundleInputPath(path: string) {
+    if (path !== bundleInputPath) {
+      bundleInputPath = path;
+      clearImportReport();
+    }
+  }
+
   async function handleBrowseBundleInputPath() {
+    const generation = importReviewGeneration;
+    const isCurrent = () => generation === importReviewGeneration;
     await browse(async () => {
       const path = await pickOpenPath({
         title: t("dialog.bundleImport"),
@@ -2815,10 +3020,10 @@
         filters: BUNDLE_DIALOG_FILTERS,
       });
 
-      if (path) {
-        bundleInputPath = path;
+      if (path && isCurrent()) {
+        setBundleInputPath(path);
       }
-    });
+    }, isCurrent);
   }
 
   function startGanttDrag(
@@ -3477,9 +3682,9 @@
         <p class="eyebrow">900 Labs</p>
         <small
           class="status-pill release-badge"
-          aria-label="Release version v0.1.0"
+          aria-label={`Release version v${version}`}
         >
-          v0.1.0
+          v{version}
         </small>
       </div>
       <h1>900Project</h1>
@@ -3493,6 +3698,8 @@
         <div class="path-picker">
           <input
             bind:value={createPath}
+            on:input={() => (createPassphrase = "")}
+            disabled={loading}
             placeholder="/path/to/workspace/900project.sqlite"
           />
           <button
@@ -3506,13 +3713,23 @@
       </label>
       <p class="panel-note">{t("workspace.fileDialogHint")}</p>
       <label class="checkbox">
-        <input bind:checked={createEncrypted} type="checkbox" />
+        <input
+          bind:checked={createEncrypted}
+          type="checkbox"
+          disabled={loading}
+          on:change={(event) => {
+            if (!event.currentTarget.checked) createPassphrase = "";
+          }}
+        />
         {t("workspace.encrypt")}
       </label>
       {#if createEncrypted}
+        <p class="panel-note">
+          {translate(currentLocale, "workspace.encryptionScope")}
+        </p>
         <label>
           {t("workspace.passphrase")}
-          <input bind:value={createPassphrase} type="password" />
+          <input bind:value={createPassphrase} type="password" disabled={loading} />
         </label>
       {/if}
       <button disabled={loading} on:click={handleCreateWorkspace}
@@ -3527,6 +3744,8 @@
         <div class="path-picker">
           <input
             bind:value={openPath}
+            on:input={() => (openPassphrase = "")}
+            disabled={loading}
             placeholder="/path/to/workspace/900project.sqlite"
           />
           <button
@@ -3540,13 +3759,23 @@
       </label>
       <p class="panel-note">{t("workspace.fileDialogHint")}</p>
       <label class="checkbox">
-        <input bind:checked={openEncrypted} type="checkbox" />
+        <input
+          bind:checked={openEncrypted}
+          type="checkbox"
+          disabled={loading}
+          on:change={(event) => {
+            if (!event.currentTarget.checked) openPassphrase = "";
+          }}
+        />
         {t("workspace.encrypt")}
       </label>
       {#if openEncrypted}
+        <p class="panel-note">
+          {translate(currentLocale, "workspace.encryptionScope")}
+        </p>
         <label>
           {t("workspace.passphrase")}
-          <input bind:value={openPassphrase} type="password" />
+          <input bind:value={openPassphrase} type="password" disabled={loading} />
         </label>
       {/if}
       <button disabled={loading} on:click={handleOpenWorkspace}
@@ -5929,7 +6158,8 @@
             {t("transfer.bundleImportPath")}
             <div class="path-picker">
               <input
-                bind:value={bundleInputPath}
+                value={bundleInputPath}
+                on:input={(event) => setBundleInputPath(event.currentTarget.value)}
                 placeholder="/path/to/project.900proj"
               />
               <button
@@ -5954,6 +6184,11 @@
 
         <article class="panel">
           <p class="eyebrow">{t("attachments.title")}</p>
+          {#if status?.encrypted}
+            <p class="panel-note">
+              {translate(currentLocale, "workspace.encryptionScope")}
+            </p>
+          {/if}
           <label>
             {t("attachments.sourcePath")}
             <div class="path-picker">

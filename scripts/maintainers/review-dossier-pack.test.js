@@ -626,7 +626,7 @@ test("review dossier preserves canonical witness and recovery evidence", () => {
   const fixture = createDossierFixtureRoot();
   const witnessPath = path.join(fixture.releaseWitnessDir, "release-witness.json");
   const witness = JSON.parse(fs.readFileSync(witnessPath, "utf8"));
-  witness.workflow_context = { workflow_run_id: "fixture-run" };
+  witness.workflow_context = { workflow_run_id: "fixture-run", workflow_sha: "a1".repeat(20) };
   witness.local_publish_inventory = { derivation: "local", file_count: 0, files: [] };
   witness.publish_manifest_delta = {
     derivation: "local",
@@ -696,12 +696,33 @@ test("review dossier preserves canonical witness and recovery evidence", () => {
       "utf8"
     )
   );
+  assert.deepEqual(copiedWitness.workflow_context, witness.workflow_context);
   assert.deepEqual(copiedWitness.publish_manifest_delta, witness.publish_manifest_delta);
   assert.deepEqual(copiedWitness.updater_provenance, witness.updater_provenance);
   assert.deepEqual(copiedWitness.boundary_regression, witness.boundary_regression);
   assert.deepEqual(copiedWitness.local_publish_inventory, witness.local_publish_inventory);
   assert.deepEqual(copiedIncident.details, incident.details);
   assert.deepEqual(copiedIncident.steps[0].artifact, incident.steps[0].artifact);
+});
+
+test("review dossier only accepts a commit SHA in the release witness workflow context", () => {
+  const fixture = createDossierFixtureRoot();
+  const witnessPath = path.join(fixture.releaseWitnessDir, "release-witness.json");
+  const witness = JSON.parse(fs.readFileSync(witnessPath, "utf8"));
+  const buildDossier = () => writePublicReviewDossier({
+    repoRoot: fixture.root,
+    validationReceiptPath: fixture.validationReceiptPath,
+    provenanceLedgerPath: fixture.provenanceLedgerPath,
+    issueKitDir: fixture.issueKitDir,
+    releaseWitnessDir: fixture.releaseWitnessDir,
+    outputDir: fixture.outputDir
+  });
+  for (const workflowSha of ["f".repeat(39), "f".repeat(40) + "\n", { message: "private" }]) {
+    writeJson(witnessPath, { ...witness, workflow_context: { workflow_sha: workflowSha } });
+    assert.throws(buildDossier, /workflow_sha must be a 40-character/);
+  }
+  writeJson(witnessPath, { ...witness, updater_provenance: { workflow_sha: "f".repeat(40) } });
+  assert.throws(buildDossier, /unexpected keys: workflow_sha/);
 });
 
 test("review dossier accepts a recovery pack built by the canonical generator", () => {
@@ -827,6 +848,7 @@ test("review dossier preserves a witness built by the canonical release generato
       "utf8"
     )
   );
+  assert.deepEqual(copiedWitness.workflow_context, generatedWitness.workflow_context);
   assert.deepEqual(copiedWitness.publish_manifest_delta, generatedWitness.publish_manifest_delta);
   assert.deepEqual(copiedWitness.updater_provenance, generatedWitness.updater_provenance);
   assert.deepEqual(copiedWitness.boundary_regression, generatedWitness.boundary_regression);

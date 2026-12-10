@@ -175,7 +175,7 @@ function buildPublicationSteps({ signUpdater }) {
         "Upload the already-verified release-publish/ files, including the release evidence ledger, to the draft GitHub release.",
       commands: [
         ledgerCommand(
-          "npm run release:publish:assets -- --downloads-root release-downloads --asset-directory release-publish --release-tag <tag> --repo <owner/repo> --sign-updater <true|false> --publish true --skip-collect true --skip-updater-manifest true",
+          "npm run release:publish:assets -- --downloads-root release-downloads --asset-directory release-publish --release-tag <tag> --repo <owner/repo> --target-sha <reviewed-commit-sha> --sign-updater <true|false> --publish true --skip-collect true --skip-updater-manifest true",
           ["draft GitHub release assets"],
           "Use --skip-updater-manifest false only when the rollback path intentionally rebuilds latest.json."
         )
@@ -196,7 +196,8 @@ function deriveWorkflowContext({ workflowRunUrl, workflowRunId, workflowName, re
   return {
     workflow_name: workflowName || env.GITHUB_WORKFLOW || "Release",
     workflow_run_id: runId,
-    workflow_run_url: derivedUrl
+    workflow_run_url: derivedUrl,
+    workflow_sha: /^[a-f0-9]{40}$/.test(env.GITHUB_SHA ?? "") ? env.GITHUB_SHA : null
   };
 }
 

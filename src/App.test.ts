@@ -4,11 +4,13 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import App from "./App.svelte";
+import { version } from "../package.json";
 import type {
   AppOverview,
   AppSettingEntry,
   AttachmentPreview,
   AttachmentSummary,
+  ImportProjectBundleResult,
   ProjectBudgetSnapshot,
   ProjectDashboard,
   ProjectReportSnapshot,
@@ -168,6 +170,7 @@ function buildScenario(options?: {
   workspaceOpen?: boolean;
   attachments?: AttachmentSummary[];
   attachmentPreview?: AttachmentPreview;
+  budgetAmount?: number;
 }) {
   const workspaceOpen = options?.workspaceOpen ?? true;
   const project: ProjectSummary = {
@@ -176,8 +179,8 @@ function buildScenario(options?: {
     description: "Offline planning",
     status: "active",
     template_id: "blank",
-    budget_amount: null,
-    budget_currency: null,
+    budget_amount: options?.budgetAmount ?? null,
+    budget_currency: options?.budgetAmount === undefined ? null : "KES",
     created_at: 1,
     updated_at: 1,
   };
@@ -404,6 +407,31 @@ function findField<TField extends HTMLElement>(
   return field as TField;
 }
 
+function inputText(field: HTMLInputElement, value: string) {
+  field.value = value;
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+function overrideInvoke(
+  name: string,
+  handler: (payload?: Record<string, unknown>) => unknown,
+) {
+  const invoke = mocks.invoke.getMockImplementation()!;
+  mocks.invoke.mockImplementation((command, payload) =>
+    command === name ? handler(payload) : invoke(command, payload),
+  );
+}
+
+const importResult: ImportProjectBundleResult = {
+  project_id: "project-1",
+  project_name: "Imported project",
+  applied_entity_count: 1,
+  skipped_entity_count: 0,
+  imported_change_log_count: 1,
+  resolved_entity_count: 0,
+  conflicts: [],
+};
+
 describe("App sprint 65 wiring", () => {
   let target: HTMLDivElement | null = null;
   let app: Record<string, unknown> | null = null;
@@ -449,18 +477,150 @@ describe("App sprint 65 wiring", () => {
   it("shows the release version on the initial create/open shell", async () => {
     const { target } = await renderWithScenario({ workspaceOpen: false });
     const releaseBadge = target.querySelector<HTMLElement>(
-      '.sidebar [aria-label="Release version v0.1.0"]',
+      '.sidebar [aria-label^="Release version"]',
     );
 
-    expect(releaseBadge?.textContent?.trim()).toBe("v0.1.0");
+    expect(releaseBadge?.textContent?.trim()).toBe(`v${version}`);
     expect(releaseBadge?.getAttribute("aria-label")).toBe(
-      "Release version v0.1.0",
+      `Release version v${version}`,
     );
     expect(
       mocks.invoke.mock.calls.some(
         ([command]) => command === "workspace_overview",
       ),
     ).toBe(false);
+  });
+
+  it("only sends an empty project budget when the field is empty", async () => {
+    const { scenario, target } = await renderWithScenario({ budgetAmount: 125 });
+    const updateBudget = vi.fn(() => scenario.project);
+    overrideInvoke("project_update", updateBudget);
+    const budget = findField<HTMLInputElement>(target, "Total budget", "input");
+    const save = findButton(target, "Save project budget");
+    expect(budget.value).toBe("125");
+
+    inputText(budget, "invalid");
+    save.click();
+    await settle();
+    expect(updateBudget).not.toHaveBeenCalled();
+    expect(target.querySelector(".danger")?.textContent).toContain(
+      "Enter a whole number",
+    );
+    expect(budget.value).toBe("invalid");
+
+    inputText(budget, " ");
+    save.click();
+    await settle();
+    expect(updateBudget).not.toHaveBeenCalled();
+
+    inputText(budget, "٠");
+    save.click();
+    await settle();
+    expect(updateBudget).toHaveBeenLastCalledWith({
+      request: expect.objectContaining({ budget_amount: 0, budget_currency: "KES" }),
+    });
+
+    inputText(budget, "");
+    save.click();
+    await settle();
+    expect(updateBudget).toHaveBeenLastCalledWith({
+      request: expect.objectContaining({ budget_amount: null, budget_currency: null }),
+    });
+  });
+
+  it("clears passphrases on submission and clears import review when reopening", async () => {
+    const { scenario, target } = await renderWithScenario();
+    const open = vi.fn()
+      .mockRejectedValueOnce(new Error("Wrong passphrase"))
+      .mockResolvedValue(scenario.workspaceStatus);
+    overrideInvoke("workspace_open", open);
+    overrideInvoke("import_project_bundle", () => importResult);
+
+    const bundlePath = findField<HTMLInputElement>(target, "import path", "input");
+    inputText(bundlePath, "/tmp/review.900proj");
+    findButton(target, "Import project bundle").click();
+    await settle();
+    expect(target.textContent).toContain("Imported project");
+
+    const [createPanel, openPanel] = target.querySelectorAll<HTMLElement>(".sidebar .panel");
+    inputText(findField<HTMLInputElement>(openPanel, "SQLite path", "input"),
+      scenario.workspaceStatus.workspace_path!);
+    findField<HTMLInputElement>(createPanel, "Encrypt with SQLCipher", "input").click();
+    findField<HTMLInputElement>(openPanel, "Encrypt with SQLCipher", "input").click();
+    await settle();
+    expect(openPanel.textContent).toContain("Attachment files and their backup copies remain unencrypted.");
+
+    const createPassphrase = findField<HTMLInputElement>(createPanel, "Passphrase", "input");
+    const openPassphrase = findField<HTMLInputElement>(openPanel, "Passphrase", "input");
+    const openWorkspace = findButton(openPanel, "Open");
+    inputText(createPassphrase, "unused");
+    inputText(openPassphrase, "wrong");
+    openWorkspace.click();
+    await settle();
+    expect(createPassphrase.value).toBe("");
+    expect(openPassphrase.value).toBe("");
+    expect(target.textContent).toContain("Imported project");
+
+    inputText(openPassphrase, "correct");
+    openWorkspace.click();
+    await settle();
+    expect(open).toHaveBeenLastCalledWith({
+      request: expect.objectContaining({ passphrase: "correct" }),
+    });
+    expect(openPassphrase.value).toBe("");
+    expect(bundlePath.value).toBe("");
+    expect(target.textContent).not.toContain("Imported project");
+    expect(target.querySelector('[aria-label="Read-only handoff summary"]')).toBeNull();
+  });
+
+  it("clears the import review across locking and unlocking", async () => {
+    const { target } = await renderWithScenario();
+    const lockStatus = { enabled: true, locked: false };
+    overrideInvoke("app_lock_status", () => lockStatus);
+    overrideInvoke("app_lock_lock", () => ({ ...lockStatus, locked: true }));
+    overrideInvoke("app_lock_unlock", () => ({ ...lockStatus, locked: false }));
+    overrideInvoke("import_project_bundle", () => importResult);
+
+    inputText(
+      findField<HTMLInputElement>(target, "import path", "input"),
+      "/tmp/review.900proj",
+    );
+    findButton(target, "Import project bundle").click();
+    await settle();
+    expect(target.textContent).toContain("Imported project");
+
+    lockStatus.locked = true;
+    findButton(target, "Lock now").click();
+    await settle();
+    expect(target.querySelector(".lock-panel")).not.toBeNull();
+
+    lockStatus.locked = false;
+    inputText(findField<HTMLInputElement>(target, "Workspace PIN", "input"), "1234");
+    findButton(target, "Unlock workspace").click();
+    await settle();
+    expect(target.querySelector(".lock-panel")).toBeNull();
+    expect(findField<HTMLInputElement>(target, "import path", "input").value).toBe("");
+    expect(target.textContent).not.toContain("Imported project");
+  });
+
+  it("ignores an import review result after its source path changes", async () => {
+    const { target } = await renderWithScenario();
+    let finishImport!: (result: ImportProjectBundleResult) => void;
+    overrideInvoke("import_project_bundle", () =>
+      new Promise<ImportProjectBundleResult>((resolve) => {
+        finishImport = resolve;
+      }),
+    );
+    const bundlePath = findField<HTMLInputElement>(target, "import path", "input");
+    inputText(bundlePath, "/tmp/first.900proj");
+    findButton(target, "Import project bundle").click();
+    inputText(bundlePath, "/tmp/second.900proj");
+    finishImport(importResult);
+    await settle();
+
+    expect(bundlePath.value).toBe("/tmp/second.900proj");
+    expect(target.textContent).not.toContain("Imported project");
+    expect(findButton(target, "Import project bundle").disabled).toBe(false);
   });
 
   it("replays deterministic task patches through the pointer drag lifecycle", async () => {
@@ -733,6 +893,58 @@ describe("App sprint 65 wiring", () => {
     expect(previewFrame?.getAttribute("src")).toBe(
       "data:application/pdf;base64,JVBERi0xLjc=",
     );
+  });
+
+  it("discards a pending attachment preview after switching workspaces", async () => {
+    const { scenario, target } = await renderWithScenario({
+      attachments: [{
+        id: "attachment-1",
+        project_id: "project-1",
+        task_id: null,
+        task_title: null,
+        file_name: "note.txt",
+        media_type: "text/plain",
+        byte_size: 8,
+        sha256: "a".repeat(64),
+        storage_path: "/tmp/note.txt",
+        created_at: 1,
+        updated_at: 1,
+      }],
+    });
+    const preview: AttachmentPreview = {
+      display_name: "note.txt",
+      media_type: "text/plain",
+      byte_size: 8,
+      kind: "text",
+      reason: null,
+      data_url: null,
+      text_content: "Current preview",
+      truncated: false,
+    };
+    let finishPreview!: (result: AttachmentPreview) => void;
+    const loadPreview = vi.fn()
+      .mockImplementationOnce(() => new Promise<AttachmentPreview>((resolve) => {
+        finishPreview = resolve;
+      }))
+      .mockResolvedValue(preview);
+    overrideInvoke("attachment_preview", loadPreview);
+    overrideInvoke("workspace_open", () => {
+      scenario.workspaceStatus.workspace_path = "/tmp/other.sqlite";
+      return { ...scenario.workspaceStatus };
+    });
+
+    findButton(target, "Preview").click();
+    const openPanel = target.querySelectorAll<HTMLElement>(".sidebar .panel")[1];
+    inputText(findField<HTMLInputElement>(openPanel, "SQLite path", "input"), "/tmp/other.sqlite");
+    findButton(openPanel, "Open").click();
+    await settle();
+    finishPreview({ ...preview, text_content: "Previous preview" });
+    await settle();
+
+    findButton(target, "Preview").click();
+    await settle();
+    expect(loadPreview).toHaveBeenCalledTimes(2);
+    expect(target.querySelector(".attachment-preview-text")?.textContent).toBe("Current preview");
   });
 
   it("keeps every declared attachment iframe sink fully sandboxed", () => {

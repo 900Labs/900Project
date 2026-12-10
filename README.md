@@ -81,7 +81,7 @@ Modern business software often assumes reliable broadband, cloud infrastructure,
 
 900Project does not require an account or hosted backend for its core workflows. Workspace data is stored locally, and the application does not need to send project content to 900 Labs.
 
-Local-first is not the same as risk-free. Users remain responsible for device security and backups. Encrypted workspaces use SQLCipher, while unencrypted workspaces rely on the operating system and storage device for protection. Before using this early release for sensitive or irreplaceable work, test backup and restore behavior in your own environment.
+SQLCipher encrypts the workspace database. Attachments live in a separate plaintext folder, including in workspace backups. Portable `.900proj` exports also contain readable project data and attachments. Use device encryption and protect copies you store or share. Opening an attachment can leave a plaintext copy with the operating system or another application. Test a backup and restore before relying on this release for irreplaceable work.
 
 Security issues should be reported through the process in [SECURITY.md](SECURITY.md). Do not put private workspaces, project bundles, attachments, secrets, personal data, or exploit details in a public issue.
 

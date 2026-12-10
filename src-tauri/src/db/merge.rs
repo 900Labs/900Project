@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 
+use serde::Deserialize;
+
 use crate::{
     error::AppError,
     models::{
@@ -187,6 +189,75 @@ pub(crate) fn merge_resolution_field_changes(
     })
 }
 
+pub(super) fn may_be_legacy_deletion_resolution(entry: &ChangeLogEntryRecord) -> bool {
+    entry.operation == "update"
+        && entry.actor_id.is_none()
+        && entry
+            .field_changes
+            .as_deref()
+            .is_some_and(|fields| fields.contains("\"resolved_incoming_version\""))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LegacyResolution {
+    strategy: ImportConflictResolutionStrategy,
+    reason: String,
+    resolved_local_change_id: String,
+    resolved_local_version: i64,
+    resolved_incoming_change_id: String,
+    resolved_incoming_version: i64,
+}
+
+pub(super) fn is_legacy_deletion_resolution(mut history: &[ChangeLogEntryRecord]) -> bool {
+    while let [.., previous, entry] = history {
+        let Some(fields) = entry
+            .field_changes
+            .as_deref()
+            .filter(|_| may_be_legacy_deletion_resolution(entry))
+            .and_then(|value| serde_json::from_str::<LegacyResolution>(value).ok())
+        else {
+            return false;
+        };
+        if fields.resolved_local_change_id != previous.id
+            || fields.resolved_local_version != previous.version
+            || fields.resolved_incoming_change_id.is_empty()
+            || fields.resolved_incoming_change_id == entry.id
+            || fields.resolved_incoming_change_id == previous.id
+            || fields.resolved_incoming_version <= 0
+            || previous
+                .version
+                .max(fields.resolved_incoming_version)
+                .checked_add(1)
+                != Some(entry.version)
+        {
+            return false;
+        }
+
+        let deletion_conflict = matches!(
+            fields.reason.as_str(),
+            "delete_vs_edit" | "no_common_ancestor"
+        );
+        match fields.strategy {
+            ImportConflictResolutionStrategy::UseIncoming => return deletion_conflict,
+            ImportConflictResolutionStrategy::KeepLocal if previous.operation == "delete" => {
+                return deletion_conflict;
+            }
+            ImportConflictResolutionStrategy::KeepLocal
+                if matches!(
+                    fields.reason.as_str(),
+                    "edit_vs_edit" | "delete_vs_edit" | "no_common_ancestor"
+                ) =>
+            {
+                // A previously mislabelled tombstone could make the next conflict look like two edits.
+                history = &history[..history.len() - 1];
+            }
+            _ => return false,
+        }
+    }
+    false
+}
+
 pub(crate) fn validate_import_resolution(
     resolution: &ImportConflictResolution,
     entity_type: &str,
@@ -246,7 +317,7 @@ pub(crate) fn prepare_attachment_resolution_record(
     record.device_id = local_device_id.to_string();
     record.version = version;
     record.updated_by = None;
-    record.updated_at = now;
+    record.updated_at = record.deleted_at.unwrap_or(now);
     record
 }
 

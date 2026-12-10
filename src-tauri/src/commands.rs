@@ -671,7 +671,10 @@ pub fn attachment_open(
     attachment_id: String,
 ) -> Result<(), ErrorPayload> {
     state
-        .with_workspace(|db| db.open_attachment(&attachment_id))
+        .with_workspace(|db| {
+            let copy = db.materialize_attachment(&attachment_id)?;
+            state.hand_off_attachment(copy, open_path_with_default_app)
+        })
         .map_err(ErrorPayload::from)
 }
 
@@ -716,8 +719,8 @@ pub fn import_conflict_attachment_open(
     state
         .with_unlocked_session(|| {
             let (bundle_path, attachment) = state.import_attachment_context(&attachment_id)?;
-            let preview_path = materialize_bundle_attachment(&bundle_path, &attachment)?;
-            open_path_with_default_app(&preview_path)
+            let copy = materialize_bundle_attachment(&bundle_path, &attachment)?;
+            state.hand_off_attachment(copy, open_path_with_default_app)
         })
         .map_err(ErrorPayload::from)
 }
@@ -730,8 +733,8 @@ pub fn import_conflict_attachment_reveal(
     state
         .with_unlocked_session(|| {
             let (bundle_path, attachment) = state.import_attachment_context(&attachment_id)?;
-            let preview_path = materialize_bundle_attachment(&bundle_path, &attachment)?;
-            reveal_path_in_file_manager(&preview_path)
+            let copy = materialize_bundle_attachment(&bundle_path, &attachment)?;
+            state.hand_off_attachment(copy, reveal_path_in_file_manager)
         })
         .map_err(ErrorPayload::from)
 }

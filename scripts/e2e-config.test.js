@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
+import { resolveConfig } from "vite";
 
 const playwrightConfig = fs.readFileSync("playwright.config.ts", "utf8");
 const viteConfig = fs.readFileSync("vite.config.ts", "utf8");
 const ciWorkflow = fs.readFileSync(".github/workflows/ci.yml", "utf8");
 const smokeSpec = fs.readFileSync("tests/e2e/smoke.spec.ts", "utf8");
+
+test("the frontend build exposes only public environment prefixes", async () => {
+  const config = await resolveConfig({}, "build", "production");
+  assert.deepEqual(config.envPrefix, ["VITE_", "TAURI_ENV_"]);
+});
 
 test("Playwright owns a bounded Chromium web server lifecycle", () => {
   assert.match(playwrightConfig, /command: "pnpm dev"/);
