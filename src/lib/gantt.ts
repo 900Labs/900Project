@@ -536,7 +536,13 @@ function anchorDate(date: Date, zoom: GanttZoom): Date {
 
 function shiftDateByUnits(date: Date, amount: number, zoom: GanttZoom): Date {
   if (zoom === "month") {
-    return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + amount, 1));
+    const target = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + amount, 1));
+    const lastDayOfMonth = new Date(
+      Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)
+    ).getUTCDate();
+    return new Date(
+      Date.UTC(target.getUTCFullYear(), target.getUTCMonth(), Math.min(date.getUTCDate(), lastDayOfMonth))
+    );
   }
 
   const delta = zoom === "week" ? amount * 7 : amount;

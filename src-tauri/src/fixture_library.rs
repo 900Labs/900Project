@@ -1,6 +1,7 @@
 use std::{
     fs,
     path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
@@ -451,7 +452,16 @@ fn write_stale_attachment_repair_fixture(
         },
         "fixture-repair",
     )?;
-    db.delete_task(&deleted_task.id, "fixture-repair")?;
+    drop(db);
+    let deleted_at = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("system clock should be after unix epoch")
+        .as_millis() as i64;
+    let legacy_connection = rusqlite::Connection::open(&workspace_path)?;
+    legacy_connection.execute(
+        "UPDATE tasks SET deleted_at = ?1 WHERE id = ?2",
+        rusqlite::params![deleted_at, deleted_task.id],
+    )?;
 
     let scenario =
         TransferFixtureScenario::StaleAttachmentRepair(StaleAttachmentRepairFixtureScenario {

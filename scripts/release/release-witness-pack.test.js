@@ -577,3 +577,96 @@ test("release witness reports duplicate GitHub snapshot asset names", () => {
     );
   });
 });
+
+function runWitnessPackCli(scriptPath, args) {
+  let status = 0;
+  let stdout = "";
+  let stderr = "";
+  try {
+    stdout = execFileSync(process.execPath, [scriptPath, ...args], {
+      cwd: process.cwd(),
+      encoding: "utf8"
+    });
+  } catch (error) {
+    status = error.status ?? 1;
+    stdout = error.stdout;
+    stderr = error.stderr;
+  }
+  return { status, stdout, stderr };
+}
+
+function prepareWarningStatusWitnessFixture(rootDirectory) {
+  const fixture = prepareWitnessInputs(rootDirectory, {
+    signUpdater: true,
+    workspaceRoot: process.cwd()
+  });
+  const latestPath = path.join(fixture.assetDirectory, "latest.json");
+  fs.rmSync(latestPath);
+  const ledger = JSON.parse(fs.readFileSync(fixture.ledgerPath, "utf8"));
+  ledger.publish_evidence.upload_candidates = ledger.publish_evidence.upload_candidates.filter(
+    (candidate) => candidate.workspace_relative_path !== path.relative(process.cwd(), latestPath).split(path.sep).join("/")
+  );
+  fs.writeFileSync(fixture.ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`);
+  return fixture;
+}
+
+test("release-witness-pack CLI exits 0 on warnings without --strict and 1 with --strict", () => {
+  withRepoFixtureDirectory((rootDirectory) => {
+    const scriptPath = path.join(process.cwd(), "scripts", "release", "release-witness-pack.js");
+
+    const warningFixture = prepareWarningStatusWitnessFixture(rootDirectory);
+    const warningArgs = [
+      "--ledger-path",
+      path.relative(process.cwd(), warningFixture.ledgerPath),
+      "--output-dir",
+      path.relative(process.cwd(), path.join(rootDirectory, "release-witness-warning"))
+    ];
+
+    const lenient = runWitnessPackCli(scriptPath, warningArgs);
+    assert.equal(lenient.status, 0);
+    assert.match(lenient.stdout, /status warning/);
+
+    const strict = runWitnessPackCli(scriptPath, [...warningArgs, "--strict"]);
+    assert.equal(strict.status, 1);
+    assert.match(strict.stdout, /status warning/);
+    assert.match(strict.stderr, /--strict/);
+    assert.equal(
+      fs.existsSync(
+        path.join(rootDirectory, "release-witness-warning", RELEASE_WITNESS_FILE_NAME)
+      ),
+      true
+    );
+
+    const okFixture = prepareWitnessInputs(rootDirectory, {
+      signUpdater: false,
+      workspaceRoot: process.cwd()
+    });
+    const strictOk = runWitnessPackCli(scriptPath, [
+      "--ledger-path",
+      path.relative(process.cwd(), okFixture.ledgerPath),
+      "--output-dir",
+      path.relative(process.cwd(), path.join(rootDirectory, "release-witness-ok")),
+      "--strict"
+    ]);
+    assert.equal(strictOk.status, 0);
+    assert.match(strictOk.stdout, /status ok/);
+  });
+});
+
+test("release-witness-pack CLI keeps failing with exit 1 on hard errors regardless of --strict", () => {
+  withRepoFixtureDirectory((rootDirectory) => {
+    const scriptPath = path.join(process.cwd(), "scripts", "release", "release-witness-pack.js");
+    const missingLedgerArgs = [
+      "--ledger-path",
+      path.relative(process.cwd(), path.join(rootDirectory, "missing-ledger.json")),
+      "--output-dir",
+      path.relative(process.cwd(), path.join(rootDirectory, "release-witness-error"))
+    ];
+
+    for (const args of [missingLedgerArgs, [...missingLedgerArgs, "--strict"]]) {
+      const result = runWitnessPackCli(scriptPath, args);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /ledger is missing|Could not parse|ENOENT/);
+    }
+  });
+});

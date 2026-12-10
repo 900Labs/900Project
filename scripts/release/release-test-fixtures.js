@@ -92,17 +92,23 @@ export function createBundleFixtures(rootDirectory, signUpdater) {
   return fixtures;
 }
 
+export function ciArtifactDirectoryName(variant, releaseTag = "v0.1.0") {
+  return `900project-${variant}-${releaseTag}`;
+}
+
 export function buildStagedDownloadsFixture(
   rootDirectory,
-  { signUpdater, releaseTag = "v0.1.0" } = {}
+  { signUpdater, releaseTag = "v0.1.0", artifactLayout = "flat" } = {}
 ) {
   const downloadsRoot = path.join(rootDirectory, "release-downloads");
   const bundleFixtures = createBundleFixtures(path.join(rootDirectory, "bundles"), signUpdater);
+  const stagedDirectoryName = (variant) =>
+    artifactLayout === "ci" ? ciArtifactDirectoryName(variant, releaseTag) : variant;
 
   for (const [variant, bundleRoot] of Object.entries(bundleFixtures)) {
     stageReleaseArtifacts({
       bundleRoot,
-      outputDirectory: path.join(downloadsRoot, variant),
+      outputDirectory: path.join(downloadsRoot, stagedDirectoryName(variant)),
       releaseTag,
       variant,
       signUpdater
@@ -110,14 +116,14 @@ export function buildStagedDownloadsFixture(
   }
 
   const manifests = loadReleaseManifests(downloadsRoot);
-  return { bundleFixtures, downloadsRoot, manifests, releaseTag };
+  return { artifactLayout, bundleFixtures, downloadsRoot, manifests, releaseTag };
 }
 
 export function buildPublishedFixture(
   rootDirectory,
-  { signUpdater, releaseTag = "v0.1.0", repo = "900Labs/900Project" } = {}
+  { signUpdater, releaseTag = "v0.1.0", repo = "900Labs/900Project", artifactLayout = "flat" } = {}
 ) {
-  const staged = buildStagedDownloadsFixture(rootDirectory, { signUpdater, releaseTag });
+  const staged = buildStagedDownloadsFixture(rootDirectory, { signUpdater, releaseTag, artifactLayout });
   const assetDirectory = path.join(rootDirectory, "release-publish");
   fs.mkdirSync(assetDirectory, { recursive: true });
 

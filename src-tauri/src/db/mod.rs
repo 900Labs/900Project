@@ -10,7 +10,8 @@ use std::{
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
 use chrono::{Datelike, Days, Local, Months, NaiveDate, Utc};
 use rusqlite::{
-    backup::Backup, params, Connection, OpenFlags, OptionalExtension, Row, Transaction,
+    backup::Backup, params, params_from_iter, Connection, OpenFlags, OptionalExtension, Row,
+    Transaction,
 };
 use uuid::Uuid;
 use zip::ZipArchive;
@@ -154,9 +155,9 @@ impl WorkspaceDatabase {
             fs::create_dir_all(parent)?;
         }
 
-        let connection = open_connection(path, encrypted, passphrase.as_deref(), false)?;
+        let mut connection = open_connection(path, encrypted, passphrase.as_deref(), false)?;
         apply_pragmas(&connection)?;
-        run_migrations(&connection)?;
+        run_migrations(&mut connection)?;
 
         Ok(Self {
             path: path.to_path_buf(),
@@ -182,9 +183,9 @@ impl WorkspaceDatabase {
             return Err(AppError::MissingPassphrase);
         }
 
-        let connection = open_connection(path, encrypted, passphrase.as_deref(), false)?;
+        let mut connection = open_connection(path, encrypted, passphrase.as_deref(), false)?;
         apply_pragmas(&connection)?;
-        run_migrations(&connection)?;
+        run_migrations(&mut connection)?;
 
         Ok(Self {
             path: path.to_path_buf(),
@@ -448,7 +449,29 @@ impl WorkspaceDatabase {
             device_id,
             version,
         )?;
+        let project_task_ids = collect_live_project_task_ids(&transaction, project_id)?;
+        soft_delete_task_rows(&transaction, &project_task_ids, device_id, now)?;
+        soft_delete_dependencies_referencing_tasks(
+            &transaction,
+            &project_task_ids,
+            device_id,
+            now,
+        )?;
+        soft_delete_attachments_for_project(
+            &transaction,
+            Some(project_id),
+            &project_task_ids,
+            device_id,
+            now,
+        )?;
+        soft_delete_time_entries_referencing_tasks(
+            &transaction,
+            &project_task_ids,
+            device_id,
+            now,
+        )?;
         transaction.commit()?;
+        self.prune_orphan_attachment_blobs()?;
         Ok(())
     }
 
@@ -771,6 +794,10 @@ impl WorkspaceDatabase {
             .map_err(|_| AppError::State("database mutex poisoned".into()))?;
         let transaction = connection.transaction()?;
         ensure_no_active_timer_for_task(&transaction, task_id)?;
+        let child_task_ids = collect_live_child_task_ids(&transaction, task_id)?;
+        for child_task_id in &child_task_ids {
+            ensure_no_active_timer_for_task(&transaction, child_task_id)?;
+        }
         let version =
             checked_increment_version(current_version(&transaction, "tasks", task_id)?, "task")?;
         let now = now_ms();
@@ -796,7 +823,25 @@ impl WorkspaceDatabase {
             device_id,
             version,
         )?;
+        soft_delete_task_rows(&transaction, &child_task_ids, device_id, now)?;
+        let mut deleted_task_ids = Vec::with_capacity(child_task_ids.len() + 1);
+        deleted_task_ids.push(task_id.to_string());
+        deleted_task_ids.extend(child_task_ids.iter().cloned());
+        soft_delete_dependencies_referencing_tasks(
+            &transaction,
+            &deleted_task_ids,
+            device_id,
+            now,
+        )?;
+        soft_delete_attachments_referencing_tasks(&transaction, &deleted_task_ids, device_id, now)?;
+        soft_delete_time_entries_referencing_tasks(
+            &transaction,
+            &deleted_task_ids,
+            device_id,
+            now,
+        )?;
         transaction.commit()?;
+        self.prune_orphan_attachment_blobs()?;
         Ok(())
     }
 
@@ -2856,12 +2901,22 @@ impl WorkspaceDatabase {
                 _ => None,
             };
             let mut catch_up_count = 0_usize;
+            let mut pending_occurrences = 0_usize;
+            let mut probe_date = next_run_date;
+            while probe_date <= today {
+                pending_occurrences += 1;
+                probe_date = advance_recurrence_date(probe_date, &rule.frequency, interval_count)?;
+            }
+            let skipped_occurrences =
+                pending_occurrences.saturating_sub(MAX_RECURRENCE_CATCH_UP_TASKS);
+            for _ in 0..skipped_occurrences {
+                next_run_date =
+                    advance_recurrence_date(next_run_date, &rule.frequency, interval_count)?;
+            }
 
             while next_run_date <= today {
                 if catch_up_count >= MAX_RECURRENCE_CATCH_UP_TASKS {
-                    return Err(AppError::State(
-                        "recurring task materialization exceeded the catch-up guard".into(),
-                    ));
+                    break;
                 }
                 catch_up_count += 1;
 
@@ -3204,12 +3259,13 @@ impl WorkspaceDatabase {
             .lock()
             .map_err(|_| AppError::State("database mutex poisoned".into()))?;
         let transaction = connection.transaction()?;
-        let current = fetch_timer_state(&transaction)?
+        let current = fetch_active_timer_record(&transaction)?
             .ok_or_else(|| AppError::InvalidInput("no active timer to pause".into()))?;
         if current.state != "running" {
             return Err(AppError::InvalidInput("timer is not running".into()));
         }
-        let accumulated_ms = current.accumulated_ms + (now - current.started_at);
+        let segment_started_at = current.paused_at.unwrap_or(current.started_at);
+        let accumulated_ms = current.accumulated_ms + (now - segment_started_at);
         transaction.execute(
             "UPDATE timer_state
              SET state = 'paused', paused_at = ?1, accumulated_ms = ?2
@@ -3235,7 +3291,7 @@ impl WorkspaceDatabase {
         }
         transaction.execute(
             "UPDATE timer_state
-             SET state = 'running', started_at = ?1, paused_at = NULL
+             SET state = 'running', paused_at = ?1
              WHERE id = 'workspace-active'",
             [now],
         )?;
@@ -3257,15 +3313,15 @@ impl WorkspaceDatabase {
                 .lock()
                 .map_err(|_| AppError::State("database mutex poisoned".into()))?;
             let transaction = connection.transaction()?;
-            let current = fetch_timer_state(&transaction)?
+            let current = fetch_active_timer_record(&transaction)?
                 .ok_or_else(|| AppError::InvalidInput("no active timer to stop".into()))?;
             let active_duration = if current.state == "running" {
-                now - current.started_at
+                now - current.paused_at.unwrap_or(current.started_at)
             } else {
                 0
             };
             let duration_ms = current.accumulated_ms + active_duration;
-            let started_at = now - duration_ms;
+            let started_at = current.started_at;
             transaction.execute(
                 "INSERT INTO time_entries (
                     id, task_id, member_id, started_at, ended_at, duration_ms, description,
@@ -7087,6 +7143,270 @@ fn ensure_no_active_timer_for_project(
     Ok(())
 }
 
+fn collect_live_child_task_ids(
+    connection: &Connection,
+    task_id: &str,
+) -> Result<Vec<String>, AppError> {
+    let mut statement = connection.prepare(
+        "WITH RECURSIVE descendants AS (
+            SELECT id
+            FROM tasks
+            WHERE parent_id = ?1 AND deleted_at IS NULL
+            UNION
+            SELECT child.id
+            FROM tasks child
+            INNER JOIN descendants ON child.parent_id = descendants.id
+            WHERE child.deleted_at IS NULL
+        )
+        SELECT id FROM descendants ORDER BY id ASC",
+    )?;
+    let rows = statement.query_map([task_id], |row| row.get::<_, String>(0))?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+}
+
+fn collect_live_project_task_ids(
+    connection: &Connection,
+    project_id: &str,
+) -> Result<Vec<String>, AppError> {
+    let mut statement = connection.prepare(
+        "SELECT id FROM tasks WHERE project_id = ?1 AND deleted_at IS NULL ORDER BY id ASC",
+    )?;
+    let rows = statement.query_map([project_id], |row| row.get::<_, String>(0))?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+}
+
+fn soft_delete_task_rows(
+    connection: &Connection,
+    task_ids: &[String],
+    device_id: &str,
+    now: i64,
+) -> Result<(), AppError> {
+    for task_id in task_ids {
+        let version =
+            checked_increment_version(current_version(connection, "tasks", task_id)?, "task")?;
+        ensure_update_applied(
+            connection.execute(
+                "UPDATE tasks
+                 SET deleted_at = ?1,
+                     device_id = ?2,
+                     version = ?3,
+                     updated_at = ?4
+                 WHERE id = ?5 AND deleted_at IS NULL",
+                params![now, device_id, version, now, task_id],
+            )?,
+            "task",
+            task_id,
+        )?;
+        append_change_log(
+            connection,
+            "tasks",
+            task_id,
+            "delete",
+            Some(&serde_json::json!({ "deleted_at": now })),
+            device_id,
+            version,
+        )?;
+    }
+
+    Ok(())
+}
+
+fn soft_delete_dependencies_referencing_tasks(
+    connection: &Connection,
+    task_ids: &[String],
+    device_id: &str,
+    now: i64,
+) -> Result<(), AppError> {
+    if task_ids.is_empty() {
+        return Ok(());
+    }
+
+    let placeholders = repeat_vars(task_ids.len());
+    let sql = format!(
+        "SELECT id FROM task_dependencies
+         WHERE deleted_at IS NULL
+           AND (predecessor_id IN ({placeholders}) OR successor_id IN ({placeholders}))
+         ORDER BY id ASC"
+    );
+    let mut statement = connection.prepare(sql.as_str())?;
+    let rows = statement.query_map(
+        params_from_iter(task_ids.iter().chain(task_ids.iter())),
+        |row| row.get::<_, String>(0),
+    )?;
+
+    for dependency_id in rows.collect::<Result<Vec<_>, _>>()? {
+        let version = checked_increment_version(
+            current_version(connection, "task_dependencies", &dependency_id)?,
+            "task dependency",
+        )?;
+        ensure_update_applied(
+            connection.execute(
+                "UPDATE task_dependencies
+                 SET deleted_at = ?1,
+                     device_id = ?2,
+                     version = ?3
+                 WHERE id = ?4 AND deleted_at IS NULL",
+                params![now, device_id, version, dependency_id],
+            )?,
+            "task dependency",
+            &dependency_id,
+        )?;
+        append_change_log(
+            connection,
+            "task_dependencies",
+            &dependency_id,
+            "delete",
+            Some(&serde_json::json!({ "deleted_at": now })),
+            device_id,
+            version,
+        )?;
+    }
+
+    Ok(())
+}
+
+fn soft_delete_attachments_referencing_tasks(
+    connection: &Connection,
+    task_ids: &[String],
+    device_id: &str,
+    now: i64,
+) -> Result<(), AppError> {
+    soft_delete_attachments_for_project(connection, None, task_ids, device_id, now)
+}
+
+fn soft_delete_attachments_for_project(
+    connection: &Connection,
+    project_id: Option<&str>,
+    task_ids: &[String],
+    device_id: &str,
+    now: i64,
+) -> Result<(), AppError> {
+    let attachment_ids = if task_ids.is_empty() {
+        match project_id {
+            Some(project_id) => {
+                let mut statement = connection.prepare(
+                    "SELECT id FROM attachments
+                     WHERE deleted_at IS NULL AND project_id = ?1
+                     ORDER BY id ASC",
+                )?;
+                let rows = statement.query_map([project_id], |row| row.get::<_, String>(0))?;
+                rows.collect::<Result<Vec<_>, _>>()?
+            }
+            None => Vec::new(),
+        }
+    } else {
+        let placeholders = repeat_vars(task_ids.len());
+        let sql = match project_id {
+            Some(_) => format!(
+                "SELECT id FROM attachments
+                 WHERE deleted_at IS NULL
+                   AND (project_id = ?1 OR task_id IN ({placeholders}))
+                 ORDER BY id ASC"
+            ),
+            None => format!(
+                "SELECT id FROM attachments
+                 WHERE deleted_at IS NULL
+                   AND task_id IN ({placeholders})
+                 ORDER BY id ASC"
+            ),
+        };
+        let mut statement = connection.prepare(sql.as_str())?;
+        let rows = statement.query_map(
+            params_from_iter(
+                project_id
+                    .into_iter()
+                    .map(|value| value.to_string())
+                    .chain(task_ids.iter().cloned()),
+            ),
+            |row| row.get::<_, String>(0),
+        )?;
+        rows.collect::<Result<Vec<_>, _>>()?
+    };
+
+    for attachment_id in attachment_ids {
+        let version = checked_increment_version(
+            current_version(connection, "attachments", &attachment_id)?,
+            "attachment",
+        )?;
+        ensure_update_applied(
+            connection.execute(
+                "UPDATE attachments
+                 SET deleted_at = ?1,
+                     device_id = ?2,
+                     version = ?3,
+                     updated_at = ?4
+                 WHERE id = ?5 AND deleted_at IS NULL",
+                params![now, device_id, version, now, attachment_id],
+            )?,
+            "attachment",
+            &attachment_id,
+        )?;
+        append_change_log(
+            connection,
+            "attachments",
+            &attachment_id,
+            "delete",
+            Some(&serde_json::json!({ "deleted_at": now })),
+            device_id,
+            version,
+        )?;
+    }
+
+    Ok(())
+}
+
+fn soft_delete_time_entries_referencing_tasks(
+    connection: &Connection,
+    task_ids: &[String],
+    device_id: &str,
+    now: i64,
+) -> Result<(), AppError> {
+    if task_ids.is_empty() {
+        return Ok(());
+    }
+
+    let placeholders = repeat_vars(task_ids.len());
+    let sql = format!(
+        "SELECT id FROM time_entries
+         WHERE deleted_at IS NULL AND task_id IN ({placeholders})
+         ORDER BY id ASC"
+    );
+    let mut statement = connection.prepare(sql.as_str())?;
+    let rows = statement.query_map(params_from_iter(task_ids.iter()), |row| {
+        row.get::<_, String>(0)
+    })?;
+
+    for time_entry_id in rows.collect::<Result<Vec<_>, _>>()? {
+        let version = checked_increment_version(
+            current_version(connection, "time_entries", &time_entry_id)?,
+            "time entry",
+        )?;
+        ensure_update_applied(
+            connection.execute(
+                "UPDATE time_entries
+                 SET deleted_at = ?1,
+                     device_id = ?2,
+                     version = ?3
+                 WHERE id = ?4 AND deleted_at IS NULL",
+                params![now, device_id, version, time_entry_id],
+            )?,
+            "time entry",
+            &time_entry_id,
+        )?;
+        append_change_log(
+            connection,
+            "time_entries",
+            &time_entry_id,
+            "delete",
+            Some(&serde_json::json!({ "deleted_at": now })),
+            device_id,
+            version,
+        )?;
+    }
+
+    Ok(())
+}
+
 fn validate_task_parent_graph(connection: &Connection, project_id: &str) -> Result<(), AppError> {
     let mut statement = connection.prepare(
         "SELECT id, parent_id
@@ -7347,32 +7667,44 @@ fn append_change_log(
     Ok(())
 }
 
-fn run_migrations(connection: &Connection) -> Result<(), AppError> {
+fn run_migrations(connection: &mut Connection) -> Result<(), AppError> {
     let current_version: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if current_version < 1 {
-        connection.execute_batch(MIGRATION_0001)?;
-        connection.pragma_update(None, "user_version", 1_i64)?;
+        let transaction = connection.transaction()?;
+        transaction.execute_batch(MIGRATION_0001)?;
+        transaction.pragma_update(None, "user_version", 1_i64)?;
+        transaction.commit()?;
     }
     if current_version < 2 {
         reject_legacy_placeholder_recurring_rules(connection)?;
-        connection.execute_batch(MIGRATION_0002)?;
-        connection.pragma_update(None, "user_version", 2_i64)?;
+        let transaction = connection.transaction()?;
+        transaction.execute_batch(MIGRATION_0002)?;
+        transaction.pragma_update(None, "user_version", 2_i64)?;
+        transaction.commit()?;
     }
     if current_version < 3 {
-        connection.execute_batch(MIGRATION_0003)?;
-        connection.pragma_update(None, "user_version", 3_i64)?;
+        let transaction = connection.transaction()?;
+        transaction.execute_batch(MIGRATION_0003)?;
+        transaction.pragma_update(None, "user_version", 3_i64)?;
+        transaction.commit()?;
     }
     if current_version < 4 {
-        connection.execute_batch(MIGRATION_0004)?;
-        connection.pragma_update(None, "user_version", 4_i64)?;
+        let transaction = connection.transaction()?;
+        transaction.execute_batch(MIGRATION_0004)?;
+        transaction.pragma_update(None, "user_version", 4_i64)?;
+        transaction.commit()?;
     }
     if current_version < 5 {
-        connection.execute_batch(MIGRATION_0005)?;
-        connection.pragma_update(None, "user_version", 5_i64)?;
+        let transaction = connection.transaction()?;
+        transaction.execute_batch(MIGRATION_0005)?;
+        transaction.pragma_update(None, "user_version", 5_i64)?;
+        transaction.commit()?;
     }
     if current_version < 6 {
-        connection.execute_batch(MIGRATION_0006)?;
-        connection.pragma_update(None, "user_version", LATEST_SCHEMA_VERSION)?;
+        let transaction = connection.transaction()?;
+        transaction.execute_batch(MIGRATION_0006)?;
+        transaction.pragma_update(None, "user_version", LATEST_SCHEMA_VERSION)?;
+        transaction.commit()?;
     }
     seed_project_templates(connection)?;
     Ok(())
@@ -7682,10 +8014,44 @@ fn apply_project_template(
     Ok(())
 }
 
+struct ActiveTimerRecord {
+    task_id: String,
+    member_id: Option<String>,
+    state: String,
+    started_at: i64,
+    paused_at: Option<i64>,
+    accumulated_ms: i64,
+}
+
+fn fetch_active_timer_record(
+    connection: &Connection,
+) -> Result<Option<ActiveTimerRecord>, AppError> {
+    connection
+        .query_row(
+            "SELECT task_id, member_id, state, started_at, paused_at, accumulated_ms
+             FROM timer_state
+             WHERE id = 'workspace-active'",
+            [],
+            |row| {
+                Ok(ActiveTimerRecord {
+                    task_id: row.get(0)?,
+                    member_id: row.get(1)?,
+                    state: row.get(2)?,
+                    started_at: row.get(3)?,
+                    paused_at: row.get(4)?,
+                    accumulated_ms: row.get(5)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(Into::into)
+}
+
 fn fetch_timer_state(connection: &Connection) -> Result<Option<TimerStateSummary>, AppError> {
     connection
         .query_row(
-            "SELECT ts.task_id, t.title, ts.member_id, ts.state, ts.started_at, ts.paused_at, ts.accumulated_ms
+            "SELECT ts.task_id, t.title, ts.member_id, ts.state, ts.started_at,
+                    CASE WHEN ts.state = 'paused' THEN ts.paused_at ELSE NULL END, ts.accumulated_ms
              FROM timer_state ts
              INNER JOIN tasks t ON t.id = ts.task_id
              WHERE ts.id = 'workspace-active'",
@@ -11587,9 +11953,96 @@ mod tests {
                 .expect("exact recurrence cap"),
             super::MAX_RECURRENCE_CATCH_UP_TASKS
         );
-        let error = create_rule_with_age(super::MAX_RECURRENCE_CATCH_UP_TASKS as u64)
-            .expect_err("reject one recurrence beyond cap");
-        assert!(error.to_string().contains("catch-up guard"));
+        assert_eq!(
+            create_rule_with_age(super::MAX_RECURRENCE_CATCH_UP_TASKS as u64)
+                .expect("capped recurrence catch-up"),
+            super::MAX_RECURRENCE_CATCH_UP_TASKS
+        );
+    }
+
+    #[test]
+    fn stale_recurrence_rule_catches_up_without_blocking_workspace() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("recurrence.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create workspace");
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Recurrence recovery".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+        let next_run_date = Local::now()
+            .date_naive()
+            .checked_sub_days(Days::new(super::MAX_RECURRENCE_CATCH_UP_TASKS as u64 + 60))
+            .expect("stale recurrence date");
+        let rule = db
+            .create_recurring_task_rule(
+                RecurringTaskRuleCreateRequest {
+                    project_id: project.id.clone(),
+                    title: "Daily".into(),
+                    description: None,
+                    status: Some("todo".into()),
+                    priority: Some("medium".into()),
+                    assignee_id: None,
+                    estimated_minutes: None,
+                    frequency: "daily".into(),
+                    interval_count: Some(1),
+                    next_run_date: super::format_iso_date(next_run_date),
+                    start_date_offset_days: Some(0),
+                    due_date_offset_days: None,
+                },
+                "device-test",
+            )
+            .expect("create stale rule");
+
+        let task_count = db.list_tasks(&project.id).expect("list tasks").len();
+        assert_eq!(task_count, super::MAX_RECURRENCE_CATCH_UP_TASKS);
+        let today_iso = super::format_iso_date(Local::now().date_naive());
+        assert!(rule.next_run_date > today_iso);
+
+        let today = Local::now().date_naive();
+        let earliest_materialized = today
+            .checked_sub_days(Days::new(super::MAX_RECURRENCE_CATCH_UP_TASKS as u64 - 1))
+            .expect("earliest materialized date");
+        let connection = db.open_read_connection().expect("open read connection");
+        let earliest_key: String = connection
+            .query_row(
+                "SELECT MIN(recurrence_key) FROM tasks
+                 WHERE recurrence_rule_id = ?1 AND deleted_at IS NULL",
+                params![rule.id],
+                |row| row.get(0),
+            )
+            .expect("earliest recurrence key");
+        assert_eq!(earliest_key, super::format_iso_date(earliest_materialized));
+        drop(connection);
+
+        let repeat_created = db
+            .materialize_recurring_tasks("device-test")
+            .expect("repeat materialization");
+        assert_eq!(repeat_created, 0);
+        assert_eq!(
+            db.list_tasks(&project.id).expect("list stable tasks").len(),
+            task_count
+        );
+
+        let reopened =
+            WorkspaceDatabase::open(&workspace_path, false, None).expect("reopen workspace");
+        reopened
+            .materialize_recurring_tasks("device-test")
+            .expect("materialize after reopen");
+        assert_eq!(
+            reopened
+                .list_tasks(&project.id)
+                .expect("list reopened tasks")
+                .len(),
+            task_count
+        );
     }
 
     #[test]
@@ -12777,8 +13230,14 @@ mod tests {
             )
             .expect("create task attachment");
 
-        db.delete_task(&task.id, "device-test")
-            .expect("delete linked task");
+        db.writer
+            .lock()
+            .expect("writer")
+            .execute(
+                "UPDATE tasks SET deleted_at = ?1 WHERE id = ?2",
+                params![super::now_ms(), task.id],
+            )
+            .expect("legacy task delete");
 
         let stale_attachment = db
             .fetch_attachment(&attachment.id)
@@ -12952,8 +13411,14 @@ mod tests {
             )
             .expect("create attachment");
 
-        db.delete_task(&task.id, "device-test")
-            .expect("delete task");
+        db.writer
+            .lock()
+            .expect("writer")
+            .execute(
+                "UPDATE tasks SET deleted_at = ?1 WHERE id = ?2",
+                params![super::now_ms(), task.id],
+            )
+            .expect("legacy task delete");
 
         let fetched = db
             .fetch_attachment(&attachment.id)
@@ -16838,6 +17303,480 @@ mod tests {
             result.is_err(),
             "importing a corrupted bundle must fail gracefully"
         );
+    }
+
+    #[test]
+    fn migrations_apply_cleanly_on_fresh_workspace() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("migrations.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create workspace");
+        let connection = db.open_read_connection().expect("open read connection");
+        let version: i64 = connection
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .expect("read user_version");
+        assert_eq!(version, super::LATEST_SCHEMA_VERSION);
+        drop(connection);
+        drop(db);
+
+        let reopened =
+            WorkspaceDatabase::open(&workspace_path, false, None).expect("reopen workspace");
+        let connection = reopened
+            .open_read_connection()
+            .expect("open read connection");
+        let version: i64 = connection
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .expect("reread user_version");
+        assert_eq!(version, super::LATEST_SCHEMA_VERSION);
+        assert!(
+            reopened
+                .list_project_templates()
+                .expect("list templates")
+                .len()
+                >= 6
+        );
+    }
+
+    #[test]
+    fn failing_migration_rolls_back_partial_schema_and_keeps_user_version() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("migrations.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create workspace");
+        drop(db);
+
+        {
+            let raw = Connection::open(&workspace_path).expect("open raw connection");
+            raw.execute_batch(
+                "DROP INDEX IF EXISTS idx_recurring_rules_project_deleted;
+                 ALTER TABLE recurring_task_rules DROP COLUMN device_id;
+                 ALTER TABLE recurring_task_rules DROP COLUMN version;
+                 ALTER TABLE recurring_task_rules DROP COLUMN deleted_at;
+                 ALTER TABLE recurring_task_rules DROP COLUMN created_by;
+                 ALTER TABLE recurring_task_rules DROP COLUMN updated_by;
+                 ALTER TABLE recurring_task_rules ADD COLUMN updated_by TEXT;",
+            )
+            .expect("stage partial migration state");
+            raw.pragma_update(None, "user_version", 5_i64)
+                .expect("reset schema version");
+        }
+
+        let error = WorkspaceDatabase::open(&workspace_path, false, None)
+            .err()
+            .expect("re-running migration 0006 should fail on the duplicate column");
+        assert!(error.to_string().contains("duplicate column name"));
+
+        {
+            let raw = Connection::open(&workspace_path).expect("open raw connection");
+            let version: i64 = raw
+                .query_row("PRAGMA user_version", [], |row| row.get(0))
+                .expect("read user_version");
+            assert_eq!(version, 5);
+            let device_id_columns: i64 = raw
+                .query_row(
+                    "SELECT COUNT(*) FROM pragma_table_info('recurring_task_rules')
+                     WHERE name = 'device_id'",
+                    [],
+                    |row| row.get(0),
+                )
+                .expect("inspect recurring_task_rules columns");
+            assert_eq!(device_id_columns, 0);
+            raw.execute_batch("ALTER TABLE recurring_task_rules DROP COLUMN updated_by;")
+                .expect("clear staged duplicate column");
+        }
+
+        let recovered =
+            WorkspaceDatabase::open(&workspace_path, false, None).expect("recover workspace");
+        let connection = recovered
+            .open_read_connection()
+            .expect("open read connection");
+        let version: i64 = connection
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .expect("read recovered user_version");
+        assert_eq!(version, super::LATEST_SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn deleting_project_cascades_dependents_and_keeps_audit_healthy() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("workspace.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Cascade".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+        let root = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Root task".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-test",
+            )
+            .expect("create root task");
+        let child = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: Some(root.id.clone()),
+                    title: "Child task".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-test",
+            )
+            .expect("create child task");
+
+        db.create_task_dependency(
+            TaskDependencyCreateRequest {
+                predecessor_id: root.id.clone(),
+                successor_id: child.id.clone(),
+                dependency_type: None,
+                lag_minutes: None,
+            },
+            "device-test",
+        )
+        .expect("create dependency");
+
+        let source_file = temp_dir.path().join("cascade-note.txt");
+        fs::write(&source_file, "cascade").expect("write attachment source");
+        let project_attachment = db
+            .create_attachment(
+                AttachmentCreateRequest {
+                    project_id: project.id.clone(),
+                    task_id: None,
+                    source_path: source_file.display().to_string(),
+                    file_name: Some("cascade-note.txt".into()),
+                },
+                "device-test",
+            )
+            .expect("create project attachment");
+        let task_attachment = db
+            .create_attachment(
+                AttachmentCreateRequest {
+                    project_id: project.id.clone(),
+                    task_id: Some(child.id.clone()),
+                    source_path: source_file.display().to_string(),
+                    file_name: Some("cascade-task-note.txt".into()),
+                },
+                "device-test",
+            )
+            .expect("create task attachment");
+
+        db.start_timer(
+            TimerStartRequest {
+                task_id: child.id.clone(),
+                member_id: None,
+            },
+            "device-test",
+        )
+        .expect("start timer");
+        db.stop_timer(TimerStopRequest { description: None }, "device-test")
+            .expect("stop timer");
+
+        let before = db.workspace_integrity_audit().expect("audit before delete");
+        assert!(before.healthy);
+
+        db.delete_project(&project.id, "device-test")
+            .expect("delete project");
+
+        let after = db.workspace_integrity_audit().expect("audit after delete");
+        assert!(after.healthy);
+        assert_eq!(after.total_findings, 0);
+
+        let connection = db.open_read_connection().expect("open read connection");
+        let live_task_count: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM tasks WHERE deleted_at IS NULL",
+                [],
+                |row| row.get(0),
+            )
+            .expect("count live tasks");
+        assert_eq!(live_task_count, 0);
+        let live_dependency_count: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM task_dependencies WHERE deleted_at IS NULL",
+                [],
+                |row| row.get(0),
+            )
+            .expect("count live dependencies");
+        assert_eq!(live_dependency_count, 0);
+        let live_attachment_count: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM attachments WHERE deleted_at IS NULL",
+                [],
+                |row| row.get(0),
+            )
+            .expect("count live attachments");
+        assert_eq!(live_attachment_count, 0);
+        let live_time_entry_count: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM time_entries WHERE deleted_at IS NULL",
+                [],
+                |row| row.get(0),
+            )
+            .expect("count live time entries");
+        assert_eq!(live_time_entry_count, 0);
+        let delete_operations: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM change_log WHERE operation = 'delete'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("count delete change log entries");
+        assert_eq!(delete_operations, 7);
+        drop(connection);
+
+        assert!(db.fetch_attachment(&project_attachment.id).is_err());
+        assert!(db.fetch_attachment(&task_attachment.id).is_err());
+        assert!(db.list_tasks(&project.id).is_err());
+    }
+
+    #[test]
+    fn deleting_parent_task_cascades_subtree_and_keeps_audit_healthy() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("workspace.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Subtree cascade".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+        let parent = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Parent task".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-test",
+            )
+            .expect("create parent task");
+        let child = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: Some(parent.id.clone()),
+                    title: "Child task".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-test",
+            )
+            .expect("create child task");
+        let grandchild = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: Some(child.id.clone()),
+                    title: "Grandchild task".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-test",
+            )
+            .expect("create grandchild task");
+        let unrelated = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Unrelated task".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-test",
+            )
+            .expect("create unrelated task");
+
+        db.create_task_dependency(
+            TaskDependencyCreateRequest {
+                predecessor_id: parent.id.clone(),
+                successor_id: unrelated.id.clone(),
+                dependency_type: None,
+                lag_minutes: None,
+            },
+            "device-test",
+        )
+        .expect("create dependency");
+
+        let source_file = temp_dir.path().join("subtree-note.txt");
+        fs::write(&source_file, "subtree").expect("write attachment source");
+        let task_attachment = db
+            .create_attachment(
+                AttachmentCreateRequest {
+                    project_id: project.id.clone(),
+                    task_id: Some(grandchild.id.clone()),
+                    source_path: source_file.display().to_string(),
+                    file_name: Some("subtree-note.txt".into()),
+                },
+                "device-test",
+            )
+            .expect("create task attachment");
+
+        db.start_timer(
+            TimerStartRequest {
+                task_id: child.id.clone(),
+                member_id: None,
+            },
+            "device-test",
+        )
+        .expect("start timer");
+        db.stop_timer(TimerStopRequest { description: None }, "device-test")
+            .expect("stop timer");
+
+        let before = db.workspace_integrity_audit().expect("audit before delete");
+        assert!(before.healthy);
+
+        db.delete_task(&parent.id, "device-test")
+            .expect("delete parent task");
+
+        let after = db.workspace_integrity_audit().expect("audit after delete");
+        assert!(after.healthy);
+        assert_eq!(after.total_findings, 0);
+
+        let remaining = db.list_tasks(&project.id).expect("list remaining tasks");
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].id, unrelated.id);
+        assert!(db
+            .list_task_dependencies(&project.id)
+            .expect("list remaining dependencies")
+            .is_empty());
+        assert!(db
+            .list_time_entries(&project.id)
+            .expect("list remaining time entries")
+            .is_empty());
+        assert!(db.fetch_attachment(&task_attachment.id).is_err());
+
+        let connection = db.open_read_connection().expect("open read connection");
+        let cascade_deletes: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM change_log
+                 WHERE operation = 'delete'
+                   AND entity_type = 'tasks'
+                   AND entity_id IN (?1, ?2, ?3)",
+                params![parent.id, child.id, grandchild.id],
+                |row| row.get(0),
+            )
+            .expect("count cascaded task deletes");
+        assert_eq!(cascade_deletes, 3);
+        drop(connection);
+    }
+
+    #[test]
+    fn stop_timer_records_original_start_across_pause_and_resume() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let db = WorkspaceDatabase::create(&temp_dir.path().join("workspace.sqlite"), false, None)
+            .expect("create db");
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Timer pauses".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+        let task = db
+            .create_task(
+                TaskCreateRequest {
+                    project_id: project.id,
+                    parent_id: None,
+                    title: "Paused work".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-test",
+            )
+            .expect("create task");
+
+        let running = db
+            .start_timer(
+                TimerStartRequest {
+                    task_id: task.id.clone(),
+                    member_id: None,
+                },
+                "device-test",
+            )
+            .expect("start timer");
+        let original_started_at = running.started_at;
+
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let paused = db.pause_timer().expect("pause timer");
+        assert_eq!(paused.started_at, original_started_at);
+        assert!(paused.paused_at.is_some());
+        assert!(paused.accumulated_ms > 0);
+
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let resumed = db.resume_timer().expect("resume timer");
+        assert_eq!(resumed.started_at, original_started_at);
+        assert_eq!(resumed.paused_at, None);
+
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let entry = db
+            .stop_timer(TimerStopRequest { description: None }, "device-test")
+            .expect("stop timer");
+
+        assert_eq!(entry.started_at, original_started_at);
+        assert!(entry.duration_ms >= paused.accumulated_ms);
+        let ended_at = entry.ended_at.expect("entry end time");
+        assert!(entry.duration_ms < ended_at - entry.started_at);
     }
 }
 
