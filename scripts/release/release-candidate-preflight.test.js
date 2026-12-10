@@ -131,7 +131,6 @@ function gitCommandRunner({
 function runPreflight(repoRoot, overrides = {}) {
   return buildReleaseCandidatePreflightReport({
     repoRoot,
-    releaseTag: "v0.1.0",
     visibility: "public",
     commandRunner: gitCommandRunner(),
     boundaryVerifier: passingBoundaryVerifier,
@@ -150,6 +149,7 @@ test("release candidate preflight succeeds for a ready fixture repo", () => {
     const report = runPreflight(repoRoot);
 
     assert.equal(report.status, "ok");
+    assert.equal(report.releaseTag, "v0.1.0");
     assert.equal(Object.hasOwn(report, "repoRoot"), false);
     assert.equal(getCheck(report, "release-versions").status, "ok");
     assert.equal(getCheck(report, "git-tags").status, "ok");
@@ -301,6 +301,8 @@ test("release version check fails on version mismatch and tag mismatch", () => {
     const tagMismatchCheck = verifyReleaseVersions({ repoRoot, releaseTag: "v0.2.0" });
     assert.equal(tagMismatchCheck.status, "failed");
     assert.equal(tagMismatchCheck.expectedVersion, "0.2.0");
+    assert.equal(verifyReleaseVersions({ repoRoot, releaseTag: "0.1.1" }).status, "failed");
+    assert.equal(runPreflight(repoRoot).releaseTag, "v0.1.1");
   });
 });
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { version } from "../../package.json";
   import { translate } from "./i18n";
   import type { SupportedLocale } from "./i18n";
   import type { AppLockStatus, WorkspaceStatus } from "./types";
@@ -14,7 +15,7 @@
 
 <section class="hero">
   <div>
-    <p class="eyebrow">v0.1.0</p>
+    <p class="eyebrow">v{version}</p>
     <h2>{t("overview.workspace")}</h2>
   </div>
   <div

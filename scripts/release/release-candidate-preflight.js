@@ -8,12 +8,13 @@ import { pathToFileURL } from "node:url";
 
 import { readBooleanOption, readOption } from "./cli-options.js";
 import { verifyReleaseBoundaryRegressions } from "./release-boundary-regressions.js";
+import { defaultReleaseTag, verifyReleaseVersions } from "./verify-release-version.js";
 import {
   collectWorkflowDispatchInputNames,
   collectWorkflowNodeScripts
 } from "./workflow-yaml.js";
 
-export const DEFAULT_RELEASE_TAG = "v0.1.0";
+export { verifyReleaseVersions };
 export const REQUIRED_PUBLIC_METADATA_FILES = Object.freeze([
   "LICENSE",
   "NOTICE",
@@ -34,29 +35,12 @@ export const REQUIRED_RELEASE_WORKFLOW_INPUTS = Object.freeze([
 ]);
 export const REQUIRED_RELEASE_WORKFLOW_SCRIPT = "scripts/release/release-publish-assets.js";
 
-function readJson(filePath) {
-  return JSON.parse(fs.readFileSync(filePath, "utf8"));
-}
-
 function readText(filePath) {
   return fs.readFileSync(filePath, "utf8");
 }
 
-function stripTagPrefix(releaseTag) {
-  return releaseTag.replace(/^v/, "");
-}
-
 export function collectWorkflowDispatchInputs(workflowText) {
   return collectWorkflowDispatchInputNames(workflowText);
-}
-
-function parseCargoPackageVersion(cargoManifestText) {
-  const packageBlock = cargoManifestText.split(/\n\[/)[0];
-  const match = /^version\s*=\s*"([^"]+)"\s*$/m.exec(packageBlock);
-  if (!match) {
-    throw new Error("src-tauri/Cargo.toml is missing [package] version");
-  }
-  return match[1];
 }
 
 function runCommand(command, args, { cwd, commandRunner }) {
@@ -90,38 +74,6 @@ function failedCheck(id, summary, details = {}) {
 
 function actionRequiredCheck(id, summary, details = {}) {
   return { id, status: "action_required", summary, ...details };
-}
-
-export function verifyReleaseVersions({
-  repoRoot = process.cwd(),
-  releaseTag = DEFAULT_RELEASE_TAG
-} = {}) {
-  const expectedVersion = stripTagPrefix(releaseTag);
-  const packageManifest = readJson(path.join(repoRoot, "package.json"));
-  const tauriConfig = readJson(path.join(repoRoot, "src-tauri", "tauri.conf.json"));
-  const cargoManifestText = readText(path.join(repoRoot, "src-tauri", "Cargo.toml"));
-  const versions = {
-    "package.json": packageManifest.version,
-    "src-tauri/tauri.conf.json": tauriConfig.version,
-    "src-tauri/Cargo.toml": parseCargoPackageVersion(cargoManifestText)
-  };
-  const mismatches = Object.entries(versions).filter(
-    ([, version]) => version !== expectedVersion
-  );
-
-  if (mismatches.length > 0) {
-    return failedCheck(
-      "release-versions",
-      `Release versions must all equal ${expectedVersion} for ${releaseTag}`,
-      { releaseTag, expectedVersion, versions }
-    );
-  }
-
-  return okCheck("release-versions", `Release versions match ${releaseTag}`, {
-    releaseTag,
-    expectedVersion,
-    versions
-  });
 }
 
 export function verifyPublicMetadataFiles({ repoRoot = process.cwd() } = {}) {
@@ -187,7 +139,7 @@ export function verifyReleaseWorkflow({ repoRoot = process.cwd() } = {}) {
 
 export function verifyGitTags({
   repoRoot = process.cwd(),
-  releaseTag = DEFAULT_RELEASE_TAG,
+  releaseTag = defaultReleaseTag(repoRoot),
   checkRemoteTags = true,
   allowRemoteTagActionRequired = false,
   commandRunner
@@ -352,7 +304,7 @@ export function runBoundaryVerifier({
 
 export function buildReleaseCandidatePreflightReport({
   repoRoot = process.cwd(),
-  releaseTag = DEFAULT_RELEASE_TAG,
+  releaseTag = defaultReleaseTag(repoRoot),
   checkRemoteTags = true,
   allowPrivate = false,
   visibility,
@@ -393,7 +345,7 @@ export function buildReleaseCandidatePreflightReport({
 
 export function readCliOptions(argv = process.argv) {
   return {
-    releaseTag: readOption("release-tag", DEFAULT_RELEASE_TAG, argv),
+    releaseTag: readOption("release-tag", undefined, argv),
     checkRemoteTags: readBooleanOption("check-remote-tags", true, argv),
     allowPrivate: readBooleanOption("allow-private", false, argv),
     visibility: readOption("repo-visibility", undefined, argv)

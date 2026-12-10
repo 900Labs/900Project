@@ -8,6 +8,8 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "workspace.open": "Open workspace",
     "workspace.sqlitePath": "SQLite path",
     "workspace.encrypt": "Encrypt with SQLCipher",
+    "workspace.encryptionScope":
+      "SQLCipher encrypts the database. Attachment files and their backup copies remain unencrypted.",
     "workspace.passphrase": "Passphrase",
     "workspace.fileDialogHint":
       "Use a native file dialog or type a path directly.",
@@ -20,6 +22,11 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "common.clear": "Clear",
     "common.save": "Save",
     "error.title": "Last error",
+    "error.invalidInteger": "Enter a whole number using digits without separators.",
+    "error.invalidNonnegativeInteger":
+      "Enter zero or a positive whole number using digits without separators.",
+    "error.invalidPositiveInteger":
+      "Enter a positive whole number using digits without separators.",
     "status.open": "Workspace open",
     "status.closed": "No workspace open",
     "hero.title": "Field-level conflict detail for bundle imports",
@@ -239,6 +246,8 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "workspace.open": "Ouvrir un espace de travail",
     "workspace.sqlitePath": "Chemin SQLite",
     "workspace.encrypt": "Chiffrer avec SQLCipher",
+    "workspace.encryptionScope":
+      "SQLCipher chiffre la base de données. Les pièces jointes et leurs copies de sauvegarde restent en clair.",
     "workspace.passphrase": "Phrase secrete",
     "workspace.fileDialogHint":
       "Utilisez un dialogue natif ou saisissez le chemin directement.",
@@ -251,6 +260,11 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "common.clear": "Effacer",
     "common.save": "Enregistrer",
     "error.title": "Derniere erreur",
+    "error.invalidInteger": "Saisissez un nombre entier sans séparateur.",
+    "error.invalidNonnegativeInteger":
+      "Saisissez zéro ou un entier positif sans séparateur.",
+    "error.invalidPositiveInteger":
+      "Saisissez un entier positif sans séparateur.",
     "status.open": "Espace de travail ouvert",
     "status.closed": "Aucun espace de travail ouvert",
     "hero.title":
@@ -476,6 +490,8 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "workspace.open": "Abrir espacio de trabajo",
     "workspace.sqlitePath": "Ruta SQLite",
     "workspace.encrypt": "Cifrar con SQLCipher",
+    "workspace.encryptionScope":
+      "SQLCipher cifra la base de datos. Los archivos adjuntos y sus copias de seguridad quedan sin cifrar.",
     "workspace.passphrase": "Contrasena",
     "workspace.fileDialogHint":
       "Usa un dialogo nativo o escribe la ruta directamente.",
@@ -488,6 +504,11 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "common.clear": "Limpiar",
     "common.save": "Guardar",
     "error.title": "Ultimo error",
+    "error.invalidInteger": "Introduce un número entero sin separadores.",
+    "error.invalidNonnegativeInteger":
+      "Introduce cero o un número entero positivo sin separadores.",
+    "error.invalidPositiveInteger":
+      "Introduce un número entero positivo sin separadores.",
     "status.open": "Espacio de trabajo abierto",
     "status.closed": "No hay espacio de trabajo abierto",
     "hero.title":
@@ -713,6 +734,8 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "workspace.open": "فتح مساحة عمل",
     "workspace.sqlitePath": "مسار SQLite",
     "workspace.encrypt": "تشفير باستخدام SQLCipher",
+    "workspace.encryptionScope":
+      "يشفّر SQLCipher قاعدة البيانات. تبقى الملفات المرفقة ونسخها الاحتياطية من دون تشفير.",
     "workspace.passphrase": "عبارة المرور",
     "workspace.fileDialogHint":
       "استخدم حوار ملفات اصليا او اكتب المسار مباشرة.",
@@ -725,6 +748,10 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "common.clear": "مسح",
     "common.save": "حفظ",
     "error.title": "اخر خطا",
+    "error.invalidInteger": "أدخل عددًا صحيحًا دون فواصل.",
+    "error.invalidNonnegativeInteger":
+      "أدخل صفرًا أو عددًا صحيحًا موجبًا دون فواصل.",
+    "error.invalidPositiveInteger": "أدخل عددًا صحيحًا موجبًا دون فواصل.",
     "status.open": "مساحة العمل مفتوحة",
     "status.closed": "لا توجد مساحة عمل مفتوحة",
     "hero.title": "تفاصيل تعارض على مستوى الحقول لاستيراد الحزم",
@@ -936,6 +963,8 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "workspace.open": "Fungua workspace",
     "workspace.sqlitePath": "Njia ya SQLite",
     "workspace.encrypt": "Funga kwa SQLCipher",
+    "workspace.encryptionScope":
+      "SQLCipher husimba hifadhidata kwa njia fiche. Faili zilizoambatishwa na nakala rudufu zake hazijasimbwa kwa njia fiche.",
     "workspace.passphrase": "Nenosiri",
     "workspace.fileDialogHint":
       "Tumia dirisha la faili asilia au andika njia moja kwa moja.",
@@ -948,6 +977,11 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "common.clear": "Futa",
     "common.save": "Hifadhi",
     "error.title": "Hitilafu ya mwisho",
+    "error.invalidInteger": "Weka namba kamili bila vitenganishi.",
+    "error.invalidNonnegativeInteger":
+      "Weka sifuri au namba kamili chanya bila vitenganishi.",
+    "error.invalidPositiveInteger":
+      "Weka namba kamili chanya bila vitenganishi.",
     "status.open": "Workspace imefunguliwa",
     "status.closed": "Hakuna workspace iliyofunguliwa",
     "hero.title": "Maelezo ya mgongano kwa kila sehemu kwa uingizaji wa bundle",
@@ -1173,6 +1207,8 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "workspace.open": "वर्कस्पेस खोलें",
     "workspace.sqlitePath": "SQLite पथ",
     "workspace.encrypt": "SQLCipher से एन्क्रिप्ट करें",
+    "workspace.encryptionScope":
+      "SQLCipher डेटाबेस को एन्क्रिप्ट करता है। संलग्न फ़ाइलें और उनकी बैकअप प्रतियाँ एन्क्रिप्ट नहीं होतीं।",
     "workspace.passphrase": "पासफ्रेज",
     "workspace.fileDialogHint":
       "मूल फाइल डायलॉग का उपयोग करें या पथ सीधे लिखें।",
@@ -1185,6 +1221,11 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "common.clear": "साफ करें",
     "common.save": "सहेजें",
     "error.title": "पिछली त्रुटि",
+    "error.invalidInteger": "बिना विभाजक के पूर्णांक दर्ज करें।",
+    "error.invalidNonnegativeInteger":
+      "बिना विभाजक के शून्य या धनात्मक पूर्णांक दर्ज करें।",
+    "error.invalidPositiveInteger":
+      "बिना विभाजक के धनात्मक पूर्णांक दर्ज करें।",
     "status.open": "वर्कस्पेस खुला है",
     "status.closed": "कोई वर्कस्पेस खुला नहीं है",
     "hero.title": "Bundle import के लिए field स्तर का conflict detail",

@@ -11,7 +11,7 @@ This repo now has two automation layers:
 - Runs on pull requests targeting `main` and on post-merge pushes to `main`.
 - Avoids duplicate sprint-branch `push` plus `pull_request` runs by not validating raw `codex/sprint-*` pushes directly.
 - Uses `github.head_ref || github.ref_name` in the workflow-level concurrency key so PR and branch naming stay aligned when cancellation does apply.
-- Runs frontend checks, Rust checks, and a Linux Tauri smoke build.
+- Main requires the Rust, Frontend, Browser Shell E2E and Tauri Smoke checks from GitHub Actions.
 
 ## Manual Release Workflow
 
@@ -29,10 +29,10 @@ Current behavior:
 1. Builds five explicit release variants:
    - `linux` on `ubuntu-24.04`
    - `macos` on `macos-15` for Apple Silicon release artifacts
-   - `macos-intel` on `macos-13` for Intel macOS release artifacts
+   - `macos-intel` on `macos-15-intel` for Intel macOS release artifacts
    - `windows-online` on `windows-2022`
    - `windows-offline` on `windows-2022`
-2. Stages deterministic release artifacts plus a per-variant `release-manifest.json` before upload.
+2. Tests workspace upgrades, attachment backups and deletion-conflict round trips on Linux, both Mac architectures and Windows before bundling. Each build stages a per-variant `release-manifest.json` before upload.
 3. Renames the offline Windows installer artifacts with an `-offline-webview2` suffix so they can coexist with the normal Windows installer in one release.
 4. Uses the repo-owned Windows icon asset set, including `src-tauri/icons/icon.ico`, during Tauri bundle generation. The Windows resource step does not accept a PNG-only icon set.
 5. When `sign_updater=true`, enables Tauri `createUpdaterArtifacts` for Linux, macOS, and Windows online builds only.
@@ -44,14 +44,14 @@ Current behavior:
    - accepts either Apple ID auth (`APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`) or App Store Connect API-key auth (`APPLE_API_KEY`, `APPLE_API_ISSUER`, plus `APPLE_API_KEY_CONTENT` or `APPLE_API_KEY_PATH`)
    - materializes `APPLE_API_KEY_CONTENT` to a temporary `AuthKey_<key-id>.p8` file and passes the resulting `APPLE_API_KEY_PATH` only to the macOS Tauri build child process
    - prefers `APPLE_API_KEY_CONTENT` over `APPLE_API_KEY_PATH` when both are configured, so GitHub-hosted releases do not accidentally use a stale runner-local path
-8. When `publish_release=true`, downloads the staged artifacts and then runs the repo-owned `scripts/release/release-publish-assets.js` flow to collect `release-index.json`, optionally rebuild `latest.json`, verify the published asset set, and create or update the draft GitHub release with the exact verified files.
+8. When `publish_release=true`, verifies that the draft targets the workflow commit, downloads the staged artifacts and then runs the repo-owned `scripts/release/release-publish-assets.js` flow to collect `release-index.json`, optionally rebuild `latest.json`, verify the published asset set, and create or update the draft GitHub release with the exact verified files.
 9. The publish flow also writes `release-evidence-ledger.json`, which points back to the exact staged manifests, verified publish assets, rollback drill doc, and supporting transfer-fixture evidence used for the release rehearsal.
 10. Sprint 47 adds a repo-owned boundary regression pack that checks capability scope, updater build gating, workflow script paths, workflow secret scoping, child-process env scoping, and the absence of generic Tauri plugin escape surfaces before a maintainer widens the release/tooling boundary by accident.
-11. Sprint 50 adds a repo-owned release witness pack that turns the release ledger, staged manifests, publish-manifest deltas, updater provenance, boundary report, and optional supplied GitHub release snapshot into one auditable handoff folder.
+11. The publish job uploads the release witness pack as a workflow artifact. It contains the ledger, staged manifests, updater verification and release checks used for the draft.
 
 ## Workflow Inputs
 
-- `release_tag`: required SemVer-like tag, typically `v0.x.y`.
+- `release_tag` must match the checkout's package, Cargo and Tauri app versions. Select the reviewed branch or commit for the candidate.
 - `publish_release`: when `true`, the workflow uploads assets to a draft GitHub release instead of leaving them only as workflow artifacts.
 - `sign_updater`: when `true`, the build expects signing secrets and emits signed updater-compatible assets plus `latest.json` during draft-release publication.
 - `notarize_macos`: when `true`, the macOS build expects Apple signing credentials and notarization auth. Other platform build steps do not receive the Apple env.
@@ -64,7 +64,7 @@ Current behavior:
 - macOS:
   - Apple Silicon `macos` standard `.dmg`
   - Intel `macos-intel` standard `.dmg`
-  - when updater signing is enabled, both `.app.tar.gz` plus `.app.tar.gz.sig` families, publishing `darwin-aarch64` and `darwin-x86_64` entries into `latest.json`
+  - when updater signing is enabled, each architecture gets a distinct archive and matching signature. The `darwin-aarch64` and `darwin-x86_64` entries in `latest.json` refer to their respective archives.
 - Windows online:
   - normal `.exe` and `.msi` installers
   - when updater signing is enabled, matching `.sig` files
@@ -151,7 +151,7 @@ npm run release:witness -- \
 
 - Script: `node scripts/release/release-candidate-preflight.js`
 - Package alias: `npm run release:candidate`
-- Default release tag: `v0.1.0`
+- The default release tag is the package version prefixed with `v`.
 - Output contract: one machine-readable JSON report on stdout. The process exits nonzero only when a required preflight check fails.
 
 The candidate preflight checks:
@@ -165,29 +165,13 @@ The candidate preflight checks:
 - the release boundary regression pack passes and is embedded in the candidate report
 - GitHub repo visibility is public, or is reported as an explicit `action_required` item when `--allow-private true` is used for pre-tag dry runs
 
-Local pre-tag dry-run example while the repo is still private and the local environment should not depend on `origin` or `gh`:
+For the current public repository, run the preflight against the candidate checkout before building:
 
 ```bash
-npm run release:candidate -- \
-  --release-tag v0.1.0 \
-  --allow-private true \
-  --check-remote-tags false \
-  --repo-visibility private
+npm run release:candidate
 ```
 
-If a local environment can reach `origin` but the repository is still intentionally private, keep the remote tag lookup enabled and let only visibility remain as maintainer action:
-
-```bash
-npm run release:candidate -- \
-  --release-tag v0.1.0 \
-  --allow-private true
-```
-
-Final pre-tag check after maintainer approval to make the repo public:
-
-```bash
-npm run release:candidate -- --release-tag v0.1.0
-```
+For offline work, use `--check-remote-tags false` and supply the known repository visibility. Verify the remote tag before creating a draft.
 
 ## Release Publish and Recovery Script
 
@@ -245,7 +229,7 @@ Expected fail conditions:
 
 Supported recovery flags:
 
-- `--publish true`: upload the already-verified assets to the draft release
+- `--publish true` uploads the verified assets to a draft. Pass `--target-sha <reviewed-commit-sha>` and run the command from a checkout at that commit. The publisher checks the draft target and verifies each uploaded digest.
 - `--skip-collect true`: reuse the existing `release-publish/` directory instead of rebuilding it from `release-downloads/`
 - `--skip-updater-manifest true`: keep the existing `latest.json` instead of rebuilding it from the staged updater artifacts
 
@@ -313,14 +297,11 @@ Recommended GitHub Actions setup:
 
 ## Current Operator Checklist
 
-1. Start from `main` after the target sprint has been squash-merged.
+1. Select the reviewed commit for the release rehearsal. For the public release, confirm the selected commit is on main.
 2. Run `./scripts/verify-local.sh`.
 3. Confirm the sprint notes and `LEARNINGS.md` are up to date.
-4. Run the release candidate preflight for the intended tag:
-   - use `npm run release:candidate -- --release-tag v0.1.0 --allow-private true --check-remote-tags false --repo-visibility private` for network-free local dry runs while the repo is intentionally still private
-   - use `npm run release:candidate -- --release-tag v0.1.0 --allow-private true` when `origin` is reachable but repo visibility is still waiting on maintainer action
-   - use `npm run release:candidate -- --release-tag v0.1.0` after maintainer approval has made the repo public
-5. Do not create or push the release tag until a maintainer explicitly approves public repo visibility and tag publication.
+4. Run `npm run release:candidate` and check the reported version, tag availability and repository visibility.
+5. Confirm that the intended tag is available, or that an existing draft belongs to this exact commit.
 6. Trigger the `Release` workflow with the intended `release_tag`.
 7. Set `sign_updater=true` only when the updater signing secrets are available and the release should emit `latest.json`.
 8. Set `notarize_macos=true` only when the Apple signing certificate and one complete notarization auth mode are configured.
@@ -415,6 +396,7 @@ npm run release:publish:assets -- \
   --repo 900Labs/900Project \
   --sign-updater true \
   --publish true \
+  --target-sha "$(git rev-parse HEAD)" \
   --skip-collect true \
   --skip-updater-manifest true
 ```
@@ -449,6 +431,7 @@ npm run release:publish:assets -- \
   --repo 900Labs/900Project \
   --sign-updater true \
   --publish true \
+  --target-sha "$(git rev-parse HEAD)" \
   --skip-collect true \
   --skip-updater-manifest true
 ```

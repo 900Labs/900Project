@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       publish_release:
-        description: "Create or update a draft GitHub release and upload release assets"
+        description: "Upload verified assets to a draft tied to this workflow commit"
         required: false
         default: false
         type: boolean
@@ -25,15 +25,34 @@ on:
 
 concurrency:
   group: release-${{ inputs.release_tag }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
+  validate-version:
+    name: Validate release version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+
+      - name: Check release tag against the app version
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: node scripts/release/verify-release-version.js
+
   desktop-build:
     name: Build (${{ matrix.variant }})
     runs-on: ${{ matrix.os }}
+    needs: validate-version
     permissions:
       contents: read
     strategy:
@@ -44,7 +63,7 @@ jobs:
             variant: linux
           - os: macos-15
             variant: macos
-          - os: macos-13
+          - os: macos-15-intel
             variant: macos-intel
           - os: windows-2022
             variant: windows-online
@@ -52,6 +71,9 @@ jobs:
             variant: windows-offline
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
         with:
@@ -79,6 +101,14 @@ jobs:
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Verify native workspace upgrades and attachment backups
+        if: matrix.variant != 'windows-offline'
+        run: >-
+          cargo test --release --locked --manifest-path src-tauri/Cargo.toml --lib --
+          db::tests::upgrades_v010_app_lock_pin_only_after_successful_verification
+          db::tests::backup_preserves_attachments_and_content_addressed_blobs
+          db::tests::deletion_resolutions_round_trip_through_workspace_and_bundle_upgrades
 
       - name: Build standard desktop bundles
         if: ${{ (matrix.variant == 'linux' && !inputs.sign_updater) || ((matrix.variant == 'macos' || matrix.variant == 'macos-intel') && !inputs.notarize_macos && !inputs.sign_updater) || (matrix.variant == 'windows-online' && !inputs.sign_updater) }}
@@ -176,10 +206,20 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
+        with:
+          version: 10.6.2
 
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
+
+      - name: Install release verification dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Download staged artifacts
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
@@ -188,6 +228,7 @@ jobs:
           path: release-downloads
 
       - name: Prepare and verify published release assets
+        id: prepare
         env:
           DOWNLOADS_ROOT: release-downloads
           ASSET_DIRECTORY: release-publish
@@ -202,6 +243,7 @@ jobs:
           ASSET_DIRECTORY: release-publish
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_TARGET_SHA: ${{ github.sha }}
           SIGN_UPDATER: ${{ inputs.sign_updater }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           PUBLISH_RELEASE: true
@@ -210,7 +252,17 @@ jobs:
         run: node scripts/release/release-publish-assets.js
 
       - name: Generate release witness pack
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         env:
           RELEASE_WITNESS_LEDGER_PATH: release-publish/release-evidence-ledger.json
           RELEASE_WITNESS_OUTPUT_DIR: release-witness
         run: node scripts/release/release-witness-pack.js --strict
+
+      - name: Upload release witness pack
+        if: ${{ !cancelled() && hashFiles('release-witness/release-witness.json') != '' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: release-witness-${{ inputs.release_tag }}
+          path: release-witness/
+          if-no-files-found: error
+          retention-days: 14

@@ -21,6 +21,7 @@ import { readBooleanOption, readOption } from "./cli-options.js";
 import { collectPublishAssets } from "./collect-publish-assets.js";
 import { writeReleaseEvidenceLedger } from "./release-evidence-ledger.js";
 import { verifyPublishedRelease } from "./release-verification.js";
+import { isReleaseVersionTag, requireReleaseVersions } from "./verify-release-version.js";
 
 function requireExistingDirectory(directoryPath) {
   if (!directoryPath) {
@@ -103,6 +104,10 @@ export function prepareReleasePublishDirectory({
       signUpdater,
       notes
     });
+    const reuseVerification = skipCollect && (!signUpdater || skipUpdaterManifest);
+    const releaseIndexDate = reuseVerification
+      ? JSON.parse(fs.readFileSync(path.join(temporaryDirectory, "release-index.json"), "utf8")).generated_at
+      : undefined;
     writeReleaseEvidenceLedger({
       downloadsRoot: roots.source,
       assetDirectory: temporaryDirectory,
@@ -111,7 +116,7 @@ export function prepareReleasePublishDirectory({
       repo,
       signUpdater,
       notes,
-      generatedAt,
+      generatedAt: releaseIndexDate ?? generatedAt,
       workflowRunUrl,
       workflowRunId,
       workflowName,
@@ -144,66 +149,96 @@ export function prepareReleasePublishDirectory({
 
 export function ensureDraftReleaseExists({
   releaseTag,
+  repo,
+  targetSha,
   execFile = execFileSync,
   cwd = process.cwd(),
   env = process.env
 }) {
+  if (!isReleaseVersionTag(releaseTag)) {
+    throw new Error("A version tag such as v0.1.1 is required to upload a draft release");
+  }
+  if (!/^[\w-]+\/[\w.-]+$/.test(repo ?? "") || repo.endsWith("/.") || repo.endsWith("/..")) {
+    throw new Error("A GitHub owner/repo is required to upload a draft release");
+  }
+  if (!/^[0-9a-f]{40}$/.test(targetSha ?? "")) {
+    throw new Error("A full release target commit SHA is required to upload a draft release");
+  }
+
+  const repoEndpoint = `repos/${repo}`;
+  const api = (...args) => callGitHubApi(args, { execFile, cwd, env });
+  const pages = api(`${repoEndpoint}/releases?per_page=100`, "--paginate", "--slurp");
+  if (!Array.isArray(pages) || pages.some((page) => !Array.isArray(page))) {
+    throw new Error("GitHub returned an invalid release list");
+  }
+  const matches = pages.flat().filter((release) => release.tag_name === releaseTag);
+  if (matches.some((release) => release.draft !== true)) {
+    throw new Error(`Release ${releaseTag} is already public`);
+  }
+  if (matches.length > 1) {
+    throw new Error(`Multiple drafts use release tag ${releaseTag}`);
+  }
+
+  const tagEndpoint = `${repoEndpoint}/git/ref/tags/${encodeURIComponent(releaseTag)}`;
+  const tagRef = callGitHubApi([tagEndpoint], { execFile, cwd, env, allowMissing: true });
+  if (tagRef !== undefined) {
+    let target = tagRef?.object;
+    const visited = new Set();
+    while (target?.type === "tag" && /^[0-9a-f]{40}$/.test(target.sha) && !visited.has(target.sha)) {
+      visited.add(target.sha);
+      target = api(`${repoEndpoint}/git/tags/${target.sha}`).object;
+    }
+    if (tagRef?.ref !== `refs/tags/${releaseTag}` || target?.type !== "commit" || target.sha !== targetSha) {
+      throw new Error(`Existing tag ${releaseTag} does not resolve to ${targetSha}`);
+    }
+  }
+
+  const existing = matches[0];
+  const release = existing ?? api(
+    `${repoEndpoint}/releases`,
+    "--method",
+    "POST",
+    "-F",
+    "draft=true",
+    "-f",
+    `tag_name=${releaseTag}`,
+    "-f",
+    `target_commitish=${targetSha}`,
+    "-f",
+    `name=${releaseTag}`,
+    "-f",
+    `body=Automated draft release for ${releaseTag}.`
+  );
+  if (release.draft !== true || release.tag_name !== releaseTag || release.target_commitish !== targetSha) {
+    throw new Error(`Draft release ${releaseTag} does not target ${targetSha}`);
+  }
+  if (!Number.isSafeInteger(release.id) || release.id <= 0 || !Array.isArray(release.assets)) {
+    throw new Error(`GitHub returned an invalid draft release for ${releaseTag}`);
+  }
+  return { created: !existing, id: release.id, assets: release.assets };
+}
+
+function callGitHubApi(args, { execFile, cwd, env, allowMissing = false }) {
   let output;
   try {
-    output = execFile("gh", ["release", "view", releaseTag, "--json", "isDraft"], {
+    output = execFile("gh", ["api", ...args, "--hostname", "github.com"], {
       cwd,
       env,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"]
     });
   } catch (error) {
-    const details = [error?.message, error?.stderr?.toString?.(), error?.stdout?.toString?.()]
-      .filter(Boolean)
-      .join("\n");
-    const fatalInspectionError =
-      /(auth|credential|permission|forbidden|rate.?limit|network|timed?\s*out|timeout|ECONN|ENOTFOUND|could not resolve|TLS|certificate)/i.test(
-        details
-      );
-    const releaseMissing =
-      /release not found|no release found/i.test(details) ||
-      /HTTP 404: Not Found.*\/releases\/tags\//i.test(details);
-    if (fatalInspectionError || !releaseMissing) {
-      throw new Error(`Unable to inspect draft release ${releaseTag}: ${details || "unknown gh error"}`);
+    const details = error.stderr?.toString() || error.message;
+    if (allowMissing && /^gh: Not Found \(HTTP 404\)\s*$/i.test(details)) {
+      return undefined;
     }
-    execFile(
-      "gh",
-      [
-        "release",
-        "create",
-        releaseTag,
-        "--draft",
-        "--title",
-        releaseTag,
-        "--notes",
-        `Automated draft release for ${releaseTag}.`
-      ],
-      {
-        cwd,
-        env,
-        stdio: "inherit"
-      }
-    );
-
-    return { created: true, isDraft: true };
+    throw new Error(`GitHub request for ${args[0]} failed: ${details.trim()}`);
   }
-
-  let release;
   try {
-    release = JSON.parse(String(output || ""));
-  } catch (error) {
-    throw new Error(
-      `Unable to inspect draft release ${releaseTag}: malformed gh JSON: ${error instanceof Error ? error.message : String(error)}`
-    );
+    return JSON.parse(output);
+  } catch {
+    throw new Error(`GitHub returned malformed JSON for ${args[0]}`);
   }
-  if (release.isDraft !== true) {
-    throw new Error(`Release ${releaseTag} already exists and is not a draft`);
-  }
-  return { created: false, isDraft: true };
 }
 
 export function validateReleaseUploadSet({
@@ -277,34 +312,49 @@ export function validateReleaseUploadSet({
     }));
 }
 
-export function uploadReleaseAssets({
+function uploadReleaseAssets({
   releaseTag,
-  assetDirectory,
-  execFile = execFileSync,
-  cwd = process.cwd(),
-  env = process.env,
-  downloadsRoot,
   repo,
-  signUpdater = false,
-  notes = ""
+  targetSha,
+  uploadPlan,
+  draftRelease,
+  execFile,
+  cwd,
+  env
 }) {
-  const uploadPlan = validateReleaseUploadSet({
-    releaseTag,
-    assetDirectory,
-    downloadsRoot,
-    repo,
-    signUpdater,
-    notes
-  });
-  const files = uploadPlan.map((entry) => entry.filePath);
+  const expected = new Map(uploadPlan.map((entry) => [entry.fileName, entry]));
+  for (const asset of draftRelease.assets) {
+    const entry = expected.get(asset.name);
+    if (!entry || asset.state !== "uploaded" || asset.digest !== `sha256:${entry.sha256}`) {
+      throw new Error(`Draft release ${releaseTag} contains an unexpected asset or digest: ${asset.name}`);
+    }
+    expected.delete(asset.name);
+  }
 
-  execFile("gh", ["release", "upload", releaseTag, ...files], {
-    cwd,
-    env,
-    stdio: "inherit"
-  });
+  const uploaded = [];
+  for (const entry of expected.values()) {
+    const release = callGitHubApi([`repos/${repo}/releases/${draftRelease.id}`], { execFile, cwd, env });
+    if (release.id !== draftRelease.id || release.draft !== true ||
+        release.tag_name !== releaseTag || release.target_commitish !== targetSha) {
+      throw new Error(`Draft release ${releaseTag} changed before uploading ${entry.fileName}`);
+    }
+    const uploadEndpoint = `https://uploads.github.com/repos/${repo}/releases/${draftRelease.id}/assets?name=${encodeURIComponent(entry.fileName)}`;
+    const asset = callGitHubApi([
+      uploadEndpoint,
+      "--method",
+      "POST",
+      "--header",
+      "Content-Type: application/octet-stream",
+      "--input",
+      entry.filePath
+    ], { execFile, cwd, env });
+    if (asset.name !== entry.fileName || asset.state !== "uploaded" || asset.digest !== `sha256:${entry.sha256}`) {
+      throw new Error(`GitHub reported a different upload name, state, or digest for ${entry.fileName}`);
+    }
+    uploaded.push(entry.filePath);
+  }
 
-  return files;
+  return uploaded;
 }
 
 export function publishReleaseAssets({
@@ -312,8 +362,19 @@ export function publishReleaseAssets({
   execFile = execFileSync,
   cwd = process.cwd(),
   env = process.env,
+  targetSha = env.GITHUB_SHA,
   ...options
 } = {}) {
+  if (publish) {
+    requireReleaseVersions({ repoRoot: cwd, releaseTag: options.releaseTag });
+    if (env.GITHUB_SHA && targetSha !== env.GITHUB_SHA) {
+      throw new Error(`Release target commit must equal the workflow SHA ${env.GITHUB_SHA}`);
+    }
+    const checkoutSha = execFile("git", ["rev-parse", "HEAD"], { cwd, env, encoding: "utf8" }).trim();
+    if (checkoutSha !== targetSha) {
+      throw new Error(`Release target commit must equal the checkout SHA ${checkoutSha}`);
+    }
+  }
   const prepared = prepareReleasePublishDirectory(options);
   if (!publish) {
     return {
@@ -324,7 +385,7 @@ export function publishReleaseAssets({
     };
   }
 
-  validateReleaseUploadSet({
+  const uploadPlan = validateReleaseUploadSet({
     releaseTag: prepared.releaseTag,
     assetDirectory: prepared.assetDirectory,
     downloadsRoot: options.downloadsRoot,
@@ -334,20 +395,21 @@ export function publishReleaseAssets({
   });
   const draftRelease = ensureDraftReleaseExists({
     releaseTag: prepared.releaseTag,
+    repo: options.repo,
+    targetSha,
     execFile,
     cwd,
     env
   });
   const uploadedFiles = uploadReleaseAssets({
     releaseTag: prepared.releaseTag,
-    assetDirectory: prepared.assetDirectory,
+    repo: options.repo,
+    targetSha,
+    uploadPlan,
+    draftRelease,
     execFile,
     cwd,
-    env,
-    downloadsRoot: options.downloadsRoot,
-    repo: options.repo,
-    signUpdater: options.signUpdater,
-    notes: options.notes
+    env
   });
 
   return {
@@ -372,6 +434,7 @@ function runPublishReleaseAssetsCli({ argv = process.argv, env = process.env } =
   const notes = readOption("notes", env.RELEASE_NOTES || "", argv);
   const signUpdater = readBooleanOption("sign-updater", env.SIGN_UPDATER ?? false, argv);
   const publish = readBooleanOption("publish", env.PUBLISH_RELEASE ?? false, argv);
+  const targetSha = readOption("target-sha", env.RELEASE_TARGET_SHA || env.GITHUB_SHA, argv);
   const skipCollect = readBooleanOption("skip-collect", env.SKIP_COLLECT ?? false, argv);
   const skipUpdaterManifest = readBooleanOption(
     "skip-updater-manifest",
@@ -395,6 +458,8 @@ function runPublishReleaseAssetsCli({ argv = process.argv, env = process.env } =
     notes,
     signUpdater,
     publish,
+    targetSha,
+    env,
     skipCollect,
     skipUpdaterManifest,
     workflowRunUrl,
@@ -403,9 +468,9 @@ function runPublishReleaseAssetsCli({ argv = process.argv, env = process.env } =
     transferFixtureCatalogPath
   });
 
-  const action = publish ? "Published" : "Prepared";
+  const action = publish ? "Verified draft uploads" : "Prepared release assets";
   console.log(
-    `${action} release assets for ${releaseTag}: ${result.variantCount} variants, ${result.artifactCount} artifacts, ${formatUpdaterSummary(result)}.`
+    `${action} for ${releaseTag}: ${result.variantCount} variants, ${result.artifactCount} artifacts, ${formatUpdaterSummary(result)}.`
   );
   console.log(`Release evidence ledger: ${result.releaseEvidenceLedgerPath}`);
 }

@@ -48,6 +48,7 @@ use crate::{
 };
 
 mod app_lock;
+mod attachment_store;
 mod attachments;
 mod bundle_archive;
 mod merge;
@@ -55,13 +56,19 @@ mod records;
 mod shell;
 mod validation;
 
-use app_lock::{compute_pin_hash, hex_encode, verify_pin_against_stored, APP_LOCK_PIN_ITERATIONS};
+#[cfg(test)]
+use app_lock::hex_encode;
+use app_lock::{hash_pin, trim_pin, verify_pin_against_stored, VerifiedPinHash};
+pub(crate) use attachment_store::ExternalAttachmentCopy;
+use attachment_store::{
+    attachment_blob_path, attachment_storage_root, audit_attachment_store, open_attachment_blob,
+    prune_attachment_store, read_attachment_blob, write_attachment_blob, AttachmentBackup,
+    AttachmentBlobPublication,
+};
 use attachments::{
-    attachment_archive_path, attachment_blob_path, attachment_storage_root,
-    classify_attachment_preview, ensure_valid_sha256_hex, infer_media_type, read_file_prefix,
-    sanitize_attachment_file_name, sha256_hex, unavailable_attachment_preview,
-    write_attachment_blob, AttachmentPreviewKind, MAX_BINARY_ATTACHMENT_PREVIEW_BYTES,
-    MAX_TEXT_ATTACHMENT_PREVIEW_BYTES,
+    attachment_archive_path, classify_attachment_preview, ensure_valid_sha256_hex,
+    infer_media_type, read_preview_prefix, sha256_hex, unavailable_attachment_preview,
+    AttachmentPreviewKind, MAX_BINARY_ATTACHMENT_PREVIEW_BYTES, MAX_TEXT_ATTACHMENT_PREVIEW_BYTES,
 };
 use bundle_archive::{
     archive_paths, open_bundle_archive, read_zip_entry_limited, read_zip_entry_prefix_limited,
@@ -76,9 +83,10 @@ use bundle_archive::{
 };
 use merge::{
     build_conflict_summary, build_import_resolution_map, conflict_field, decide_merge,
-    group_change_log_records, history_key, local_version_from_history,
-    merge_resolution_field_changes, next_resolution_version, resolve_attachment_conflict_record,
-    validate_import_resolution, ConflictRecordPreview,
+    group_change_log_records, history_key, is_legacy_deletion_resolution,
+    local_version_from_history, may_be_legacy_deletion_resolution, merge_resolution_field_changes,
+    next_resolution_version, resolve_attachment_conflict_record, validate_import_resolution,
+    ConflictRecordPreview,
 };
 use records::{
     ensure_dependency_create_is_acyclic, ensure_live_task_belongs_to_project,
@@ -101,8 +109,8 @@ use records::{
     upsert_task_dependency_record, upsert_task_label_record, upsert_task_record,
     upsert_team_member_record, upsert_time_entry_record,
 };
+use shell::paths_refer_to_same_location;
 pub(crate) use shell::{open_path_with_default_app, reveal_path_in_file_manager};
-use shell::{paths_refer_to_same_location, remove_empty_dir_if_exists};
 use validation::{
     collect_unique_bundle_ids, ensure_bundle_endpoint, ensure_bundle_project,
     validate_created_deleted, validate_created_updated_deleted, validate_import_record,
@@ -186,6 +194,7 @@ impl WorkspaceDatabase {
         let mut connection = open_connection(path, encrypted, passphrase.as_deref(), false)?;
         apply_pragmas(&connection)?;
         run_migrations(&mut connection)?;
+        repair_legacy_workspace_deletions(&mut connection)?;
 
         Ok(Self {
             path: path.to_path_buf(),
@@ -471,6 +480,7 @@ impl WorkspaceDatabase {
             now,
         )?;
         transaction.commit()?;
+        drop(connection);
         self.prune_orphan_attachment_blobs()?;
         Ok(())
     }
@@ -841,6 +851,7 @@ impl WorkspaceDatabase {
             now,
         )?;
         transaction.commit()?;
+        drop(connection);
         self.prune_orphan_attachment_blobs()?;
         Ok(())
     }
@@ -1376,22 +1387,7 @@ impl WorkspaceDatabase {
              ORDER BY a.created_at DESC",
         )?;
         let rows = statement.query_map([project_id], |row| {
-            let sha256 = row.get::<_, String>(7)?;
-            Ok(AttachmentSummary {
-                id: row.get(0)?,
-                project_id: row.get(1)?,
-                task_id: row.get(2)?,
-                task_title: row.get(3)?,
-                file_name: row.get(4)?,
-                media_type: row.get(5)?,
-                byte_size: row.get(6)?,
-                storage_path: attachment_blob_path(&attachment_root, &sha256)
-                    .display()
-                    .to_string(),
-                sha256,
-                created_at: row.get(8)?,
-                updated_at: row.get(9)?,
-            })
+            map_attachment_summary(row, &attachment_root)
         })?;
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
     }
@@ -1614,19 +1610,14 @@ impl WorkspaceDatabase {
             version,
         )?;
         transaction.commit()?;
+        drop(connection);
         self.prune_orphan_attachment_blobs()?;
         Ok(())
     }
 
     pub fn preview_attachment(&self, attachment_id: &str) -> Result<AttachmentPreview, AppError> {
         let attachment = self.fetch_attachment(attachment_id)?;
-        let path = PathBuf::from(&attachment.storage_path);
-        if !path.exists() {
-            return Err(AppError::State(format!(
-                "attachment blob missing from local store: {}",
-                path.display()
-            )));
-        }
+        let mut blob = open_attachment_blob(&self.path, &attachment.sha256)?;
 
         let media_type = attachment.media_type.as_deref();
         match classify_attachment_preview(&attachment.file_name, media_type) {
@@ -1647,7 +1638,7 @@ impl WorkspaceDatabase {
                 reason,
             )),
             AttachmentPreviewKind::Text => {
-                let bytes = read_file_prefix(&path, MAX_TEXT_ATTACHMENT_PREVIEW_BYTES + 1)?;
+                let bytes = read_preview_prefix(&mut blob, MAX_TEXT_ATTACHMENT_PREVIEW_BYTES + 1)?;
                 Ok(build_attachment_preview(
                     &attachment.file_name,
                     media_type,
@@ -1656,7 +1647,8 @@ impl WorkspaceDatabase {
                 ))
             }
             AttachmentPreviewKind::Image | AttachmentPreviewKind::Pdf => {
-                let bytes = fs::read(path)?;
+                let bytes =
+                    read_preview_prefix(&mut blob, MAX_BINARY_ATTACHMENT_PREVIEW_BYTES + 1)?;
                 Ok(build_attachment_preview(
                     &attachment.file_name,
                     media_type,
@@ -1667,13 +1659,22 @@ impl WorkspaceDatabase {
         }
     }
 
-    pub fn open_attachment(&self, attachment_id: &str) -> Result<(), AppError> {
-        let path = self.resolve_attachment_storage_path(attachment_id)?;
-        open_path_with_default_app(&path)
+    pub(crate) fn materialize_attachment(
+        &self,
+        attachment_id: &str,
+    ) -> Result<ExternalAttachmentCopy, AppError> {
+        let attachment = self.fetch_attachment(attachment_id)?;
+        let blob = open_attachment_blob(&self.path, &attachment.sha256)?;
+        ExternalAttachmentCopy::create(&attachment.sha256, None, blob)
     }
 
     pub fn reveal_attachment(&self, attachment_id: &str) -> Result<(), AppError> {
-        let path = self.resolve_attachment_storage_path(attachment_id)?;
+        let attachment = self.fetch_attachment(attachment_id)?;
+        let path = attachment_blob_path(&attachment_storage_root(&self.path), &attachment.sha256)?;
+        let path = std::path::absolute(path)?;
+        // The platform file manager opens the managed path itself. Keep our checked
+        // file handle alive through handoff and validate immediately before invoking it.
+        let _blob = open_attachment_blob(&self.path, &attachment.sha256)?;
         reveal_path_in_file_manager(&path)
     }
 
@@ -1682,52 +1683,27 @@ impl WorkspaceDatabase {
     }
 
     pub fn prune_orphan_attachment_blobs_with_count(&self) -> Result<usize, AppError> {
-        let connection = self.open_read_connection()?;
+        let connection = self
+            .writer
+            .lock()
+            .map_err(|_| AppError::State("database mutex poisoned".into()))?;
         let mut statement = connection.prepare(
             "SELECT DISTINCT sha256
              FROM attachments
              WHERE deleted_at IS NULL",
         )?;
         let live_rows = statement.query_map([], |row| row.get::<_, String>(0))?;
-        let live_hashes = live_rows.collect::<Result<HashSet<_>, _>>()?;
-
-        let blobs_root = attachment_storage_root(&self.path).join("blobs");
-        if !blobs_root.exists() {
-            return Ok(0);
-        }
-
-        let mut removed_count = 0usize;
-        for prefix_entry in fs::read_dir(&blobs_root)? {
-            let prefix_entry = prefix_entry?;
-            let prefix_path = prefix_entry.path();
-            if !prefix_path.is_dir() {
-                continue;
+        let mut live_hashes = HashSet::new();
+        for hash in live_rows {
+            let hash = hash?;
+            if ensure_valid_sha256_hex(&hash).is_err() {
+                // A damaged reference can make an otherwise valid blob appear orphaned.
+                // Leave the store intact while the workspace audit reports the invalid row.
+                return Ok(0);
             }
-
-            for blob_entry in fs::read_dir(&prefix_path)? {
-                let blob_entry = blob_entry?;
-                let blob_path = blob_entry.path();
-                if !blob_path.is_file() {
-                    continue;
-                }
-
-                let sha256 = blob_entry.file_name().to_string_lossy().to_string();
-                if !live_hashes.contains(&sha256) {
-                    match fs::remove_file(&blob_path) {
-                        Ok(()) => {
-                            removed_count += 1;
-                        }
-                        Err(error) if error.kind() == ErrorKind::NotFound => {}
-                        Err(error) => return Err(error.into()),
-                    }
-                }
-            }
-
-            remove_empty_dir_if_exists(&prefix_path)?;
+            live_hashes.insert(hash.to_ascii_lowercase());
         }
-
-        remove_empty_dir_if_exists(&blobs_root)?;
-        Ok(removed_count)
+        Ok(prune_attachment_store(&self.path, &live_hashes)?)
     }
 
     pub fn project_dashboard(&self, project_id: &str) -> Result<ProjectDashboard, AppError> {
@@ -3124,7 +3100,7 @@ impl WorkspaceDatabase {
             && request
                 .pin
                 .as_deref()
-                .is_none_or(|value| value.trim().is_empty())
+                .is_none_or(|value| trim_pin(value).is_empty())
         {
             return Err(AppError::InvalidInput(
                 "a pin is required when enabling app lock".into(),
@@ -3142,11 +3118,8 @@ impl WorkspaceDatabase {
 
         if currently_enabled {
             let stored = read_app_setting(&transaction, "app_lock.pin_hash")?.unwrap_or_default();
-            let current_pin = request.current_pin.as_deref().unwrap_or_default().trim();
-            if stored.is_empty()
-                || current_pin.is_empty()
-                || !verify_pin_against_stored(&stored, current_pin)
-            {
+            let current_pin = request.current_pin.as_deref().unwrap_or_default();
+            if verify_pin_against_stored(&stored, current_pin).is_none() {
                 return Err(AppError::InvalidInput(
                     "current workspace pin is required to change app lock settings".into(),
                 ));
@@ -3160,15 +3133,8 @@ impl WorkspaceDatabase {
         )?;
 
         if request.enabled {
-            let pin = request.pin.as_deref().unwrap_or_default().trim();
-            let salt = Uuid::new_v4();
-            let hash = compute_pin_hash(pin, salt.as_bytes(), APP_LOCK_PIN_ITERATIONS);
-            let formatted = format!(
-                "{}${}${}",
-                APP_LOCK_PIN_ITERATIONS,
-                hex_encode(salt.as_bytes()),
-                hex_encode(&hash)
-            );
+            let pin = request.pin.as_deref().unwrap_or_default();
+            let formatted = hash_pin(pin);
             upsert_app_setting_value(&transaction, "app_lock.pin_hash", &formatted)?;
         } else {
             transaction.execute(
@@ -3186,8 +3152,12 @@ impl WorkspaceDatabase {
     }
 
     pub fn verify_app_lock_pin(&self, candidate_pin: &str) -> Result<bool, AppError> {
-        let connection = self.open_read_connection()?;
-        let enabled = read_app_setting(&connection, "app_lock.enabled")?
+        let mut connection = self
+            .writer
+            .lock()
+            .map_err(|_| AppError::State("database mutex poisoned".into()))?;
+        let transaction = connection.transaction()?;
+        let enabled = read_app_setting(&transaction, "app_lock.enabled")?
             .map(|value| value == "true")
             .unwrap_or(false);
 
@@ -3195,8 +3165,15 @@ impl WorkspaceDatabase {
             return Ok(true);
         }
 
-        let stored = read_app_setting(&connection, "app_lock.pin_hash")?.unwrap_or_default();
-        Ok(!stored.is_empty() && verify_pin_against_stored(&stored, candidate_pin.trim()))
+        let stored = read_app_setting(&transaction, "app_lock.pin_hash")?.unwrap_or_default();
+        let Some(verified) = verify_pin_against_stored(&stored, candidate_pin) else {
+            return Ok(false);
+        };
+        if verified == VerifiedPinHash::Legacy {
+            upsert_app_setting_value(&transaction, "app_lock.pin_hash", &hash_pin(candidate_pin))?;
+            transaction.commit()?;
+        }
+        Ok(true)
     }
 
     pub fn timer_state(&self) -> Result<Option<TimerStateSummary>, AppError> {
@@ -3462,10 +3439,43 @@ impl WorkspaceDatabase {
                 "backup output path must be different from the open workspace".into(),
             ));
         }
+        let mut source = self
+            .writer
+            .lock()
+            .map_err(|_| AppError::State("database mutex poisoned".into()))?;
+        let snapshot = source.transaction()?;
+        let live_hashes = {
+            let mut statement = snapshot
+                .prepare("SELECT DISTINCT sha256 FROM attachments WHERE deleted_at IS NULL")?;
+            let hashes = statement.query_map([], |row| row.get::<_, String>(0))?;
+            hashes.collect::<Result<Vec<_>, _>>()?
+        };
+        let attachments = AttachmentBackup::prepare(&self.path, &output_path, &live_hashes)?;
+
+        match fs::symlink_metadata(&output_path) {
+            Ok(metadata) if metadata.is_file() && !metadata.file_type().is_symlink() => {
+                let existing = open_connection(
+                    &output_path,
+                    self.encrypted,
+                    self.passphrase.as_deref(),
+                    true,
+                )?;
+                existing.pragma_query_value(None, "schema_version", |row| row.get::<_, i64>(0))?;
+            }
+            Ok(_) => {
+                return Err(AppError::InvalidInput(
+                    "backup output must be a regular file".into(),
+                ));
+            }
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
         if let Some(parent) = output_path.parent() {
             fs::create_dir_all(parent)?;
         }
-
+        // Verify and copy attachments before replacing an existing backup database.
+        // A partial copy can only add or restore verified content-addressed blobs.
+        attachments.copy()?;
         let mut destination = open_connection(
             &output_path,
             self.encrypted,
@@ -3473,19 +3483,8 @@ impl WorkspaceDatabase {
             false,
         )?;
         apply_pragmas(&destination)?;
-
-        let source = self
-            .writer
-            .lock()
-            .map_err(|_| AppError::State("database mutex poisoned".into()))?;
-        let backup = Backup::new(&source, &mut destination)?;
+        let backup = Backup::new(&snapshot, &mut destination)?;
         backup.run_to_completion(25, Duration::from_millis(20), None)?;
-
-        let source_attachments = attachment_storage_root(&self.path);
-        if source_attachments.is_dir() {
-            let destination_attachments = attachment_storage_root(&output_path);
-            copy_attachment_blobs(&source_attachments, &destination_attachments)?;
-        }
 
         Ok(ExportArtifact {
             path: output_path.display().to_string(),
@@ -3526,23 +3525,15 @@ impl WorkspaceDatabase {
             .map_err(|error| AppError::State(error.to_string()))?;
         let mut bundle_files = BTreeMap::new();
         bundle_files.insert("payload.json".to_string(), payload_bytes);
-        for attachment in payload
-            .attachments
-            .iter()
-            .filter(|record| record.deleted_at.is_none())
-        {
-            let archive_path = attachment_archive_path(&attachment.sha256);
+        for attachment in &payload.attachments {
+            let archive_path = attachment_archive_path(&attachment.sha256)?;
+            if attachment.deleted_at.is_some() {
+                continue;
+            }
             if bundle_files.contains_key(&archive_path) {
                 continue;
             }
-            let blob_path =
-                attachment_blob_path(&attachment_storage_root(&self.path), &attachment.sha256);
-            let blob = fs::read(&blob_path).map_err(|_| {
-                AppError::InvalidInput(format!(
-                    "attachment blob missing from local store: {}",
-                    blob_path.display()
-                ))
-            })?;
+            let blob = read_attachment_blob(&self.path, &attachment.sha256)?;
             if sha256_hex(&blob) != attachment.sha256 {
                 return Err(AppError::InvalidInput(format!(
                     "attachment blob checksum mismatch in local store: {}",
@@ -3587,8 +3578,9 @@ impl WorkspaceDatabase {
         request: ImportProjectBundleRequest,
         device_id: &str,
     ) -> Result<ImportProjectBundleResult, AppError> {
-        let (manifest, payload, attachment_files) = read_bundle_archive(&request.input_path)?;
+        let (manifest, mut payload, attachment_files) = read_bundle_archive(&request.input_path)?;
         validate_bundle_manifest(&manifest)?;
+        repair_legacy_bundle_deletions(&mut payload);
         validate_bundle_semantics(&manifest, &payload, &attachment_files)?;
 
         self.merge_project_bundle(payload, attachment_files, request.resolutions, device_id)
@@ -4059,10 +4051,8 @@ impl WorkspaceDatabase {
             .iter()
             .filter(|record| record.deleted_at.is_none())
         {
-            let archive_path = attachment_archive_path(&attachment.sha256);
-            let blob_path =
-                attachment_blob_path(&attachment_storage_root(&self.path), &attachment.sha256);
-            let needs_bundle_bytes = match fs::read(&blob_path) {
+            let archive_path = attachment_archive_path(&attachment.sha256)?;
+            let needs_bundle_bytes = match read_attachment_blob(&self.path, &attachment.sha256) {
                 Ok(existing_bytes) => sha256_hex(&existing_bytes) != attachment.sha256,
                 Err(error) if error.kind() == ErrorKind::NotFound => true,
                 Err(error) => return Err(error.into()),
@@ -4406,40 +4396,11 @@ impl WorkspaceDatabase {
                  LEFT JOIN tasks t ON t.id = a.task_id AND t.deleted_at IS NULL
                  WHERE a.id = ?1 AND a.deleted_at IS NULL",
                 [attachment_id],
-                |row| {
-                    let sha256 = row.get::<_, String>(7)?;
-                    Ok(AttachmentSummary {
-                        id: row.get(0)?,
-                        project_id: row.get(1)?,
-                        task_id: row.get(2)?,
-                        task_title: row.get(3)?,
-                        file_name: row.get(4)?,
-                        media_type: row.get(5)?,
-                        byte_size: row.get(6)?,
-                        storage_path: attachment_blob_path(&attachment_root, &sha256)
-                            .display()
-                            .to_string(),
-                        sha256,
-                        created_at: row.get(8)?,
-                        updated_at: row.get(9)?,
-                    })
-                },
+                |row| map_attachment_summary(row, &attachment_root),
             )
             .map_err(|_| {
                 AppError::InvalidInput(format!("attachment does not exist: {attachment_id}"))
             })
-    }
-
-    fn resolve_attachment_storage_path(&self, attachment_id: &str) -> Result<PathBuf, AppError> {
-        let attachment = self.fetch_attachment(attachment_id)?;
-        let path = PathBuf::from(attachment.storage_path);
-        if !path.is_file() {
-            return Err(AppError::InvalidInput(format!(
-                "attachment blob missing from local store: {}",
-                path.display()
-            )));
-        }
-        Ok(path)
     }
 
     fn fetch_time_entry(&self, entry_id: &str) -> Result<TimeEntrySummary, AppError> {
@@ -4464,6 +4425,30 @@ impl WorkspaceDatabase {
         apply_pragmas(&connection)?;
         Ok(connection)
     }
+}
+
+fn map_attachment_summary(
+    row: &Row,
+    attachment_root: &Path,
+) -> rusqlite::Result<AttachmentSummary> {
+    let sha256 = row.get::<_, String>(7)?;
+    // Keep malformed metadata visible for audit and removal without exposing a path.
+    let storage_path = attachment_blob_path(attachment_root, &sha256)
+        .map(|path| path.display().to_string())
+        .unwrap_or_default();
+    Ok(AttachmentSummary {
+        id: row.get(0)?,
+        project_id: row.get(1)?,
+        task_id: row.get(2)?,
+        task_title: row.get(3)?,
+        file_name: row.get(4)?,
+        media_type: row.get(5)?,
+        byte_size: row.get(6)?,
+        sha256,
+        storage_path,
+        created_at: row.get(8)?,
+        updated_at: row.get(9)?,
+    })
 }
 
 enum MergeDecision {
@@ -4880,6 +4865,7 @@ fn merge_entity<T, ApplyRecord, FetchLocalRecord, PrepareResolvedRecord, BuildCo
     local_version: Option<i64>,
     incoming_record: &T,
     fetch_local_record: FetchLocalRecord,
+    record_deleted_at: fn(&T) -> Option<i64>,
     prepare_resolved_record: PrepareResolvedRecord,
     apply_record: ApplyRecord,
     build_conflict_preview: BuildConflictPreview,
@@ -4943,7 +4929,6 @@ where
                     incoming_change_id,
                 )?;
 
-                let now = now_ms();
                 let resolution_version =
                     next_resolution_version(&local_history, incoming_version, local_version)?;
                 let base_record = match resolution.strategy {
@@ -4964,8 +4949,14 @@ where
                         )));
                     }
                 };
-                let resolved_record =
-                    prepare_resolved_record(base_record, resolution_version, device_id, now);
+                let deleted_at = record_deleted_at(&base_record);
+                let record_updated_at = deleted_at.unwrap_or_else(now_ms);
+                let resolved_record = prepare_resolved_record(
+                    base_record,
+                    resolution_version,
+                    device_id,
+                    record_updated_at,
+                );
                 apply_record(connection, &resolved_record)?;
 
                 let field_changes = merge_resolution_field_changes(
@@ -4980,7 +4971,11 @@ where
                     connection,
                     entity_type,
                     entity_id,
-                    "update",
+                    if deleted_at.is_some() {
+                        "delete"
+                    } else {
+                        "update"
+                    },
                     Some(&field_changes),
                     device_id,
                     resolution_version,
@@ -5032,6 +5027,7 @@ fn merge_project_record(
         local_version,
         project,
         |connection| fetch_project_record(connection, &project.id),
+        |record| record.deleted_at,
         |record, version, local_device_id, now| ProjectRecord {
             device_id: local_device_id.to_string(),
             version,
@@ -5076,6 +5072,7 @@ fn merge_team_member_record(
         local_version,
         member,
         |connection| fetch_team_member_record(connection, &member.id),
+        |record| record.deleted_at,
         |record, version, local_device_id, _now| TeamMemberRecord {
             device_id: local_device_id.to_string(),
             version,
@@ -5119,6 +5116,7 @@ fn merge_recurring_task_rule_record(
         local_version,
         rule,
         |connection| fetch_recurring_task_rule_record(connection, &rule.id),
+        |record| record.deleted_at,
         |record, version, local_device_id, now| RecurringTaskRuleRecord {
             device_id: local_device_id.to_string(),
             version,
@@ -5163,6 +5161,7 @@ fn merge_budget_category_record(
         local_version,
         category,
         |connection| fetch_budget_category_record_any(connection, &category.id),
+        |record| record.deleted_at,
         |record, version, local_device_id, now| BudgetCategoryRecord {
             device_id: local_device_id.to_string(),
             version,
@@ -5208,6 +5207,7 @@ fn merge_project_work_calendar_record(
         local_version,
         calendar,
         |connection| fetch_project_work_calendar_record_any(connection, &calendar.id),
+        |record| record.deleted_at,
         |record, version, local_device_id, now| ProjectWorkCalendarRecord {
             device_id: local_device_id.to_string(),
             version,
@@ -5253,6 +5253,7 @@ fn merge_project_capacity_profile_record(
         local_version,
         profile,
         |connection| fetch_project_capacity_profile_record_any(connection, &profile.id),
+        |record| record.deleted_at,
         |record, version, local_device_id, now| ProjectCapacityProfileRecord {
             device_id: local_device_id.to_string(),
             version,
@@ -5297,6 +5298,7 @@ fn merge_budget_allocation_record(
         local_version,
         allocation,
         |connection| fetch_budget_allocation_record(connection, &allocation.id),
+        |record| record.deleted_at,
         |record, version, local_device_id, now| BudgetAllocationRecord {
             device_id: local_device_id.to_string(),
             version,
@@ -5341,6 +5343,7 @@ fn merge_budget_expense_entry_record(
         local_version,
         expense,
         |connection| fetch_budget_expense_entry_record(connection, &expense.id),
+        |record| record.deleted_at,
         |record, version, local_device_id, now| BudgetExpenseEntryRecord {
             device_id: local_device_id.to_string(),
             version,
@@ -5385,6 +5388,7 @@ fn merge_label_record(
         local_version,
         label,
         |connection| fetch_label_record(connection, &label.id),
+        |record| record.deleted_at,
         |record, version, local_device_id, now| LabelRecord {
             device_id: local_device_id.to_string(),
             version,
@@ -5429,6 +5433,7 @@ fn merge_task_record(
         local_version,
         task,
         |connection| fetch_task_record(connection, &task.id),
+        |record| record.deleted_at,
         |record, version, local_device_id, now| TaskRecord {
             device_id: local_device_id.to_string(),
             version,
@@ -5473,6 +5478,7 @@ fn merge_milestone_record(
         local_version,
         milestone,
         |connection| fetch_milestone_record(connection, &milestone.id),
+        |record| record.deleted_at,
         |record, version, local_device_id, _now| MilestoneRecord {
             device_id: local_device_id.to_string(),
             version,
@@ -5516,6 +5522,7 @@ fn merge_task_dependency_record(
         local_version,
         dependency,
         |connection| fetch_task_dependency_record(connection, &dependency.id),
+        |record| record.deleted_at,
         |record, version, local_device_id, _now| TaskDependencyRecord {
             device_id: local_device_id.to_string(),
             version,
@@ -5559,6 +5566,7 @@ fn merge_time_entry_record(
         local_version,
         entry,
         |connection| fetch_time_entry_record(connection, &entry.id),
+        |record| record.deleted_at,
         |record, version, local_device_id, _now| TimeEntryRecord {
             device_id: local_device_id.to_string(),
             version,
@@ -5672,7 +5680,11 @@ fn merge_attachment_record(
                     connection,
                     "attachments",
                     &attachment.id,
-                    "update",
+                    if resolved_record.deleted_at.is_some() {
+                        "delete"
+                    } else {
+                        "update"
+                    },
                     Some(&field_changes),
                     device_id,
                     resolution_version,
@@ -5747,34 +5759,6 @@ fn insert_change_log_record(
             entry.version
         ],
     )?;
-    Ok(())
-}
-
-fn copy_attachment_blobs(source: &Path, destination: &Path) -> Result<(), AppError> {
-    copy_attachment_blobs_recursive(source, source, destination)
-}
-
-fn copy_attachment_blobs_recursive(
-    root: &Path,
-    source: &Path,
-    destination: &Path,
-) -> Result<(), AppError> {
-    for entry in fs::read_dir(source)? {
-        let entry = entry?;
-        let path = entry.path();
-        if path.is_dir() {
-            copy_attachment_blobs_recursive(root, &path, destination)?;
-        } else if path.is_file() {
-            let relative = path
-                .strip_prefix(root)
-                .map_err(|_| AppError::State("attachment blob path traversal".into()))?;
-            let target = destination.join(relative);
-            if let Some(parent) = target.parent() {
-                fs::create_dir_all(parent)?;
-            }
-            fs::copy(&path, &target)?;
-        }
-    }
     Ok(())
 }
 
@@ -5881,6 +5865,102 @@ fn validate_bundle_manifest(manifest: &ExportManifest) -> Result<(), AppError> {
     }
 
     Ok(())
+}
+
+fn repair_legacy_bundle_deletions(payload: &mut ProjectBundlePayload) {
+    if !payload
+        .change_log
+        .iter()
+        .any(may_be_legacy_deletion_resolution)
+    {
+        return;
+    }
+
+    let histories = group_change_log_records(&payload.change_log);
+    let mut repaired_change_ids = HashSet::new();
+    let mut repair = |entity_type: &str,
+                      entity_id: &str,
+                      version: i64,
+                      device_id: &str,
+                      deleted_at: Option<i64>,
+                      updated_at: Option<&mut i64>| {
+        let Some(deleted_at) = deleted_at else {
+            return;
+        };
+        let Some(history) = histories.get(&history_key(entity_type, entity_id)) else {
+            return;
+        };
+        let Some(latest) = history.last() else {
+            return;
+        };
+        if latest.version != version
+            || latest.device_id != device_id
+            || updated_at
+                .as_ref()
+                .is_some_and(|time| **time > latest.timestamp && **time > deleted_at)
+            || !is_legacy_deletion_resolution(history)
+        {
+            return;
+        }
+        if let Some(time) = updated_at {
+            *time = (*time).min(deleted_at);
+        }
+        repaired_change_ids.insert(latest.id.as_str());
+    };
+
+    macro_rules! repair_dual_timestamps {
+        ($entity:ident, $records:expr) => {
+            for record in $records {
+                repair(
+                    stringify!($entity),
+                    &record.id,
+                    record.version,
+                    &record.device_id,
+                    record.deleted_at,
+                    Some(&mut record.updated_at),
+                );
+            }
+        };
+    }
+
+    macro_rules! repair_deletion_timestamp {
+        ($entity:ident) => {
+            for record in &payload.$entity {
+                repair(
+                    stringify!($entity),
+                    &record.id,
+                    record.version,
+                    &record.device_id,
+                    record.deleted_at,
+                    None,
+                );
+            }
+        };
+    }
+
+    repair_dual_timestamps!(projects, std::iter::once(&mut payload.project));
+    repair_dual_timestamps!(recurring_task_rules, &mut payload.recurring_task_rules);
+    repair_dual_timestamps!(tasks, &mut payload.tasks);
+    repair_dual_timestamps!(project_work_calendars, &mut payload.project_work_calendars);
+    repair_dual_timestamps!(
+        project_capacity_profiles,
+        &mut payload.project_capacity_profiles
+    );
+    repair_dual_timestamps!(budget_categories, &mut payload.budget_categories);
+    repair_dual_timestamps!(budget_allocations, &mut payload.budget_allocations);
+    repair_dual_timestamps!(budget_expense_entries, &mut payload.budget_expense_entries);
+    repair_dual_timestamps!(labels, &mut payload.labels);
+    repair_dual_timestamps!(attachments, &mut payload.attachments);
+    repair_deletion_timestamp!(team_members);
+    repair_deletion_timestamp!(task_dependencies);
+    repair_deletion_timestamp!(milestones);
+    repair_deletion_timestamp!(time_entries);
+
+    for entry in &mut payload.change_log {
+        if repaired_change_ids.contains(entry.id.as_str()) {
+            entry.operation = "delete".into();
+        }
+    }
 }
 
 fn validate_bundle_semantics(
@@ -6546,7 +6626,7 @@ fn validate_bundle_semantics(
             )));
         }
         if attachment.deleted_at.is_none() {
-            let path = attachment_archive_path(&attachment.sha256);
+            let path = attachment_archive_path(&attachment.sha256)?;
             let bytes = bundle_files.get(&path).ok_or_else(|| {
                 AppError::InvalidInput(format!(
                     "bundle is missing attachment inventory entry: {}",
@@ -6717,114 +6797,6 @@ fn read_validated_bundle_manifest<R: Read + std::io::Seek>(
     Ok(manifest)
 }
 
-struct AttachmentBlobPublicationEntry {
-    final_path: PathBuf,
-    staged_path: PathBuf,
-    backup_path: Option<PathBuf>,
-    finalized: bool,
-}
-
-#[derive(Default)]
-struct AttachmentBlobPublication {
-    entries: Vec<AttachmentBlobPublicationEntry>,
-    committed: bool,
-}
-
-impl AttachmentBlobPublication {
-    fn stage(&mut self, workspace_path: &Path, sha256: &str, bytes: &[u8]) -> Result<(), AppError> {
-        self.stage_with_writer(workspace_path, sha256, bytes, |path, bytes| {
-            fs::write(path, bytes)
-        })
-    }
-
-    fn stage_with_writer<F>(
-        &mut self,
-        workspace_path: &Path,
-        sha256: &str,
-        bytes: &[u8],
-        write_staged: F,
-    ) -> Result<(), AppError>
-    where
-        F: FnOnce(&Path, &[u8]) -> std::io::Result<()>,
-    {
-        if sha256_hex(bytes) != sha256 {
-            return Err(AppError::InvalidInput(format!(
-                "attachment checksum mismatch while staging: {sha256}"
-            )));
-        }
-        let final_path = attachment_blob_path(&attachment_storage_root(workspace_path), sha256);
-        if let Some(parent) = final_path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        let staged_path = final_path.with_extension(format!("import-{}.stage", Uuid::new_v4()));
-        self.entries.push(AttachmentBlobPublicationEntry {
-            final_path,
-            staged_path: staged_path.clone(),
-            backup_path: None,
-            finalized: false,
-        });
-        if let Err(error) = write_staged(&staged_path, bytes) {
-            let _ = fs::remove_file(&staged_path);
-            self.entries.pop();
-            return Err(error.into());
-        }
-        Ok(())
-    }
-
-    fn finalize(&mut self) -> Result<(), AppError> {
-        for entry in &mut self.entries {
-            if entry.final_path.exists() {
-                let backup_path = entry
-                    .final_path
-                    .with_extension(format!("import-{}.backup", Uuid::new_v4()));
-                fs::rename(&entry.final_path, &backup_path)?;
-                entry.backup_path = Some(backup_path);
-            }
-            if let Err(error) = fs::rename(&entry.staged_path, &entry.final_path) {
-                if let Some(backup_path) = entry.backup_path.take() {
-                    let _ = fs::rename(backup_path, &entry.final_path);
-                }
-                return Err(error.into());
-            }
-            entry.finalized = true;
-        }
-        Ok(())
-    }
-
-    fn commit(&mut self) {
-        self.committed = true;
-        for entry in &mut self.entries {
-            if let Some(backup_path) = entry.backup_path.take() {
-                let _ = fs::remove_file(backup_path);
-            }
-        }
-    }
-
-    fn rollback(&mut self) {
-        for entry in self.entries.iter_mut().rev() {
-            if entry.finalized {
-                let _ = fs::remove_file(&entry.final_path);
-                if let Some(backup_path) = entry.backup_path.take() {
-                    let _ = fs::rename(backup_path, &entry.final_path);
-                }
-            } else {
-                let _ = fs::remove_file(&entry.staged_path);
-                if let Some(backup_path) = entry.backup_path.take() {
-                    let _ = fs::rename(backup_path, &entry.final_path);
-                }
-            }
-        }
-    }
-}
-
-impl Drop for AttachmentBlobPublication {
-    fn drop(&mut self) {
-        if !self.committed {
-            self.rollback();
-        }
-    }
-}
-
 fn build_attachment_preview(
     display_name: &str,
     media_type: Option<&str>,
@@ -6932,11 +6904,10 @@ pub(crate) fn read_bundle_attachment_bytes(
     input_path: &Path,
     sha256: &str,
 ) -> Result<Vec<u8>, AppError> {
-    ensure_valid_sha256_hex(sha256)?;
+    let archive_path = attachment_archive_path(sha256)?;
     let mut archive = open_bundle_archive(input_path)?;
     let manifest = read_validated_bundle_manifest(&mut archive)?;
 
-    let archive_path = attachment_archive_path(sha256);
     let manifest_entry = manifest
         .files
         .iter()
@@ -6968,11 +6939,10 @@ fn read_bundle_attachment_prefix(
     sha256: &str,
     byte_limit: usize,
 ) -> Result<Vec<u8>, AppError> {
-    ensure_valid_sha256_hex(sha256)?;
+    let archive_path = attachment_archive_path(sha256)?;
     let mut archive = open_bundle_archive(input_path)?;
     let manifest = read_validated_bundle_manifest(&mut archive)?;
 
-    let archive_path = attachment_archive_path(sha256);
     let manifest_entry = manifest
         .files
         .iter()
@@ -6999,23 +6969,13 @@ fn read_bundle_attachment_prefix(
 pub(crate) fn materialize_bundle_attachment(
     input_path: &Path,
     attachment: &AttachmentConflictPreview,
-) -> Result<PathBuf, AppError> {
-    ensure_valid_sha256_hex(&attachment.sha256)?;
+) -> Result<ExternalAttachmentCopy, AppError> {
     let bytes = read_bundle_attachment_bytes(input_path, &attachment.sha256)?;
-    let preview_root = std::env::temp_dir().join("900project-import-preview");
-    fs::create_dir_all(&preview_root)?;
-    let file_name = sanitize_attachment_file_name(&attachment.file_name);
-    let preview_path = preview_root.join(format!("{}-{}", attachment.sha256, file_name));
-
-    if preview_path.exists() {
-        let existing = fs::read(&preview_path)?;
-        if sha256_hex(&existing) == attachment.sha256 {
-            return Ok(preview_path);
-        }
-    }
-
-    fs::write(&preview_path, bytes)?;
-    Ok(preview_path)
+    ExternalAttachmentCopy::create(
+        &attachment.sha256,
+        Some(&attachment.file_name),
+        bytes.as_slice(),
+    )
 }
 
 pub(crate) fn build_bundle_attachment_preview(
@@ -7707,6 +7667,76 @@ fn run_migrations(connection: &mut Connection) -> Result<(), AppError> {
         transaction.commit()?;
     }
     seed_project_templates(connection)?;
+    Ok(())
+}
+
+fn repair_legacy_workspace_deletions(connection: &mut Connection) -> Result<(), AppError> {
+    let transaction = connection.transaction()?;
+    let candidates = {
+        let mut statement = transaction.prepare(
+            "SELECT id, entity_type, entity_id, operation, field_changes, device_id, actor_id, timestamp, version
+             FROM change_log
+             WHERE operation = 'update' AND actor_id IS NULL
+               AND instr(field_changes, '\"resolved_incoming_version\"') > 0",
+        )?;
+        let rows = statement.query_map([], map_change_log_record)?;
+        rows.collect::<Result<Vec<_>, _>>()?
+    };
+
+    for candidate in candidates {
+        let entity_type = candidate.entity_type.as_str();
+        let updated_at_column = match entity_type {
+            "projects"
+            | "recurring_task_rules"
+            | "tasks"
+            | "project_work_calendars"
+            | "project_capacity_profiles"
+            | "budget_categories"
+            | "budget_allocations"
+            | "budget_expense_entries"
+            | "labels"
+            | "attachments" => "updated_at",
+            "team_members" | "task_dependencies" | "milestones" | "time_entries" => "NULL",
+            _ => continue,
+        };
+        let tombstone: Option<(i64, Option<i64>)> = transaction
+            .query_row(
+                &format!(
+                    "SELECT deleted_at, {updated_at_column}
+                     FROM {entity_type}
+                     WHERE id = ?1 AND version = ?2 AND device_id = ?3 AND deleted_at IS NOT NULL"
+                ),
+                params![candidate.entity_id, candidate.version, candidate.device_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?;
+        let Some((deleted_at, updated_at)) = tombstone else {
+            continue;
+        };
+        let history = fetch_change_log_history(&transaction, entity_type, &candidate.entity_id)?;
+        let Some(latest) = history.last() else {
+            continue;
+        };
+        if latest.id != candidate.id
+            || updated_at.is_some_and(|time| time > latest.timestamp && time > deleted_at)
+            || !is_legacy_deletion_resolution(&history)
+        {
+            continue;
+        }
+
+        transaction.execute(
+            "UPDATE change_log SET operation = 'delete' WHERE id = ?1",
+            [latest.id.as_str()],
+        )?;
+        if updated_at.is_some_and(|time| time > deleted_at) {
+            transaction.execute(
+                &format!("UPDATE {entity_type} SET updated_at = ?1 WHERE id = ?2"),
+                params![deleted_at, candidate.entity_id],
+            )?;
+        }
+    }
+
+    transaction.commit()?;
     Ok(())
 }
 
@@ -10242,16 +10272,23 @@ fn collect_attachment_blob_findings(
         ))
     })?;
 
-    let attachment_root = attachment_storage_root(workspace_path);
+    let mut invalid_checksum_evidence = Vec::new();
     let mut missing_blob_evidence = Vec::new();
     let mut checksum_mismatch_evidence = Vec::new();
     let mut live_hashes = HashSet::new();
 
     for row in rows.collect::<Result<Vec<_>, _>>()? {
         let (attachment_id, file_name, sha256) = row;
-        live_hashes.insert(sha256.clone());
-        let blob_path = attachment_blob_path(&attachment_root, &sha256);
-        match fs::read(&blob_path) {
+        if ensure_valid_sha256_hex(&sha256).is_err() {
+            invalid_checksum_evidence.push(integrity_evidence(
+                "attachment",
+                attachment_id,
+                format!("invalid SHA-256 for {file_name}"),
+            ));
+            continue;
+        }
+        live_hashes.insert(sha256.to_ascii_lowercase());
+        match read_attachment_blob(workspace_path, &sha256) {
             Ok(bytes) => {
                 if sha256_hex(&bytes) != sha256 {
                     checksum_mismatch_evidence.push(integrity_evidence(
@@ -10280,6 +10317,15 @@ fn collect_attachment_blob_findings(
 
     push_integrity_finding(
         findings,
+        "attachment_blob_invalid_checksum",
+        "error",
+        true,
+        None,
+        "Live attachments have invalid SHA-256 values.",
+        invalid_checksum_evidence,
+    );
+    push_integrity_finding(
+        findings,
         "attachment_blob_missing",
         "error",
         true,
@@ -10297,35 +10343,31 @@ fn collect_attachment_blob_findings(
         checksum_mismatch_evidence,
     );
 
-    let blobs_root = attachment_root.join("blobs");
-    let mut orphaned_blob_evidence = Vec::new();
-    if blobs_root.exists() {
-        for prefix_entry in fs::read_dir(&blobs_root)? {
-            let prefix_entry = prefix_entry?;
-            let prefix_path = prefix_entry.path();
-            if !prefix_path.is_dir() {
-                continue;
-            }
+    let (blobs, unexpected) = audit_attachment_store(workspace_path)?;
+    let orphaned_blob_evidence = blobs
+        .into_iter()
+        .filter(|sha256| !live_hashes.contains(&sha256.to_ascii_lowercase()))
+        .map(|sha256| {
+            integrity_evidence(
+                "attachment_blob",
+                sha256,
+                "blob exists in the workspace store but no live attachment references it",
+            )
+        })
+        .collect();
 
-            for blob_entry in fs::read_dir(&prefix_path)? {
-                let blob_entry = blob_entry?;
-                let blob_path = blob_entry.path();
-                if !blob_path.is_file() {
-                    continue;
-                }
-
-                let sha256 = blob_entry.file_name().to_string_lossy().to_string();
-                if !live_hashes.contains(&sha256) {
-                    orphaned_blob_evidence.push(integrity_evidence(
-                        "attachment_blob",
-                        sha256.clone(),
-                        "blob exists in the workspace store but no live attachment references it",
-                    ));
-                }
-            }
-        }
-    }
-
+    push_integrity_finding(
+        findings,
+        "attachment_store_unexpected_entry",
+        "warning",
+        false,
+        None,
+        "The workspace attachment store contains entries outside its managed blob layout.",
+        unexpected
+            .into_iter()
+            .map(|entry| integrity_evidence("attachment_store", entry, "entry was left untouched"))
+            .collect(),
+    );
     push_integrity_finding(
         findings,
         "orphaned_attachment_blob",
@@ -11268,6 +11310,92 @@ mod tests {
     }
 
     #[test]
+    fn existing_workspace_attachment_with_malformed_checksum_has_no_storage_path() {
+        let (temp_dir, _, payload, _) = semantic_bundle_fixture();
+        let workspace = temp_dir.path().join("source.sqlite");
+        let db = WorkspaceDatabase::open(&workspace, false, None).expect("open fixture");
+        let attachment = &payload.attachments[0];
+        let original_blob = super::attachment_blob_path(
+            &super::attachment_storage_root(&workspace),
+            &attachment.sha256,
+        )
+        .expect("valid fixture blob");
+        db.writer
+            .lock()
+            .expect("writer")
+            .execute(
+                "UPDATE attachments SET sha256 = 'invalid-checksum' WHERE id = ?1",
+                [&attachment.id],
+            )
+            .expect("model persisted data corruption");
+        drop(db);
+
+        let db = WorkspaceDatabase::open(&workspace, false, None).expect("reopen fixture");
+        let listed = db
+            .list_attachments(&payload.project.id)
+            .expect("list metadata");
+        assert!(listed[0].storage_path.is_empty());
+        assert!(db.preview_attachment(&attachment.id).is_err());
+        assert!(db.materialize_attachment(&attachment.id).is_err());
+        assert!(db.reveal_attachment(&attachment.id).is_err());
+        assert_eq!(
+            db.prune_orphan_attachment_blobs_with_count()
+                .expect("preserve store"),
+            0
+        );
+        assert!(original_blob.is_file());
+        assert!(db
+            .workspace_integrity_audit()
+            .expect("audit")
+            .findings
+            .iter()
+            .any(|finding| finding.code == "attachment_blob_invalid_checksum"));
+    }
+
+    #[test]
+    fn attachment_checksum_failure_preserves_previous_workspace_backup() {
+        let (temp_dir, _, payload, _) = semantic_bundle_fixture();
+        let workspace = temp_dir.path().join("source.sqlite");
+        let backup = temp_dir.path().join("backup.sqlite");
+        let db = WorkspaceDatabase::open(&workspace, false, None).expect("open fixture");
+        let request = || WorkspaceBackupRequest {
+            output_path: backup.display().to_string(),
+        };
+        db.workspace_backup(request())
+            .expect("create initial backup");
+        let original_counts = db.counts().expect("count original rows");
+        db.create_project(
+            ProjectCreateRequest {
+                name: "Later project".into(),
+                description: None,
+                template_id: None,
+                budget_amount: None,
+                budget_currency: None,
+            },
+            "device-source",
+        )
+        .expect("differentiate next snapshot");
+        let sha256 = &payload.attachments[0].sha256;
+        let original_blob =
+            super::attachment_blob_path(&super::attachment_storage_root(&workspace), sha256)
+                .expect("valid fixture blob");
+        fs::write(original_blob, b"corrupted attachment").expect("damage source test fixture");
+
+        let error = db
+            .workspace_backup(request())
+            .expect_err("reject checksum mismatch");
+        assert!(error.to_string().contains("checksum mismatch"));
+        let previous_backup =
+            WorkspaceDatabase::open(&backup, false, None).expect("reopen previous backup");
+        assert_eq!(
+            previous_backup.counts().expect("count backed up rows"),
+            original_counts
+        );
+        let backup_blob = super::read_attachment_blob(&backup, sha256).expect("read previous blob");
+        assert_eq!(super::sha256_hex(&backup_blob), *sha256);
+    }
+
+    #[test]
     fn attachment_publication_rolls_back_replaced_blob_and_database_on_late_failure() {
         let (temp_dir, manifest, payload, files) = semantic_bundle_fixture();
         super::validate_bundle_semantics(&manifest, &payload, &files)
@@ -11278,7 +11406,8 @@ mod tests {
         let blob_path = super::attachment_blob_path(
             &super::attachment_storage_root(&target_path),
             &attachment.sha256,
-        );
+        )
+        .expect("valid blob path");
         fs::create_dir_all(blob_path.parent().expect("blob parent")).expect("create blob parent");
         fs::write(&blob_path, b"preexisting-corrupt-bytes").expect("write corrupt target blob");
         let before = target.counts().expect("counts before injected failure");
@@ -11309,11 +11438,12 @@ mod tests {
         let bytes = b"complete attachment bytes";
         let sha256 = super::sha256_hex(bytes);
         let final_path =
-            super::attachment_blob_path(&super::attachment_storage_root(&workspace_path), &sha256);
+            super::attachment_blob_path(&super::attachment_storage_root(&workspace_path), &sha256)
+                .expect("valid blob path");
         let mut publication = super::AttachmentBlobPublication::default();
         let error = publication
-            .stage_with_writer(&workspace_path, &sha256, bytes, |path, _bytes| {
-                fs::write(path, b"partial")?;
+            .stage_with_writer(&workspace_path, &sha256, bytes, |file, _bytes| {
+                std::io::Write::write_all(file, b"partial")?;
                 Err(std::io::Error::new(
                     std::io::ErrorKind::Other,
                     "injected partial stage write failure",
@@ -11323,7 +11453,7 @@ mod tests {
         assert!(error
             .to_string()
             .contains("injected partial stage write failure"));
-        assert!(publication.entries.is_empty());
+        assert!(publication.is_empty());
         assert!(!final_path.exists());
         let entries = fs::read_dir(final_path.parent().expect("blob parent"))
             .expect("read blob parent")
@@ -12891,7 +13021,8 @@ mod tests {
         fs::write(&source_file, attachment_bytes).expect("write attachment source");
         let sha = super::sha256_hex(attachment_bytes);
         let blob_path =
-            super::attachment_blob_path(&super::attachment_storage_root(&workspace_path), &sha);
+            super::attachment_blob_path(&super::attachment_storage_root(&workspace_path), &sha)
+                .expect("valid blob path");
 
         let error = db
             .create_attachment(
@@ -13114,7 +13245,7 @@ mod tests {
         let bundle_path = temp_dir.path().join("preview.900proj");
         let bytes = br#"{"mode":"offline"}"#;
         let sha256 = super::sha256_hex(bytes);
-        let archive_path = super::attachment_archive_path(&sha256);
+        let archive_path = super::attachment_archive_path(&sha256).expect("valid archive path");
         let manifest = ExportManifest {
             format_version: 1,
             schema_version: super::LATEST_SCHEMA_VERSION as u32,
@@ -13796,6 +13927,69 @@ mod tests {
             .expect("disable app lock with current pin proof");
         assert!(!disabled.enabled);
         assert!(db.app_lock_pin_hash().expect("read removed pin").is_none());
+    }
+
+    #[test]
+    fn upgrades_v010_app_lock_pin_only_after_successful_verification() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let path = temp_dir.path().join("v010-workspace.sqlite");
+        let old_workspace = Connection::open(&path).expect("create schema 5 database");
+        for migration in [
+            super::MIGRATION_0001,
+            super::MIGRATION_0002,
+            super::MIGRATION_0003,
+            super::MIGRATION_0004,
+            super::MIGRATION_0005,
+        ] {
+            old_workspace
+                .execute_batch(migration)
+                .expect("v0.1.0 migration");
+        }
+        old_workspace
+            .pragma_update(None, "user_version", 5_i64)
+            .expect("record legacy schema version");
+        // v0.1.0 hashed the browser-trimmed UTF-8 bytes of this PIN.
+        let pin = "\u{0085}Crème\u{0085}";
+        let legacy = "58b90c24044d8e2b23dde97769bcbfb7e33fa811c810e084e08a9bc604409c6e";
+        super::upsert_app_setting_value(&old_workspace, "app_lock.enabled", "true")
+            .expect("enable legacy app lock");
+        super::upsert_app_setting_value(&old_workspace, "app_lock.pin_hash", legacy)
+            .expect("store v0.1.0 PIN hash");
+        drop(old_workspace);
+
+        let workspace = WorkspaceDatabase::open(&path, false, None).expect("upgrade workspace");
+        assert!(workspace.app_lock_status().expect("lock status").locked);
+        assert!(!workspace
+            .verify_app_lock_pin("Crème")
+            .expect("reject wrong PIN"));
+        assert_eq!(
+            workspace
+                .app_lock_pin_hash()
+                .expect("read wrong-PIN result")
+                .as_deref(),
+            Some(legacy)
+        );
+        assert!(workspace
+            .verify_app_lock_pin(pin)
+            .expect("accept legacy PIN"));
+        let upgraded = workspace
+            .app_lock_pin_hash()
+            .expect("read upgraded PIN hash")
+            .expect("upgraded hash");
+        assert!(upgraded.starts_with("100000$"));
+        drop(workspace);
+
+        let workspace = WorkspaceDatabase::open(&path, false, None).expect("reopen workspace");
+        assert!(workspace
+            .verify_app_lock_pin(pin)
+            .expect("accept upgraded PIN"));
+        assert!(!workspace
+            .verify_app_lock_pin("Crème")
+            .expect("reject wrong PIN"));
+        assert_eq!(
+            workspace.app_lock_pin_hash().expect("read stable PIN hash"),
+            Some(upgraded)
+        );
     }
 
     #[test]
@@ -14853,7 +15047,8 @@ mod tests {
         let orphan_path = super::attachment_blob_path(
             &super::attachment_storage_root(&workspace_path),
             &orphan_sha,
-        );
+        )
+        .expect("valid blob path");
         fs::create_dir_all(orphan_path.parent().expect("orphan parent")).expect("create blob dir");
         fs::write(&orphan_path, b"orphan-blob").expect("write orphan blob");
         assert!(fs::metadata(&orphan_path).is_ok());
@@ -15440,6 +15635,180 @@ mod tests {
     }
 
     #[test]
+    fn deletion_resolutions_round_trip_through_workspace_and_bundle_upgrades() {
+        let (temp, source, target, project, _, task, attachment) =
+            seed_attachment_conflict_fixture();
+        source
+            .delete_task(&task, "device-a")
+            .expect("delete source task");
+        target
+            .update_task(
+                TaskUpdateRequest {
+                    id: task.clone(),
+                    project_id: project.clone(),
+                    parent_id: None,
+                    title: "Edited task".into(),
+                    description: None,
+                    status: "todo".into(),
+                    priority: "medium".into(),
+                    position: 2000,
+                    assignee_id: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                },
+                "device-b",
+            )
+            .expect("edit target task");
+        source
+            .update_attachment(
+                AttachmentUpdateRequest {
+                    id: attachment.clone(),
+                    project_id: project.clone(),
+                    task_id: None,
+                },
+                "device-a",
+            )
+            .expect("edit source attachment");
+        target
+            .delete_attachment(&attachment, "device-b")
+            .expect("delete target attachment");
+
+        let incoming = temp.path().join("incoming-deletions.900proj");
+        source
+            .export_project_bundle(ExportProjectBundleRequest {
+                project_id: project.clone(),
+                output_path: incoming.display().to_string(),
+            })
+            .expect("export changes");
+        let review = target
+            .import_project_bundle(
+                ImportProjectBundleRequest {
+                    input_path: incoming.display().to_string(),
+                    resolutions: Vec::new(),
+                },
+                "device-b",
+            )
+            .expect("review both conflicts");
+        assert_eq!(review.conflicts.len(), 2);
+        let resolutions = review
+            .conflicts
+            .into_iter()
+            .map(|conflict| {
+                assert_eq!(conflict.reason, "delete_vs_edit");
+                let strategy = match conflict.entity_type.as_str() {
+                    "tasks" => ImportConflictResolutionStrategy::UseIncoming,
+                    "attachments" => ImportConflictResolutionStrategy::KeepLocal,
+                    entity => panic!("unexpected conflict on {entity}"),
+                };
+                ImportConflictResolution {
+                    entity_type: conflict.entity_type,
+                    entity_id: conflict.entity_id,
+                    reason: conflict.reason,
+                    local_version: conflict.local_version,
+                    incoming_version: conflict.incoming_version,
+                    local_change_id: conflict.local_change_id,
+                    incoming_change_id: conflict.incoming_change_id,
+                    strategy,
+                }
+            })
+            .collect();
+        let resolved = target
+            .import_project_bundle(
+                ImportProjectBundleRequest {
+                    input_path: incoming.display().to_string(),
+                    resolutions,
+                },
+                "device-b",
+            )
+            .expect("resolve both deletions");
+        assert_eq!(resolved.resolved_entity_count, 2);
+
+        let modern = temp.path().join("resolved.900proj");
+        target
+            .export_project_bundle(ExportProjectBundleRequest {
+                project_id: project.clone(),
+                output_path: modern.display().to_string(),
+            })
+            .expect("export resolved deletions");
+        let receiver = WorkspaceDatabase::create(&temp.path().join("receiver.sqlite"), false, None)
+            .expect("create receiver");
+        let import = |db: &WorkspaceDatabase, path: &std::path::Path| {
+            let result = db
+                .import_project_bundle(
+                    ImportProjectBundleRequest {
+                        input_path: path.display().to_string(),
+                        resolutions: Vec::new(),
+                    },
+                    "device-c",
+                )
+                .expect("import resolved deletions");
+            assert!(result.conflicts.is_empty());
+        };
+        import(&receiver, &modern);
+        assert!(!receiver
+            .list_tasks(&project)
+            .unwrap()
+            .iter()
+            .any(|entry| entry.id == task));
+        assert!(receiver.list_attachments(&project).unwrap().is_empty());
+
+        // Model the output of the previous resolution writer in a disposable workspace.
+        {
+            let connection = target.writer.lock().expect("lock target");
+            for (table, id) in [
+                ("tasks", task.as_str()),
+                ("attachments", attachment.as_str()),
+            ] {
+                let history = super::fetch_change_log_history(&connection, table, id)
+                    .expect("read resolved history");
+                let latest = history.last().expect("latest change");
+                assert_eq!(latest.operation, "delete");
+                connection
+                    .execute(
+                        "UPDATE change_log SET operation = 'update' WHERE id = ?1",
+                        [&latest.id],
+                    )
+                    .expect("stage legacy resolution operation");
+                connection
+                    .execute(
+                        &format!("UPDATE {table} SET updated_at = ?1 WHERE id = ?2"),
+                        params![latest.timestamp, id],
+                    )
+                    .expect("stage legacy resolution time");
+            }
+        }
+        let legacy = temp.path().join("legacy-resolved.900proj");
+        target
+            .export_project_bundle(ExportProjectBundleRequest {
+                project_id: project.clone(),
+                output_path: legacy.display().to_string(),
+            })
+            .expect("serialize older resolution format");
+        import(&receiver, &legacy);
+
+        let target_path = target.path().to_path_buf();
+        drop(target);
+        let reopened = WorkspaceDatabase::open(&target_path, false, None).expect("repair on open");
+        let payload = reopened
+            .build_project_bundle_payload(&project)
+            .expect("read repaired workspace");
+        let task = payload
+            .tasks
+            .iter()
+            .find(|row| row.id == task)
+            .expect("task tombstone");
+        let attachment = payload.attachments.first().expect("attachment tombstone");
+        assert_eq!(task.deleted_at, Some(task.updated_at));
+        assert_eq!(attachment.deleted_at, Some(attachment.updated_at));
+        let (manifest, _, files) =
+            super::read_bundle_archive(legacy.to_str().expect("bundle path"))
+                .expect("read archive");
+        super::validate_bundle_semantics(&manifest, &payload, &files)
+            .expect("repaired workspace satisfies strict bundle validation");
+    }
+
+    #[test]
     fn resolves_attachment_conflicts_by_keeping_local_file_and_using_incoming_details() {
         let (temp_dir, source, target, project_id, local_task_id, incoming_task_id, attachment_id) =
             seed_attachment_conflict_fixture();
@@ -15864,7 +16233,8 @@ mod tests {
         let orphan_blob_path = super::attachment_blob_path(
             &super::attachment_storage_root(&workspace_path),
             orphan_sha,
-        );
+        )
+        .expect("valid blob path");
         fs::create_dir_all(
             orphan_blob_path
                 .parent()
@@ -16891,7 +17261,8 @@ mod tests {
         let blob_path = super::attachment_blob_path(
             &super::attachment_storage_root(&workspace_path),
             &attachment.sha256,
-        );
+        )
+        .expect("valid blob path");
         assert!(blob_path.exists());
         fs::remove_file(&blob_path).expect("manually delete blob");
 
@@ -16974,7 +17345,8 @@ mod tests {
         let orphan_path = super::attachment_blob_path(
             &super::attachment_storage_root(&workspace_path),
             &orphan_sha,
-        );
+        )
+        .expect("valid blob path");
         fs::create_dir_all(orphan_path.parent().expect("orphan parent"))
             .expect("create orphan blob directory");
         fs::write(&orphan_path, b"orphan-count-mismatch-blob").expect("write orphan blob");

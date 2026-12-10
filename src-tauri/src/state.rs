@@ -1,13 +1,13 @@
 use std::{
     collections::HashMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Mutex, RwLock},
 };
 
 use tauri_plugin_updater::Update;
 
 use crate::{
-    db::WorkspaceDatabase,
+    db::{ExternalAttachmentCopy, WorkspaceDatabase},
     error::AppError,
     models::{
         AppLockConfigureRequest, AppLockStatus, AppLockUnlockRequest, AttachmentConflictPreview,
@@ -37,6 +37,7 @@ pub struct AppState {
     workspace: Mutex<Option<WorkspaceContext>>,
     lock_state: Mutex<LockState>,
     import_preview: Mutex<Option<ImportPreviewContext>>,
+    external_attachment_copies: Mutex<Vec<ExternalAttachmentCopy>>,
     pending_update: Mutex<Option<Update>>,
 }
 
@@ -52,8 +53,25 @@ impl AppState {
                 locked: false,
             }),
             import_preview: Mutex::new(None),
+            external_attachment_copies: Mutex::new(Vec::new()),
             pending_update: Mutex::new(None),
         }
+    }
+
+    pub(crate) fn hand_off_attachment(
+        &self,
+        copy: ExternalAttachmentCopy,
+        action: impl FnOnce(&Path) -> Result<(), AppError>,
+    ) -> Result<(), AppError> {
+        let mut copies = self
+            .external_attachment_copies
+            .lock()
+            .map_err(|_| AppError::State("attachment copy mutex poisoned".into()))?;
+        action(copy.path())?;
+        // The platform launcher can return before the receiving application reads it.
+        // Keep the private copy alive for the lifetime of the app state.
+        copies.push(copy);
+        Ok(())
     }
 
     pub fn replace_workspace(&self, context: WorkspaceContext) -> Result<(), AppError> {

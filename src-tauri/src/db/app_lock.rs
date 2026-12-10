@@ -1,6 +1,29 @@
 use sha2::{Digest, Sha256};
+use uuid::Uuid;
 
-pub(crate) const APP_LOCK_PIN_ITERATIONS: u32 = 100_000;
+const APP_LOCK_PIN_ITERATIONS: u32 = 100_000;
+
+#[derive(PartialEq, Eq)]
+pub(super) enum VerifiedPinHash {
+    Legacy,
+    Salted,
+}
+
+pub(super) fn trim_pin(pin: &str) -> &str {
+    // Match the JavaScript trim used before hashing in v0.1.0.
+    pin.trim_matches(|c: char| c == '\u{feff}' || (c != '\u{0085}' && c.is_whitespace()))
+}
+
+pub(super) fn hash_pin(pin: &str) -> String {
+    let salt = Uuid::new_v4();
+    let hash = compute_pin_hash(trim_pin(pin), salt.as_bytes(), APP_LOCK_PIN_ITERATIONS);
+    format!(
+        "{}${}${}",
+        APP_LOCK_PIN_ITERATIONS,
+        hex_encode(salt.as_bytes()),
+        hex_encode(&hash)
+    )
+}
 
 pub(crate) fn hex_encode(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len() * 2);
@@ -60,23 +83,40 @@ pub(crate) fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     diff == 0
 }
 
-pub(crate) fn verify_pin_against_stored(stored: &str, candidate: &str) -> bool {
-    let parts: Vec<&str> = stored.split('$').collect();
-    if parts.len() != 3 {
-        return false;
+pub(super) fn verify_pin_against_stored(stored: &str, candidate: &str) -> Option<VerifiedPinHash> {
+    let pin = trim_pin(candidate);
+    if let Some((parameters, expected_hex)) = stored.rsplit_once('$') {
+        let (iterations, salt_hex) = parameters.split_once('$')?;
+        if iterations.len() != 6
+            || iterations.parse::<u32>().ok() != Some(APP_LOCK_PIN_ITERATIONS)
+            || salt_hex.len() != 32
+            || expected_hex.len() != 64
+        {
+            return None;
+        }
+        let salt = hex_decode(salt_hex)?;
+        let expected = hex_decode(expected_hex)?;
+        let matches = |pin: &str| {
+            !pin.is_empty()
+                && constant_time_eq(
+                    &compute_pin_hash(pin, &salt, APP_LOCK_PIN_ITERATIONS),
+                    &expected,
+                )
+        };
+        // Earlier salted records were trimmed with Rust's whitespace rules.
+        let previously_trimmed = candidate.trim();
+        return (matches(pin) || (pin != previously_trimmed && matches(previously_trimmed)))
+            .then_some(VerifiedPinHash::Salted);
     }
-    let iterations = match parts[0].parse::<u32>() {
-        Ok(value) => value,
-        Err(_) => return false,
-    };
-    let salt = match hex_decode(parts[1]) {
-        Some(value) if !value.is_empty() => value,
-        _ => return false,
-    };
-    let expected = match hex_decode(parts[2]) {
-        Some(value) => value,
-        None => return false,
-    };
-    let computed = compute_pin_hash(candidate, &salt, iterations);
-    constant_time_eq(&computed, &expected)
+
+    if pin.is_empty()
+        || stored.len() != 64
+        || !stored
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    {
+        return None;
+    }
+    let expected = hex_decode(stored)?;
+    constant_time_eq(&Sha256::digest(pin.as_bytes()), &expected).then_some(VerifiedPinHash::Legacy)
 }

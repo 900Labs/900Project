@@ -528,7 +528,8 @@ function normalizeWorkflowContext(workflowContext) {
     return {
       workflow_name: null,
       workflow_run_id: null,
-      workflow_run_url: null
+      workflow_run_url: null,
+      workflow_sha: null
     };
   }
 
@@ -545,6 +546,10 @@ function normalizeWorkflowContext(workflowContext) {
     workflow_run_url:
       typeof workflowContext.workflow_run_url === "string"
         ? workflowContext.workflow_run_url
+        : null,
+    workflow_sha:
+      /^[a-f0-9]{40}$/.test(workflowContext.workflow_sha ?? "")
+        ? workflowContext.workflow_sha
         : null
   };
 }

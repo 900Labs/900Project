@@ -666,8 +666,14 @@ function validateReleaseWitnessManifest(manifest) {
     ensure(isRecord(manifest.workflow_context), "Release witness workflow_context must be an object");
     ensureAllowedKeys(
       manifest.workflow_context,
-      ["workflow_name", "workflow_run_id", "workflow_run_url"],
+      ["workflow_name", "workflow_run_id", "workflow_run_url", "workflow_sha"],
       "Release witness workflow_context"
+    );
+    const workflowSha = manifest.workflow_context.workflow_sha;
+    ensure(
+      workflowSha === undefined || workflowSha === null ||
+        (typeof workflowSha === "string" && workflowSha.length === 40 && /^[a-f0-9]+$/.test(workflowSha)),
+      "Release witness workflow_sha must be a 40-character lowercase hexadecimal commit SHA or null"
     );
   }
   ensure(Array.isArray(manifest.managed_inventory), "Release witness managed inventory is required");
@@ -1149,11 +1155,16 @@ function normalizeIssueKitManifest(manifest) {
 }
 
 function normalizeReleaseWitnessManifest(manifest) {
-  return cloneApprovedJson(
-    manifest,
+  const { workflow_sha: workflowSha, ...workflowContext } = manifest.workflow_context ?? {};
+  const normalized = cloneApprovedJson(
+    workflowSha === undefined ? manifest : { ...manifest, workflow_context: workflowContext },
     RELEASE_WITNESS_APPROVED_KEYS,
     "Release witness manifest"
   );
+  if (workflowSha !== undefined) {
+    normalized.workflow_context.workflow_sha = workflowSha;
+  }
+  return normalized;
 }
 
 function copyInputFileRecord({

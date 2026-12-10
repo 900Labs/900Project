@@ -748,7 +748,7 @@ fn render_board_pages(document: &mut PdfDocument, data: &ProjectPdfRenderData<'_
                 &format!("{} ({})", status_label(column.status), column.tasks.len()),
             );
 
-            let start = page_index * cards_per_page;
+            let start = (page_index * cards_per_page).min(column.tasks.len());
             let end = (start + cards_per_page).min(column.tasks.len());
             let mut card_top = lane_top + 40.0;
             for task in &column.tasks[start..end] {
@@ -1370,5 +1370,79 @@ fn status_color(status: &str) -> PdfColor {
         "review" => PdfColor(0.91, 0.58, 0.12),
         "done" => PdfColor(0.2, 0.55, 0.28),
         _ => PdfColor(0.33, 0.42, 0.51),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        db::WorkspaceDatabase,
+        models::{ExportProjectPdfRequest, ProjectCreateRequest, TaskCreateRequest},
+    };
+
+    #[test]
+    fn project_pdf_paginates_uneven_board_columns() {
+        let temp = tempfile::tempdir().unwrap();
+        let db = WorkspaceDatabase::create(&temp.path().join("workspace.db"), false, None).unwrap();
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Pagination test".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "test",
+            )
+            .unwrap();
+
+        for (status, count) in [("backlog", 17), ("todo", 8), ("done", 1)] {
+            for index in 0..count {
+                db.create_task(
+                    TaskCreateRequest {
+                        project_id: project.id.clone(),
+                        parent_id: None,
+                        title: format!("{status}-{index:02}"),
+                        description: None,
+                        status: Some(status.into()),
+                        priority: None,
+                        start_date: None,
+                        due_date: None,
+                        estimated_minutes: None,
+                        assignee_id: None,
+                    },
+                    "test",
+                )
+                .unwrap();
+            }
+        }
+        let path = temp.path().join("project.pdf");
+        db.export_project_pdf(ExportProjectPdfRequest {
+            project_id: project.id,
+            output_path: path.display().to_string(),
+        })
+        .unwrap();
+        let pdf = std::fs::read_to_string(path).unwrap();
+        let boards: Vec<_> = pdf
+            .split("stream\n")
+            .filter(|stream| {
+                stream.contains("(Board view")
+                    && stream.contains("Grouped from the same persisted status")
+            })
+            .collect();
+        assert_eq!(boards.len(), 3);
+        for (status, count) in [("backlog", 17), ("todo", 8), ("done", 1)] {
+            for index in 0..count {
+                let title = format!("({status}-{index:02}) Tj");
+                for (page, board) in boards.iter().enumerate() {
+                    assert_eq!(
+                        board.contains(&title),
+                        page == index / 8,
+                        "{title} on board page {page}"
+                    );
+                }
+            }
+        }
     }
 }

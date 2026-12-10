@@ -517,16 +517,16 @@ function appendSuffixBeforeExtension(fileName, suffix) {
 
 export function stageFileNameForPlan(fileName, plan) {
   validateStagedFileName(fileName, "artifact file name");
-  if (plan.variant !== "windows-offline") {
-    return fileName;
+  const signatureExtension = fileName.endsWith(".sig") ? ".sig" : "";
+  const subjectFileName = signatureExtension ? fileName.slice(0, -signatureExtension.length) : fileName;
+  if (plan.variant === "windows-offline") {
+    return `${appendSuffixBeforeExtension(subjectFileName, "-offline-webview2")}${signatureExtension}`;
   }
-
-  if (fileName.endsWith(".sig")) {
-    const subjectFileName = fileName.slice(0, -4);
-    return `${appendSuffixBeforeExtension(subjectFileName, "-offline-webview2")}.sig`;
+  if (plan.platform === "macos" && isMacUpdaterBundle(subjectFileName)) {
+    const architecture = plan.variant === "macos-intel" ? "x64" : "aarch64";
+    return `${appendSuffixBeforeExtension(subjectFileName, `_${architecture}`)}${signatureExtension}`;
   }
-
-  return appendSuffixBeforeExtension(fileName, "-offline-webview2");
+  return fileName;
 }
 
 function isLinuxStandardBundle(fileName) {

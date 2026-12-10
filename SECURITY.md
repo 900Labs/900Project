@@ -12,7 +12,7 @@ Pre-release branches and local development builds are supported only when the re
 
 ## Reporting A Vulnerability
 
-Prefer GitHub Security Advisories for private vulnerability reports when they are enabled on the repository.
+Report vulnerabilities privately through [GitHub's private vulnerability reporting form](https://github.com/900Labs/900Project/security/advisories/new).
 
 If private advisories are unavailable, open a minimal public issue that says you need to report a security issue. Do not include exploit details, secrets, private workspace data, private `.900proj` bundles, attachment blobs, or local absolute paths in that public issue.
 
@@ -33,9 +33,11 @@ In scope:
 - Tauri capability or plugin-surface regressions
 - support-bundle or issue-kit privacy leaks
 
-## Workspace App Lock
+## At-rest protection and app lock
 
-The in-app workspace lock is a convenience gate, not the primary at-rest protection. The lock's PIN is never persisted in plaintext: Rust stores only a salted, iterated SHA-256 digest under `app_lock.pin_hash`, and verification uses a constant-time comparison. SQLCipher workspace encryption remains the primary at-rest confidentiality control. Treat the app lock as defense in depth on top of an encrypted workspace, not as a replacement for it.
+SQLCipher protects the workspace database. The attachment sidecar, its backup copies and portable project exports contain plaintext. External opening and preview can expose a plaintext copy to the OS, a temporary file or another application. Protect devices, backups and exports accordingly. [Planned encrypted attachment storage](docs/architecture/backup-export-import-and-merge.md#planned-encrypted-attachment-storage)
+
+The in-app lock gates workspace access while 900Project is running. New PINs use a salted, iterated digest and constant-time verification. A workspace created with v0.1.0 retains its original digest until the user supplies the correct PIN, when the app upgrades it atomically.
 
 Out of scope:
 

@@ -27,3 +27,16 @@ export function formatDate(value: string | null, locale?: string): string {
 export function formatNumber(value: number, locale?: string): string {
   return new Intl.NumberFormat(locale).format(value);
 }
+
+export function parseIntegerInput(value: string): number | null {
+  const localizedDigits = "٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹०१२३४५६७८९";
+  const normalized = value.trim().replace(/[٠-٩۰-۹०-९]/g, (digit) =>
+    String(localizedDigits.indexOf(digit) % 10),
+  );
+  if (!/^[+-]?\d+$/.test(normalized)) {
+    return null;
+  }
+
+  const number = Number(normalized);
+  return Number.isSafeInteger(number) ? number : null;
+}

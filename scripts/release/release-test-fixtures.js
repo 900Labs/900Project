@@ -43,11 +43,11 @@ export function createBundleFixtures(rootDirectory, signUpdater) {
   writeFile(path.join(fixtures.macos, "dmg", "900Project_0.1.0_aarch64.dmg"), "mac-dmg");
   if (signUpdater) {
     writeFile(
-      path.join(fixtures.macos, "updater", "900Project_0.1.0_aarch64.app.tar.gz"),
+      path.join(fixtures.macos, "macos", "900Project.app.tar.gz"),
       "mac-updater"
     );
     writeFile(
-      path.join(fixtures.macos, "updater", "900Project_0.1.0_aarch64.app.tar.gz.sig"),
+      path.join(fixtures.macos, "macos", "900Project.app.tar.gz.sig"),
       "mac-signature\n"
     );
   }
@@ -55,11 +55,11 @@ export function createBundleFixtures(rootDirectory, signUpdater) {
   writeFile(path.join(fixtures["macos-intel"], "dmg", "900Project_0.1.0_x64.dmg"), "mac-intel-dmg");
   if (signUpdater) {
     writeFile(
-      path.join(fixtures["macos-intel"], "updater", "900Project_0.1.0_x64.app.tar.gz"),
+      path.join(fixtures["macos-intel"], "macos", "900Project.app.tar.gz"),
       "mac-intel-updater"
     );
     writeFile(
-      path.join(fixtures["macos-intel"], "updater", "900Project_0.1.0_x64.app.tar.gz.sig"),
+      path.join(fixtures["macos-intel"], "macos", "900Project.app.tar.gz.sig"),
       "mac-intel-signature\n"
     );
   }

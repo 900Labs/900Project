@@ -1,6 +1,5 @@
 use std::{
     fs,
-    io::ErrorKind,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -108,19 +107,4 @@ pub(crate) fn run_external_command(command: &mut Command, action: &str) -> Resul
     Err(AppError::State(format!(
         "failed to {action}: process exited with status {status}"
     )))
-}
-
-pub(crate) fn remove_empty_dir_if_exists(path: &Path) -> Result<(), AppError> {
-    match fs::remove_dir(path) {
-        Ok(()) => Ok(()),
-        Err(error)
-            if matches!(
-                error.kind(),
-                ErrorKind::NotFound | ErrorKind::DirectoryNotEmpty
-            ) =>
-        {
-            Ok(())
-        }
-        Err(error) => Err(error.into()),
-    }
 }

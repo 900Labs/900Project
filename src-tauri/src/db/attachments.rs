@@ -1,8 +1,4 @@
-use std::{
-    fs,
-    io::Read,
-    path::{Path, PathBuf},
-};
+use std::{io::Read, path::Path};
 
 use sha2::{Digest, Sha256};
 
@@ -15,36 +11,9 @@ pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-pub(crate) fn attachment_storage_root(workspace_path: &Path) -> PathBuf {
-    PathBuf::from(format!("{}.attachments", workspace_path.display()))
-}
-
-pub(crate) fn attachment_blob_path(root: &Path, sha256: &str) -> PathBuf {
-    let prefix = sha256.get(0..2).unwrap_or("xx");
-    root.join("blobs").join(prefix).join(sha256)
-}
-
-pub(crate) fn attachment_archive_path(sha256: &str) -> String {
-    format!("attachments/{sha256}")
-}
-
-pub(crate) fn write_attachment_blob(
-    workspace_path: &Path,
-    sha256: &str,
-    bytes: &[u8],
-) -> Result<(), AppError> {
-    let path = attachment_blob_path(&attachment_storage_root(workspace_path), sha256);
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    if path.exists() {
-        let existing = fs::read(&path)?;
-        if sha256_hex(&existing) == sha256 {
-            return Ok(());
-        }
-    }
-    fs::write(path, bytes)?;
-    Ok(())
+pub(crate) fn attachment_archive_path(sha256: &str) -> Result<String, AppError> {
+    ensure_valid_sha256_hex(sha256)?;
+    Ok(format!("attachments/{sha256}"))
 }
 
 pub(crate) const MAX_TEXT_ATTACHMENT_PREVIEW_BYTES: usize = 128 * 1024;
@@ -243,11 +212,6 @@ pub(crate) fn read_preview_prefix<R: Read>(
     Ok(bytes)
 }
 
-pub(crate) fn read_file_prefix(path: &Path, byte_limit: usize) -> Result<Vec<u8>, AppError> {
-    let mut file = fs::File::open(path)?;
-    read_preview_prefix(&mut file, byte_limit)
-}
-
 pub(crate) fn ensure_valid_sha256_hex(sha256: &str) -> Result<(), AppError> {
     if sha256.len() != 64 || !sha256.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return Err(AppError::InvalidInput(format!(
@@ -259,21 +223,33 @@ pub(crate) fn ensure_valid_sha256_hex(sha256: &str) -> Result<(), AppError> {
 }
 
 pub(crate) fn sanitize_attachment_file_name(file_name: &str) -> String {
-    let sanitized = file_name
-        .chars()
-        .map(|character| {
-            if character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_') {
-                character
-            } else {
-                '_'
-            }
-        })
-        .collect::<String>();
-
-    if sanitized.is_empty() {
+    // Leave room for the checksum prefix and preserve the original file type
+    // when a long display name needs truncation.
+    const MAX_STEM_BYTES: usize = 140;
+    const MAX_EXTENSION_BYTES: usize = 24;
+    let file_name = file_name.trim_end_matches('.');
+    let (stem, extension) = file_name.rsplit_once('.').unwrap_or((file_name, ""));
+    let sanitize = |value: &str, max_bytes| {
+        value
+            .chars()
+            .take(max_bytes)
+            .map(|character| {
+                if character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_') {
+                    character
+                } else {
+                    '_'
+                }
+            })
+            .collect::<String>()
+    };
+    let stem = sanitize(stem, MAX_STEM_BYTES);
+    let extension = sanitize(extension, MAX_EXTENSION_BYTES);
+    if !extension.is_empty() {
+        format!("{stem}.{extension}")
+    } else if stem.is_empty() {
         "attachment-preview".into()
     } else {
-        sanitized
+        stem
     }
 }
 

@@ -16,6 +16,7 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 - Workspace backup is implemented inside the Rust backend, not by copying the SQLite file from the UI.
 - The workspace runs in WAL mode, so a naive file copy of only the main database file is not a safe backup strategy.
 - The current backup flow uses SQLite's online backup API and preserves the workspace's encryption mode.
+- The sibling attachment directory is copied separately and currently contains plaintext files, including for SQLCipher-encrypted workspaces. A backup therefore contains plaintext attachments even when its database is encrypted.
 - The backup destination must be different from the open workspace path. The backend rejects exact matches and same-file aliases so a backup cannot overwrite the database it is currently reading.
 
 ## Bundle Format
@@ -32,6 +33,31 @@ This is the first concrete step from "sync-ready" architecture toward real multi
   - export timestamp
   - file checksum metadata
 - `payload.json` stores the exported project state for sync-participating records plus relevant `change_log` history.
+- The ZIP is not encrypted: payload and attachment entries are readable independently of the source workspace's encryption mode.
+
+## Planned encrypted attachment storage
+
+Encrypted attachment storage is planned for SQLCipher workspaces and their backups. Today, the sidecar, its backup copies and portable project exports contain plaintext. External applications can also retain copies of opened files.
+
+### Storage and keys
+
+- Generate a random attachment key for each encrypted workspace and store it inside its SQLCipher database. The workspace passphrase protects that database. Keep the key out of portable exports, app settings exposed to the UI, logs and support bundles.
+- Use an established authenticated-encryption library with a versioned file format, a unique nonce for each write, and the expected content identity as authenticated data. Keep the existing plaintext SHA-256 as the logical identity for import compatibility and deduplication. Filenames and file sizes can still reveal information.
+- Route attachment reads and writes through the same backend storage interface. Verify a blob before returning its contents. A workspace backup must include the encrypted database and matching encrypted sidecar. Portable project exports continue to use their existing plaintext format.
+- For external viewing, create a private temporary copy only on request and clean it up when the session ends. Account for interrupted sessions and files retained by another application.
+
+### Restartable migration
+
+1. Inventory the referenced legacy blobs through the confined storage interface and verify their hashes. Stop on missing, corrupt or unsafe entries and preserve the original data.
+2. Persist the key and migration journal in the encrypted database before converting any blob. Serialize attachment writes and backups with migration.
+3. Encrypt each blob into a separate staging store, flush it, verify that it decrypts to the expected hash, and atomically publish it. Record progress durably. On restart, reuse the saved key and reconcile each file with the journal before continuing.
+4. Switch the database to the new format only after every referenced blob verifies. Remove legacy plaintext copies after that switch is durable. Cleanup must be safe to repeat. Earlier backups and filesystem snapshots may retain plaintext.
+
+### Acceptance criteria
+
+- Upgrade and reopen an encrypted workspace containing duplicate, empty and large attachments. Check its original passphrase, metadata, deduplication identities, imports and exports. Plain workspaces must retain their current behavior.
+- Interrupt migration at staging, publication, database switch and cleanup. After each restart, verify that at least one valid copy of every blob survives. Damaged files and wrong keys must return a clear error without revealing unauthenticated content.
+- Restore an encrypted backup using the original passphrase. Check the restored contents, verify the on-disk files use the authenticated format, and exercise preview and external-file cleanup on each desktop platform.
 
 ## Exported Data Boundaries
 
@@ -106,6 +132,10 @@ The archive entry set must exactly match the manifest. Only `payload.json` and c
 - Binary content is stored outside SQLite in a workspace-local content-addressed blob store and included in bundles only once per unique SHA-256 hash.
 - Deleted attachment rows still preserve history through `change_log`, but only live attachment blobs are packed into the archive.
 
+On Windows, keep active workspaces and workspace backup destinations on a local drive. Attachment writes and directory scans reject network-share paths. To archive a backup on a share, create it locally and transfer the database and its sibling attachment folder together.
+
+Opening a stored attachment gives the external application a private temporary copy. **Show in folder** selects the managed file in the system file manager. 900Project checks the path before the handoff, and the file manager resolves it again.
+
 ## Sprint 12 Extension: Transfer UX
 
 - Bundle, backup, PDF, and CSV flows now use native desktop open/save dialogs in the shell instead of requiring path-only entry.
@@ -133,7 +163,9 @@ The archive entry set must exactly match the manifest. Only `payload.json` and c
   - if every conflict has a valid action, the backend applies all chosen outcomes in one transaction
 - Resolved records do not replay the conflicting foreign branch verbatim into local history. Instead, the backend:
   - applies the chosen record state locally
-  - writes a local `change_log` update entry whose `field_changes` capture the resolved incoming change ID and chosen strategy
+  - writes a local `change_log` entry whose `field_changes` capture the resolved incoming change ID and chosen strategy
+  - marks the entry as `delete` when the selected record is deleted and as `update` when it is live
+- Workspace opening and bundle import repair older terminal resolution entries when the deleted record and recorded conflict history identify the incorrect operation. A repair preserves the deletion timestamp and change ID.
 - Reimporting the exact same conflicting bundle after resolution will now skip those already-resolved records instead of surfacing the same conflict again.
 - Attachment blob restoration now targets the final live attachment rows after merge decisions and resolutions, rather than blindly writing every incoming attachment payload. That avoids creating new orphan blobs for skipped records.
 
@@ -264,7 +296,7 @@ The archive entry set must exactly match the manifest. Only `payload.json` and c
 - "Attachment details" currently means:
   - `file_name`
   - `task_id`
-- Resolution application and change-log recording stay transactional and still write one local merge-resolution `update` entry after the final chosen record is applied.
+- A hybrid attachment resolution applies the live record and writes one local merge-resolution `update` entry in the same transaction.
 
 ## Sprint 29 Extension: Attachment-Aware Bulk Resolution Groups
 
