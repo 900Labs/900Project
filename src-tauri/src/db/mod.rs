@@ -16287,6 +16287,16 @@ mod tests {
     }
 
     #[test]
+    fn bundled_engine_includes_sqlite_wal_read_fix() {
+        // SQLCipher can bundle an older SQLite than the plain engine in the same -sys crate.
+        assert!(
+            rusqlite::version_number() >= 3_054_000,
+            "RUSTSEC-2026-0459 requires SQLite 3.54.0 or later, linked {}",
+            rusqlite::version()
+        );
+    }
+
+    #[test]
     fn encrypted_workspace_round_trips_with_passphrase_and_rejects_wrong_key() {
         let temp_dir = TempDir::new().expect("temp dir");
         let workspace_path = temp_dir.path().join("encrypted.sqlite");

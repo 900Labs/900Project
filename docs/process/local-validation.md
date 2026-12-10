@@ -95,6 +95,13 @@ cargo audit --file src-tauri/Cargo.lock
 pnpm run test:e2e
 ```
 
+The pinned `rusqlite` 0.42 requires Rust 1.89 or newer. When updating it, check the SQLite version compiled into SQLCipher. A single `libsqlite3-sys` release can bundle different versions of SQLite for plain and encrypted builds. These tests check the linked engine, encrypted workspace access and backup recovery.
+
+```bash
+cargo test --locked --manifest-path src-tauri/Cargo.toml --lib bundled_engine_includes_sqlite_wal_read_fix
+cargo test --locked --manifest-path src-tauri/Cargo.toml --lib encrypted_
+```
+
 On macOS, after producing an app bundle, verify that Tauri selected the desktop executable rather than an auxiliary Cargo binary:
 
 ```bash
