@@ -1,36 +1,21 @@
 # 900Project
 
+> [!WARNING]
+> **Do not install 900Project v0.1.0.** All eight packages for Windows, macOS and Linux launch a maintenance tool and exit before the desktop app opens.
+>
+> If you already installed v0.1.0, reinstalling it will not fix the problem. Keep your workspaces and backups.
+>
+> Wait for a corrected release or [build from the `main` branch](#build-from-source).
+
 **Offline-first project management for teams that need capable software without subscriptions, servers, or reliable internet.**
 
 900Project is an open-source desktop application for planning, delivering, and reporting on projects. It keeps the workspace on the user's device, works without a permanent internet connection, and packages the project data in portable formats that the user controls.
 
 It is built with [Tauri](https://tauri.app/), [Svelte](https://svelte.dev/), Rust, SQLite, and optional SQLCipher encryption. The application targets Windows, macOS, and Linux.
 
-> **Release status:** `v0.1.0` is an early public release. Download pre-built binaries from the [Releases page](https://github.com/900Labs/900Project/releases), or build from source using the instructions below.
->
-> These binaries are **not code-signed**. Your operating system may show a security warning on first launch — see [Installing unsigned builds](#installing-unsigned-builds) below.
-
 ## Download
 
-The [v0.1.0 release](https://github.com/900Labs/900Project/releases/tag/v0.1.0) includes these downloads:
-
-| Platform | Download |
-|---|---|
-| **Windows (x64)** | `.msi` or `.exe`, with online and offline WebView2 options |
-| **macOS (Apple Silicon)** | `.dmg` |
-| **Linux (x86-64)** | `.deb`, `.rpm`, or `.AppImage` |
-
-For Intel Macs, see [Build from source](#build-from-source).
-
-### Installing unsigned builds
-
-These builds are **not code-signed or notarized**. Your operating system will warn you on first launch:
-
-- **macOS:** Right-click the app → *Open* → confirm in the dialog. Gatekeeper will warn that the app is from an unidentified developer.
-- **Windows:** Click *More info* → *Run anyway* in the SmartScreen dialog.
-- **Linux:** `.deb` installs normally. For `.AppImage`, run `chmod +x` then double-click.
-
-If you prefer to build from source, see the [Build from source](#build-from-source) section below. If you can contribute code-signing certificates (Apple Developer ID, Windows EV), please [open an issue](https://github.com/900Labs/900Project/issues).
+`v0.1.0` is an early public release. The [release page](https://github.com/900Labs/900Project/releases/tag/v0.1.0) lists the affected packages. The `main` branch includes the startup fix. The v0.1.0 source archives still contain the older code.
 
 ## Why it exists
 
@@ -114,7 +99,7 @@ The desktop boundary is deliberate: the frontend owns interaction and rendering,
 ### Run the desktop app
 
 ```bash
-git clone https://github.com/900Labs/900Project.git
+git clone --branch main https://github.com/900Labs/900Project.git
 cd 900Project
 corepack enable
 pnpm install --frozen-lockfile
