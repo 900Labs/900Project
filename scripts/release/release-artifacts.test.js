@@ -500,6 +500,44 @@ test("runBuildVariant surfaces spawn errors instead of failing silently", () => 
   );
 });
 
+test("runBuildVariant verifies the built Linux and Windows executable after Tauri succeeds", () => {
+  for (const [variant, platform, name] of [
+    ["linux", "linux", "nine-hundred-project"],
+    ["windows-online", "win32", "nine-hundred-project.exe"]
+  ]) {
+    withTempDirectory((targetDirectory) => {
+      const options = {
+        variant,
+        platform,
+        signUpdater: false,
+        env: { CARGO_TARGET_DIR: targetDirectory },
+        spawn: () => ({ status: 0 })
+      };
+      const executable = path.join(targetDirectory, "release", name);
+      writeFile(executable, "workspace_create\0workspace_open\0app_lock_unlock\0");
+      assert.equal(runBuildVariant(options), 0);
+
+      writeFile(executable, "usage: cargo run --manifest-path src-tauri/Cargo.toml --bin transfer-fixtures -- smoke");
+      assert.throws(() => runBuildVariant(options), /contains a maintenance CLI usage banner/);
+    });
+  }
+});
+
+test("runBuildVariant requires a macOS app bundle after Tauri succeeds", () => {
+  withTempDirectory((targetDirectory) => {
+    assert.throws(
+      () => runBuildVariant({
+        variant: "macos",
+        platform: "darwin",
+        signUpdater: false,
+        env: { CARGO_TARGET_DIR: targetDirectory },
+        spawn: () => ({ status: 0 })
+      }),
+      /missing the macOS app bundle/
+    );
+  });
+});
+
 test("stage-release-artifacts CLI accepts flag-based inputs", () => {
   withTempDirectory((root) => {
     const fixtures = createBundleFixtures(path.join(root, "bundles"), false);

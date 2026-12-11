@@ -10,6 +10,7 @@ import {
   parseBoolean,
   prepareReleaseBuildEnv
 } from "./release-artifacts.js";
+import { verifyReleaseBuildIdentity } from "./native-bundle-identity.js";
 
 export function resolveTauriBuildInvocation({
   variant,
@@ -35,6 +36,7 @@ export function resolveTauriBuildInvocation({
   }
 
   return {
+    plan,
     prepared,
     tauriBinary,
     args,
@@ -72,6 +74,12 @@ export function runBuildVariant({
     throw result.error;
   }
 
+  if (result.status === 0) {
+    verifyReleaseBuildIdentity({
+      platform: invocation.plan.platform,
+      releaseDirectory: path.resolve("src-tauri", env.CARGO_TARGET_DIR || "target", "release")
+    });
+  }
   return result.status ?? 1;
 }
 

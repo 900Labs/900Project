@@ -213,20 +213,10 @@ function collectCargoPluginDependencies(manifestText) {
   );
 }
 
-function parseCargoPackageName(manifestText) {
-  const packageStart = manifestText.search(/^\[package\]\s*$/m);
-  const followingSection =
-    packageStart < 0 ? -1 : manifestText.indexOf("\n[", packageStart + 1);
-  const packageSection =
-    packageStart < 0
-      ? ""
-      : manifestText.slice(
-          packageStart,
-          followingSection < 0 ? manifestText.length : followingSection
-        );
-  const packageName = packageSection.match(/^\s*name\s*=\s*"([^"]+)"\s*$/m)?.[1];
-  ensure(packageName, "src-tauri/Cargo.toml must declare a [package] name");
-  return packageName;
+function cargoSections(manifestText, header) {
+  return manifestText.split(/(?=^[\t ]*\[)/m).filter((section) => {
+    return section.split("\n", 1)[0].split("#", 1)[0].trim() === header;
+  });
 }
 
 function assertEnvValue(step, key, expectedValue) {
@@ -406,11 +396,25 @@ export function verifyCapabilityScope(inputs) {
 }
 
 export function verifyMainBinarySelection(inputs) {
-  const cargoPackageName = parseCargoPackageName(inputs.cargoManifestText);
+  const [packageSection = ""] = cargoSections(inputs.cargoManifestText, "[package]");
+  const cargoPackageName = packageSection.match(/^[\t ]*name\s*=\s*"([^"]+)"/m)?.[1];
+  ensure(cargoPackageName, "src-tauri/Cargo.toml must declare a [package] name");
   const configuredMainBinary = inputs.tauriConfig?.mainBinaryName;
   ensure(
     configuredMainBinary === cargoPackageName,
     `tauri.conf.json mainBinaryName must be ${cargoPackageName}; received ${configuredMainBinary ?? "unset"}`
+  );
+  const cargoDefaultRun = packageSection.match(/^[\t ]*default-run\s*=\s*"([^"]+)"/m)?.[1];
+  ensure(
+    cargoDefaultRun === cargoPackageName,
+    `src-tauri/Cargo.toml [package] default-run must be ${cargoPackageName}; received ${cargoDefaultRun ?? "unset"}`
+  );
+  const desktopBin = cargoSections(inputs.cargoManifestText, "[[bin]]").find((section) => {
+    return section.match(/^[\t ]*name\s*=\s*"([^"]+)"/m)?.[1] === cargoPackageName;
+  });
+  ensure(
+    desktopBin && !/^[\t ]*path\s*=/m.test(desktopBin),
+    `src-tauri/Cargo.toml must declare [[bin]] ${cargoPackageName} with the implicit src/main.rs path`
   );
 
   const mainSourcePath = path.join(inputs.repoRoot, "src-tauri", "src", "main.rs");

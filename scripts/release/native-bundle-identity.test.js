@@ -9,7 +9,10 @@ import {
   verifyNativeBundleIdentity
 } from "./native-bundle-identity.js";
 
-function withBundleFixture(bundleExecutable, callback) {
+const DESKTOP_EXECUTABLE = "workspace_create\0workspace_open\0app_lock_unlock\0";
+const CLI_USAGE = "usage: cargo run --manifest-path src-tauri/Cargo.toml --bin transfer-fixtures -- smoke";
+
+function withBundleFixture(bundleExecutable, callback, executableContents = DESKTOP_EXECUTABLE) {
   const bundleRoot = fs.mkdtempSync(path.join(os.tmpdir(), "900project-bundle-"));
   const contents = path.join(bundleRoot, "macos", "900Project.app", "Contents");
   fs.mkdirSync(path.join(contents, "MacOS"), { recursive: true });
@@ -17,7 +20,7 @@ function withBundleFixture(bundleExecutable, callback) {
     path.join(contents, "Info.plist"),
     `<?xml version="1.0"?><plist><dict><key>CFBundleExecutable</key><string>${bundleExecutable}</string></dict></plist>`
   );
-  fs.writeFileSync(path.join(contents, "MacOS", bundleExecutable), "fixture");
+  fs.writeFileSync(path.join(contents, "MacOS", bundleExecutable), executableContents);
   try {
     return callback(bundleRoot);
   } finally {
@@ -54,4 +57,22 @@ test("native bundle identity rejects an auxiliary CLI executable", () => {
       /must be nine-hundred-project; received compatibility-matrix/
     );
   });
+});
+
+test("native bundle identity rejects a maintenance CLI under the desktop filename", () => {
+  withBundleFixture(EXPECTED_MAIN_BINARY, (bundleRoot) => {
+    assert.throws(
+      () => verifyNativeBundleIdentity({ bundleRoot }),
+      /contains a maintenance CLI usage banner/
+    );
+  }, `${DESKTOP_EXECUTABLE}${CLI_USAGE}`);
+});
+
+test("native bundle identity requires all desktop command names", () => {
+  withBundleFixture(EXPECTED_MAIN_BINARY, (bundleRoot) => {
+    assert.throws(
+      () => verifyNativeBundleIdentity({ bundleRoot }),
+      /is missing Tauri commands app_lock_unlock/
+    );
+  }, "workspace_create\0workspace_open\0");
 });

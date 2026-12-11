@@ -6,6 +6,26 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 export const EXPECTED_MAIN_BINARY = "nine-hundred-project";
+const REQUIRED_DESKTOP_COMMANDS = ["workspace_create", "workspace_open", "app_lock_unlock"];
+const MAINTENANCE_CLI_USAGE = "usage: cargo run --manifest-path src-tauri/Cargo.toml --bin ";
+
+function verifyDesktopExecutable(executablePath) {
+  if (!fs.lstatSync(executablePath).isFile()) {
+    throw new Error(`Desktop executable is not a regular file: ${executablePath}`);
+  }
+
+  // Tauri dispatches on these command names even in optimized, stripped builds.
+  const executable = fs.readFileSync(executablePath);
+  if (executable.includes(MAINTENANCE_CLI_USAGE)) {
+    throw new Error(`Desktop executable contains a maintenance CLI usage banner: ${executablePath}`);
+  }
+  const missingCommands = REQUIRED_DESKTOP_COMMANDS.filter((command) => !executable.includes(command));
+  if (missingCommands.length > 0) {
+    throw new Error(
+      `Desktop executable is missing Tauri commands ${missingCommands.join(", ")}: ${executablePath}`
+    );
+  }
+}
 
 function decodeXmlText(value) {
   return value
@@ -68,10 +88,7 @@ export function verifyNativeBundleIdentity({
     "MacOS",
     expectedMainBinary
   );
-  const executableStats = fs.statSync(executablePath);
-  if (!executableStats.isFile()) {
-    throw new Error(`macOS bundle executable is not a regular file: ${executablePath}`);
-  }
+  verifyDesktopExecutable(executablePath);
 
   return {
     status: "ok",
@@ -80,6 +97,20 @@ export function verifyNativeBundleIdentity({
     appBundle,
     executablePath
   };
+}
+
+export function verifyReleaseBuildIdentity({ platform, releaseDirectory }) {
+  if (platform === "macos") {
+    const bundleRoot = path.join(releaseDirectory, "bundle");
+    const result = verifyNativeBundleIdentity({ bundleRoot });
+    if (result.status !== "ok") {
+      throw new Error(`Release build is missing the macOS app bundle: ${bundleRoot}`);
+    }
+    return;
+  }
+
+  const extension = platform === "windows" ? ".exe" : "";
+  verifyDesktopExecutable(path.join(releaseDirectory, `${EXPECTED_MAIN_BINARY}${extension}`));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -16,19 +16,21 @@ use state::AppState;
 
 pub fn run() {
     let device_id = ensure_device_id().expect("device identity should initialize");
+    let updater_config = updater::UpdaterRuntimeConfig::from_build_env();
+    #[cfg(desktop)]
+    let updater_enabled = updater_config.status().enabled;
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .setup(|app| {
+        .setup(move |app| {
             #[cfg(desktop)]
-            app.handle()
-                .plugin(tauri_plugin_updater::Builder::new().build())?;
+            if updater_enabled {
+                app.handle()
+                    .plugin(tauri_plugin_updater::Builder::new().build())?;
+            }
             Ok(())
         })
-        .manage(AppState::new(
-            device_id,
-            updater::UpdaterRuntimeConfig::from_build_env(),
-        ))
+        .manage(AppState::new(device_id, updater_config))
         .invoke_handler(tauri::generate_handler![
             commands::workspace_status,
             commands::workspace_create,

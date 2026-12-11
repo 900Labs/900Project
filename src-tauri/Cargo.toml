@@ -1,5 +1,6 @@
 [package]
 name = "nine-hundred-project"
+default-run = "nine-hundred-project"
 version = "0.1.1"
 description = "900Project desktop application"
 authors = ["900 Labs contributors"]
@@ -8,6 +9,10 @@ repository = "https://github.com/900Labs/900Project"
 homepage = "https://github.com/900Labs/900Project#readme"
 publish = false
 edition = "2021"
+
+# Tauri 2.10.1 needs the desktop target listed before it discovers tools in src/bin.
+[[bin]]
+name = "nine-hundred-project"
 
 [lib]
 name = "nine_hundred_project_lib"

@@ -36,7 +36,7 @@ Current behavior:
 3. Renames the offline Windows installer artifacts with an `-offline-webview2` suffix so they can coexist with the normal Windows installer in one release.
 4. Uses the repo-owned Windows icon asset set, including `src-tauri/icons/icon.ico`, during Tauri bundle generation. The Windows resource step does not accept a PNG-only icon set.
 5. When `sign_updater=true`, enables Tauri `createUpdaterArtifacts` for Linux, macOS, and Windows online builds only.
-6. When `sign_updater=true`, the release helper also injects the updater runtime config into updater-capable builds:
+6. Manual builds skip loading the updater plugin when the updater is disabled. When `sign_updater=true`, the release helper also injects the updater runtime config into updater-capable builds:
    - `NINE_HUNDRED_PROJECT_UPDATER_PUBLIC_KEY` from the repo variable `TAURI_UPDATER_PUBLIC_KEY`
    - `NINE_HUNDRED_PROJECT_UPDATER_ENDPOINTS` from the environment if set, otherwise a derived `https://github.com/<owner>/<repo>/releases/latest/download/latest.json` URL from `GITHUB_REPOSITORY`
 7. When `notarize_macos=true`, only the notarized macOS build step receives Apple signing and notarization inputs, and the macOS build additionally:
@@ -212,7 +212,7 @@ What it proves:
 - exact production and development CSP policies
 - structured workflow/job/step secret scope from parsed YAML, including bracket-form GitHub expressions
 - shell-wrapped, quoted, continued, and option-prefixed Node script references
-- `mainBinaryName` selects the Cargo desktop binary `nine-hundred-project`, not an auxiliary fixture/tool binary
+- Tauri `mainBinaryName`, Cargo `default-run`, and the explicit `[[bin]]` select `nine-hundred-project` for desktop builds. Cargo discovers the maintenance tools under `src/bin/` for explicit `cargo run --bin` commands.
 - Runtime updater disabled reasons are still anchored by the Rust updater tests; this boundary command is intentionally the build-path and workflow/env verifier.
 
 Expected fail conditions:
@@ -315,7 +315,8 @@ Recommended GitHub Actions setup:
    - rerun `npm run release:publish:assets` locally if you downloaded the release artifacts outside the GitHub workflow and want the same collect, manifest, checksum, and draft-release logic before publication
    - if macOS notarization was enabled, validate the DMG or unpacked app with the usual maintainer-side Apple verification commands before public release
    - if a signed updater-capable build was produced, open the app and confirm the updater panel reports an enabled state instead of a missing-config reason
-   - on macOS, run `npm run release:verify:native-bundle` and refuse any app whose executable is not `nine-hundred-project`
+   - on macOS, run `npm run release:verify:native-bundle` to check the app executable and desktop commands
+   - confirm that the Linux release job opened a visible 900Project window under Xvfb, then install and launch each package on its target platform
 11. Publish the GitHub draft release manually only after any external signing/notarization requirements are satisfied.
 
 ## First Public v0.1.0 Checklist
@@ -443,5 +444,5 @@ npm run release:publish:assets -- \
 - Release recovery is now repo-owned, but one-bad-artifact recovery still assumes a maintainer can reproduce or otherwise obtain the corrected bundle output for the affected variant before restaging it.
 - The publish verifier and evidence ledger prove structure, checksums, updater-manifest consistency, and rollback pointers, but they do not replace maintainer-side platform trust checks such as Apple notarization inspection or installer launch smoke tests.
 - Browser E2E does not prove native Tauri IPC, asset-protocol, WebView CSP, or PDF viewer behavior.
-- The July 2026 audit found a stale pre-fix macOS app that launched `compatibility-matrix`. It is intentionally rejected by `npm run release:verify:native-bundle` and must never be published. Rebuild after the `mainBinaryName` fix and rerun the verifier.
+- Release builds check the executable for the workspace and app-lock Tauri commands and reject maintenance CLI usage banners. The macOS check reads the executable inside the `.app`, and Linux and Windows check the executable Tauri uses to build the installers. Run `npm run release:verify:native-bundle` to repeat the `.app` check locally.
 - The release workflow now produces separate Apple Silicon and Intel macOS artifacts. Universal macOS binaries remain out of scope for the current release contract.
