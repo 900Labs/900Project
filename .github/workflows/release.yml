@@ -97,7 +97,8 @@ jobs:
             libxdo-dev \
             libssl-dev \
             libayatana-appindicator3-dev \
-            librsvg2-dev
+            librsvg2-dev \
+            xvfb xauth xdotool dbus-x11
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
@@ -177,6 +178,21 @@ jobs:
           APPLE_SIGNING_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
           APPLE_PROVIDER_SHORT_NAME: ${{ vars.APPLE_PROVIDER_SHORT_NAME }}
         run: node scripts/release/build-variant.js
+
+      - name: Check that the Linux desktop app opens a window
+        if: matrix.variant == 'linux'
+        env:
+          XDG_DATA_HOME: ${{ runner.temp }}/desktop-smoke
+          WEBKIT_DISABLE_DMABUF_RENDERER: "1"
+        run: |
+          xvfb-run -a dbus-run-session -- bash -eu <<'SH'
+          src-tauri/target/release/nine-hundred-project &
+          app_pid=$!
+          trap 'kill "$app_pid" 2>/dev/null || true' EXIT
+          timeout 45s xdotool search --sync --onlyvisible --all --pid "$app_pid" --name '^900Project$'
+          sleep 3
+          kill -0 "$app_pid"
+          SH
 
       - name: Stage release artifacts
         env:

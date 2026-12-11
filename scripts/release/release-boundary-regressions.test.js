@@ -56,6 +56,40 @@ test("verifyMainBinarySelection rejects missing and auxiliary CLI targets", () =
   }
 });
 
+test("verifyMainBinarySelection rejects missing and auxiliary Cargo default-run targets", () => {
+  for (const replacement of ["", 'default-run = "transfer-fixtures"\n']) {
+    const inputs = loadReleaseBoundaryInputs({ repoRoot: process.cwd() });
+    inputs.cargoManifestText = inputs.cargoManifestText.replace(
+      'default-run = "nine-hundred-project"\n',
+      replacement
+    );
+
+    assert.throws(
+      () => verifyMainBinarySelection(inputs),
+      /\[package\] default-run must be nine-hundred-project/
+    );
+  }
+});
+
+test("verifyMainBinarySelection requires the explicit desktop [[bin]] with an implicit path", () => {
+  for (const replacement of [
+    "",
+    '[[bin]]\nname = "transfer-fixtures"\n',
+    '[[bin]]\nname = "nine-hundred-project"\npath = "src/bin/transfer-fixtures.rs"\n'
+  ]) {
+    const inputs = loadReleaseBoundaryInputs({ repoRoot: process.cwd() });
+    inputs.cargoManifestText = inputs.cargoManifestText.replace(
+      '[[bin]]\nname = "nine-hundred-project"\n',
+      replacement
+    );
+
+    assert.throws(
+      () => verifyMainBinarySelection(inputs),
+      /must declare \[\[bin\]\] nine-hundred-project with the implicit src\/main\.rs path/
+    );
+  }
+});
+
 test("verifyProductionCsp rejects null, wildcard, and unsafe-eval policies", () => {
   for (const csp of [
     null,
