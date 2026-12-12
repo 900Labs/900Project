@@ -62,7 +62,7 @@
     "release:build:windows:offline": "node scripts/release/build-variant.js windows-offline"
   },
   "dependencies": {
-    "@tauri-apps/api": "2.10.1",
+    "@tauri-apps/api": "2.12.5",
     "@tauri-apps/plugin-dialog": "2.7.1",
     "svelte": "^5.22.2"
   },
@@ -70,7 +70,7 @@
     "@eslint/js": "^9.22.0",
     "@playwright/test": "^1.52.0",
     "@sveltejs/vite-plugin-svelte": "^5.0.3",
-    "@tauri-apps/cli": "2.10.1",
+    "@tauri-apps/cli": "2.12.6",
     "@tsconfig/svelte": "^5.0.4",
     "@types/node": "^24.0.0",
     "eslint": "^9.22.0",
