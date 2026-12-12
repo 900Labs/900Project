@@ -66,6 +66,12 @@ pub(super) struct PdfText {
     layout: Layout<()>,
 }
 
+pub(super) struct PdfWrappedText {
+    text: PdfText,
+    full_lines: usize,
+    ellipsis: Option<PdfText>,
+}
+
 impl PdfText {
     pub fn lines(&self) -> usize {
         self.layout.len()
@@ -73,6 +79,29 @@ impl PdfText {
 
     pub fn line_height(&self, index: usize) -> f32 {
         self.layout.get(index).unwrap().metrics().line_height
+    }
+
+    fn line_box_height(&self, index: usize) -> f32 {
+        let line = self.layout.get(index).unwrap();
+        let metrics = line.metrics();
+        metrics.max_coord - metrics.min_coord
+    }
+}
+
+impl PdfWrappedText {
+    fn lines(&self) -> impl Iterator<Item = (&PdfText, usize)> {
+        (0..self.full_lines)
+            .map(|index| (&self.text, index))
+            .chain(self.ellipsis.iter().map(|text| (text, 0)))
+    }
+
+    pub fn height(&self, gap: f32) -> f32 {
+        self.lines()
+            .enumerate()
+            .map(|(index, (text, line))| {
+                text.line_box_height(line) + if index > 0 { gap } else { 0.0 }
+            })
+            .sum()
     }
 }
 
@@ -241,20 +270,47 @@ impl PdfPage<'_> {
         text: &str,
         max_lines: usize,
     ) -> f32 {
-        let text = self.layout_text(text, width, font, size);
+        let wrapped = self.layout_wrapped_text(text, width, font, size, max_lines);
         let start = top;
-        let visible_lines = text.lines().min(max_lines);
-        for index in 0..visible_lines {
-            if index + 1 == visible_lines && visible_lines < text.lines() {
-                let shortened = self.with_ellipsis(&text, index, width, font, size);
-                self.draw_text_line(x, top, color, &shortened, 0);
-                top += shortened.line_height(0);
-            } else {
-                self.draw_text_line(x, top, color, &text, index);
-                top += text.line_height(index);
-            }
+        for (text, index) in wrapped.lines() {
+            self.draw_text_line(x, top, color, text, index);
+            top += text.line_height(index);
         }
         top - start
+    }
+
+    pub fn layout_wrapped_text(
+        &mut self,
+        text: &str,
+        width: f32,
+        font: PdfFont,
+        size: f32,
+        max_lines: usize,
+    ) -> PdfWrappedText {
+        let text = self.layout_text(text, width, font, size);
+        let visible_lines = text.lines().min(max_lines);
+        let truncated = visible_lines > 0 && visible_lines < text.lines();
+        let ellipsis =
+            truncated.then(|| self.with_ellipsis(&text, visible_lines - 1, width, font, size));
+        PdfWrappedText {
+            text,
+            full_lines: visible_lines - usize::from(truncated),
+            ellipsis,
+        }
+    }
+
+    pub fn draw_measured_text(
+        &mut self,
+        x: f32,
+        mut top: f32,
+        color: PdfColor,
+        text: &PdfWrappedText,
+        gap: f32,
+    ) {
+        for (text, index) in text.lines() {
+            self.draw_text_line(x, top, color, text, index);
+            top += text.line_box_height(index) + gap;
+        }
     }
 
     fn with_ellipsis(
