@@ -69,6 +69,8 @@ All cases exercise PINs, keys, attachment previews, integrity checks, backup byt
 
 A new version gets 28 cases and 112 PDF checks. A same-version rehearsal gets 21 cases and 84 PDFs because reinstalling the same version cannot prove an upgrade. PRs changing the installer verifier also run those 21 cases on the pinned public packages. A PR run checks the test scripts. Use `Release` with `publish_release=false` to test freshly built packages.
 
+Windows checks compare the installed font license and credits with the source files. New EXE and MSI builds use `licenses/Noto-OFL.txt` and `licenses/Noto-credits.md` as configured in `src-tauri/tauri.conf.json`. Only the pinned public v0.1.2 MSI replay expects the earlier filenames `licenses/OFL.txt` and `licenses/README.md`.
+
 After publishing a new stable version, add its seven verified installer names and SHA-256 values to [baselines.json](../../scripts/installer-check/baselines.json) with the release's `signUpdater` setting. Compare the public downloads with the release index and the tested digests first. Keep the v0.1.0 and v0.1.1 entries. A missing or mismatched pin stops the checks. The offline Windows variant always expects the updater to be disabled.
 
 If a case fails, inspect the failing job and rerun it after resolving transient runner errors. A code fix requires a new build from the corrected commit. Confirm that the draft files match the successful run before publishing. The installer checks do not cover macOS distribution or first-time WebView2 setup on a disconnected PC when the runner already has WebView2.
