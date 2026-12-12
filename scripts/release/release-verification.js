@@ -2,7 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 
 import {
-  RELEASE_VARIANTS,
   assertNoSymlinkComponents,
   classifyBundleArtifact,
   createUpdaterReleaseManifest,
@@ -11,6 +10,14 @@ import {
   sha256File,
   validateStagedFileName
 } from "./release-artifacts.js";
+import { assertManifestVariants, releaseVariantsForScope } from "./release-scope.js";
+
+const WINDOWS_LINUX_PACKAGE_EXTENSIONS = {
+  linux: [".AppImage", ".deb", ".rpm"],
+  "windows-offline": [".exe", ".msi"],
+  "windows-online": [".exe", ".msi"]
+};
+const OFFLINE_WINDOWS_SUFFIX = "-offline-webview2";
 
 function stableJson(value) {
   return JSON.stringify(value);
@@ -20,22 +27,16 @@ function readJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, "utf8"));
 }
 
-export function expectedReleaseVariants() {
-  return Object.keys(RELEASE_VARIANTS).sort();
+export function expectedReleaseVariants(releaseScope) {
+  return releaseVariantsForScope(releaseScope);
 }
 
-export function verifyReleaseManifests(manifests, { releaseTag, signUpdater = false }) {
-  if (!Array.isArray(manifests) || manifests.length === 0) {
-    throw new Error("No release manifests were found");
-  }
-
-  const expectedVariants = expectedReleaseVariants();
-  const actualVariants = manifests.map((manifest) => manifest.variant).sort();
-  if (stableJson(actualVariants) !== stableJson(expectedVariants)) {
-    throw new Error(
-      `Release manifests must include exactly these variants: ${expectedVariants.join(", ")}`
-    );
-  }
+export function verifyReleaseManifests(manifests, {
+  releaseTag,
+  releaseScope = "all",
+  signUpdater = false
+}) {
+  const actualVariants = assertManifestVariants(manifests, releaseScope);
 
   let totalArtifacts = 0;
   const expectedUpdaterTargets = new Set();
@@ -73,7 +74,7 @@ export function verifyReleaseManifests(manifests, { releaseTag, signUpdater = fa
       throw new Error(`Manifest ${manifest.variant} does not list any artifacts`);
     }
 
-    let standardCount = 0;
+    const standardExtensions = [];
     let updaterBundleCount = 0;
     let updaterSignatureCount = 0;
     const seenStagedNames = new Set();
@@ -112,7 +113,7 @@ export function verifyReleaseManifests(manifests, { releaseTag, signUpdater = fa
       }
       if (
         manifest.variant === "windows-offline" &&
-        !artifact.staged_file_name.includes("-offline-webview2")
+        !artifact.staged_file_name.includes(OFFLINE_WINDOWS_SUFFIX)
       ) {
         throw new Error(
           `Offline Windows artifact ${artifact.staged_file_name} must include the -offline-webview2 suffix`
@@ -131,6 +132,14 @@ export function verifyReleaseManifests(manifests, { releaseTag, signUpdater = fa
       ) {
         throw new Error(
           `Artifact ${artifact.staged_file_name} does not match the ${manifest.variant} release classification`
+        );
+      }
+      if (
+        releaseScope === "windows-linux" && plan.platform === "windows" &&
+        artifact.file_name.toLowerCase().includes(OFFLINE_WINDOWS_SUFFIX)
+      ) {
+        throw new Error(
+          `Windows source artifact ${artifact.file_name} must not contain the ${OFFLINE_WINDOWS_SUFFIX} suffix`
         );
       }
 
@@ -157,7 +166,7 @@ export function verifyReleaseManifests(manifests, { releaseTag, signUpdater = fa
 
       switch (artifact.kind) {
         case "standard-bundle":
-          standardCount += 1;
+          standardExtensions.push(path.extname(artifact.staged_file_name));
           if (!plan.includeUpdaterArtifacts && artifact.updater_target !== null) {
             throw new Error(
               `Artifact ${artifact.staged_file_name} unexpectedly carries updater metadata`
@@ -245,7 +254,15 @@ export function verifyReleaseManifests(manifests, { releaseTag, signUpdater = fa
       throw new Error(`Manifest ${manifest.variant} contains unexpected updater signatures`);
     }
 
-    if (standardCount === 0) {
+    const requiredExtensions = releaseScope === "windows-linux"
+      ? WINDOWS_LINUX_PACKAGE_EXTENSIONS[manifest.variant]
+      : null;
+    if (requiredExtensions && stableJson(standardExtensions.sort()) !== stableJson(requiredExtensions)) {
+      throw new Error(
+        `Manifest ${manifest.variant} must include exactly one standard package for each format: ${requiredExtensions.join(", ")}`
+      );
+    }
+    if (standardExtensions.length === 0) {
       throw new Error(`Manifest ${manifest.variant} is missing standard bundle artifacts`);
     }
 
@@ -271,6 +288,30 @@ export function verifyReleaseManifests(manifests, { releaseTag, signUpdater = fa
     totalArtifacts,
     variants: actualVariants
   };
+}
+
+export function expectedReleaseAssetNames(manifests, { signUpdater = false } = {}) {
+  const names = new Set();
+  for (const manifest of manifests) {
+    for (const artifact of manifest.artifacts) {
+      const fileName = validateStagedFileName(artifact.staged_file_name);
+      if (names.has(fileName)) {
+        throw new Error(`Duplicate release upload file name: ${fileName}`);
+      }
+      names.add(fileName);
+    }
+  }
+  for (const metadataName of [
+    "release-index.json",
+    "release-evidence-ledger.json",
+    ...(signUpdater ? ["latest.json"] : [])
+  ]) {
+    if (names.has(metadataName)) {
+      throw new Error(`Duplicate release metadata file name: ${metadataName}`);
+    }
+    names.add(metadataName);
+  }
+  return names;
 }
 
 export function verifyPublishedAssetFiles(manifests, assetDirectory) {
@@ -306,7 +347,7 @@ export function verifyPublishedAssetFiles(manifests, assetDirectory) {
   return { verifiedArtifacts };
 }
 
-export function verifyReleaseIndexFile(manifests, { assetDirectory, releaseTag }) {
+export function verifyReleaseIndexFile(manifests, { assetDirectory, releaseTag, releaseScope = "all" }) {
   const releaseIndexPath = path.join(assetDirectory, "release-index.json");
   if (!fs.existsSync(releaseIndexPath)) {
     throw new Error("release-index.json is missing from the published asset directory");
@@ -317,6 +358,10 @@ export function verifyReleaseIndexFile(manifests, { assetDirectory, releaseTag }
     throw new Error(
       `release-index.json has release tag ${payload.release_tag}; expected ${releaseTag}`
     );
+  }
+  const { release_scope: indexScope = "all" } = payload;
+  if (indexScope !== releaseScope) {
+    throw new Error(`release-index.json has release scope ${indexScope}; expected ${releaseScope}`);
   }
 
   if (!Array.isArray(payload.manifests)) {
@@ -388,6 +433,7 @@ export function verifyPublishedRelease({
   downloadsRoot,
   assetDirectory,
   releaseTag,
+  releaseScope = "all",
   repo,
   signUpdater = false,
   notes = ""
@@ -407,9 +453,9 @@ export function verifyPublishedRelease({
   assertNoSymlinkComponents(assetDirectory);
 
   const manifests = loadReleaseManifests(downloadsRoot);
-  const manifestSummary = verifyReleaseManifests(manifests, { releaseTag, signUpdater });
+  const manifestSummary = verifyReleaseManifests(manifests, { releaseTag, releaseScope, signUpdater });
   const assetSummary = verifyPublishedAssetFiles(manifests, assetDirectory);
-  verifyReleaseIndexFile(manifests, { assetDirectory, releaseTag });
+  verifyReleaseIndexFile(manifests, { assetDirectory, releaseTag, releaseScope });
   const updaterSummary = verifyUpdaterManifestFile(manifests, {
     assetDirectory,
     releaseTag,
@@ -417,6 +463,13 @@ export function verifyPublishedRelease({
     signUpdater,
     notes
   });
+  if (releaseScope === "windows-linux") {
+    const expectedNames = expectedReleaseAssetNames(manifests, { signUpdater });
+    const extras = fs.readdirSync(assetDirectory).filter((fileName) => !expectedNames.has(fileName));
+    if (extras.length > 0) {
+      throw new Error(`Release upload allowlist mismatch; extras: ${extras.join(", ")}`);
+    }
+  }
 
   return {
     variantCount: manifests.length,

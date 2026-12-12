@@ -39,6 +39,7 @@ test("buildReleaseEvidenceLedger describes staged and published release evidence
       signUpdater: true
     });
 
+    assert.equal(ledger.release_scope, "all");
     assert.equal(ledger.verification_summary.variantCount, 5);
     assert.equal(ledger.publish_evidence.latest_json?.workspace_relative_path.endsWith("latest.json"), true);
     assert.equal(ledger.rollback_scenarios.length, 3);
@@ -49,6 +50,37 @@ test("buildReleaseEvidenceLedger describes staged and published release evidence
 });
 
 const REPO = "900Labs/900Project";
+
+test("the scoped ledger verifies all seven packages and preserves scope in replay commands", () => {
+  withTempDirectory((rootDirectory) => {
+    const releaseScope = "windows-linux";
+    const fixture = buildStagedDownloadsFixture(rootDirectory, { signUpdater: false, releaseScope });
+    const options = {
+      downloadsRoot: fixture.downloadsRoot,
+      assetDirectory: path.join(rootDirectory, "release-publish"),
+      releaseTag: fixture.releaseTag,
+      repo: REPO,
+      signUpdater: false,
+      releaseScope
+    };
+    prepareReleasePublishDirectory(options);
+
+    const ledger = buildReleaseEvidenceLedger(options);
+    assert.equal(ledger.release_scope, releaseScope);
+    assert.equal(ledger.verification_summary.variantCount, 3);
+    assert.equal(ledger.verification_summary.artifactCount, 7);
+    assert.deepEqual(ledger.variant_evidence.map(({ variant }) => variant).sort(), [
+      "linux", "windows-offline", "windows-online"
+    ]);
+    for (const step of ledger.publication_steps.slice(1)) {
+      for (const { command } of step.commands) {
+        assert.match(command, /--release-scope windows-linux\b/);
+      }
+    }
+    assert.throws(() => buildReleaseEvidenceLedger({ ...options, releaseScope: "all" }), /scope|variant/i);
+    assert.throws(() => buildReleaseEvidenceLedger({ ...options, releaseScope: "macos" }), /unknown release scope/i);
+  });
+});
 
 function writeLedgerDocFixtures(rootDirectory) {
   writeFile(path.join(rootDirectory, "docs", "process", "release.md"), "# Release\n");
@@ -266,5 +298,42 @@ test("release-evidence-ledger CLI writes the default ledger file", () => {
       fs.existsSync(path.join(assetDirectory, "release-evidence-ledger.json")),
       true
     );
+  });
+});
+
+test("release-evidence-ledger CLI accepts RELEASE_SCOPE and the explicit scope flag", () => {
+  withTempDirectory((rootDirectory) => {
+    const fixture = buildStagedDownloadsFixture(rootDirectory, {
+      signUpdater: false,
+      releaseScope: "windows-linux"
+    });
+    const assetDirectory = path.join(rootDirectory, "release-publish");
+    prepareReleasePublishDirectory({
+      downloadsRoot: fixture.downloadsRoot,
+      assetDirectory,
+      releaseTag: fixture.releaseTag,
+      repo: REPO,
+      releaseScope: "windows-linux"
+    });
+
+    const cliArgs = [
+      "scripts/release/release-evidence-ledger.js",
+      "--downloads-root", fixture.downloadsRoot,
+      "--asset-directory", assetDirectory,
+      "--release-tag", fixture.releaseTag,
+      "--repo", REPO,
+      "--sign-updater", "false"
+    ];
+    const ledgerPath = path.join(assetDirectory, "release-evidence-ledger.json");
+    for (const [args, scope] of [
+      [cliArgs, "windows-linux"],
+      [[...cliArgs, "--release-scope", "windows-linux"], "all"]
+    ]) {
+      execFileSync(process.execPath, args, {
+        env: { ...process.env, RELEASE_SCOPE: scope },
+        encoding: "utf8"
+      });
+      assert.equal(JSON.parse(fs.readFileSync(ledgerPath, "utf8")).release_scope, "windows-linux");
+    }
   });
 });

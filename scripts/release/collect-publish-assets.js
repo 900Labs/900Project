@@ -7,11 +7,13 @@ import { pathToFileURL } from "node:url";
 
 import { ensureEmptyDirectory, listFilesRecursive, loadReleaseManifests } from "./release-artifacts.js";
 import { readOption } from "./cli-options.js";
+import { assertManifestVariants, readReleaseScope } from "./release-scope.js";
 
 export function collectPublishAssets({
   downloadsRoot,
   outputDirectory,
   releaseTag,
+  releaseScope = "all",
   generatedAt = new Date().toISOString()
 }) {
   if (!downloadsRoot) {
@@ -26,6 +28,8 @@ export function collectPublishAssets({
     throw new Error("RELEASE_TAG is required");
   }
 
+  const manifests = loadReleaseManifests(downloadsRoot);
+  assertManifestVariants(manifests, releaseScope);
   ensureEmptyDirectory(outputDirectory);
 
   const seenFileNames = new Set();
@@ -43,9 +47,9 @@ export function collectPublishAssets({
     fs.copyFileSync(absolutePath, path.join(outputDirectory, fileName));
   }
 
-  const manifests = loadReleaseManifests(downloadsRoot);
   const manifestPayload = {
     release_tag: releaseTag,
+    release_scope: releaseScope,
     generated_at: generatedAt,
     manifests
   };
@@ -65,11 +69,13 @@ function runCollectPublishAssetsCli({ argv = process.argv, env = process.env } =
   const downloadsRoot = readOption("downloads-root", env.DOWNLOADS_ROOT, argv);
   const outputDirectory = readOption("output-dir", env.OUTPUT_DIR, argv);
   const releaseTag = readOption("release-tag", env.RELEASE_TAG, argv);
+  const releaseScope = readReleaseScope(argv, env);
 
   collectPublishAssets({
     downloadsRoot,
     outputDirectory,
-    releaseTag
+    releaseTag,
+    releaseScope
   });
 }
 

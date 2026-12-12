@@ -7,6 +7,14 @@ on:
         description: "Release tag, for example v0.1.0"
         required: true
         type: string
+      release_scope:
+        description: "Build Windows and Linux only, or all platforms including both Macs"
+        required: true
+        type: choice
+        default: windows-linux
+        options:
+          - windows-linux
+          - all
       publish_release:
         description: "Upload verified assets to a draft tied to this workflow commit"
         required: false
@@ -34,6 +42,8 @@ jobs:
   validate-version:
     name: Validate release version
     runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.scope.outputs.matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -49,6 +59,13 @@ jobs:
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: node scripts/release/verify-release-version.js
 
+      - name: Select release platforms
+        id: scope
+        env:
+          RELEASE_SCOPE: ${{ inputs.release_scope }}
+          NOTARIZE_MACOS: ${{ inputs.notarize_macos }}
+        run: node scripts/release/release-scope.js
+
   desktop-build:
     name: Build (${{ matrix.variant }})
     runs-on: ${{ matrix.os }}
@@ -57,18 +74,7 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            variant: linux
-          - os: macos-15
-            variant: macos
-          - os: macos-15-intel
-            variant: macos-intel
-          - os: windows-2022
-            variant: windows-online
-          - os: windows-2022
-            variant: windows-offline
+      matrix: ${{ fromJSON(needs.validate-version.outputs.matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -216,6 +222,8 @@ jobs:
     name: Publish Draft Release
     if: ${{ inputs.publish_release }}
     runs-on: ubuntu-24.04
+    env:
+      RELEASE_SCOPE: ${{ inputs.release_scope }}
     needs:
       - desktop-build
     permissions:

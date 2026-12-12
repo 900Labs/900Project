@@ -697,6 +697,7 @@ test("review dossier preserves canonical witness and recovery evidence", () => {
     )
   );
   assert.deepEqual(copiedWitness.workflow_context, witness.workflow_context);
+  assert.equal(Object.hasOwn(copiedWitness, "release_scope"), false);
   assert.deepEqual(copiedWitness.publish_manifest_delta, witness.publish_manifest_delta);
   assert.deepEqual(copiedWitness.updater_provenance, witness.updater_provenance);
   assert.deepEqual(copiedWitness.boundary_regression, witness.boundary_regression);
@@ -723,6 +724,30 @@ test("review dossier only accepts a commit SHA in the release witness workflow c
   }
   writeJson(witnessPath, { ...witness, updater_provenance: { workflow_sha: "f".repeat(40) } });
   assert.throws(buildDossier, /unexpected keys: workflow_sha/);
+});
+
+test("review dossier only accepts release scope as a recognized top-level witness field", () => {
+  const fixture = createDossierFixtureRoot();
+  const witnessPath = path.join(fixture.releaseWitnessDir, "release-witness.json");
+  const witness = JSON.parse(fs.readFileSync(witnessPath, "utf8"));
+  const buildDossier = () => writePublicReviewDossier({
+    repoRoot: fixture.root,
+    validationReceiptPath: fixture.validationReceiptPath,
+    provenanceLedgerPath: fixture.provenanceLedgerPath,
+    issueKitDir: fixture.issueKitDir,
+    releaseWitnessDir: fixture.releaseWitnessDir,
+    outputDir: fixture.outputDir
+  });
+  for (const releaseScope of [null, "macos", "windows-linux\n", { status: "private fixture" }]) {
+    writeJson(witnessPath, { ...witness, release_scope: releaseScope });
+    assert.throws(buildDossier, /release_scope must be all or windows-linux/);
+  }
+  writeJson(witnessPath, {
+    ...witness,
+    release_scope: "all",
+    updater_provenance: { release_scope: "windows-linux" }
+  });
+  assert.throws(buildDossier, /unexpected keys: release_scope/);
 });
 
 test("review dossier accepts a recovery pack built by the canonical generator", () => {
@@ -793,7 +818,7 @@ test("review dossier accepts a recovery pack built by the canonical generator", 
   assert.equal(copied.steps[0].artifact.sha256.length, 64);
 });
 
-test("review dossier preserves a witness built by the canonical release generator", () => {
+function assertCanonicalGeneratedReleaseWitness({ releaseScope, signUpdater }) {
   const fixture = createDossierFixtureRoot();
   fs.rmSync(fixture.releaseWitnessDir, { recursive: true, force: true });
   for (const relativePath of [
@@ -804,14 +829,15 @@ test("review dossier preserves a witness built by the canonical release generato
     fs.mkdirSync(path.dirname(path.join(fixture.root, relativePath)), { recursive: true });
     fs.writeFileSync(path.join(fixture.root, relativePath), "# Fixture\n");
   }
-  const staged = buildStagedDownloadsFixture(fixture.root, { signUpdater: true });
+  const staged = buildStagedDownloadsFixture(fixture.root, { releaseScope, signUpdater });
   const assetDirectory = path.join(fixture.root, "release-publish");
   prepareReleasePublishDirectory({
     downloadsRoot: staged.downloadsRoot,
     assetDirectory,
     releaseTag: staged.releaseTag,
+    releaseScope,
     repo: "900Labs/900Project",
-    signUpdater: true,
+    signUpdater,
     notes: "Public fixture release",
     generatedAt: "2026-07-11T00:00:00.000Z"
   });
@@ -819,8 +845,9 @@ test("review dossier preserves a witness built by the canonical release generato
     downloadsRoot: staged.downloadsRoot,
     assetDirectory,
     releaseTag: staged.releaseTag,
+    releaseScope,
     repo: "900Labs/900Project",
-    signUpdater: true,
+    signUpdater,
     notes: "Public fixture release",
     generatedAt: "2026-07-11T00:00:00.000Z",
     workflowRunId: "fixture-run",
@@ -831,6 +858,7 @@ test("review dossier preserves a witness built by the canonical release generato
   const generatedWitness = writeReleaseWitnessPack({
     workspaceRoot: fixture.root,
     boundaryRepoRoot: process.cwd(),
+    releaseScope,
     outputDir: fixture.releaseWitnessDir
   }).witness;
 
@@ -848,8 +876,17 @@ test("review dossier preserves a witness built by the canonical release generato
       "utf8"
     )
   );
+  assert.equal(copiedWitness.release_scope, releaseScope);
   assert.deepEqual(copiedWitness.workflow_context, generatedWitness.workflow_context);
   assert.deepEqual(copiedWitness.publish_manifest_delta, generatedWitness.publish_manifest_delta);
   assert.deepEqual(copiedWitness.updater_provenance, generatedWitness.updater_provenance);
   assert.deepEqual(copiedWitness.boundary_regression, generatedWitness.boundary_regression);
+}
+
+test("review dossier preserves an all-platform witness built by the canonical release generator", () => {
+  assertCanonicalGeneratedReleaseWitness({ releaseScope: "all", signUpdater: true });
+});
+
+test("review dossier preserves a Windows and Linux witness built by the canonical release generator", () => {
+  assertCanonicalGeneratedReleaseWitness({ releaseScope: "windows-linux", signUpdater: false });
 });

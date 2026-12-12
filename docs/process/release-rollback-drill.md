@@ -10,6 +10,8 @@ This drill turns Sprint 41's release-evidence requirement into a repeatable main
 - `docs/process/release.md` for the full release contract.
 - `artifacts/transfer-fixtures/catalog.json` when public transfer fixtures were refreshed for the rehearsal. If it is missing, rerun `pnpm run fixtures:transfer:refresh` and `pnpm run fixtures:transfer:smoke` before closing the drill.
 
+Use the same `--release-scope` and updater setting as the original run throughout recovery. For a full rehearsal use `all` in place of `windows-linux`. The updater repair example applies only to signed builds.
+
 ## Release Rehearsal Path
 
 1. Start from `main` after the target sprint is merged.
@@ -20,21 +22,23 @@ This drill turns Sprint 41's release-evidence requirement into a repeatable main
 
 ```bash
 npm run release:publish:assets -- \
+  --release-scope windows-linux \
   --downloads-root release-downloads \
   --asset-directory release-publish \
-  --release-tag v0.1.0 \
+  --release-tag v0.1.1 \
   --repo 900Labs/900Project \
-  --sign-updater true
+  --sign-updater false
 ```
 
 6. Inspect `release-publish/release-evidence-ledger.json`:
-   - confirm all five variants are present
+   - confirm the three `windows-linux` variants or all five `all` variants match the selected scope
    - confirm the `release_index`, optional `latest_json`, and per-variant manifests point at the expected files
    - confirm the rollback scenario list matches the recovery paths below
 7. Generate a release witness pack for reviewer handoff or release signoff:
 
 ```bash
 npm run release:witness -- \
+  --release-scope windows-linux \
   --ledger-path release-publish/release-evidence-ledger.json \
   --output-dir release-witness
 ```
@@ -43,12 +47,14 @@ npm run release:witness -- \
 
 ```bash
 npm run release:publish:assets -- \
+  --release-scope windows-linux \
   --downloads-root release-downloads \
   --asset-directory release-publish \
-  --release-tag v0.1.0 \
+  --release-tag v0.1.1 \
   --repo 900Labs/900Project \
-  --sign-updater true \
+  --sign-updater false \
   --publish true \
+  --target-sha "$(git rev-parse HEAD)" \
   --skip-collect true \
   --skip-updater-manifest true
 ```
@@ -72,15 +78,16 @@ npm run release:publish:assets -- \
 
 ```bash
 npm run release:publish:assets -- \
+  --release-scope windows-linux \
   --downloads-root release-downloads \
   --asset-directory release-publish \
-  --release-tag v0.1.0 \
+  --release-tag v0.1.1 \
   --repo 900Labs/900Project \
-  --sign-updater true
+  --sign-updater false
 ```
 
 3. Reinspect `release-publish/release-evidence-ledger.json` to confirm the corrected manifest and artifact pointers changed together.
-4. Rerun `npm run release:witness -- --ledger-path release-publish/release-evidence-ledger.json --output-dir release-witness`.
+4. Rerun `npm run release:witness -- --release-scope windows-linux --ledger-path release-publish/release-evidence-ledger.json --output-dir release-witness`.
 5. Upload only after the rebuilt ledger, witness pack, and publish verification are clean.
 
 ### One failed updater manifest or note change
@@ -90,15 +97,16 @@ npm run release:publish:assets -- \
 
 ```bash
 npm run release:publish:assets -- \
+  --release-scope windows-linux \
   --downloads-root release-downloads \
   --asset-directory release-publish \
-  --release-tag v0.1.0 \
+  --release-tag v0.1.1 \
   --repo 900Labs/900Project \
   --sign-updater true \
   --skip-collect true
 ```
 
-3. Confirm the regenerated `latest.json`, `release-evidence-ledger.json`, and `release-witness/release-witness.json` now agree after rerunning `npm run release:witness -- --ledger-path release-publish/release-evidence-ledger.json --output-dir release-witness`.
+3. Confirm the regenerated `latest.json`, `release-evidence-ledger.json`, and `release-witness/release-witness.json` now agree after rerunning `npm run release:witness -- --release-scope windows-linux --ledger-path release-publish/release-evidence-ledger.json --output-dir release-witness`.
 
 ### Interrupted draft release publish
 
@@ -107,12 +115,14 @@ npm run release:publish:assets -- \
 
 ```bash
 npm run release:publish:assets -- \
+  --release-scope windows-linux \
   --downloads-root release-downloads \
   --asset-directory release-publish \
-  --release-tag v0.1.0 \
+  --release-tag v0.1.1 \
   --repo 900Labs/900Project \
-  --sign-updater true \
+  --sign-updater false \
   --publish true \
+  --target-sha "$(git rev-parse HEAD)" \
   --skip-collect true \
   --skip-updater-manifest true
 ```
