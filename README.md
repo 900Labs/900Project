@@ -21,6 +21,8 @@ Download [900Project v0.1.1](https://github.com/900Labs/900Project/releases/tag/
 | Fedora x64 | [RPM](https://github.com/900Labs/900Project/releases/download/v0.1.1/900Project-0.1.1-1.x86_64.rpm) |
 | Portable Linux x64 | [AppImage](https://github.com/900Labs/900Project/releases/download/v0.1.1/900Project_0.1.1_amd64.AppImage) |
 
+For the AppImage, open a terminal in the download folder and run `chmod +x 900Project_0.1.1_amd64.AppImage`, then `./900Project_0.1.1_amd64.AppImage`.
+
 There is no macOS installer for this release. The [release index](https://github.com/900Labs/900Project/releases/download/v0.1.1/release-index.json) lists SHA-256 checksums for all seven packages.
 
 ### Upgrading from v0.1.0

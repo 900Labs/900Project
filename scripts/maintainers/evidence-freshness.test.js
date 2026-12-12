@@ -214,9 +214,9 @@ test("guard fails when the repo artifact hygiene package script drifts", () => {
   );
 });
 
-test("guard fails when the README points users back to the broken release", () => {
+test("guard fails when only the main README download link points to the broken release", () => {
   const inputs = cloneInputs(loadEvidenceFreshnessInputs({ repoRoot: process.cwd() }));
-  inputs.fileTextByPath["README.md"] = inputs.fileTextByPath["README.md"].replaceAll(
+  inputs.fileTextByPath["README.md"] = inputs.fileTextByPath["README.md"].replace(
     "/releases/tag/v0.1.1",
     "/releases/tag/v0.1.0"
   );
