@@ -3,7 +3,7 @@
 **Offline-first project management for teams that need capable software without subscriptions, servers, or reliable internet.**
 
 > [!WARNING]
-> **Do not install 900Project v0.1.0.** All eight packages exit before the desktop app opens. [Download v0.1.1 for Windows or Linux](#download) to fix the startup problem. On macOS, [build from source](#build-from-source).
+> **Do not install 900Project v0.1.0.** All eight packages exit before the desktop app opens. [Download v0.1.2 for Windows or Linux](#download) to fix the startup problem. On macOS, [build from source](#build-from-source).
 
 900Project is an open-source desktop application for planning, delivering, and reporting on projects. It keeps the workspace on the user's device, works without a permanent internet connection, and packages the project data in portable formats that the user controls.
 
@@ -11,27 +11,29 @@ It is built with [Tauri](https://tauri.app/), [Svelte](https://svelte.dev/), Rus
 
 ## Download
 
-Download [900Project v0.1.1](https://github.com/900Labs/900Project/releases/tag/v0.1.1) for Windows or Linux. The installers are unsigned, so your operating system may show a security warning.
+Download [900Project v0.1.2](https://github.com/900Labs/900Project/releases/tag/v0.1.2) for Windows or Linux. This release encrypts attachments in encrypted workspaces, improves multilingual PDFs and fixes the reported backup size.
+
+**Upgrading?** [Copy your whole workspace first](#upgrading-an-existing-workspace). Opening an older encrypted workspace in v0.1.2 upgrades it automatically. The change is one-way.
 
 | Platform | Download |
 |---|---|
-| Windows x64, downloads WebView2 if needed | [EXE](https://github.com/900Labs/900Project/releases/download/v0.1.1/900Project_0.1.1_x64-setup.exe) or [MSI](https://github.com/900Labs/900Project/releases/download/v0.1.1/900Project_0.1.1_x64_en-US.msi) |
-| Windows x64, offline with WebView2 included | [EXE](https://github.com/900Labs/900Project/releases/download/v0.1.1/900Project_0.1.1_x64-setup-offline-webview2.exe) or [MSI](https://github.com/900Labs/900Project/releases/download/v0.1.1/900Project_0.1.1_x64_en-US-offline-webview2.msi) |
-| Debian or Ubuntu x64 | [DEB](https://github.com/900Labs/900Project/releases/download/v0.1.1/900Project_0.1.1_amd64.deb) |
-| Fedora x64 | [RPM](https://github.com/900Labs/900Project/releases/download/v0.1.1/900Project-0.1.1-1.x86_64.rpm) |
-| Portable Linux x64 | [AppImage](https://github.com/900Labs/900Project/releases/download/v0.1.1/900Project_0.1.1_amd64.AppImage) |
+| Windows x64, downloads WebView2 if needed | [EXE](https://github.com/900Labs/900Project/releases/download/v0.1.2/900Project_0.1.2_x64-setup.exe) or [MSI](https://github.com/900Labs/900Project/releases/download/v0.1.2/900Project_0.1.2_x64_en-US.msi) |
+| Windows x64, offline with WebView2 included | [EXE](https://github.com/900Labs/900Project/releases/download/v0.1.2/900Project_0.1.2_x64-setup-offline-webview2.exe) or [MSI](https://github.com/900Labs/900Project/releases/download/v0.1.2/900Project_0.1.2_x64_en-US-offline-webview2.msi) |
+| Debian or Ubuntu x64 | [DEB](https://github.com/900Labs/900Project/releases/download/v0.1.2/900Project_0.1.2_amd64.deb) |
+| Fedora x64 | [RPM](https://github.com/900Labs/900Project/releases/download/v0.1.2/900Project-0.1.2-1.x86_64.rpm) |
+| Portable Linux x64 | [AppImage](https://github.com/900Labs/900Project/releases/download/v0.1.2/900Project_0.1.2_amd64.AppImage) |
 
-All three Linux packages require glibc 2.38 or newer. We tested the DEB and AppImage on Ubuntu 24.04 and the RPM on Fedora 43.
+The [release index](https://github.com/900Labs/900Project/releases/download/v0.1.2/release-index.json) lists SHA-256 checksums for all seven packages. The installers are unsigned, so your system may show a warning. Install updates manually. The in-app updater is disabled. There is no macOS installer in this release.
 
-For the AppImage, open a terminal in the download folder and run `chmod +x 900Project_0.1.1_amd64.AppImage`, then `./900Project_0.1.1_amd64.AppImage`.
+- For **Windows**, choose one of the larger installers if you need WebView2 included. First-time setup on a disconnected PC without WebView2 remains untested. Keep workspaces and backups on a local drive.
+- **Linux** packages require glibc 2.38 or newer. We tested the DEB and AppImage on Ubuntu 24.04 and the RPM on Fedora 43. To run the AppImage, open a terminal in the download folder and run `chmod +x 900Project_0.1.2_amd64.AppImage`, then `./900Project_0.1.2_amd64.AppImage`.
 
-There is no macOS installer for this release. The [release index](https://github.com/900Labs/900Project/releases/download/v0.1.1/release-index.json) lists SHA-256 checksums for all seven packages.
+### Upgrading an existing workspace
 
-### Upgrading from v0.1.0
-
-1. If you have a workspace, quit 900Project and copy the entire workspace folder to a separate local folder. Keep the database and its matching `.attachments` folder together. **Backups made by v0.1.0 omit attachments.**
-2. Install v0.1.1 manually. You can skip opening the old app. On Windows, use the same installer type as before (EXE or MSI).
-3. Open your original workspace in v0.1.1 and follow the [release notes](https://github.com/900Labs/900Project/releases/tag/v0.1.1) to make and test a new backup.
+1. **Quit 900Project everywhere.** Copy the whole workspace folder to a separate, protected location. Keep the database, its matching `.attachments` folder and any SQLite journal files together. A v0.1.0 in-app backup alone omits attachments.
+2. **Keep the copy untouched.** Allow space for both versions of the files. To go back to v0.1.1, restore the untouched copy separately.
+3. **Install v0.1.2.** On Windows, use the same installer type as before (EXE or MSI). Open the original workspace with your usual passphrase and PIN if enabled. If the upgrade stops, keep the files together and reopen in v0.1.2 to resume.
+4. **Test a new backup.** Run the integrity audit and preview several attachments. Back up to a new destination. Copy the backup database and its matching `.attachments` folder together. With the original workspace offline, open the copied database and repeat the checks. The reported size counts the database alone.
 
 ## Why it exists
 
@@ -82,9 +84,9 @@ Modern business software often assumes reliable broadband, cloud infrastructure,
 
 900Project does not require an account or hosted backend for its core workflows. Workspace data is stored locally, and the application does not need to send project content to 900 Labs.
 
-**Public v0.1.1 downloads.** SQLCipher protects the database in an encrypted workspace. Attachment files and their backup copies remain readable on disk.
+In v0.1.2, encrypted workspaces protect the database, attachment contents and new backup copies. Attachment sizes and content hashes remain visible. Plain workspaces store attachments without encryption.
 
-**v0.1.2 source builds.** Encrypted workspaces also encrypt attachments and their backup copies. Before opening an older encrypted workspace, close it and save a separate copy of the database and its matching `.attachments` folder together. Opening the workspace upgrades that copy permanently. Use v0.1.2 or later to reopen it. Earlier backups, snapshots and original source files may still contain readable attachments. See the [upgrade and restore guide](docs/architecture/backup-export-import-and-merge.md#encrypted-attachment-storage).
+In v0.1.1, SQLCipher protects the database in an encrypted workspace, but attachments and their backup copies remain readable on disk. Protect older backups, snapshots and original files. See the [upgrade and restore guide](docs/architecture/backup-export-import-and-merge.md#encrypted-attachment-storage).
 
 Portable `.900proj` exports include readable project data and attachments. PDF and CSV exports are also readable. Opening an attachment externally can leave a copy with the operating system or another application. Use device encryption, protect exported files and test a restore before relying on a backup.
 
