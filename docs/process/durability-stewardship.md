@@ -23,6 +23,8 @@ This guide is not the local machine troubleshooting route:
 
 - The maintained backup behavior is SQLite's online backup API.
 - Use the reviewed app/backend backup flow instead of copying only the SQLite database file from disk.
+- Keep the backup database and its sibling `.attachments` folder together. The confirmation counts database bytes only. Restore a separate copy with the original workspace offline, open representative attachments and run the integrity audit.
+- For an older encrypted workspace, preserve the pre-upgrade pair separately. Follow the [encrypted attachment upgrade guide](../architecture/backup-export-import-and-merge.md#encrypted-attachment-storage) before opening it with v0.1.2.
 - Keep backup rotation tied to evidence you can still explain; a timestamp alone is not stewardship.
 
 ### `.900proj` export

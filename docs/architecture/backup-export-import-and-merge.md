@@ -16,8 +16,10 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 - Workspace backup is implemented inside the Rust backend, not by copying the SQLite file from the UI.
 - The workspace runs in WAL mode, so a naive file copy of only the main database file is not a safe backup strategy.
 - The current backup flow uses SQLite's online backup API and preserves the workspace's encryption mode.
-- The sibling attachment directory is copied separately and currently contains plaintext files, including for SQLCipher-encrypted workspaces. A backup therefore contains plaintext attachments even when its database is encrypted.
+- Keep the backup database and its sibling `.attachments` directory together. v0.1.1 stores attachments in plaintext. In v0.1.2 encrypted backups include the encrypted files and the key protected by the database passphrase. Plain workspaces keep their existing storage format.
+- Close an existing destination before replacing it. The backend verifies attachment content, copies it before replacing the database, checkpoints the destination's write-ahead log and closes the database before measuring it. The transfer confirmation reports the final database size in bytes, excluding the attachment folder.
 - The backup destination must be different from the open workspace path. The backend rejects exact matches and same-file aliases so a backup cannot overwrite the database it is currently reading.
+- Choose a fresh destination for the first encrypted backup after upgrading. Reuse a destination only for the same upgraded workspace. Keep older plaintext attachment folders separate.
 
 ## Bundle Format
 
@@ -35,23 +37,31 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 - `payload.json` stores the exported project state for sync-participating records plus relevant `change_log` history.
 - The ZIP is not encrypted: payload and attachment entries are readable independently of the source workspace's encryption mode.
 
-## Planned encrypted attachment storage
+## Encrypted attachment storage
 
-Encrypted attachment storage is planned for SQLCipher workspaces and their backups. Today, the sidecar, its backup copies and portable project exports contain plaintext. External applications can also retain copies of opened files.
+### Upgrade and restore
 
-### Storage and keys
+1. Close the workspace in every running copy of 900Project. Keep a separate, protected copy of the closed database and its matching `.attachments` directory. If present, keep the matching SQLite journal files too. A v0.1.0 in-app backup alone omits the attachments.
+2. Allow space for both the original and the converted files. Open the **copy you want to upgrade** with its original passphrase in v0.1.2. Conversion is automatic and one-way. Reopen this workspace with v0.1.2 or later. To return to an earlier app, restore the untouched pair in a separate location.
+3. If interrupted, leave the database and folder together and reopen them with v0.1.2 to resume. If a file is missing, damaged or unexpected, preserve the entire pair for recovery. Do not mix databases and folders from different backups or manually remove migration files.
+4. Run the integrity audit and preview representative attachments. Make a fresh backup to a separate destination. With the original offline, open a copy of the backup and its matching folder with the same passphrase and repeat these checks.
 
-- Generate a random attachment key for each encrypted workspace and store it inside its SQLCipher database. The workspace passphrase protects that database. Keep the key out of portable exports, app settings exposed to the UI, logs and support bundles.
-- Use an established authenticated-encryption library with a versioned file format, a unique nonce for each write, and the expected content identity as authenticated data. Keep the existing plaintext SHA-256 as the logical identity for import compatibility and deduplication. Filenames and file sizes can still reveal information.
-- Route attachment reads and writes through the same backend storage interface. Verify a blob before returning its contents. A workspace backup must include the encrypted database and matching encrypted sidecar. Portable project exports continue to use their existing plaintext format.
-- For external viewing, create a private temporary copy only on request and clean it up when the session ends. Account for interrupted sessions and files retained by another application.
+Older backups, snapshots and original files can still contain plaintext. Removing managed plaintext files does not guarantee secure erasure on the underlying device.
+
+### Storage format and compatibility
+
+- Encrypted workspaces use local schema 7. Plain databases and portable project bundles stay on schema 6. The migration journal, random 32-byte workspace key and storage identifier are local to the SQLCipher database. None are project records, app settings or bundle fields.
+- Each encrypted file uses the versioned `900ATT01` header, a random salt for HKDF-SHA-256 and a random nonce prefix. AES-256-GCM STREAM authenticates 64 KiB frames, their order and the final frame. The header and expected plaintext SHA-256 are authenticated with every frame.
+- Plaintext hashes remain the deduplication and transfer identities. On-disk hashes, sizes and file counts can reveal information. File contents are verified on read. Exporting a portable bundle deliberately writes readable data, and importing into an encrypted workspace protects the local copy with the destination key.
 
 ### Restartable migration
 
-1. Inventory the referenced legacy blobs through the confined storage interface and verify their hashes. Stop on missing, corrupt or unsafe entries and preserve the original data.
-2. Persist the key and migration journal in the encrypted database before converting any blob. Serialize attachment writes and backups with migration.
-3. Encrypt each blob into a separate staging store, flush it, verify that it decrypts to the expected hash, and atomically publish it. Record progress durably. On restart, reuse the saved key and reconcile each file with the journal before continuing.
-4. Switch the database to the new format only after every referenced blob verifies. Remove legacy plaintext copies after that switch is durable. Cleanup must be safe to repeat. Earlier backups and filesystem snapshots may retain plaintext.
+1. Obtain exclusive database access and verify the legacy files through the confined storage interface. Stop on missing, corrupt or unsafe entries.
+2. Commit the storage key, format guard and journal in the encrypted database before converting files. Older versions cannot open the upgraded database through their normal workspace initialization.
+3. Encrypt into a separate directory, flush and verify the staged ciphertext, then publish the file and record its progress. A restart uses the same key and checks previously published files.
+4. Activate the new format only after verification. Remove legacy files only after the switch commits and the matching ciphertext verifies. Reopening retries unfinished cleanup.
+
+Verified files without a current record are encrypted too. They remain available in the encrypted store and its workspace backups until explicitly pruned through the integrity repair tool. Portable exports only include live attachments.
 
 ### Acceptance criteria
 
@@ -81,6 +91,7 @@ Encrypted attachment storage is planned for SQLCipher workspaces and their backu
   - `project_templates`
   - `app_settings`
   - `timer_state`
+  - `encrypted_attachment_store` and `encrypted_attachment_migration` in encrypted workspaces
 - Generated recurring tasks and their rule definitions are portable in schema 6. Existing generated tasks retain recurrence provenance, and future materialization continues after transfer.
 
 ## Bundle Resource Limits
@@ -134,7 +145,7 @@ The archive entry set must exactly match the manifest. Only `payload.json` and c
 
 On Windows, keep active workspaces and workspace backup destinations on a local drive. Attachment writes and directory scans reject network-share paths. To archive a backup on a share, create it locally and transfer the database and its sibling attachment folder together.
 
-Opening a stored attachment gives the external application a private temporary copy. **Show in folder** selects the managed file in the system file manager. 900Project checks the path before the handoff, and the file manager resolves it again.
+**Open** gives the external application a verified, readable copy in a private per-user cache. Only plain text, PDF and selected raster image extensions can be retained. Other copies have an extensionless name. 900Project attempts to remove that copy when the workspace locks or changes, when handoff fails and on normal exit. Startup and later external opens retry cleanup of abandoned copies. An external application may retain its own copy or keep a file open. **Show in folder** selects the managed file, which remains encrypted for encrypted workspaces.
 
 ## Sprint 12 Extension: Transfer UX
 
@@ -197,8 +208,8 @@ Opening a stored attachment gives the external application a private temporary c
 - The shell does not read incoming bundle attachment files directly. Instead, Rust now owns three reviewed conflict-inspection commands:
   - preview incoming attachment bytes inline
   - open the incoming attachment in the platform default application
-  - reveal the incoming attachment in the platform file manager
-- Incoming open and reveal actions first extract the attachment to a deterministic temp preview directory after re-reading the archived bytes and re-checking the stored SHA-256. This keeps the inspection path consistent with the bundle-integrity contract instead of creating a generic bundle file API.
+  - reveal the source `.900proj` in the platform file manager
+- Incoming preview and external open read and check the archived bytes against the stored SHA-256. Only external open needs a readable temporary copy. Revealing the source bundle leaves its contents inside the archive.
 - Successful imports or workspace switches clear the cached incoming attachment preview context so a later retry cannot accidentally inspect stale bundle state.
 
 ## Sprint 27 Extension: Side-by-Side Attachment Compare

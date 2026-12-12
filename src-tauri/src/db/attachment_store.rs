@@ -10,10 +10,12 @@ use cap_std::{
     fs::{Dir, File, Metadata, OpenOptions},
 };
 use sha2::{Digest, Sha256};
-use tempfile::TempDir;
 use uuid::Uuid;
 
-use super::attachments::{ensure_valid_sha256_hex, sanitize_attachment_file_name, sha256_hex};
+use super::{
+    attachment_crypto::{self, AttachmentKey},
+    attachments::{ensure_valid_sha256_hex, read_preview_prefix, sha256_hex},
+};
 use crate::error::AppError;
 
 pub(super) fn attachment_storage_root(workspace_path: &Path) -> PathBuf {
@@ -22,50 +24,250 @@ pub(super) fn attachment_storage_root(workspace_path: &Path) -> PathBuf {
     root.into()
 }
 
+#[cfg(test)]
 pub(super) fn attachment_blob_path(root: &Path, sha256: &str) -> Result<PathBuf, AppError> {
-    ensure_valid_sha256_hex(sha256)?;
-    Ok(root.join("blobs").join(&sha256[..2]).join(sha256))
+    blob_path(root, "blobs", sha256)
 }
 
+#[cfg(test)]
 pub(super) fn open_attachment_blob(workspace_path: &Path, sha256: &str) -> io::Result<File> {
-    let prefix = blob_prefix(sha256)?;
-    let store = require_present(AttachmentStore::open(workspace_path, false)?)?;
-    let blobs = require_present(store.blobs)?;
-    let directory = require_present(open_directory(&blobs, prefix, false)?)?;
-    open_regular_file(&directory, sha256)
+    AttachmentStore::new(workspace_path, None).open_blob(sha256)
 }
 
+#[cfg(test)]
 pub(super) fn read_attachment_blob(workspace_path: &Path, sha256: &str) -> io::Result<Vec<u8>> {
-    let mut blob = open_attachment_blob(workspace_path, sha256)?;
-    let mut bytes = Vec::new();
-    blob.read_to_end(&mut bytes)?;
-    Ok(bytes)
+    AttachmentStore::new(workspace_path, None).read(sha256)
 }
 
+#[cfg(test)]
 pub(super) fn write_attachment_blob(
     workspace_path: &Path,
     sha256: &str,
     bytes: &[u8],
 ) -> Result<(), AppError> {
-    let directory = open_blob_directory_for_write(workspace_path, sha256)?;
-    if regular_file_metadata(&directory, sha256)?.is_some() {
-        let mut existing = Vec::new();
-        open_regular_file(&directory, sha256)?.read_to_end(&mut existing)?;
-        if sha256_hex(&existing) == sha256 {
-            return Ok(());
+    AttachmentStore::new(workspace_path, None).write(sha256, bytes)
+}
+
+fn blob_path(root: &Path, directory: &str, sha256: &str) -> Result<PathBuf, AppError> {
+    ensure_valid_sha256_hex(sha256)?;
+    Ok(root.join(directory).join(&sha256[..2]).join(sha256))
+}
+
+pub(super) struct EncryptedAttachmentStore {
+    directory: String,
+    key: AttachmentKey,
+}
+
+impl EncryptedAttachmentStore {
+    pub(super) fn new(id: Uuid, key: AttachmentKey) -> Self {
+        Self {
+            directory: format!("encrypted-blobs-{id}"),
+            key,
         }
     }
 
-    let mut staged = StagedFile::write(directory, |file| file.write_all(bytes))?;
-    staged.publish(sha256)?;
-    Ok(())
+    pub(super) fn same_generation(&self, other: &Self) -> bool {
+        self.directory == other.directory
+    }
+
+    pub(super) fn matches_id(&self, id: &str) -> bool {
+        self.directory.strip_prefix("encrypted-blobs-") == Some(id)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct AttachmentStore<'a> {
+    workspace_path: &'a Path,
+    encrypted: Option<&'a EncryptedAttachmentStore>,
+}
+
+impl<'a> AttachmentStore<'a> {
+    pub(super) fn new(
+        workspace_path: &'a Path,
+        encrypted: Option<&'a EncryptedAttachmentStore>,
+    ) -> Self {
+        Self {
+            workspace_path,
+            encrypted,
+        }
+    }
+
+    fn directory_name(self) -> &'a str {
+        self.encrypted.map_or("blobs", |store| &store.directory)
+    }
+
+    pub(super) fn path(self, sha256: &str) -> Result<PathBuf, AppError> {
+        blob_path(
+            &attachment_storage_root(self.workspace_path),
+            self.directory_name(),
+            sha256,
+        )
+    }
+
+    pub(super) fn open_blob(self, sha256: &str) -> io::Result<File> {
+        let prefix = blob_prefix(sha256)?;
+        let store = require_present(self.open_directory(false)?)?;
+        let blobs = require_present(store.blobs)?;
+        let directory = require_present(open_directory(&blobs, prefix, false)?)?;
+        open_regular_file(&directory, sha256)
+    }
+
+    fn open_directory(self, create: bool) -> io::Result<Option<StoreDirectory<'a>>> {
+        StoreDirectory::open(self.workspace_path, self.directory_name(), create)
+    }
+
+    fn open_prefix_for_write(self, sha256: &str) -> io::Result<Dir> {
+        let prefix = blob_prefix(sha256)?;
+        let store = require_present(self.open_directory(true)?)?;
+        let blobs = require_present(store.blobs)?;
+        let directory = require_present(open_directory(&blobs, prefix, true)?)?;
+        if self.encrypted.is_some() {
+            sync_directory(&blobs)?;
+        }
+        Ok(directory)
+    }
+
+    pub(super) fn read(self, sha256: &str) -> io::Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        self.copy_contents(sha256, &mut bytes)?;
+        Ok(bytes)
+    }
+
+    pub(super) fn preview_prefix(self, sha256: &str, limit: usize) -> Result<Vec<u8>, AppError> {
+        let mut input = self.open_blob(sha256)?;
+        let Some(store) = self.encrypted else {
+            return read_preview_prefix(&mut input, limit);
+        };
+        let mut prefix = PreviewPrefix {
+            bytes: Vec::new(),
+            limit,
+        };
+        attachment_crypto::decrypt(&store.key, sha256, input, &mut prefix)?;
+        Ok(prefix.bytes)
+    }
+
+    pub(super) fn copy_contents(self, sha256: &str, mut output: impl Write) -> io::Result<()> {
+        let mut input = self.open_blob(sha256)?;
+        match self.encrypted {
+            Some(store) => attachment_crypto::decrypt(&store.key, sha256, input, output),
+            None => io::copy(&mut input, &mut output).map(|_| ()),
+        }
+    }
+
+    pub(super) fn verify(self, sha256: &str) -> io::Result<()> {
+        self.verify_file(sha256, self.open_blob(sha256)?)
+    }
+
+    pub(super) fn verify_file(self, sha256: &str, mut input: File) -> io::Result<()> {
+        match self.encrypted {
+            Some(store) => attachment_crypto::decrypt(&store.key, sha256, input, io::sink()),
+            None => copy_verified_blob(&mut input, &mut io::sink(), sha256),
+        }
+    }
+
+    pub(super) fn contains_verified_blob(self, sha256: &str) -> io::Result<bool> {
+        match self.open_blob(sha256) {
+            Ok(existing) => match self.verify_file(sha256, existing) {
+                Ok(()) => Ok(true),
+                Err(error) if error.kind() == ErrorKind::InvalidData => Ok(false),
+                Err(error) => Err(error),
+            },
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    pub(super) fn write(self, sha256: &str, bytes: &[u8]) -> Result<(), AppError> {
+        let directory = self.open_prefix_for_write(sha256)?;
+        match open_regular_file(&directory, sha256) {
+            Ok(existing) => match self.verify_file(sha256, existing) {
+                Ok(()) => return Ok(()),
+                Err(error) if error.kind() == ErrorKind::InvalidData => {}
+                Err(error) => return Err(error.into()),
+            },
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+        let mut staged = self.stage(directory, sha256, bytes)?;
+        staged.publish(sha256)?;
+        Ok(())
+    }
+
+    pub(super) fn migrate_blob(
+        self,
+        legacy: Self,
+        sha256: &str,
+        after_staging: impl FnOnce() -> io::Result<()>,
+    ) -> io::Result<()> {
+        let directory = self.open_prefix_for_write(sha256)?;
+        match open_regular_file(&directory, sha256) {
+            Ok(existing) => match self.verify_file(sha256, existing) {
+                Ok(()) => return sync_directory(&directory),
+                Err(error) if error.kind() == ErrorKind::InvalidData => {}
+                Err(error) => return Err(error),
+            },
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+        let original = legacy.open_blob(sha256)?;
+        let mut staged = self.stage(directory, sha256, original)?;
+        if let Err(error) = after_staging() {
+            // An interruption before publication leaves the encrypted stage on disk.
+            staged.keep_unpublished = true;
+            return Err(error);
+        }
+        staged.publish(sha256)
+    }
+
+    pub(super) fn remove_interrupted_stages(self) -> io::Result<()> {
+        let Some(store) = self.open_directory(false)? else {
+            return Ok(());
+        };
+        let inventory = store.inventory()?;
+        inventory.check_safe("migration")?;
+        if let Some(blobs) = store.blobs {
+            remove_blobs(&blobs, inventory.unfinished, || Ok(()))?;
+        }
+        Ok(())
+    }
+
+    fn stage(self, directory: Dir, sha256: &str, mut input: impl Read) -> io::Result<StagedFile> {
+        let staged = StagedFile::write(directory, self.encrypted.is_some(), |file| {
+            match self.encrypted {
+                Some(store) => attachment_crypto::encrypt(&store.key, sha256, input, file),
+                None => io::copy(&mut input, file).map(|_| ()),
+            }
+        })?;
+        if self.encrypted.is_some() {
+            self.verify_file(sha256, open_regular_file(&staged.directory, &staged.name)?)?;
+        }
+        Ok(staged)
+    }
+}
+
+struct PreviewPrefix {
+    bytes: Vec<u8>,
+    limit: usize,
+}
+
+impl Write for PreviewPrefix {
+    fn write(&mut self, input: &[u8]) -> io::Result<usize> {
+        let size = input.len().min(self.limit - self.bytes.len());
+        self.bytes.extend_from_slice(&input[..size]);
+        Ok(input.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 
 pub(super) fn prune_attachment_store(
-    workspace_path: &Path,
+    store: AttachmentStore<'_>,
     live_hashes: &HashSet<String>,
+    only_hashes: Option<&HashSet<String>>,
 ) -> io::Result<usize> {
-    let store = match AttachmentStore::open(workspace_path, false) {
+    let store = match store.open_directory(false) {
         Ok(Some(store)) => store,
         Ok(None) => return Ok(0),
         // Leave unexpected entries intact so the integrity audit can report them.
@@ -90,7 +292,10 @@ pub(super) fn prune_attachment_store(
             Err(error) => return Err(error),
         };
         for sha256 in hashes {
-            if live_hashes.contains(&sha256.to_ascii_lowercase()) {
+            let canonical_hash = sha256.to_ascii_lowercase();
+            if live_hashes.contains(&canonical_hash)
+                || only_hashes.is_some_and(|hashes| !hashes.contains(&canonical_hash))
+            {
                 continue;
             }
             match regular_file_metadata(&directory, &sha256) {
@@ -108,14 +313,14 @@ pub(super) fn prune_attachment_store(
         remove_empty_dir(&blobs, &prefix)?;
     }
     drop(blobs);
-    remove_empty_dir(&store.root, "blobs")?;
+    remove_empty_dir(&store.root, store.name)?;
     Ok(removed)
 }
 
 pub(super) fn audit_attachment_store(
-    workspace_path: &Path,
+    store: AttachmentStore<'_>,
 ) -> io::Result<(Vec<String>, Vec<String>)> {
-    match AttachmentStore::open(workspace_path, false) {
+    match store.open_directory(false) {
         Ok(Some(store)) => {
             let inventory = store.inventory()?;
             Ok((
@@ -128,6 +333,12 @@ pub(super) fn audit_attachment_store(
                     .unexpected
                     .into_iter()
                     .chain(inventory.unsafe_entries)
+                    .chain(
+                        inventory
+                            .unfinished
+                            .into_iter()
+                            .map(|(prefix, name)| format!("{}/{prefix}/{name}", store.name)),
+                    )
                     .collect(),
             ))
         }
@@ -139,31 +350,28 @@ pub(super) fn audit_attachment_store(
     }
 }
 
-pub(super) struct AttachmentBackup {
-    source: Option<Dir>,
-    destination_workspace: PathBuf,
+pub(super) struct AttachmentBackup<'a> {
+    source: AttachmentStore<'a>,
+    source_blobs: Option<Dir>,
+    destination: AttachmentStore<'a>,
     prefixes: Vec<(String, Vec<String>)>,
 }
 
-impl AttachmentBackup {
+impl<'a> AttachmentBackup<'a> {
     pub(super) fn prepare(
-        source: &Path,
-        destination: &Path,
+        source: AttachmentStore<'a>,
+        destination_workspace: &'a Path,
         live_hashes: &[String],
     ) -> io::Result<Self> {
-        check_backup_destination(destination)?;
+        check_backup_destination(destination_workspace)?;
+        let destination = AttachmentStore::new(destination_workspace, source.encrypted);
         for sha256 in live_hashes {
             blob_prefix(sha256)?;
         }
-        let (source, prefixes) = match AttachmentStore::open(source, false)? {
+        let (source_blobs, prefixes) = match source.open_directory(false)? {
             Some(store) => {
                 let inventory = store.inventory()?;
-                if let Some(entry) = inventory.unsafe_entries.first() {
-                    return Err(io::Error::new(
-                        ErrorKind::InvalidData,
-                        format!("unexpected source attachment store entry: {entry}"),
-                    ));
-                }
+                inventory.check_safe("source")?;
                 (store.blobs, inventory.prefixes)
             }
             None => (None, Vec::new()),
@@ -182,46 +390,64 @@ impl AttachmentBackup {
         }
 
         // Check the existing destination before SQLite writes the database backup.
-        if let Some(store) = AttachmentStore::open(destination, false)? {
+        if let Some(store) = destination.open_directory(false)? {
             let inventory = store.inventory()?;
-            if let Some(entry) = inventory.unsafe_entries.first() {
-                return Err(io::Error::new(
-                    ErrorKind::InvalidData,
-                    format!("unexpected destination attachment store entry: {entry}"),
+            inventory.check_safe("destination")?;
+            if source.encrypted.is_some()
+                && inventory.unexpected.iter().any(|entry| {
+                    entry
+                        .strip_prefix("encrypted-blobs-")
+                        .is_some_and(|id| Uuid::try_parse(id).is_ok())
+                })
+            {
+                return Err(io::Error::other(
+                    "the destination contains a different encrypted attachment store; choose a new backup path",
                 ));
             }
         }
 
+        if source.encrypted.is_some()
+            && StoreDirectory::open(destination_workspace, "blobs", false)?
+                .is_some_and(|store| store.blobs.is_some())
+        {
+            return Err(io::Error::other(
+                "the destination has a legacy attachment store; choose a new backup path",
+            ));
+        }
+
         Ok(Self {
             source,
-            destination_workspace: destination.to_path_buf(),
+            source_blobs,
+            destination,
             prefixes,
         })
     }
 
     pub(super) fn copy(self) -> io::Result<()> {
-        let Some(source) = self.source else {
-            return Ok(());
-        };
-        if self.prefixes.iter().all(|(_, hashes)| hashes.is_empty()) {
-            return Ok(());
-        }
-        let destination_store =
-            require_present(AttachmentStore::open(&self.destination_workspace, true)?)?;
-        let destination_blobs = require_present(destination_store.blobs)?;
-        for (prefix, hashes) in self.prefixes {
-            if hashes.is_empty() {
-                continue;
-            }
-            let source_directory = require_present(open_directory(&source, &prefix, false)?)?;
-            let destination_directory =
-                require_present(open_directory(&destination_blobs, &prefix, true)?)?;
+        for (prefix, hashes) in self
+            .prefixes
+            .into_iter()
+            .filter(|(_, hashes)| !hashes.is_empty())
+        {
+            let source_blobs = require_present(self.source_blobs.as_ref())?;
+            let source_directory = require_present(open_directory(source_blobs, &prefix, false)?)?;
             for sha256 in hashes {
                 let mut file = open_regular_file(&source_directory, &sha256)?;
-                let directory = destination_directory.try_clone()?;
-                let mut staged = StagedFile::write(directory, |output| {
-                    copy_verified_blob(&mut file, output, &sha256)
+                let directory = self.destination.open_prefix_for_write(&sha256)?;
+                let encrypted = self.source.encrypted.is_some();
+                let mut staged = StagedFile::write(directory, encrypted, |output| {
+                    if encrypted {
+                        io::copy(&mut file, output).map(|_| ())
+                    } else {
+                        copy_verified_blob(&mut file, output, &sha256)
+                    }
                 })?;
+                if encrypted {
+                    self.source.verify_file(
+                        &sha256,
+                        open_regular_file(&staged.directory, &staged.name)?,
+                    )?;
+                }
                 staged.publish(&sha256)?;
             }
         }
@@ -229,7 +455,7 @@ impl AttachmentBackup {
     }
 }
 
-fn copy_verified_blob(input: &mut File, output: &mut File, sha256: &str) -> io::Result<()> {
+fn copy_verified_blob(input: &mut File, output: &mut impl Write, sha256: &str) -> io::Result<()> {
     let mut hasher = Sha256::new();
     let mut buffer = [0; 64 * 1024];
     loop {
@@ -249,20 +475,34 @@ fn copy_verified_blob(input: &mut File, output: &mut File, sha256: &str) -> io::
     Ok(())
 }
 
-struct AttachmentStore {
+struct StoreDirectory<'a> {
     root: Dir,
+    name: &'a str,
     blobs: Option<Dir>,
 }
 
 #[derive(Default)]
 struct BlobInventory {
     prefixes: Vec<(String, Vec<String>)>,
+    unfinished: Vec<(String, String)>,
     unexpected: Vec<String>,
     unsafe_entries: Vec<String>,
 }
 
-impl AttachmentStore {
-    fn open(workspace_path: &Path, create: bool) -> io::Result<Option<Self>> {
+impl BlobInventory {
+    fn check_safe(&self, label: &str) -> io::Result<()> {
+        if let Some(entry) = self.unsafe_entries.first() {
+            return Err(io::Error::new(
+                ErrorKind::InvalidData,
+                format!("unsafe {label} attachment store entry: {entry}"),
+            ));
+        }
+        Ok(())
+    }
+}
+
+impl<'a> StoreDirectory<'a> {
+    fn open(workspace_path: &Path, directory: &'a str, create: bool) -> io::Result<Option<Self>> {
         let path = attachment_storage_root(workspace_path);
         let name = path.file_name().ok_or_else(|| invalid_entry(&path))?;
         let parent = match open_workspace_parent(workspace_path) {
@@ -276,8 +516,16 @@ impl AttachmentStore {
         let Some(root) = open_directory(&parent, name, create)? else {
             return Ok(None);
         };
-        let blobs = open_directory(&root, "blobs", create)?;
-        Ok(Some(Self { root, blobs }))
+        let blobs = open_directory(&root, directory, create)?;
+        if create && directory != "blobs" {
+            sync_directory(&parent)?;
+            sync_directory(&root)?;
+        }
+        Ok(Some(Self {
+            root,
+            name: directory,
+            blobs,
+        }))
     }
 
     fn inventory(&self) -> io::Result<BlobInventory> {
@@ -285,7 +533,7 @@ impl AttachmentStore {
         let mut inventory = BlobInventory::default();
         for entry in self.root.entries()? {
             let name = entry?.file_name();
-            if name != "blobs" {
+            if name != self.name {
                 inventory
                     .unexpected
                     .push(name.to_string_lossy().into_owned());
@@ -298,14 +546,16 @@ impl AttachmentStore {
             let name = entry?.file_name();
             let prefix = name.to_string_lossy();
             if prefix.len() != 2 || !prefix.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-                inventory.unexpected.push(format!("blobs/{prefix}"));
+                inventory.unexpected.push(format!("{}/{prefix}", self.name));
                 continue;
             }
             let directory = match open_directory(blobs, name.as_os_str(), false) {
                 Ok(Some(directory)) => directory,
                 Ok(None) => continue,
                 Err(error) if error.kind() == ErrorKind::InvalidData => {
-                    inventory.unsafe_entries.push(format!("blobs/{prefix}"));
+                    inventory
+                        .unsafe_entries
+                        .push(format!("{}/{prefix}", self.name));
                     continue;
                 }
                 Err(error) => return Err(error),
@@ -314,21 +564,24 @@ impl AttachmentStore {
             for entry in directory.entries()? {
                 let name = entry?.file_name();
                 let sha256 = name.to_string_lossy();
-                if blob_prefix(&sha256).ok() != Some(prefix.as_ref()) {
-                    // This includes unfinished staging/rollback files. Preserve them in place
-                    // while keeping them outside the managed blob inventory.
+                let is_blob = blob_prefix(&sha256).ok() == Some(prefix.as_ref());
+                let is_unfinished = is_staging_name(&sha256);
+                if !is_blob && !is_unfinished {
                     inventory
                         .unexpected
-                        .push(format!("blobs/{prefix}/{sha256}"));
+                        .push(format!("{}/{prefix}/{sha256}", self.name));
                     continue;
                 }
                 match open_regular_file(&directory, &sha256) {
-                    Ok(_) => hashes.push(sha256.into_owned()),
+                    Ok(_) if is_blob => hashes.push(sha256.into_owned()),
+                    Ok(_) => inventory
+                        .unfinished
+                        .push((prefix.to_string(), sha256.into_owned())),
                     Err(error) if error.kind() == ErrorKind::NotFound => {}
                     Err(error) if error.kind() == ErrorKind::InvalidData => {
                         inventory
                             .unsafe_entries
-                            .push(format!("blobs/{prefix}/{sha256}"));
+                            .push(format!("{}/{prefix}/{sha256}", self.name));
                     }
                     Err(error) => return Err(error),
                 }
@@ -336,6 +589,172 @@ impl AttachmentStore {
             inventory.prefixes.push((prefix.into_owned(), hashes));
         }
         Ok(inventory)
+    }
+}
+
+fn is_staging_name(name: &str) -> bool {
+    name.strip_prefix(".attachment-")
+        .and_then(|name| {
+            name.strip_suffix(".stage")
+                .or_else(|| name.strip_suffix(".backup"))
+        })
+        .is_some_and(|id| Uuid::try_parse(id).is_ok_and(|uuid| uuid.to_string() == id))
+}
+
+fn legacy_inventory(
+    workspace_path: &Path,
+) -> io::Result<Option<(StoreDirectory<'_>, BlobInventory)>> {
+    let Some(store) = StoreDirectory::open(workspace_path, "blobs", false)? else {
+        return Ok(None);
+    };
+    if store.blobs.is_none() {
+        return Ok(None);
+    }
+    let inventory = store.inventory()?;
+    inventory.check_safe("legacy")?;
+    // Unknown files in the managed plaintext namespace require manual recovery.
+    // Other namespaces may belong to a prior backup written at the same path.
+    if let Some(entry) = inventory
+        .unexpected
+        .iter()
+        .find(|entry| entry.starts_with("blobs/"))
+    {
+        return Err(io::Error::new(
+            ErrorKind::InvalidData,
+            format!("unexpected legacy attachment store entry: {entry}"),
+        ));
+    }
+    if let Some((prefix, entry)) = inventory.unfinished.first() {
+        return Err(io::Error::new(
+            ErrorKind::InvalidData,
+            format!("unresolved legacy attachment store entry: blobs/{prefix}/{entry}"),
+        ));
+    }
+    Ok(Some((store, inventory)))
+}
+
+pub(super) fn legacy_hashes(workspace_path: &Path) -> io::Result<Vec<String>> {
+    let Some((_, inventory)) = legacy_inventory(workspace_path)? else {
+        return Ok(Vec::new());
+    };
+    Ok(inventory
+        .prefixes
+        .into_iter()
+        .flat_map(|(_, hashes)| hashes)
+        .collect())
+}
+
+pub(super) fn remove_legacy_attachments(
+    replacement: AttachmentStore<'_>,
+    after_removal: impl FnMut() -> io::Result<()>,
+) -> io::Result<()> {
+    if replacement.encrypted.is_none() {
+        return Err(io::Error::other(
+            "legacy cleanup requires an encrypted attachment store",
+        ));
+    }
+    let workspace_path = replacement.workspace_path;
+    let legacy = AttachmentStore::new(workspace_path, None);
+    let Some((store, inventory)) = legacy_inventory(workspace_path)? else {
+        return Ok(());
+    };
+    let Some(blobs) = store.blobs else {
+        return Ok(());
+    };
+    let canonical = inventory.prefixes.iter().flat_map(|(prefix, hashes)| {
+        hashes
+            .iter()
+            .map(|hash| (prefix.to_owned(), hash.to_owned()))
+    });
+    // Validate the complete inventory before removing any plaintext file.
+    for (_, sha256) in canonical.clone() {
+        legacy.verify(&sha256)?;
+        replacement.verify(&sha256)?;
+    }
+    remove_blobs(&blobs, canonical, after_removal)?;
+    for (prefix, _) in inventory.prefixes {
+        remove_empty_dir(&blobs, &prefix)?;
+    }
+    drop(blobs);
+    remove_empty_dir(&store.root, "blobs")?;
+    if open_directory(&store.root, "blobs", false)?.is_some() {
+        return Err(io::Error::other("legacy attachment cleanup is incomplete"));
+    }
+    sync_directory(&store.root)
+}
+
+fn remove_blobs(
+    blobs: &Dir,
+    files: impl IntoIterator<Item = (String, String)>,
+    mut after_removal: impl FnMut() -> io::Result<()>,
+) -> io::Result<()> {
+    for (prefix, name) in files {
+        let Some(directory) = open_directory(blobs, prefix, false)? else {
+            continue;
+        };
+        match open_regular_file(&directory, &name) {
+            Ok(file) => drop(file),
+            Err(error) if error.kind() == ErrorKind::NotFound => continue,
+            Err(error) => return Err(error),
+        }
+        match directory.remove_file(&name) {
+            Ok(()) => after_removal()?,
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn sync_directory(directory: &Dir) -> io::Result<()> {
+    directory.open(".")?.sync_all()
+}
+
+#[cfg(windows)]
+fn sync_directory(_directory: &Dir) -> io::Result<()> {
+    // Windows does not support fsync on directories. Durable publication uses
+    // MoveFileExW with MOVEFILE_WRITE_THROUGH after syncing the staged file.
+    Ok(())
+}
+
+#[cfg(unix)]
+fn durable_rename(directory: &Dir, source: &str, target: &str) -> io::Result<()> {
+    directory.rename(source, directory, target)
+}
+
+#[cfg(windows)]
+fn durable_rename(directory: &Dir, source: &str, target: &str) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::{
+        MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
+    };
+
+    // Names are generated locally or validated as hex. The paths are resolved
+    // from the checked directory handle, as in cap-std's Windows rename.
+    let directory = winx::file::get_file_path(&directory.try_clone()?.into_std_file())?;
+    let path = |name: &str| -> Vec<u16> {
+        directory
+            .join(name)
+            .as_os_str()
+            .encode_wide()
+            .chain([0])
+            .collect()
+    };
+    let source = path(source);
+    let target = path(target);
+    // SAFETY: both paths are null-terminated and live for the duration of the call.
+    let moved = unsafe {
+        MoveFileExW(
+            source.as_ptr(),
+            target.as_ptr(),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+        )
+    };
+    if moved == 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
     }
 }
 
@@ -373,7 +792,7 @@ fn check_backup_destination(path: &Path) -> io::Result<()> {
     }
 }
 
-fn require_local_directory(directory: &Dir) -> io::Result<()> {
+pub(super) fn require_local_directory(directory: &Dir) -> io::Result<()> {
     #[cfg(windows)]
     {
         use std::path::{Component, Prefix};
@@ -401,13 +820,6 @@ fn blob_prefix(sha256: &str) -> io::Result<&str> {
     ensure_valid_sha256_hex(sha256)
         .map_err(|error| io::Error::new(ErrorKind::InvalidData, error.to_string()))?;
     Ok(&sha256[..2])
-}
-
-fn open_blob_directory_for_write(workspace_path: &Path, sha256: &str) -> io::Result<Dir> {
-    let prefix = blob_prefix(sha256)?;
-    let store = require_present(AttachmentStore::open(workspace_path, true)?)?;
-    let blobs = require_present(store.blobs)?;
-    require_present(open_directory(&blobs, prefix, true)?)
 }
 
 fn open_directory(parent: &Dir, name: impl AsRef<Path>, create: bool) -> io::Result<Option<Dir>> {
@@ -458,7 +870,7 @@ fn open_regular_file(directory: &Dir, name: &str) -> io::Result<File> {
     Ok(file)
 }
 
-fn is_link(metadata: &Metadata) -> bool {
+pub(super) fn is_link(metadata: &Metadata) -> bool {
     #[cfg(windows)]
     {
         use cap_fs_ext::OsMetadataExt;
@@ -514,10 +926,16 @@ struct StagedFile {
     name: String,
     identity: (u64, u64),
     published: bool,
+    durable: bool,
+    keep_unpublished: bool,
 }
 
 impl StagedFile {
-    fn write(directory: Dir, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<Self> {
+    fn write(
+        directory: Dir,
+        durable: bool,
+        write: impl FnOnce(&mut File) -> io::Result<()>,
+    ) -> io::Result<Self> {
         let name = format!(".attachment-{}.stage", Uuid::new_v4());
         let mut options = OpenOptions::new();
         options
@@ -537,8 +955,10 @@ impl StagedFile {
             name,
             identity,
             published: false,
+            durable,
+            keep_unpublished: false,
         };
-        let result = write(&mut file);
+        let result = write(&mut file).and_then(|()| if durable { file.sync_all() } else { Ok(()) });
         drop(file);
         result?;
         Ok(staged)
@@ -549,15 +969,25 @@ impl StagedFile {
         if !matches_file(&self.directory, &self.name, self.identity) {
             return Err(invalid_entry(&self.name));
         }
-        self.directory.rename(&self.name, &self.directory, sha256)?;
+        if self.durable {
+            durable_rename(&self.directory, &self.name, sha256)?;
+        } else {
+            self.directory.rename(&self.name, &self.directory, sha256)?;
+        }
         self.published = true;
+        if self.durable {
+            sync_directory(&self.directory)?;
+        }
         Ok(())
     }
 }
 
 impl Drop for StagedFile {
     fn drop(&mut self) {
-        if !self.published && matches_file(&self.directory, &self.name, self.identity) {
+        if !self.published
+            && !self.keep_unpublished
+            && matches_file(&self.directory, &self.name, self.identity)
+        {
             let _ = self.directory.remove_file(&self.name);
         }
     }
@@ -578,21 +1008,37 @@ pub(super) struct AttachmentBlobPublication {
 impl AttachmentBlobPublication {
     pub(super) fn stage(
         &mut self,
-        workspace_path: &Path,
+        store: AttachmentStore<'_>,
         sha256: &str,
         bytes: &[u8],
     ) -> Result<(), AppError> {
-        self.stage_with_writer(workspace_path, sha256, bytes, |file, bytes| {
-            file.write_all(bytes)
+        self.stage_blob(store, sha256, bytes, |directory| {
+            store.stage(directory, sha256, bytes)
         })
     }
 
+    #[cfg(test)]
     pub(super) fn stage_with_writer(
         &mut self,
         workspace_path: &Path,
         sha256: &str,
         bytes: &[u8],
         write_staged: impl FnOnce(&mut File, &[u8]) -> io::Result<()>,
+    ) -> Result<(), AppError> {
+        self.stage_blob(
+            AttachmentStore::new(workspace_path, None),
+            sha256,
+            bytes,
+            |directory| StagedFile::write(directory, false, |file| write_staged(file, bytes)),
+        )
+    }
+
+    fn stage_blob(
+        &mut self,
+        store: AttachmentStore<'_>,
+        sha256: &str,
+        bytes: &[u8],
+        stage: impl FnOnce(Dir) -> io::Result<StagedFile>,
     ) -> Result<(), AppError> {
         if sha256_hex(bytes) != sha256 {
             return Err(AppError::InvalidInput(format!(
@@ -602,9 +1048,9 @@ impl AttachmentBlobPublication {
         if self.entries.iter().any(|entry| entry.sha256 == sha256) {
             return Ok(());
         }
-        let directory = open_blob_directory_for_write(workspace_path, sha256)?;
+        let directory = store.open_prefix_for_write(sha256)?;
         regular_file_metadata(&directory, sha256)?;
-        let staged = StagedFile::write(directory, |file| write_staged(file, bytes))?;
+        let staged = stage(directory)?;
         self.entries.push(AttachmentBlobPublicationEntry {
             sha256: sha256.to_owned(),
             staged,
@@ -681,54 +1127,129 @@ impl AttachmentBlobPublication {
     }
 }
 
-#[derive(Debug)]
-pub(crate) struct ExternalAttachmentCopy {
-    _directory: TempDir,
-    path: PathBuf,
-}
-
-impl ExternalAttachmentCopy {
-    pub(super) fn create(
-        sha256: &str,
-        display_name: Option<&str>,
-        mut input: impl Read,
-    ) -> Result<Self, AppError> {
-        ensure_valid_sha256_hex(sha256)?;
-        let basename = display_name.map_or_else(
-            || sha256.to_owned(),
-            |name| format!("{sha256}-{}", sanitize_attachment_file_name(name)),
-        );
-        let mut builder = tempfile::Builder::new();
-        builder.prefix("900project-attachment-");
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-
-            builder.permissions(std::fs::Permissions::from_mode(0o700));
-            options.mode(0o600);
-        }
-        let directory = builder.tempdir()?;
-        let path = directory.path().join(basename);
-        let mut file = options.open(&path)?;
-        io::copy(&mut input, &mut file)?;
-        Ok(Self {
-            _directory: directory,
-            path,
-        })
-    }
-
-    pub(crate) fn path(&self) -> &Path {
-        &self.path
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::fs;
 
+    use tempfile::TempDir;
+
     use super::*;
+    use crate::{
+        db::{read_bundle_archive, WorkspaceDatabase},
+        models::{
+            AttachmentCreateRequest, ExportProjectBundleRequest, ImportProjectBundleRequest,
+            ProjectCreateRequest,
+        },
+    };
+
+    #[test]
+    fn encrypted_creation_preview_and_portable_import_use_verified_contents() {
+        let temporary = TempDir::new().unwrap();
+        let workspace = temporary.path().join("encrypted.sqlite");
+        let passphrase = Uuid::new_v4().to_string();
+        let source = WorkspaceDatabase::create(&workspace, true, Some(passphrase.clone())).unwrap();
+        let project = source
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Encrypted attachment round trip".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "test",
+            )
+            .unwrap();
+        let original = temporary.path().join("synthetic.txt");
+        let content = "Confined attachment fixture. ".repeat(20_000);
+        fs::write(&original, &content).unwrap();
+        let add = || {
+            source
+                .create_attachment(
+                    AttachmentCreateRequest {
+                        project_id: project.id.clone(),
+                        task_id: None,
+                        source_path: original.to_str().unwrap().into(),
+                        file_name: None,
+                    },
+                    "test",
+                )
+                .unwrap()
+        };
+        let first = add();
+        let raw = fs::read(&first.storage_path).unwrap();
+        let second = add();
+        assert_eq!(first.storage_path, second.storage_path);
+        assert_eq!(fs::read(&second.storage_path).unwrap(), raw);
+        assert!(raw.starts_with(b"900ATT01"));
+        assert!(!raw
+            .windows(64)
+            .any(|window| window == &content.as_bytes()[..64]));
+        assert!(
+            !attachment_blob_path(&attachment_storage_root(&workspace), &first.sha256)
+                .unwrap()
+                .exists()
+        );
+
+        let preview = source.preview_attachment(&first.id).unwrap();
+        assert!(preview.truncated);
+        assert!(content.starts_with(preview.text_content.unwrap().trim_end_matches('…')));
+        let external = source.materialize_attachment(&first.id).unwrap();
+        let external_path = external.path().to_path_buf();
+        assert_eq!(external_path.extension().unwrap(), "txt");
+        assert_eq!(fs::read_to_string(&external_path).unwrap(), content);
+        drop(external);
+        assert!(!external_path.exists());
+
+        let bundle_path = temporary.path().join("portable.900proj");
+        source
+            .export_project_bundle(ExportProjectBundleRequest {
+                project_id: project.id.clone(),
+                output_path: bundle_path.to_str().unwrap().into(),
+            })
+            .unwrap();
+        let (manifest, _, blobs) = read_bundle_archive(bundle_path.to_str().unwrap()).unwrap();
+        assert_eq!(manifest.schema_version, 6);
+        assert_eq!(
+            blobs[&format!("attachments/{}", first.sha256)],
+            content.as_bytes()
+        );
+        for encrypted in [false, true] {
+            let target_path = temporary.path().join(format!("target-{encrypted}.sqlite"));
+            let target = WorkspaceDatabase::create(
+                &target_path,
+                encrypted,
+                encrypted.then(|| passphrase.clone()),
+            )
+            .unwrap();
+            target
+                .import_project_bundle(
+                    ImportProjectBundleRequest {
+                        input_path: bundle_path.to_str().unwrap().into(),
+                        resolutions: Vec::new(),
+                    },
+                    "test",
+                )
+                .unwrap();
+            let imported = target.list_attachments(&project.id).unwrap();
+            assert_eq!(imported.len(), 2);
+            assert_eq!(imported[0].sha256, first.sha256);
+            let copied = fs::read(&imported[0].storage_path).unwrap();
+            assert_ne!(copied, raw);
+            assert_eq!(copied.starts_with(b"900ATT01"), encrypted);
+            assert_eq!(
+                target.attachment_store().read(&first.sha256).unwrap(),
+                content.as_bytes()
+            );
+        }
+
+        let mut damaged = raw;
+        *damaged.last_mut().unwrap() ^= 1;
+        fs::write(&first.storage_path, damaged).unwrap();
+        let error = source.preview_attachment(&first.id).unwrap_err();
+        assert!(error.to_string().contains("authentication failed"));
+        assert!(source.materialize_attachment(&first.id).is_err());
+    }
 
     #[cfg(unix)]
     #[test]
@@ -755,10 +1276,17 @@ mod tests {
                 ErrorKind::InvalidData
             );
             assert!(write_attachment_blob(&workspace, &sha256, bytes).is_err());
-            assert!(AttachmentBackup::prepare(&workspace, &other_workspace, &[]).is_err());
-            assert!(AttachmentBackup::prepare(&other_workspace, &workspace, &[]).is_err());
+            let store = AttachmentStore::new(&workspace, None);
+            assert!(AttachmentBackup::prepare(store, &other_workspace, &[]).is_err());
+            assert!(AttachmentBackup::prepare(
+                AttachmentStore::new(&other_workspace, None),
+                &workspace,
+                &[]
+            )
+            .is_err());
             assert_eq!(
-                prune_attachment_store(&workspace, &HashSet::new()).expect("skip unexpected entry"),
+                prune_attachment_store(store, &HashSet::new(), None)
+                    .expect("skip unexpected entry"),
                 0
             );
             assert!(component
@@ -781,7 +1309,8 @@ mod tests {
         let leftover = blob.with_file_name(".attachment-interrupted.backup");
         fs::write(&leftover, b"preserved evidence").expect("write interrupted fixture");
 
-        AttachmentBackup::prepare(&workspace, &destination, &[sha256.clone()])
+        let store = AttachmentStore::new(&workspace, None);
+        AttachmentBackup::prepare(store, &destination, std::slice::from_ref(&sha256))
             .expect("plan canonical blob backup")
             .copy()
             .expect("copy canonical blob");
@@ -790,7 +1319,8 @@ mod tests {
             bytes
         );
         assert_eq!(
-            prune_attachment_store(&workspace, &HashSet::from([sha256])).expect("retain live file"),
+            prune_attachment_store(store, &HashSet::from([sha256]), None)
+                .expect("retain live file"),
             0
         );
         assert_eq!(
@@ -798,44 +1328,8 @@ mod tests {
             b"preserved evidence"
         );
         assert_eq!(
-            audit_attachment_store(&workspace)
-                .expect("audit store")
-                .1
-                .len(),
+            audit_attachment_store(store).expect("audit store").1.len(),
             1
         );
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn external_attachment_copy_uses_owner_only_permissions_and_cleans_up_on_drop() {
-        use std::os::unix::fs::PermissionsExt;
-
-        let bytes = b"ordinary attachment";
-        let copy =
-            ExternalAttachmentCopy::create(&sha256_hex(bytes), Some("document.txt"), &bytes[..])
-                .expect("create attachment copy");
-        let path = copy.path().to_path_buf();
-        let directory = path.parent().expect("copy parent");
-        assert_eq!(
-            path.extension().and_then(|extension| extension.to_str()),
-            Some("txt")
-        );
-        assert_eq!(
-            directory
-                .metadata()
-                .expect("directory")
-                .permissions()
-                .mode()
-                & 0o077,
-            0
-        );
-        assert_eq!(
-            path.metadata().expect("file").permissions().mode() & 0o077,
-            0
-        );
-        assert_eq!(fs::read(&path).expect("read copy"), bytes);
-        drop(copy);
-        assert!(!directory.exists());
     }
 }

@@ -2,3 +2,8 @@
 Copyright 2026 900 Labs contributors.
 
 This product includes software developed by 900 Labs contributors.
+
+The PDF exporter includes Noto Sans, Noto Sans Arabic and Noto Sans Devanagari
+under the SIL Open Font License 1.1. See src-tauri/src/pdf/fonts/ in the source
+tree or licenses/Noto-OFL.txt and licenses/Noto-credits.md in the application
+resources for the license and copyright notices.

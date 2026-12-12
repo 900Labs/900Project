@@ -116,6 +116,13 @@ jobs:
           db::tests::upgrades_v010_app_lock_pin_only_after_successful_verification
           db::tests::backup_preserves_attachments_and_content_addressed_blobs
           db::tests::deletion_resolutions_round_trip_through_workspace_and_bundle_upgrades
+          db::attachment_crypto::tests::
+          db::attachment_migration::tests::
+          db::attachment_store::tests::
+          db::backup_tests::
+          db::external_attachment_copy::tests::
+          state::tests::external_attachment_copies_end_at
+          pdf::tests::
 
       - name: Build standard desktop bundles
         if: ${{ (matrix.variant == 'linux' && !inputs.sign_updater) || ((matrix.variant == 'macos' || matrix.variant == 'macos-intel') && !inputs.notarize_macos && !inputs.sign_updater) || (matrix.variant == 'windows-online' && !inputs.sign_updater) }}

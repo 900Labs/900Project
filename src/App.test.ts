@@ -548,7 +548,9 @@ describe("App sprint 65 wiring", () => {
     findField<HTMLInputElement>(createPanel, "Encrypt with SQLCipher", "input").click();
     findField<HTMLInputElement>(openPanel, "Encrypt with SQLCipher", "input").click();
     await settle();
-    expect(openPanel.textContent).toContain("Attachment files and their backup copies remain unencrypted.");
+    expect(openPanel.textContent).toContain("Before opening an older encrypted workspace");
+    expect(openPanel.textContent).toContain(".attachments");
+    expect(openPanel.textContent).toContain("v0.1.2 or later");
 
     const createPassphrase = findField<HTMLInputElement>(createPanel, "Passphrase", "input");
     const openPassphrase = findField<HTMLInputElement>(openPanel, "Passphrase", "input");
@@ -571,6 +573,55 @@ describe("App sprint 65 wiring", () => {
     expect(bundlePath.value).toBe("");
     expect(target.textContent).not.toContain("Imported project");
     expect(target.querySelector('[aria-label="Read-only handoff summary"]')).toBeNull();
+  });
+
+  it("shows only the current backup receipt and clears it on destination changes, failure and lock", async () => {
+    const { target } = await renderWithScenario();
+    const backup = vi.fn()
+      .mockResolvedValueOnce({ path: "returned-name.sqlite", bytes_written: 1234567 })
+      .mockRejectedValueOnce(new Error("Backup failed"))
+      .mockResolvedValueOnce({ path: "returned-name.sqlite", bytes_written: 42 });
+    overrideInvoke("workspace_backup", backup);
+    const path = findField<HTMLInputElement>(target, "Workspace backup path", "input");
+    inputText(path, "backup.sqlite");
+    findButton(target, "Backup workspace").click();
+    await settle();
+    expect(target.textContent).toContain("1,234,567");
+    expect(target.textContent).toContain("This count excludes attachments");
+    expect(target.textContent).not.toContain("returned-name.sqlite");
+    inputText(path, "other.sqlite");
+    await settle();
+    expect(target.textContent).not.toContain("1,234,567");
+    findButton(target, "Backup workspace").click();
+    await settle();
+    expect(target.textContent).not.toContain("Backup complete.");
+    findButton(target, "Backup workspace").click();
+    await settle();
+    expect(target.textContent).toContain("Database size in bytes: 42");
+    overrideInvoke("app_lock_status", () => ({ enabled: true, locked: false }));
+    overrideInvoke("import_project_bundle", () => importResult);
+    inputText(findField<HTMLInputElement>(target, "import path", "input"), "review.900proj");
+    findButton(target, "Import project bundle").click();
+    await settle();
+    overrideInvoke("app_lock_lock", () => ({ enabled: true, locked: true }));
+    findButton(target, "Lock now").click();
+    await settle();
+    expect(target.textContent).not.toContain("Database size in bytes: 42");
+  });
+
+  it("ignores a backup receipt when the destination changes before completion", async () => {
+    const { target } = await renderWithScenario();
+    let finish!: (value: { path: string; bytes_written: number }) => void;
+    overrideInvoke("workspace_backup", () => new Promise((resolve) => { finish = resolve; }));
+    const path = findField<HTMLInputElement>(target, "Workspace backup path", "input");
+    inputText(path, "backup.sqlite");
+    findButton(target, "Backup workspace").click();
+    await settle();
+    inputText(path, "other.sqlite");
+    finish({ path: "backup.sqlite", bytes_written: 7654321 });
+    await settle();
+    expect(target.textContent).not.toContain("7,654,321");
+    expect(target.textContent).not.toContain("Backup complete.");
   });
 
   it("clears the import review across locking and unlocking", async () => {

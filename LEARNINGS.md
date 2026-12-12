@@ -560,3 +560,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Release tooling must resolve artifacts by content discovery, not one hardcoded directory layout. Local staging and `download-artifact` extraction layouts differ, and tests should cover both.
 - Advisory CLI statuses need an explicit strict mode. A witness pack that only prints `warning` while exiting 0 gives CI a false pass; strict belongs in the workflow, not the default.
 - Pin workflow actions to commit SHAs whenever secrets or signing material flow through them, and re-verify each SHA against its tag through the API rather than trusting the tag.
+
+## v0.1.2 maintenance
+
+- A backup can finish writing to SQLite's WAL while the main file is still one page long. Checkpoint and close the destination, compare the reported byte count with the finished file, and reopen a relocated copy without access to the original.
+- Test workspace upgrades with a previous version still running. Older builds can keep a database open while a new client changes the attachment layout. Require exclusive access for the conversion and verify the old client rejects the new format afterward.
+- Test PDF output with a real parser and inspect the rendered pages. Embedded fonts can preserve accented and complex text while a numeric date and its label still move to opposite ends of a mixed-direction row.

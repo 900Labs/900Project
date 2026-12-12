@@ -43,7 +43,7 @@ The project should always be understandable to incoming community maintainers wi
 - Support routing: `SUPPORT.md`.
 - Security reports: `SECURITY.md`.
 
-Do not include private workspaces, `.900proj` bundles, attachment blobs, secrets, local absolute paths, or personal data in public issues or pull requests by default. If a report is security-sensitive or privacy-sensitive, stop and follow `SECURITY.md`.
+Use synthetic examples. Before pushing commits or creating or updating a public issue or pull request, review the diff, commit messages, author and committer metadata, post text, screenshots, logs and other attachments. Exclude secrets, personal details, machine names, local paths, private workspaces, project bundles and attachment data. Use a public-safe Git identity. If a report is security-sensitive or privacy-sensitive, stop and follow `SECURITY.md`.
 
 ## Repository Standards
 

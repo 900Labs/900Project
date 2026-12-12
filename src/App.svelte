@@ -382,6 +382,8 @@
   let pdfOutputPath = "";
   let reportCsvOutputPath = "";
   let backupOutputPath = "";
+  let backupReceiptBytes: number | null = null;
+  let backupReceiptGeneration = 0;
   let supportBundleOutputPath = "";
   let workspaceIntegrityReport: WorkspaceIntegrityAuditReport | null = null;
   let lastWorkspaceIntegrityRepair: WorkspaceIntegrityRepairResult | null =
@@ -896,6 +898,7 @@
   }
 
   async function runWorkspaceTransition(action: () => Promise<void>) {
+    clearBackupReceipt();
     await run(async () => {
       workspaceTransitionPending = true;
       try {
@@ -939,7 +942,13 @@
     conflictIncomingPreviewById = {};
   }
 
+  function clearBackupReceipt() {
+    backupReceiptGeneration++;
+    backupReceiptBytes = null;
+  }
+
   function resetWorkspaceData() {
+    clearBackupReceipt();
     workspaceGeneration++;
     createPassphrase = "";
     openPassphrase = "";
@@ -2311,14 +2320,19 @@
   }
 
   async function handleBackupWorkspace() {
+    clearBackupReceipt();
     if (!backupOutputPath.trim()) {
       error = "Backup output path is required.";
       return;
     }
 
+    const generation = backupReceiptGeneration;
+    const isCurrent = () => generation === backupReceiptGeneration;
+    const outputPath = backupOutputPath.trim();
     await run(async () => {
-      await backupWorkspace({ output_path: backupOutputPath.trim() });
-    });
+      const artifact = await backupWorkspace({ output_path: outputPath });
+      if (isCurrent()) backupReceiptBytes = artifact.bytes_written;
+    }, isCurrent);
   }
 
   async function handleExportSupportBundle() {
@@ -2366,6 +2380,7 @@
       });
 
       if (path && isCurrentWorkspace()) {
+        if (path !== backupOutputPath) clearBackupReceipt();
         backupOutputPath = path;
       }
     });
@@ -3773,6 +3788,7 @@
         <p class="panel-note">
           {translate(currentLocale, "workspace.encryptionScope")}
         </p>
+        <p class="panel-note" role="note">{t("workspace.upgradeWarning")}</p>
         <label>
           {t("workspace.passphrase")}
           <input bind:value={openPassphrase} type="password" disabled={loading} />
@@ -5991,11 +6007,14 @@
 
         <article class="panel">
           <p class="eyebrow">{t("transfer.title")}</p>
+          <p class="panel-note">{t("transfer.plaintextExport")}</p>
+          <p class="panel-note">{t("attachments.externalNote")}</p>
           <label>
             {t("transfer.backupPath")}
             <div class="path-picker">
               <input
                 bind:value={backupOutputPath}
+                on:input={clearBackupReceipt}
                 placeholder="/path/to/workspace.backup.sqlite"
               />
               <button
@@ -6013,6 +6032,12 @@
           >
             {t("transfer.backupButton")}
           </button>
+          {#if backupReceiptBytes !== null}
+            <p class="panel-note" role="status">
+              {t("transfer.backupReceipt")}: {formatLocalizedNumber(backupReceiptBytes)}.
+              {t("transfer.backupReceiptNote")}
+            </p>
+          {/if}
           <label>
             {t("transfer.supportBundlePath")}
             <div class="path-picker">
@@ -6184,6 +6209,7 @@
 
         <article class="panel">
           <p class="eyebrow">{t("attachments.title")}</p>
+          <p class="panel-note">{t("attachments.externalNote")}</p>
           {#if status?.encrypted}
             <p class="panel-note">
               {translate(currentLocale, "workspace.encryptionScope")}
@@ -7226,7 +7252,7 @@
                                         class="secondary-button"
                                         type="button"
                                         disabled={loading}
-                                        aria-label={`${t("attachments.showInFolder")} (${t(
+                                        aria-label={`${t("attachments.showSourceBundle")} (${t(
                                           "transfer.incomingVersion",
                                         )}): ${importConflictAccessibleLabel(
                                           conflict,
@@ -7236,7 +7262,7 @@
                                             conflict,
                                           )}
                                       >
-                                        {t("attachments.showInFolder")} ({t(
+                                        {t("attachments.showSourceBundle")} ({t(
                                           "transfer.incomingVersion",
                                         )})
                                       </button>
