@@ -707,7 +707,10 @@ fn read_bundle_archive(
         let mut entry = archive
             .by_index(index)
             .map_err(|error| AppError::InvalidInput(error.to_string()))?;
-        let name = entry.name().to_string();
+        let name = entry
+            .name()
+            .map_err(|error| AppError::InvalidInput(error.to_string()))?
+            .into_owned();
         if name == "manifest.json" {
             continue;
         }

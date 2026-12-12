@@ -99,7 +99,7 @@ pub(super) fn open_bundle_archive(path: &Path) -> Result<ZipArchive<fs::File>, A
     }
     file.seek(SeekFrom::Start(0))?;
     let archive = ZipArchive::new(file)?;
-    if archive.len() != end_record.entry_count {
+    if archive.has_duplicate_names() || archive.len() != end_record.entry_count {
         return Err(AppError::InvalidInput(
             "bundle archive contains duplicate paths".into(),
         ));
@@ -172,7 +172,7 @@ pub(super) fn archive_paths<R: Read + Seek>(
     }
     let mut paths = HashSet::new();
     for index in 0..archive.len() {
-        let path = archive.by_index(index)?.name().to_string();
+        let path = archive.by_index(index)?.name()?.into_owned();
         if !paths.insert(path.clone()) {
             return Err(AppError::InvalidInput(format!(
                 "bundle archive contains duplicate path: {path}"
