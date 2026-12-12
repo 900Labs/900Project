@@ -2,16 +2,20 @@
 
 **Offline-first project management for teams that need capable software without subscriptions, servers, or reliable internet.**
 
+900Project is a free, open-source desktop app. Plan a project, assign tasks, track spending and share progress reports. Your workspace stays on your computer, and you can work offline without an account.
+
+[Download](#download) · [First steps](#first-steps) · [Data and privacy](#data-and-privacy) · [Build from source](#build-from-source)
+
+## Why we built it
+
+A team renovating a clinic needs to know which rooms are ready, what supplies are due and how much money is left. That work has to continue even when the network is down. 900Project is part of the [900 Labs impact mission](https://www.900labs.com/impact) to make practical software available to people and communities priced out of subscription tools.
+
 > [!WARNING]
-> **Do not install 900Project v0.1.0.** All eight packages exit before the desktop app opens. [Download v0.1.2 for Windows or Linux](#download) to fix the startup problem. On macOS, [build from source](#build-from-source).
-
-900Project is an open-source desktop application for planning, delivering, and reporting on projects. It keeps the workspace on the user's device, works without a permanent internet connection, and packages the project data in portable formats that the user controls.
-
-It is built with [Tauri](https://tauri.app/), [Svelte](https://svelte.dev/), Rust, SQLite, and optional SQLCipher encryption. The application targets Windows, macOS, and Linux.
+> **Do not install 900Project v0.1.0.** All eight installers leave you with an app that exits at startup. [Download v0.1.2 for Windows or Linux](#download). On macOS, [build from source](#build-from-source).
 
 ## Download
 
-Download [900Project v0.1.2](https://github.com/900Labs/900Project/releases/tag/v0.1.2) for Windows or Linux. This release encrypts attachments in encrypted workspaces, improves multilingual PDFs and fixes the reported backup size.
+The current public release is [900Project v0.1.2](https://github.com/900Labs/900Project/releases/tag/v0.1.2) for Windows or Linux. This release encrypts attachments in encrypted workspaces, improves multilingual PDFs and fixes the reported backup size.
 
 **Upgrading?** [Copy your whole workspace first](#upgrading-an-existing-workspace). Opening an older encrypted workspace in v0.1.2 upgrades it automatically. The change is one-way.
 
@@ -25,98 +29,52 @@ Download [900Project v0.1.2](https://github.com/900Labs/900Project/releases/tag/
 
 The [release index](https://github.com/900Labs/900Project/releases/download/v0.1.2/release-index.json) lists SHA-256 checksums for all seven packages. The installers are unsigned, so your system may show a warning. Install updates manually. The in-app updater is disabled. There is no macOS installer in this release.
 
-- For **Windows**, choose one of the larger installers if you need WebView2 included. First-time setup on a disconnected PC without WebView2 remains untested. Keep workspaces and backups on a local drive.
+- For **Windows**, choose the standard EXE for a typical installation. Choose an offline package if you need WebView2 included. First-time setup on a disconnected PC without WebView2 remains untested. Keep workspaces and backups on a local drive.
 - **Linux** packages require glibc 2.38 or newer. We tested the DEB and AppImage on Ubuntu 24.04 and the RPM on Fedora 43. To run the AppImage, open a terminal in the download folder and run `chmod +x 900Project_0.1.2_amd64.AppImage`, then `./900Project_0.1.2_amd64.AppImage`.
 
 ### Upgrading an existing workspace
 
-1. **Quit 900Project everywhere.** Copy the whole workspace folder to a separate, protected location. Keep the database, its matching `.attachments` folder and any SQLite journal files together. A v0.1.0 in-app backup alone omits attachments.
+1. **Quit 900Project everywhere.** Copy the whole workspace folder to a separate, protected location. Keep the database, its matching attachment folder (for example, `Team.sqlite` and `Team.sqlite.attachments`) and any SQLite journal files together. A v0.1.0 in-app backup alone omits attachments.
 2. **Keep the copy untouched.** Allow space for both versions of the files. To go back to v0.1.1, restore the untouched copy separately.
 3. **Install v0.1.2.** On Windows, use the same installer type as before (EXE or MSI). Open the original workspace with your usual passphrase and PIN if enabled. If the upgrade stops, keep the files together and reopen in v0.1.2 to resume.
-4. **Test a new backup.** Run the integrity audit and preview several attachments. Back up to a new destination. Copy the backup database and its matching `.attachments` folder together. With the original workspace offline, open the copied database and repeat the checks. The reported size counts the database alone.
+4. **Test a new backup.** Select **Run integrity audit** and preview several attachments. Back up to a new destination. Copy the backup database and its matching `.attachments` folder together. With the original workspace offline, open the copied database and repeat the checks. The reported size counts the database alone.
 
-## Why it exists
+## What you can do
 
-Modern business software often assumes reliable broadband, cloud infrastructure, international payment access, and a recurring software budget. Those assumptions exclude many of the organizations that could benefit most from capable operational tools.
+- Start from a template or plan your own tasks, subtasks, milestones, recurring work and dependencies.
+- Switch between list, Kanban, Gantt and calendar views. See which tasks determine the finish date.
+- Assign work, track time and compare actual spending with budgets and donor allocations.
+- Export reports as CSV or PDF, or put together a PDF pack for the whole project.
+- Exchange `.900proj` files with teammates and review conflicting edits when you import a project. There is no live sync.
+- Choose English, French, Spanish, Arabic, Swahili or Hindi. Arabic uses a right-to-left layout. Some controls and PDF report headings remain in English.
 
-900Project is part of the [900 Labs impact mission](https://www.900labs.com/impact): building enterprise-grade, permissively licensed tools for people and organizations priced out of mainstream business software. Four principles shape the project:
+## First steps
 
-- **Free and open source:** no subscription is required to use the software.
-- **Local-first:** core work and user data stay on the device.
-- **Offline-first:** essential workflows do not depend on a server or a continuous connection.
-- **Built to last:** portable data, documented architecture, and maintainer-owned validation reduce dependence on one vendor or contributor.
+1. Under **Create workspace**, select **Browse** and choose where to save your database. For an encrypted workspace, select **Encrypt with SQLCipher** and enter a passphrase. Select **Create**.
+2. Under **Create project**, enter a name such as *Clinic renovation*, choose a template and select **Add project**.
+3. Under **Create task**, enter *Order paint*, set a due date and select **Add task**. Repeat for *Paint the waiting room* with a later due date. Switch to **Gantt** to see both tasks on the schedule.
+4. Select **Export project PDF pack** to share a report. To keep a restorable copy of your work, use **Backup workspace** and keep the database and its matching `.attachments` folder together.
 
-900Project is intended for small businesses, NGOs, contractors, public-sector teams, community organizations, and anyone else who needs serious project-management workflows under constrained operating conditions.
+## Data and privacy
 
-## What it does
+A workspace stores records in a local SQLite database and files in a separate attachment folder. A backup covers the workspace. A `.900proj` bundle transfers one project.
 
-### Plan and deliver work
+- **Encrypted workspaces.** In v0.1.2, encryption covers the database, attachment contents and new backups. Attachment sizes and content hashes remain visible. In v0.1.1, attachments and their backup copies remain readable even when the database is encrypted. Protect older copies and snapshots.
+- **Plain workspaces.** The database and attachments are readable on disk.
+- **Exports.** Project bundles include readable data and attachments even when the workspace is encrypted. PDFs and CSVs are also readable. Opening an attachment in another app can leave a copy outside 900Project.
 
-- Hierarchical tasks with list, Kanban, Gantt, and calendar views
-- Dependencies, milestones, critical-path visualization, drag-and-drop ordering, and timeline editing
-- Project templates for software, NGO, construction, agriculture, and government workflows
-- Recurring tasks, team members, labels, work calendars, and capacity profiles
-- Single-active-timer time tracking and project dashboards
-
-### Manage budgets and reporting
-
-- Category budgets, donor allocations, expenses, actuals, and variance reporting
-- Burndown, burnup, velocity, utilization, and calendar reporting
-- Offline CSV exports and Rust-generated PDF reports or full project packs
-- Compact project summaries suitable for sharing through messaging tools
-
-### Keep data local and portable
-
-- SQLite workspaces with optional SQLCipher encryption
-- Local, content-addressed attachment storage
-- Workspace backups and portable `.900proj` project bundles
-- Checksum validation, conflict review, and explicit keep-local/use-incoming import resolution
-- An append-only change log that preserves the foundation for future peer-to-peer synchronization
-
-### Support real-world operations
-
-- English, French, Spanish, Arabic, Swahili, and Hindi interface coverage, including Arabic RTL layout
-- Native file dialogs and platform-owned open/reveal actions
-- Workspace integrity checks and bounded repair for orphaned attachment blobs
-- Public-safe support bundles, issue reproduction kits, compatibility fixtures, and recovery evidence for maintainers
-
-## Privacy and security model
-
-900Project does not require an account or hosted backend for its core workflows. Workspace data is stored locally, and the application does not need to send project content to 900 Labs.
-
-In v0.1.2, encrypted workspaces protect the database, attachment contents and new backup copies. Attachment sizes and content hashes remain visible. Plain workspaces store attachments without encryption.
-
-In v0.1.1, SQLCipher protects the database in an encrypted workspace, but attachments and their backup copies remain readable on disk. Protect older backups, snapshots and original files. See the [upgrade and restore guide](docs/architecture/backup-export-import-and-merge.md#encrypted-attachment-storage).
-
-Portable `.900proj` exports include readable project data and attachments. PDF and CSV exports are also readable. Opening an attachment externally can leave a copy with the operating system or another application. Use device encryption, protect exported files and test a restore before relying on a backup.
-
-Security issues should be reported through the process in [SECURITY.md](SECURITY.md). Do not put private workspaces, project bundles, attachments, secrets, personal data, or exploit details in a public issue.
-
-## Architecture
-
-```text
-Svelte 5 interface
-        │
-        │ typed Tauri commands and events
-        ▼
-Rust application layer
-        │
-        ├── SQLite / SQLCipher workspace
-        ├── local attachment store
-        ├── import, export, backup, and integrity services
-        └── Rust PDF generation
-```
-
-The desktop boundary is deliberate: the frontend owns interaction and rendering, while Rust owns workspace lifecycle, persistence, migrations, filesystem-sensitive operations, import/export, and PDF generation. See the [architecture overview](docs/architecture/overview.md) for the full design.
+Use device encryption where possible and test a restore before relying on a backup. See the [upgrade and restore guide](docs/architecture/backup-export-import-and-merge.md#encrypted-attachment-storage).
 
 ## Build from source
+
+The desktop app uses Tauri, Svelte 5 and Rust. The `main` branch can be ahead of the published installers.
 
 ### Prerequisites
 
 - Node.js 22
 - pnpm 10.6.2 (the version pinned in `package.json`)
-- Stable Rust
-- The [Tauri v2 system prerequisites](https://v2.tauri.app/start/prerequisites/) for your operating system
+- Stable Rust 1.92 or newer
+- The [Tauri v2 system prerequisites](https://v2.tauri.app/start/prerequisites/) for your operating system, including D-Bus development files on Linux
 
 ### Run the desktop app
 
@@ -140,27 +98,9 @@ Tauri writes platform-specific bundles under `src-tauri/target/release/bundle/`.
 
 ## Validate a checkout
 
-The repository's baseline validation command runs frontend checks, linting, unit tests, maintainer and release-tool tests, a production frontend build, Rust formatting and compilation checks, and Rust tests:
+Run the baseline checks with `./scripts/verify-local.sh`. See [local validation](docs/process/local-validation.md) for additional checks and requirements.
 
-```bash
-./scripts/verify-local.sh
-```
-
-The Playwright browser-shell smoke also runs in CI with an owned Vite server. Heavier generated compatibility, transfer, recovery, and performance fixtures remain separate opt-in profiles. See [local validation](docs/process/local-validation.md) for the exact commands and environment notes.
-
-## Contributing
-
-Contributions are welcome. Start with:
-
-- [CONTRIBUTING.md](CONTRIBUTING.md) for the branch, test, and pull-request workflow
-- [Community contributor starter kit](docs/contributors/starter-kit.md) for a bounded first contribution
-- [Maintainer handoff pack](docs/maintainers/handoff-pack.md) for architecture and operational ownership
-- [Support guide](SUPPORT.md) for questions and non-security problems
-- [Code of conduct](CODE_OF_CONDUCT.md) for community expectations
-
-Please keep changes compatible with the project's core constraints: offline operation, local data ownership, portable data, modest resource use, and cross-platform behavior.
-
-## Project documentation
+## Documentation
 
 - [Architecture overview](docs/architecture/overview.md)
 - [Audit hardening boundaries](docs/architecture/audit-hardening.md)
@@ -174,10 +114,12 @@ Please keep changes compatible with the project's core constraints: offline oper
 
 Detailed architecture decisions, process guides, historical sprint notes, and maintainer evidence live under [`docs/`](docs/).
 
-## 900 Labs
+## Contributing and support
 
-900 Labs builds open-source business software around a simple belief: access to useful technology should not be determined by geography, purchasing power, or connectivity. Learn more at [900labs.com/impact](https://www.900labs.com/impact).
+- For questions and bug reports, start with the [support guide](SUPPORT.md).
+- To contribute, read [CONTRIBUTING.md](CONTRIBUTING.md), the [starter kit](docs/contributors/starter-kit.md) and the [code of conduct](CODE_OF_CONDUCT.md). The [maintainer handoff pack](docs/maintainers/handoff-pack.md) covers project ownership.
+- Report security issues privately through [SECURITY.md](SECURITY.md). Keep workspaces, project bundles, attachments, secrets, personal details and exploit information out of public issues.
 
 ## License
 
-900Project is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for attribution information.
+900Project is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for attribution.
