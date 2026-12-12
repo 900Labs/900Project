@@ -1,9 +1,6 @@
 # Release Process
 
-This repo now has two automation layers:
-
-- `CI`: always-on validation for sprint branches and pull requests.
-- `Release`: manual cross-platform desktop bundle creation for release candidates and public versions.
+`CI` validates pull requests and merged changes. Maintainers start `Release` manually. It builds desktop packages, tests the installed Windows and Linux apps, and can prepare a GitHub draft.
 
 ## CI
 
@@ -40,10 +37,11 @@ Current behavior:
    - accepts either Apple ID auth (`APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`) or App Store Connect API-key auth (`APPLE_API_KEY`, `APPLE_API_ISSUER`, plus `APPLE_API_KEY_CONTENT` or `APPLE_API_KEY_PATH`)
    - materializes `APPLE_API_KEY_CONTENT` to a temporary `AuthKey_<key-id>.p8` file and passes the resulting `APPLE_API_KEY_PATH` only to the macOS Tauri build child process
    - prefers `APPLE_API_KEY_CONTENT` over `APPLE_API_KEY_PATH` when both are configured, so GitHub-hosted releases do not accidentally use a stale runner-local path
-8. When `publish_release=true`, verifies that the draft targets the workflow commit, downloads the staged artifacts and then runs the repo-owned `scripts/release/release-publish-assets.js` flow to collect `release-index.json`, optionally rebuild `latest.json`, verify the published asset set, and create or update the draft GitHub release with the exact verified files.
-9. The publish flow also writes `release-evidence-ledger.json`, which points back to the exact staged manifests, verified publish assets, rollback drill doc, and supporting transfer-fixture evidence used for the release rehearsal.
-10. Sprint 47 adds a repo-owned boundary regression pack that checks capability scope, updater build gating, workflow script paths, workflow secret scoping, child-process env scoping, and the absence of generic Tauri plugin escape surfaces before a maintainer widens the release/tooling boundary by accident.
-11. The publish job uploads the release witness pack as a workflow artifact. It contains the ledger, staged manifests, updater verification and release checks used for the draft.
+8. Runs [installer verification](#windows-and-linux-installer-verification) for every Windows and Linux package. All cases must pass before the draft job can run.
+9. When `publish_release=true`, verifies that the draft targets the workflow commit, downloads the staged artifacts and then runs the repo-owned `scripts/release/release-publish-assets.js` flow to collect `release-index.json`, optionally rebuild `latest.json`, verify the published asset set, and create or update the draft GitHub release with the exact verified files.
+10. The publish flow also writes `release-evidence-ledger.json`, which points back to the exact staged manifests, verified publish assets, rollback drill doc, and supporting transfer-fixture evidence used for the release rehearsal.
+11. Sprint 47 adds a repo-owned boundary regression pack that checks capability scope, updater build gating, workflow script paths, workflow secret scoping, child-process env scoping, and the absence of generic Tauri plugin escape surfaces before a maintainer widens the release/tooling boundary by accident.
+12. The publish job uploads the release witness pack as a workflow artifact. It contains the ledger, staged manifests, updater verification and release checks used for the draft.
 
 ## Workflow Inputs
 
@@ -53,6 +51,27 @@ Current behavior:
 - `sign_updater`: when `true`, the build expects signing secrets and emits signed updater-compatible assets plus `latest.json` during draft-release publication.
   The manifest only covers the selected platforms. Check existing clients on the same update endpoint before changing the scope of a signed release.
 - `notarize_macos`: when `true`, the macOS build expects Apple signing credentials and notarization auth. Other platform build steps do not receive the Apple env.
+
+## Windows and Linux installer verification
+
+[The installer workflow](../../.github/workflows/verify-installers.yml) runs after the builds in both release scopes, including when `publish_release=false`. It has read access, receives no signing secrets and downloads the staged variants from the same run. The job checks each candidate against the version, platform, installer type, size and SHA-256 in its manifest before installation. Use a stable three-part desktop version such as `v0.1.2` so package registrations can be compared with the running app.
+
+Each case uses a separate hosted runner. Ubuntu 24.04 exercises the DEB and AppImage, a Fedora 43 container exercises the RPM, and Windows Server 2022 exercises EXE and MSI with and without bundled WebView2.
+
+| Case | What it proves |
+| --- | --- |
+| Fresh install | The packaged desktop app opens a window and reports the expected version and updater state. |
+| Replace v0.1.0 | The new package replaces the broken installation. The old app cannot launch, so the test creates data in the new app. |
+| Migrate from v0.1.1 | The old app creates plain and encrypted workspaces. The new app converts previously readable attachments in the encrypted workspace. |
+| Upgrade the latest stable version | For a newer candidate, the last public app creates the workspaces and the candidate opens them after an in-place upgrade. |
+
+All cases exercise PINs, keys, attachment previews, integrity checks, backup byte counts and a relocated restore with the source offline. Each runner checks four synthetic multilingual PDFs for embedded fonts, text, cover spacing, table borders and task order across pages. It discards the workspaces and PDFs locally. The logs show the tested digests and results.
+
+A new version gets 28 cases and 112 PDF checks. A same-version rehearsal gets 21 cases and 84 PDFs because reinstalling the same version cannot prove an upgrade. PRs changing the installer verifier also run those 21 cases on the pinned public packages. A PR run checks the test scripts. Use `Release` with `publish_release=false` to test freshly built packages.
+
+After publishing a new stable version, add its seven verified installer names and SHA-256 values to [baselines.json](../../scripts/installer-check/baselines.json) with the release's `signUpdater` setting. Compare the public downloads with the release index and the tested digests first. Keep the v0.1.0 and v0.1.1 entries. A missing or mismatched pin stops the checks. The offline Windows variant always expects the updater to be disabled.
+
+If a case fails, inspect the failing job and rerun it after resolving transient runner errors. A code fix requires a new build from the corrected commit. Confirm that the draft files match the successful run before publishing. The installer checks do not cover macOS distribution or first-time WebView2 setup on a disconnected PC when the runner already has WebView2.
 
 ## Release Artifacts
 
@@ -322,8 +341,7 @@ Recommended GitHub Actions setup:
    - if macOS notarization was enabled, validate the DMG or unpacked app with the usual maintainer-side Apple verification commands before public release
    - if a signed updater-capable build was produced, open the app and confirm the updater panel reports an enabled state instead of a missing-config reason
    - for a Mac build, run `npm run release:verify:native-bundle` to check the app executable and desktop commands
-   - confirm that the Linux release job opened a visible 900Project window under Xvfb, then install and launch each package on its target platform
-   - test the same files over v0.1.0, check plain and encrypted workspaces, and restore an attachment from backup
+   - confirm every [installer case](#windows-and-linux-installer-verification) passed, including the backup, restore and PDF checks
    - compare the tested SHA-256 digests with the actual draft downloads
 11. Leave the release in draft until the owner approves publication and any signing requirements for the selected platforms are satisfied.
 

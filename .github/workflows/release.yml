@@ -225,6 +225,15 @@ jobs:
           compression-level: 0
           retention-days: 14
 
+  verify-installers:
+    needs: desktop-build
+    permissions:
+      contents: read
+    uses: ./.github/workflows/verify-installers.yml
+    with:
+      release_tag: ${{ inputs.release_tag }}
+      sign_updater: ${{ inputs.sign_updater }}
+
   publish-release:
     name: Publish Draft Release
     if: ${{ inputs.publish_release }}
@@ -233,6 +242,7 @@ jobs:
       RELEASE_SCOPE: ${{ inputs.release_scope }}
     needs:
       - desktop-build
+      - verify-installers
     permissions:
       contents: write
     steps:

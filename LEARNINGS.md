@@ -567,3 +567,9 @@ This file is mandatory sprint context. Read it before each sprint and update it 
 - Test workspace upgrades with a previous version still running. Older builds can keep a database open while a new client changes the attachment layout. Require exclusive access for the conversion and verify the old client rejects the new format afterward.
 - Test PDF output with a real parser and inspect the rendered pages. Embedded fonts can preserve accented and complex text while a numeric date and its label still move to opposite ends of a mixed-direction row.
 - Check wrapped names on the PDF cover and in task lists. A text extractor can recover every word even when two lines touch or a row border crosses a name. Include long assignees and check row order across page breaks.
+
+## Windows and Linux installer verification
+
+- A packaged app can fail at startup even when its build and executable checks pass. Install the exact staged files on disposable runners, verify their hashes and query the running app before preparing a draft.
+- Keep package replacement and workspace migration separate. The broken v0.1.0 launcher cannot seed an upgrade fixture. Use v0.1.1 to test attachment conversion and the most recent working release to test upgrades from encrypted attachment storage.
+- Inspect synthetic exports on the runner before it is discarded. This keeps private data out of downloadable test artifacts even when a regression introduces unwanted PDF metadata.
