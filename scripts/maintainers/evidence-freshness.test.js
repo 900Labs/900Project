@@ -214,6 +214,20 @@ test("guard fails when the repo artifact hygiene package script drifts", () => {
   );
 });
 
+test("guard fails when the README points users back to the broken release", () => {
+  const inputs = cloneInputs(loadEvidenceFreshnessInputs({ repoRoot: process.cwd() }));
+  inputs.fileTextByPath["README.md"] = inputs.fileTextByPath["README.md"].replaceAll(
+    "/releases/tag/v0.1.1",
+    "/releases/tag/v0.1.0"
+  );
+  const result = runEvidenceFreshnessGuard({ inputs });
+  assert.ok(result.checks.some((check) =>
+    check.id === "continuation-status-surface" &&
+    check.status === "failed" &&
+    check.message.includes("/releases/tag/v0.1.1")
+  ));
+});
+
 test("guard fails when README loses the public impact mission", () => {
   const inputs = cloneInputs(loadEvidenceFreshnessInputs({ repoRoot: process.cwd() }));
   inputs.fileTextByPath["README.md"] = inputs.fileTextByPath["README.md"].replace(

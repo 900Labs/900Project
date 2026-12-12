@@ -582,7 +582,7 @@ const CONTINUATION_STATUS_DOC_TOKENS = Object.freeze({
   "README.md": Object.freeze([
     "Offline-first project management for teams that need capable software without subscriptions, servers, or reliable internet.",
     "900Project is part of the [900 Labs impact mission](https://www.900labs.com/impact)",
-    "`v0.1.0` is an early public release.",
+    "](https://github.com/900Labs/900Project/releases/tag/v0.1.1)",
     "./scripts/verify-local.sh",
     "docs/contributors/starter-kit.md",
     "docs/maintainers/handoff-pack.md",
