@@ -8,6 +8,7 @@ import {
   loadReleaseManifests,
   stageReleaseArtifacts
 } from "./release-artifacts.js";
+import { releaseVariantsForScope } from "./release-scope.js";
 
 export function withTempDirectory(callback) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "900project-release-"));
@@ -98,14 +99,19 @@ export function ciArtifactDirectoryName(variant, releaseTag = "v0.1.0") {
 
 export function buildStagedDownloadsFixture(
   rootDirectory,
-  { signUpdater, releaseTag = "v0.1.0", artifactLayout = "flat" } = {}
+  { signUpdater, releaseTag = "v0.1.0", artifactLayout = "flat", releaseScope = "all" } = {}
 ) {
   const downloadsRoot = path.join(rootDirectory, "release-downloads");
   const bundleFixtures = createBundleFixtures(path.join(rootDirectory, "bundles"), signUpdater);
   const stagedDirectoryName = (variant) =>
     artifactLayout === "ci" ? ciArtifactDirectoryName(variant, releaseTag) : variant;
 
-  for (const [variant, bundleRoot] of Object.entries(bundleFixtures)) {
+  if (releaseScope === "windows-linux") {
+    writeFile(path.join(bundleFixtures.linux, "deb", "900Project_0.1.0_amd64.deb"), "linux-deb");
+    writeFile(path.join(bundleFixtures.linux, "rpm", "900Project-0.1.0-1.x86_64.rpm"), "linux-rpm");
+  }
+  for (const variant of releaseVariantsForScope(releaseScope)) {
+    const bundleRoot = bundleFixtures[variant];
     stageReleaseArtifacts({
       bundleRoot,
       outputDirectory: path.join(downloadsRoot, stagedDirectoryName(variant)),
@@ -121,9 +127,11 @@ export function buildStagedDownloadsFixture(
 
 export function buildPublishedFixture(
   rootDirectory,
-  { signUpdater, releaseTag = "v0.1.0", repo = "900Labs/900Project", artifactLayout = "flat" } = {}
+  { signUpdater, releaseTag = "v0.1.0", repo = "900Labs/900Project", artifactLayout = "flat", releaseScope = "all" } = {}
 ) {
-  const staged = buildStagedDownloadsFixture(rootDirectory, { signUpdater, releaseTag, artifactLayout });
+  const staged = buildStagedDownloadsFixture(rootDirectory, {
+    signUpdater, releaseTag, artifactLayout, releaseScope
+  });
   const assetDirectory = path.join(rootDirectory, "release-publish");
   fs.mkdirSync(assetDirectory, { recursive: true });
 
@@ -140,6 +148,7 @@ export function buildPublishedFixture(
     `${JSON.stringify(
       {
         release_tag: releaseTag,
+        release_scope: releaseScope,
         generated_at: "2026-06-23T00:00:00.000Z",
         manifests: staged.manifests
       },

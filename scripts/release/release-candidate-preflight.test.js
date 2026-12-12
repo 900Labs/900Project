@@ -4,6 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import { releaseMatrix, releaseVariantsForScope } from "./release-scope.js";
+import { collectWorkflowStepsFromYaml, parseWorkflowYaml } from "./workflow-yaml.js";
 import {
   REQUIRED_PUBLIC_METADATA_FILES,
   buildReleaseCandidatePreflightReport,
@@ -54,6 +56,11 @@ on:
       release_tag:
         required: true
         type: string
+      release_scope:
+        required: true
+        type: choice
+        default: windows-linux
+        options: [windows-linux, all]
       publish_release:
         required: false
         type: boolean
@@ -158,6 +165,51 @@ test("release candidate preflight succeeds for a ready fixture repo", () => {
     assert.equal(getCheck(report, "release-boundary").status, "ok");
     assert.equal(getCheck(report, "github-visibility").status, "ok");
   });
+});
+
+test("release matrix uses explicit platform sets and rejects incompatible inputs", () => {
+  assert.deepEqual(releaseMatrix("windows-linux", false).include, [
+    { variant: "linux", os: "ubuntu-24.04" },
+    { variant: "windows-offline", os: "windows-2022" },
+    { variant: "windows-online", os: "windows-2022" }
+  ]);
+  const all = releaseMatrix("all", true).include;
+  assert.equal(all.length, 5);
+  assert.deepEqual(all.map((job) => job.variant), releaseVariantsForScope());
+  assert.deepEqual(all.filter(({ os }) => os.startsWith("macos")), [
+    { variant: "macos", os: "macos-15" },
+    { variant: "macos-intel", os: "macos-15-intel" }
+  ]);
+  for (const invalid of ["macos", "linux", "ALL", "", null, undefined]) {
+    assert.throws(() => releaseMatrix(invalid, false), /release scope/i);
+  }
+  assert.throws(() => releaseMatrix("windows-linux", true), /notarization/);
+});
+
+test("dispatch scope reaches the matrix, both publish passes and the witness", () => {
+  const yaml = fs.readFileSync(".github/workflows/release.yml", "utf8");
+  const workflow = parseWorkflowYaml(yaml);
+  const scope = workflow.on.workflow_dispatch.inputs.release_scope;
+  assert.equal(scope.type, "choice");
+  assert.equal(scope.default, "windows-linux");
+  assert.deepEqual(scope.options, ["windows-linux", "all"]);
+  const validate = workflow.jobs["validate-version"];
+  const select = validate.steps.find((step) => step.id === "scope");
+  assert.equal(select.run, "node scripts/release/release-scope.js");
+  assert.equal(select.env.RELEASE_SCOPE, "${{ inputs.release_scope }}");
+  assert.equal(select.env.NOTARIZE_MACOS, "${{ inputs.notarize_macos }}");
+  assert.equal(validate.outputs.matrix, "${{ steps.scope.outputs.matrix }}");
+  assert.equal(
+    workflow.jobs["desktop-build"].strategy.matrix,
+    "${{ fromJSON(needs.validate-version.outputs.matrix) }}"
+  );
+  const steps = collectWorkflowStepsFromYaml(yaml).filter((step) =>
+    /release-(publish-assets|witness-pack)\.js/.test(step.run)
+  );
+  assert.equal(steps.length, 3);
+  for (const step of steps) {
+    assert.equal(step.env.RELEASE_SCOPE, "${{ inputs.release_scope }}");
+  }
 });
 
 test("workflow dispatch input detection follows the inputs block instead of absolute indentation", () => {

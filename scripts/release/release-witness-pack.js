@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { readBooleanOption, readOption } from "./cli-options.js";
 import { listFilesRecursive, validateStagedFileName } from "./release-artifacts.js";
 import { verifyReleaseBoundaryRegressions } from "./release-boundary-regressions.js";
+import { readReleaseScope, releaseVariantsForScope } from "./release-scope.js";
 import { verifyReleaseManifests } from "./release-verification.js";
 import {
   assertNoSymlinkComponents,
@@ -316,10 +317,11 @@ function normalizeLatestPayload(payload) {
 }
 
 function normalizeLedgerPayload(payload) {
-  validateLedger(payload);
+  const releaseScope = validateLedger(payload);
   return {
     schema_version: payload.schema_version,
     release_tag: payload.release_tag,
+    release_scope: releaseScope,
     repo: typeof payload.repo === "string" ? payload.repo : null,
     sign_updater: Boolean(payload.sign_updater),
     notes: typeof payload.notes === "string" ? payload.notes : "",
@@ -464,8 +466,11 @@ function normalizeReleaseIndex(payload) {
     "release-index.json must include a release_tag"
   );
   ensure(Array.isArray(payload.manifests), "release-index.json must include manifests");
+  const { release_scope: releaseScope = "all" } = payload;
+  releaseVariantsForScope(releaseScope);
   return {
     release_tag: payload.release_tag,
+    release_scope: releaseScope,
     generated_at: typeof payload?.generated_at === "string" ? payload.generated_at : null,
     manifests: payload.manifests
       .map((manifest) => normalizeManifest(manifest))
@@ -1107,7 +1112,7 @@ function compareGitHubReleaseSnapshot({ snapshot, publishInventory, releaseTag }
   };
 }
 
-function validateLedger(ledger) {
+function validateLedger(ledger, expectedScope) {
   ensure(isRecord(ledger), "Release evidence ledger must be a JSON object.");
   ensure(
     ledger.schema_version === 1,
@@ -1117,6 +1122,15 @@ function validateLedger(ledger) {
     typeof ledger.release_tag === "string" && ledger.release_tag.length > 0,
     "Release evidence ledger must include a release_tag."
   );
+  const { release_scope: releaseScope = "all" } = ledger;
+  const expectedVariants = releaseVariantsForScope(releaseScope);
+  if (expectedScope !== undefined) {
+    releaseVariantsForScope(expectedScope);
+    ensure(
+      releaseScope === expectedScope,
+      `Release evidence ledger scope ${releaseScope} does not match expected release scope ${expectedScope}.`
+    );
+  }
   ensure(
     Array.isArray(ledger.variant_evidence),
     "Release evidence ledger must include variant_evidence."
@@ -1158,6 +1172,10 @@ function validateLedger(ledger) {
     );
     manifestPaths.add(entry.manifest.workspace_relative_path);
   }
+  ensure(
+    variants.size === expectedVariants.length && expectedVariants.every((variant) => variants.has(variant)),
+    `Release evidence ledger variants do not match release scope ${releaseScope}.`
+  );
   validatePointer(ledger.publish_evidence.release_index, "Release evidence release_index");
   validatePointer(ledger.publish_evidence.latest_json, "Release evidence latest_json", {
     required: Boolean(ledger.sign_updater)
@@ -1175,6 +1193,7 @@ function validateLedger(ledger) {
     );
     uploadPaths.add(candidate.workspace_relative_path);
   }
+  return releaseScope;
 }
 
 function buildStagedManifestDescriptors(ledger) {
@@ -1226,6 +1245,7 @@ function buildReleaseWitnessPackInDirectory({
   ledgerPath = "release-publish/release-evidence-ledger.json",
   outputDir = "release-witness",
   githubReleaseSnapshotPath = "",
+  releaseScope,
   workspaceRoot = process.cwd(),
   boundaryRepoRoot = workspaceRoot
 }) {
@@ -1242,7 +1262,7 @@ function buildReleaseWitnessPackInDirectory({
 
   const parsedLedger = tryReadJson(resolvedLedger.absolutePath);
   ensure(parsedLedger.ok, `Could not parse release evidence ledger: ${parsedLedger.error}`);
-  validateLedger(parsedLedger.value);
+  validateLedger(parsedLedger.value, releaseScope);
   const ledger = parsedLedger.value;
 
   const { publishRoot, publishRootRelativePath } = derivePublishRoot(
@@ -1379,6 +1399,7 @@ function buildReleaseWitnessPackInDirectory({
   if (stagedManifestNotes.length === 0) {
     verifyReleaseManifests(stagedManifests, {
       releaseTag: ledger.release_tag,
+      releaseScope,
       signUpdater: Boolean(ledger.sign_updater)
     });
   }
@@ -1392,8 +1413,13 @@ function buildReleaseWitnessPackInDirectory({
     const parsed = tryReadJson(releaseIndexEvidence.sourceAbsolutePath);
     if (parsed.ok) {
       normalizedReleaseIndex = normalizeReleaseIndex(parsed.value);
+      ensure(
+        normalizedReleaseIndex.release_scope === releaseScope,
+        `release-index.json scope ${normalizedReleaseIndex.release_scope} does not match expected release scope ${releaseScope}.`
+      );
       verifyReleaseManifests(normalizedReleaseIndex.manifests, {
         releaseTag: ledger.release_tag,
+        releaseScope,
         signUpdater: Boolean(ledger.sign_updater)
       });
     } else {
@@ -1601,6 +1627,7 @@ function buildReleaseWitnessPackInDirectory({
     format_version: RELEASE_WITNESS_FORMAT_VERSION,
     status,
     release_tag: ledger.release_tag,
+    release_scope: releaseScope,
     repo: typeof ledger.repo === "string" ? ledger.repo : null,
     public_safe: true,
     sign_updater: Boolean(ledger.sign_updater),
@@ -1660,13 +1687,14 @@ function buildReleaseWitnessPackInDirectory({
 function resolveReleaseWitnessInputs({
   workspaceRoot,
   ledgerPath,
-  githubReleaseSnapshotPath
+  githubReleaseSnapshotPath,
+  releaseScope
 }) {
   const resolvedLedger = resolveWorkspaceOwnedPath(workspaceRoot, ledgerPath);
   ensure(resolvedLedger.ok, resolvedLedger.reason);
   const canonicalLedger = assertSafeInputPath(resolvedLedger.absolutePath, { kind: "file" });
   const ledger = readJson(canonicalLedger);
-  validateLedger(ledger);
+  validateLedger(ledger, releaseScope);
   const { publishRoot } = derivePublishRoot(workspaceRoot, ledger, canonicalLedger);
   const inputPaths = [canonicalLedger, assertSafeInputPath(publishRoot, { kind: "directory" })];
   for (const descriptor of buildStagedManifestDescriptors(ledger)) {
@@ -1693,6 +1721,7 @@ export function buildReleaseWitnessPack({
   ledgerPath = "release-publish/release-evidence-ledger.json",
   outputDir = "release-witness",
   githubReleaseSnapshotPath = "",
+  releaseScope = "all",
   workspaceRoot = process.cwd(),
   boundaryRepoRoot = workspaceRoot
 }) {
@@ -1700,7 +1729,8 @@ export function buildReleaseWitnessPack({
   const inputPaths = resolveReleaseWitnessInputs({
     workspaceRoot,
     ledgerPath,
-    githubReleaseSnapshotPath
+    githubReleaseSnapshotPath,
+    releaseScope
   });
   return buildAtomicPublicSafeArtifact({
     outputPath: resolvedOutputDir,
@@ -1710,6 +1740,7 @@ export function buildReleaseWitnessPack({
         ledgerPath,
         outputDir: temporaryOutputDir,
         githubReleaseSnapshotPath,
+        releaseScope,
         workspaceRoot,
         boundaryRepoRoot
       })
@@ -1719,13 +1750,15 @@ export function buildReleaseWitnessPack({
 export function writeReleaseWitnessPack({
   workspaceRoot = process.cwd(),
   outputDir = "release-witness",
+  releaseScope = "all",
   ...options
 } = {}) {
   const resolvedOutputDir = resolveWitnessPath(workspaceRoot, outputDir);
   const inputPaths = resolveReleaseWitnessInputs({
     workspaceRoot,
     ledgerPath: options.ledgerPath ?? "release-publish/release-evidence-ledger.json",
-    githubReleaseSnapshotPath: options.githubReleaseSnapshotPath ?? ""
+    githubReleaseSnapshotPath: options.githubReleaseSnapshotPath ?? "",
+    releaseScope
   });
   const atomic = buildAtomicPublicSafeArtifact({
     outputPath: resolvedOutputDir,
@@ -1734,6 +1767,7 @@ export function writeReleaseWitnessPack({
       const witness = buildReleaseWitnessPackInDirectory({
         workspaceRoot,
         outputDir: temporaryOutputDir,
+        releaseScope,
         ...options
       });
       fs.writeFileSync(
@@ -1770,11 +1804,13 @@ function runReleaseWitnessPackCli({ argv = process.argv, env = process.env } = {
     argv
   );
   const strict = readBooleanOption("strict", env.RELEASE_WITNESS_STRICT ?? false, argv);
+  const releaseScope = readReleaseScope(argv, env);
 
   const result = writeReleaseWitnessPack({
     ledgerPath,
     outputDir,
     githubReleaseSnapshotPath,
+    releaseScope,
     workspaceRoot: process.cwd(),
     boundaryRepoRoot: process.cwd()
   });

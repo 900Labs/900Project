@@ -48,19 +48,20 @@ function writeProcessDocsFixture(rootDirectory) {
 
 function prepareWitnessInputs(
   rootDirectory,
-  { signUpdater, notes = "", workspaceRoot = rootDirectory } = {}
+  { signUpdater, releaseScope = "all", notes = "", workspaceRoot = rootDirectory } = {}
 ) {
   if (workspaceRoot === rootDirectory) {
     writeProcessDocsFixture(rootDirectory);
   }
 
-  const fixture = buildStagedDownloadsFixture(rootDirectory, { signUpdater });
+  const fixture = buildStagedDownloadsFixture(rootDirectory, { signUpdater, releaseScope });
   const assetDirectory = path.join(rootDirectory, "release-publish");
 
   prepareReleasePublishDirectory({
     downloadsRoot: fixture.downloadsRoot,
     assetDirectory,
     releaseTag: fixture.releaseTag,
+    releaseScope,
     repo: REPO,
     signUpdater,
     notes,
@@ -71,6 +72,7 @@ function prepareWitnessInputs(
     downloadsRoot: fixture.downloadsRoot,
     assetDirectory,
     releaseTag: fixture.releaseTag,
+    releaseScope,
     repo: REPO,
     signUpdater,
     notes,
@@ -171,6 +173,7 @@ test("writeReleaseWitnessPack builds a public-safe witness folder from local rel
     assert.equal(result.witness.status, "ok");
     assert.equal(result.witness.public_safe, true);
     assert.equal(result.witness.release_tag, fixture.releaseTag);
+    assert.equal(result.witness.release_scope, "all");
     assert.equal(result.witness.copied_local_evidence_count, 9);
     assert.equal(result.witness.missing_local_evidence_count, 0);
     assert.equal(result.witness.not_applicable_local_evidence_count, 0);
@@ -200,6 +203,77 @@ test("writeReleaseWitnessPack builds a public-safe witness folder from local rel
     assert.equal(
       fs.existsSync(path.join(rootDirectory, "release-witness", BOUNDARY_REPORT_OUTPUT_RELATIVE_PATH)),
       true
+    );
+  });
+});
+
+test("the scoped witness records Windows and Linux scope throughout normalized evidence", () => {
+  withTempDirectory((rootDirectory) => {
+    const releaseScope = "windows-linux";
+    prepareWitnessInputs(rootDirectory, { signUpdater: false, releaseScope });
+    const { witness, outputPath } = writeReleaseWitnessPack({
+      workspaceRoot: rootDirectory,
+      boundaryRepoRoot: process.cwd(),
+      releaseScope
+    });
+
+    assert.equal(witness.status, "ok");
+    assert.equal(witness.release_scope, releaseScope);
+    assert.equal(witness.publish_manifest_delta.release_index_vs_staged_manifests.staged_variant_count, 3);
+    assert.equal(witness.publish_manifest_delta.release_index_vs_staged_manifests.release_index_variant_count, 3);
+    const entries = localEvidenceById(witness);
+    for (const id of ["release_evidence_ledger", "release_index"]) {
+      const evidencePath = path.join(path.dirname(outputPath), entries.get(id).copied_output_relative_path);
+      assert.equal(JSON.parse(fs.readFileSync(evidencePath, "utf8")).release_scope, releaseScope);
+    }
+    assert.equal(entries.has("staged_manifest_macos"), false);
+    assert.equal(entries.has("staged_manifest_macos_intel"), false);
+  });
+});
+
+test("the witness defaults missing scope on legacy all-variant evidence to all", () => {
+  withTempDirectory((rootDirectory) => {
+    const fixture = prepareWitnessInputs(rootDirectory, { signUpdater: false });
+    const releaseIndexPath = path.join(fixture.assetDirectory, "release-index.json");
+    for (const evidencePath of [fixture.ledgerPath, releaseIndexPath]) {
+      const evidence = JSON.parse(fs.readFileSync(evidencePath, "utf8"));
+      delete evidence.release_scope;
+      fs.writeFileSync(evidencePath, `${JSON.stringify(evidence, null, 2)}\n`);
+    }
+    refreshLedgerPointer(rootDirectory, fixture.ledgerPath, releaseIndexPath);
+
+    const { witness } = writeReleaseWitnessPack({
+      workspaceRoot: rootDirectory,
+      boundaryRepoRoot: process.cwd()
+    });
+    assert.equal(witness.status, "ok");
+    assert.equal(witness.release_scope, "all");
+  });
+});
+
+test("the witness rejects invalid scope and scope mismatches in the ledger and index", () => {
+  withTempDirectory((rootDirectory) => {
+    const fixture = prepareWitnessInputs(rootDirectory, { signUpdater: false, releaseScope: "windows-linux" });
+    const options = { workspaceRoot: rootDirectory, boundaryRepoRoot: process.cwd() };
+    assert.throws(() => writeReleaseWitnessPack(options), /ledger scope windows-linux does not match expected release scope all/i);
+    assert.throws(() => writeReleaseWitnessPack({ ...options, releaseScope: "macos" }), /unknown release scope/i);
+
+    const releaseIndexPath = path.join(fixture.assetDirectory, "release-index.json");
+    const releaseIndex = JSON.parse(fs.readFileSync(releaseIndexPath, "utf8"));
+    delete releaseIndex.release_scope;
+    fs.writeFileSync(releaseIndexPath, `${JSON.stringify(releaseIndex, null, 2)}\n`);
+    refreshLedgerPointer(rootDirectory, fixture.ledgerPath, releaseIndexPath);
+    assert.throws(
+      () => writeReleaseWitnessPack({ ...options, releaseScope: "windows-linux" }),
+      /release-index\.json scope all does not match expected release scope windows-linux/i
+    );
+
+    const ledger = JSON.parse(fs.readFileSync(fixture.ledgerPath, "utf8"));
+    ledger.release_scope = null;
+    fs.writeFileSync(fixture.ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`);
+    assert.throws(
+      () => writeReleaseWitnessPack({ ...options, releaseScope: "windows-linux" }),
+      /unknown release scope/i
     );
   });
 });
@@ -578,13 +652,14 @@ test("release witness reports duplicate GitHub snapshot asset names", () => {
   });
 });
 
-function runWitnessPackCli(scriptPath, args) {
+function runWitnessPackCli(scriptPath, args, env = process.env) {
   let status = 0;
   let stdout = "";
   let stderr = "";
   try {
     stdout = execFileSync(process.execPath, [scriptPath, ...args], {
       cwd: process.cwd(),
+      env,
       encoding: "utf8"
     });
   } catch (error) {
@@ -668,5 +743,38 @@ test("release-witness-pack CLI keeps failing with exit 1 on hard errors regardle
       assert.equal(result.status, 1);
       assert.match(result.stderr, /ledger is missing|Could not parse|ENOENT/);
     }
+  });
+});
+
+test("release-witness-pack CLI verifies the requested Windows and Linux scope in strict mode", () => {
+  withRepoFixtureDirectory((rootDirectory) => {
+    const scriptPath = path.join(process.cwd(), "scripts", "release", "release-witness-pack.js");
+    const fixture = prepareWitnessInputs(rootDirectory, {
+      signUpdater: false,
+      releaseScope: "windows-linux",
+      workspaceRoot: process.cwd()
+    });
+    const outputDirectory = path.relative(process.cwd(), path.join(rootDirectory, "release-witness"));
+    const commonArgs = [
+      "--ledger-path", path.relative(process.cwd(), fixture.ledgerPath),
+      "--output-dir", outputDirectory,
+      "--strict"
+    ];
+    for (const [args, scope] of [
+      [commonArgs, "windows-linux"],
+      [[...commonArgs, "--release-scope", "windows-linux"], "all"]
+    ]) {
+      const result = runWitnessPackCli(scriptPath, args, { ...process.env, RELEASE_SCOPE: scope });
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stdout, /status ok/);
+      const witness = JSON.parse(fs.readFileSync(path.join(outputDirectory, RELEASE_WITNESS_FILE_NAME), "utf8"));
+      assert.equal(witness.release_scope, "windows-linux");
+    }
+    const missingScope = runWitnessPackCli(scriptPath, [...commonArgs, "--release-scope"], {
+      ...process.env,
+      RELEASE_SCOPE: "windows-linux"
+    });
+    assert.equal(missingScope.status, 1);
+    assert.match(missingScope.stderr, /unknown release scope/i);
   });
 });

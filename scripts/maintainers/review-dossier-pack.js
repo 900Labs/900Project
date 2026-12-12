@@ -609,6 +609,7 @@ function validateReleaseWitnessManifest(manifest) {
       "format_version",
       "status",
       "release_tag",
+      "release_scope",
       "repo",
       "public_safe",
       "sign_updater",
@@ -643,6 +644,12 @@ function validateReleaseWitnessManifest(manifest) {
       typeof manifest.release_tag === "string" &&
       manifest.release_tag.length > 0,
     "Release witness status and release_tag must be nonempty strings"
+  );
+  ensure(
+    manifest.release_scope === undefined ||
+      manifest.release_scope === "all" ||
+      manifest.release_scope === "windows-linux",
+    "Release witness release_scope must be all or windows-linux"
   );
   ensure(
     manifest.repo === undefined || manifest.repo === null || typeof manifest.repo === "string",
@@ -1155,12 +1162,16 @@ function normalizeIssueKitManifest(manifest) {
 }
 
 function normalizeReleaseWitnessManifest(manifest) {
-  const { workflow_sha: workflowSha, ...workflowContext } = manifest.workflow_context ?? {};
+  const { release_scope: releaseScope, ...witness } = manifest;
+  const { workflow_sha: workflowSha, ...workflowContext } = witness.workflow_context ?? {};
   const normalized = cloneApprovedJson(
-    workflowSha === undefined ? manifest : { ...manifest, workflow_context: workflowContext },
+    workflowSha === undefined ? witness : { ...witness, workflow_context: workflowContext },
     RELEASE_WITNESS_APPROVED_KEYS,
     "Release witness manifest"
   );
+  if (releaseScope !== undefined) {
+    normalized.release_scope = releaseScope;
+  }
   if (workflowSha !== undefined) {
     normalized.workflow_context.workflow_sha = workflowSha;
   }

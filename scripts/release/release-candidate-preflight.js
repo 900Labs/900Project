@@ -29,6 +29,7 @@ export const REQUIRED_PUBLIC_METADATA_FILES = Object.freeze([
 ]);
 export const REQUIRED_RELEASE_WORKFLOW_INPUTS = Object.freeze([
   "release_tag",
+  "release_scope",
   "publish_release",
   "sign_updater",
   "notarize_macos"

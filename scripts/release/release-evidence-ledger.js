@@ -6,6 +6,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { readBooleanOption, readOption } from "./cli-options.js";
+import { readReleaseScope } from "./release-scope.js";
 import {
   listFilesRecursive,
   loadReleaseManifestsWithPaths,
@@ -123,7 +124,8 @@ function ledgerCommand(command, outputs, notes = "") {
   };
 }
 
-function buildPublicationSteps({ signUpdater }) {
+function buildPublicationSteps({ signUpdater, releaseScope }) {
+  const scopeOption = `--release-scope ${releaseScope}`;
   return [
     {
       id: "stage-release-artifacts",
@@ -144,7 +146,7 @@ function buildPublicationSteps({ signUpdater }) {
         "Collect the staged artifacts into release-publish/, rebuild latest.json when updater signing is enabled, and verify the flattened publish directory.",
       commands: [
         ledgerCommand(
-          "npm run release:publish:assets -- --downloads-root release-downloads --asset-directory release-publish --release-tag <tag> --repo <owner/repo> --sign-updater <true|false>",
+          `npm run release:publish:assets -- --downloads-root release-downloads --asset-directory release-publish --release-tag <tag> --repo <owner/repo> --sign-updater <true|false> ${scopeOption}`,
           signUpdater
             ? [
                 "release-publish/release-index.json",
@@ -164,7 +166,7 @@ function buildPublicationSteps({ signUpdater }) {
         "Write a machine-readable ledger that points back to the exact staged manifests, publish assets, recovery docs, and supporting transfer-fixture evidence.",
       commands: [
         ledgerCommand(
-          "npm run release:ledger -- --downloads-root release-downloads --asset-directory release-publish --release-tag <tag> --repo <owner/repo> --sign-updater <true|false>",
+          `npm run release:ledger -- --downloads-root release-downloads --asset-directory release-publish --release-tag <tag> --repo <owner/repo> --sign-updater <true|false> ${scopeOption}`,
           ["release-publish/release-evidence-ledger.json"]
         )
       ]
@@ -175,7 +177,7 @@ function buildPublicationSteps({ signUpdater }) {
         "Upload the already-verified release-publish/ files, including the release evidence ledger, to the draft GitHub release.",
       commands: [
         ledgerCommand(
-          "npm run release:publish:assets -- --downloads-root release-downloads --asset-directory release-publish --release-tag <tag> --repo <owner/repo> --target-sha <reviewed-commit-sha> --sign-updater <true|false> --publish true --skip-collect true --skip-updater-manifest true",
+          `npm run release:publish:assets -- --downloads-root release-downloads --asset-directory release-publish --release-tag <tag> --repo <owner/repo> --target-sha <reviewed-commit-sha> --sign-updater <true|false> ${scopeOption} --publish true --skip-collect true --skip-updater-manifest true`,
           ["draft GitHub release assets"],
           "Use --skip-updater-manifest false only when the rollback path intentionally rebuilds latest.json."
         )
@@ -243,6 +245,7 @@ export function buildReleaseEvidenceLedger({
   assetDirectory,
   logicalAssetDirectory = assetDirectory,
   releaseTag,
+  releaseScope = "all",
   repo,
   signUpdater = false,
   notes = "",
@@ -272,6 +275,7 @@ export function buildReleaseEvidenceLedger({
     downloadsRoot,
     assetDirectory,
     releaseTag,
+    releaseScope,
     repo,
     signUpdater,
     notes
@@ -371,6 +375,7 @@ export function buildReleaseEvidenceLedger({
     schema_version: 1,
     generated_at: generatedAt,
     release_tag: releaseTag,
+    release_scope: releaseScope,
     repo: repo || null,
     sign_updater: Boolean(signUpdater),
     notes: notes || "",
@@ -381,7 +386,7 @@ export function buildReleaseEvidenceLedger({
       repo
     }),
     verification_summary: verification,
-    publication_steps: buildPublicationSteps({ signUpdater }),
+    publication_steps: buildPublicationSteps({ signUpdater, releaseScope }),
     release_process_doc: releaseProcessDoc,
     rollback_drill_doc: rollbackDrillDoc,
     transfer_fixture_evidence: describeTransferFixtureEvidence({
@@ -444,6 +449,7 @@ function runReleaseEvidenceLedgerCli({ argv = process.argv, env = process.env } 
   const assetDirectory = readOption("asset-directory", env.ASSET_DIRECTORY, argv);
   const outputPath = readOption("output-path", env.RELEASE_EVIDENCE_OUTPUT || "", argv);
   const releaseTag = readOption("release-tag", env.RELEASE_TAG, argv);
+  const releaseScope = readReleaseScope(argv, env);
   const repo = readOption("repo", env.GITHUB_REPOSITORY || "", argv);
   const notes = readOption("notes", env.RELEASE_NOTES || "", argv);
   const signUpdater = readBooleanOption("sign-updater", env.SIGN_UPDATER ?? false, argv);
@@ -461,6 +467,7 @@ function runReleaseEvidenceLedgerCli({ argv = process.argv, env = process.env } 
     assetDirectory,
     outputPath,
     releaseTag,
+    releaseScope,
     repo,
     notes,
     signUpdater,

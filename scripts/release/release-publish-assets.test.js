@@ -148,12 +148,12 @@ function gitHubFixture({ existingRelease, tagRef, annotatedTag, listError } = {}
   return { calls, execFile };
 }
 
-function withPublishFixture(run) {
+function withPublishFixture(run, releaseScope = "all") {
   withTempDirectory((rootDirectory) => {
     writeFile(path.join(rootDirectory, "package.json"), '{"version":"0.1.0"}');
     writeFile(path.join(rootDirectory, "src-tauri", "tauri.conf.json"), '{"version":"0.1.0"}');
     writeFile(path.join(rootDirectory, "src-tauri", "Cargo.toml"), '[package]\nversion = "0.1.0"\n');
-    const fixture = buildStagedDownloadsFixture(rootDirectory, { signUpdater: false });
+    const fixture = buildStagedDownloadsFixture(rootDirectory, { releaseScope, signUpdater: false });
     run({
       cwd: rootDirectory,
       env: { GITHUB_SHA: REVIEWED_SHA },
@@ -162,6 +162,7 @@ function withPublishFixture(run) {
       assetDirectory: path.join(rootDirectory, "release-publish"),
       generatedAt: "2026-12-10T00:00:00.000Z",
       releaseTag: fixture.releaseTag,
+      releaseScope,
       repo: RELEASE_REPO,
       signUpdater: false,
       publish: true
@@ -194,6 +195,63 @@ test("publishing uploads verified assets to a draft tied to the reviewed SHA and
     assert.deepEqual(rerun.uploadedFiles, []);
     assert.equal(calls.filter(([, args]) => args.includes("--input")).length, result.uploadedFiles.length);
   });
+});
+
+test("Windows and Linux publishing uploads seven packages and scoped evidence", () => {
+  withPublishFixture((options) => {
+    const { execFile } = gitHubFixture();
+    const result = publishReleaseAssets({ ...options, execFile });
+
+    assert.equal(result.published, true);
+    assert.equal(result.artifactCount, 7);
+    assert.equal(result.uploadedFiles.length, 9);
+    const packageNames = result.uploadedFiles.map((file) => path.basename(file))
+      .filter((name) => !name.endsWith(".json"));
+    assert.deepEqual(packageNames.map((name) => path.extname(name)).sort(), [
+      ".AppImage", ".deb", ".exe", ".exe", ".msi", ".msi", ".rpm"
+    ]);
+    assert.deepEqual(
+      packageNames.filter((name) => name.includes("-offline-webview2")).map((name) => path.extname(name)).sort(),
+      [".exe", ".msi"]
+    );
+    for (const metadata of ["release-index.json", "release-evidence-ledger.json"]) {
+      const payload = JSON.parse(fs.readFileSync(path.join(result.assetDirectory, metadata), "utf8"));
+      assert.equal(payload.release_scope, "windows-linux");
+    }
+  }, "windows-linux");
+});
+
+test("Windows and Linux publishing rejects a draft that already includes macOS assets", () => {
+  withPublishFixture((options) => {
+    const { execFile, calls } = gitHubFixture({
+      existingRelease: {
+        id: RELEASE_ID,
+        tag_name: options.releaseTag,
+        target_commitish: REVIEWED_SHA,
+        draft: true,
+        assets: [{ name: "900Project_aarch64.dmg", state: "uploaded" }]
+      }
+    });
+    assert.throws(
+      () => publishReleaseAssets({ ...options, execFile }),
+      /contains an unexpected asset or digest: 900Project_aarch64\.dmg/
+    );
+    assert.equal(calls.some(([, args]) => args.includes("POST")), false);
+  }, "windows-linux");
+});
+
+test("Windows and Linux upload validation rejects stale or invalid ledger scope", () => {
+  withPublishFixture((options) => {
+    const result = prepareReleasePublishDirectory(options);
+    const ledger = JSON.parse(fs.readFileSync(result.releaseEvidenceLedgerPath, "utf8"));
+    for (const release_scope of ["all", null, undefined]) {
+      fs.writeFileSync(result.releaseEvidenceLedgerPath, JSON.stringify({ ...ledger, release_scope }));
+      assert.throws(
+        () => validateReleaseUploadSet(options),
+        /Release evidence ledger scope .* does not match windows-linux/
+      );
+    }
+  }, "windows-linux");
 });
 
 test("publishing rejects version or workflow SHA mismatches before inspecting GitHub", () => {
@@ -477,5 +535,36 @@ test("release-publish-assets CLI prepares signed assets from flag-based inputs",
 
     assert.match(output, /Prepared release assets for v0\.1\.0/);
     assert.equal(fs.existsSync(path.join(assetDirectory, "latest.json")), true);
+  });
+});
+
+test("release-publish-assets CLI prepares Windows and Linux packages by flag or environment", () => {
+  withTempDirectory((rootDirectory) => {
+    const releaseScope = "windows-linux";
+    const fixture = buildStagedDownloadsFixture(rootDirectory, { releaseScope, signUpdater: false });
+    const env = {
+      ...process.env,
+      DOWNLOADS_ROOT: fixture.downloadsRoot,
+      ASSET_DIRECTORY: path.join(rootDirectory, "release-publish"),
+      RELEASE_TAG: fixture.releaseTag,
+      GITHUB_REPOSITORY: RELEASE_REPO,
+      SIGN_UPDATER: "false",
+      PUBLISH_RELEASE: "false"
+    };
+    const script = "scripts/release/release-publish-assets.js";
+    for (const [args, scope] of [[[], releaseScope], [["--release-scope=windows-linux"], "all"]]) {
+      const output = execFileSync(process.execPath, [script, ...args], {
+        env: { ...env, RELEASE_SCOPE: scope },
+        encoding: "utf8"
+      });
+      assert.match(output, /3 variants, 7 artifacts, updater disabled/);
+    }
+    assert.throws(
+      () => execFileSync(process.execPath, [script, "--release-scope=macos"], {
+        env: { ...env, RELEASE_SCOPE: releaseScope },
+        stdio: "pipe"
+      }),
+      /release scope/i
+    );
   });
 });

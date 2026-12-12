@@ -18,9 +18,10 @@ import {
 } from "./release-artifacts.js";
 import { buildStaticUpdaterManifest } from "./build-static-updater-json.js";
 import { readBooleanOption, readOption } from "./cli-options.js";
+import { readReleaseScope } from "./release-scope.js";
 import { collectPublishAssets } from "./collect-publish-assets.js";
 import { writeReleaseEvidenceLedger } from "./release-evidence-ledger.js";
-import { verifyPublishedRelease } from "./release-verification.js";
+import { expectedReleaseAssetNames, verifyPublishedRelease } from "./release-verification.js";
 import { isReleaseVersionTag, requireReleaseVersions } from "./verify-release-version.js";
 
 function requireExistingDirectory(directoryPath) {
@@ -42,6 +43,7 @@ export function prepareReleasePublishDirectory({
   downloadsRoot,
   assetDirectory,
   releaseTag,
+  releaseScope = "all",
   repo,
   signUpdater = false,
   notes = "",
@@ -80,6 +82,7 @@ export function prepareReleasePublishDirectory({
         downloadsRoot: roots.source,
         outputDirectory: temporaryDirectory,
         releaseTag,
+        releaseScope,
         generatedAt
       });
     }
@@ -100,6 +103,7 @@ export function prepareReleasePublishDirectory({
       downloadsRoot: roots.source,
       assetDirectory: temporaryDirectory,
       releaseTag,
+      releaseScope,
       repo,
       signUpdater,
       notes
@@ -113,6 +117,7 @@ export function prepareReleasePublishDirectory({
       assetDirectory: temporaryDirectory,
       logicalAssetDirectory: roots.output,
       releaseTag,
+      releaseScope,
       repo,
       signUpdater,
       notes,
@@ -124,6 +129,7 @@ export function prepareReleasePublishDirectory({
     });
     validateReleaseUploadSet({
       releaseTag,
+      releaseScope,
       assetDirectory: temporaryDirectory,
       downloadsRoot: roots.source,
       repo,
@@ -243,6 +249,7 @@ function callGitHubApi(args, { execFile, cwd, env, allowMissing = false }) {
 
 export function validateReleaseUploadSet({
   releaseTag,
+  releaseScope = "all",
   assetDirectory,
   downloadsRoot,
   repo,
@@ -254,31 +261,13 @@ export function validateReleaseUploadSet({
     downloadsRoot,
     assetDirectory,
     releaseTag,
+    releaseScope,
     repo,
     signUpdater,
     notes
   });
   const manifests = loadReleaseManifests(downloadsRoot);
-  const expectedNames = new Set();
-  for (const manifest of manifests) {
-    for (const artifact of manifest.artifacts) {
-      const fileName = validateStagedFileName(artifact.staged_file_name);
-      if (expectedNames.has(fileName)) {
-        throw new Error(`Duplicate release upload file name: ${fileName}`);
-      }
-      expectedNames.add(fileName);
-    }
-  }
-  for (const metadataName of [
-    "release-index.json",
-    "release-evidence-ledger.json",
-    ...(signUpdater ? ["latest.json"] : [])
-  ]) {
-    if (expectedNames.has(metadataName)) {
-      throw new Error(`Duplicate release metadata file name: ${metadataName}`);
-    }
-    expectedNames.add(metadataName);
-  }
+  const expectedNames = expectedReleaseAssetNames(manifests, { signUpdater });
 
   const files = listFilesRecursive(assetDirectory);
   const actualByName = new Map();
@@ -302,6 +291,10 @@ export function validateReleaseUploadSet({
   );
   if (ledger.release_tag !== releaseTag) {
     throw new Error(`Release evidence ledger tag does not match ${releaseTag}`);
+  }
+  const { release_scope: ledgerScope = "all" } = ledger;
+  if (ledgerScope !== releaseScope) {
+    throw new Error(`Release evidence ledger scope ${ledgerScope} does not match ${releaseScope}`);
   }
   return [...expectedNames]
     .sort()
@@ -363,6 +356,7 @@ export function publishReleaseAssets({
   cwd = process.cwd(),
   env = process.env,
   targetSha = env.GITHUB_SHA,
+  releaseScope = env.RELEASE_SCOPE ?? "all",
   ...options
 } = {}) {
   if (publish) {
@@ -375,7 +369,7 @@ export function publishReleaseAssets({
       throw new Error(`Release target commit must equal the checkout SHA ${checkoutSha}`);
     }
   }
-  const prepared = prepareReleasePublishDirectory(options);
+  const prepared = prepareReleasePublishDirectory({ ...options, releaseScope });
   if (!publish) {
     return {
       ...prepared,
@@ -387,6 +381,7 @@ export function publishReleaseAssets({
 
   const uploadPlan = validateReleaseUploadSet({
     releaseTag: prepared.releaseTag,
+    releaseScope,
     assetDirectory: prepared.assetDirectory,
     downloadsRoot: options.downloadsRoot,
     repo: options.repo,
@@ -430,6 +425,7 @@ function runPublishReleaseAssetsCli({ argv = process.argv, env = process.env } =
   const downloadsRoot = readOption("downloads-root", env.DOWNLOADS_ROOT, argv);
   const assetDirectory = readOption("asset-directory", env.ASSET_DIRECTORY, argv);
   const releaseTag = readOption("release-tag", env.RELEASE_TAG, argv);
+  const releaseScope = readReleaseScope(argv, env);
   const repo = readOption("repo", env.GITHUB_REPOSITORY, argv);
   const notes = readOption("notes", env.RELEASE_NOTES || "", argv);
   const signUpdater = readBooleanOption("sign-updater", env.SIGN_UPDATER ?? false, argv);
@@ -454,6 +450,7 @@ function runPublishReleaseAssetsCli({ argv = process.argv, env = process.env } =
     downloadsRoot,
     assetDirectory,
     releaseTag,
+    releaseScope,
     repo,
     notes,
     signUpdater,
