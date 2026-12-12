@@ -73,18 +73,50 @@ fn render_cover_page(
         let muted = PdfColor(0.43, 0.48, 0.53);
         let card_fill = PdfColor(0.94, 0.97, 0.98);
 
-        page.draw_rect(0.0, 0.0, PORTRAIT_WIDTH, 132.0, Some(accent), None, 0.0);
-        let title_height = page.draw_wrapped_text(
-            MARGIN,
-            22.0,
-            PORTRAIT_WIDTH - MARGIN * 2.0,
-            PdfFont::Bold,
-            24.0,
-            PdfColor(1.0, 1.0, 1.0),
-            &data.snapshot.project_name,
-            2,
+        let title_top = 22.0;
+        let title_gap = 4.0;
+        let subtitle_gap = 4.0;
+        let status_offset = 22.0;
+        let status_space = 15.0 + 8.0;
+        let max_banner_height = 160.0;
+        let max_title_height =
+            max_banner_height - title_top - subtitle_gap - status_offset - status_space;
+        let layout_title = |page: &mut PdfPage<'_>, size| {
+            page.layout_wrapped_text(
+                &data.snapshot.project_name,
+                PORTRAIT_WIDTH - MARGIN * 2.0,
+                PdfFont::Bold,
+                size,
+                2,
+            )
+        };
+        let mut title = layout_title(page, 24.0);
+        // Two lines using the tallest bundled font need a smaller size to fit the banner.
+        for size in [22.0, 20.0] {
+            if title.height(title_gap) <= max_title_height {
+                break;
+            }
+            title = layout_title(page, size);
+        }
+        let subtitle_top = (title_top + title.height(title_gap) + subtitle_gap).max(58.0);
+        let banner_height = (subtitle_top + status_offset + status_space).max(132.0);
+        let banner_growth = banner_height - 132.0;
+        page.draw_rect(
+            0.0,
+            0.0,
+            PORTRAIT_WIDTH,
+            banner_height,
+            Some(accent),
+            None,
+            0.0,
         );
-        let subtitle_top = (22.0 + title_height).max(58.0);
+        page.draw_measured_text(
+            MARGIN,
+            title_top,
+            PdfColor(1.0, 1.0, 1.0),
+            &title,
+            title_gap,
+        );
         page.draw_text(
             MARGIN,
             subtitle_top,
@@ -99,7 +131,7 @@ fn render_cover_page(
         );
         page.draw_text(
             MARGIN,
-            subtitle_top + 22.0,
+            subtitle_top + status_offset,
             PdfFont::Regular,
             11.0,
             PdfColor(0.89, 0.95, 0.98),
@@ -110,7 +142,7 @@ fn render_cover_page(
             ),
         );
 
-        let card_top = 144.0;
+        let card_top = 144.0 + banner_growth;
         let card_width = (PORTRAIT_WIDTH - MARGIN * 2.0 - 18.0) / 2.0;
         let card_height = 78.0;
         let cards = [
@@ -161,7 +193,7 @@ fn render_cover_page(
             );
         }
 
-        let summary_top = 336.0;
+        let summary_top = 336.0 + banner_growth;
         page.draw_text(
             MARGIN,
             summary_top,
@@ -195,12 +227,12 @@ fn render_cover_page(
             );
         }
 
-        let budget_card_top = 448.0;
+        let budget_card_top = 448.0 + banner_growth;
         page.draw_rect(
             MARGIN,
             budget_card_top,
             PORTRAIT_WIDTH - MARGIN * 2.0,
-            132.0,
+            132.0 - banner_growth,
             Some(PdfColor(0.98, 0.99, 1.0)),
             Some(PdfColor(0.84, 0.89, 0.92)),
             0.8,
@@ -374,9 +406,10 @@ fn render_task_list_pages(document: &mut PdfDocument, data: &ProjectPdfRenderDat
             .then_with(|| left.id.cmp(&right.id))
     });
 
-    let rows_per_page = 28usize;
     let member_lookup = team_member_lookup(data.team_members);
-    for (page_index, chunk) in tasks.chunks(rows_per_page).enumerate() {
+    let mut tasks = tasks.into_iter().peekable();
+    let mut page_index = 0;
+    while tasks.peek().is_some() {
         document.add_page(PORTRAIT_WIDTH, PORTRAIT_HEIGHT, |page| {
             let ink = PdfColor(0.09, 0.11, 0.14);
             let muted = PdfColor(0.43, 0.48, 0.53);
@@ -436,16 +469,8 @@ fn render_task_list_pages(document: &mut PdfDocument, data: &ProjectPdfRenderDat
             }
 
             let mut row_top = column_top + 22.0;
-            for task in chunk {
-                page.draw_rect(
-                    MARGIN,
-                    row_top,
-                    PORTRAIT_WIDTH - MARGIN * 2.0,
-                    24.0,
-                    None,
-                    Some(row_border),
-                    0.4,
-                );
+            let cell_gap = 1.0;
+            while let Some(task) = tasks.peek() {
                 let values = [
                     task.title.clone(),
                     status_label(&task.status),
@@ -456,25 +481,49 @@ fn render_task_list_pages(document: &mut PdfDocument, data: &ProjectPdfRenderDat
                         .map(format_compact_minutes)
                         .unwrap_or_else(|| "-".into()),
                 ];
-                let widths = [182.0, 72.0, 92.0, 70.0, 70.0, 62.0];
-                let mut cell_x = MARGIN;
-                for (index, value) in values.iter().enumerate() {
-                    let color = if index == 0 { ink } else { muted };
-                    page.draw_wrapped_text(
-                        cell_x + 8.0,
-                        row_top + 1.0,
-                        widths[index] - 16.0,
+                let cells = std::array::from_fn::<_, 6, _>(|index| {
+                    page.layout_wrapped_text(
+                        &values[index],
+                        columns[index].1 - 16.0,
                         PdfFont::Regular,
                         9.0,
-                        color,
-                        value,
                         2,
-                    );
-                    cell_x += widths[index];
+                    )
+                });
+                let tallest_cell = cells
+                    .iter()
+                    .map(|text| text.height(cell_gap))
+                    .fold(0.0, f32::max);
+                let row_height = (tallest_cell + 6.0).max(24.0);
+                if row_top + row_height > PORTRAIT_HEIGHT - MARGIN {
+                    break;
                 }
-                row_top += 24.0;
+                page.draw_rect(
+                    MARGIN,
+                    row_top,
+                    PORTRAIT_WIDTH - MARGIN * 2.0,
+                    row_height,
+                    None,
+                    Some(row_border),
+                    0.4,
+                );
+                let mut cell_x = MARGIN;
+                for (index, text) in cells.iter().enumerate() {
+                    let color = if index == 0 { ink } else { muted };
+                    page.draw_measured_text(
+                        cell_x + 8.0,
+                        row_top + (row_height - text.height(cell_gap)) / 2.0,
+                        color,
+                        text,
+                        cell_gap,
+                    );
+                    cell_x += columns[index].1;
+                }
+                row_top += row_height;
+                tasks.next();
             }
         });
+        page_index += 1;
     }
 }
 
@@ -1101,14 +1150,179 @@ fn status_color(status: &str) -> PdfColor {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{render_project_pdf, ProjectPdfMode, ProjectPdfRenderData};
+    use super::{
+        render_project_pdf, render_task_list_pages, PdfDocument, ProjectPdfMode,
+        ProjectPdfRenderData, MARGIN, PORTRAIT_HEIGHT, PORTRAIT_WIDTH,
+    };
     use crate::{
         db::WorkspaceDatabase,
         models::{
             ExportProjectPdfRequest, MilestoneCreateRequest, ProjectCreateRequest,
-            TaskCreateRequest,
+            ProjectReportSnapshot, TaskCreateRequest, TaskSummary, TeamMemberSummary,
         },
     };
+
+    fn snapshot_for_pdf_layout(name: &str) -> ProjectReportSnapshot {
+        let temp = tempfile::tempdir().unwrap();
+        let db = WorkspaceDatabase::create(&temp.path().join("workspace.db"), false, None).unwrap();
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: name.into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "test",
+            )
+            .unwrap();
+        db.project_report_snapshot(&project.id).unwrap()
+    }
+
+    #[test]
+    fn wrapped_cover_titles_clear_each_other_and_the_subtitle() {
+        for name in [
+            "Synthetic QA | Återställning | خطة المشروع | परियोजना योजना".into(),
+            "A long synthetic portfolio | Révision du café | خطة المشروع | परियोजना योजना | "
+                .repeat(4),
+        ] {
+            let snapshot = snapshot_for_pdf_layout(&name);
+            for mode in [ProjectPdfMode::ProjectPack, ProjectPdfMode::ReportOnly] {
+                let bytes = render_project_pdf(
+                    mode,
+                    ProjectPdfRenderData {
+                        snapshot: &snapshot,
+                        report_lines: &[],
+                        tasks: &[],
+                        dependencies: &[],
+                        milestones: &[],
+                        team_members: &[],
+                    },
+                )
+                .unwrap();
+                let pdf = lopdf::Document::load_mem(&bytes).unwrap();
+                let cover = pdf
+                    .get_and_decode_page_content(pdf.get_pages()[&1])
+                    .unwrap();
+                let mut first_baselines = Vec::new();
+                let mut font_size = 0.0;
+                for operation in cover.operations {
+                    if operation.operator == "Tf" {
+                        font_size = operation.operands[1].as_float().unwrap();
+                    } else if operation.operator == "Tm"
+                        && operation.operands[4].as_float().unwrap() == MARGIN
+                    {
+                        first_baselines.push(operation.operands[5].as_float().unwrap());
+                        if font_size == 13.0 {
+                            break;
+                        }
+                    }
+                }
+                let [first, second, subtitle] = first_baselines[..] else {
+                    panic!("expected two title lines and a subtitle, got {first_baselines:?}");
+                };
+                assert!(second - first >= 35.0, "title baselines: {first}, {second}");
+                assert!(
+                    subtitle - second >= 24.0,
+                    "second title line: {second}, subtitle: {subtitle}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn task_list_fits_wrapped_titles_and_assignees_before_breaking_pages() {
+        let snapshot = snapshot_for_pdf_layout("Synthetic QA");
+        let tasks = (0..56)
+            .map(|index| {
+                let mut title = format!("QA-{index:03}");
+                if index % 3 == 1 {
+                    title.push_str(
+                        " Vérifier le café | Revisión | Kazi | اختبار المهمة | कार्य की जाँच",
+                    );
+                }
+                TaskSummary {
+                    id: index.to_string(),
+                    project_id: snapshot.project_id.clone(),
+                    parent_id: None,
+                    title,
+                    description: None,
+                    status: "todo".into(),
+                    priority: "medium".into(),
+                    position: index,
+                    assignee_id: (index % 3 == 2).then(|| "assignee".into()),
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: None,
+                    created_at: 0,
+                    updated_at: 0,
+                }
+            })
+            .collect::<Vec<_>>();
+        let mut document = PdfDocument::new().unwrap();
+        render_task_list_pages(
+            &mut document,
+            &ProjectPdfRenderData {
+                snapshot: &snapshot,
+                report_lines: &[],
+                tasks: &tasks,
+                dependencies: &[],
+                milestones: &[],
+                team_members: &[TeamMemberSummary {
+                    id: "assignee".into(),
+                    name: "Révision du café | مسؤول المهمة | कार्य निरीक्षक".into(),
+                    email: None,
+                    role: "member".into(),
+                    avatar_color: None,
+                    created_at: 0,
+                }],
+            },
+        );
+
+        let pdf = lopdf::Document::load_mem(&document.into_bytes().unwrap()).unwrap();
+        let pages = pdf.get_pages();
+        let mut index = 0;
+        for (page, id) in &pages {
+            let text = pdf.extract_text(&[*page]).unwrap();
+            assert!(text.contains(if *page == 1 {
+                "Task list"
+            } else {
+                "Task list (continued)"
+            }));
+            assert!(text.contains("Assignee"));
+            let content = pdf.get_and_decode_page_content(*id).unwrap();
+            let row_bounds = content.operations.windows(4).filter_map(|ops| {
+                if ops[0].operator != "m" || ops[1..].iter().any(|op| op.operator != "l") {
+                    return None;
+                }
+                let x = |i: usize| ops[i].operands[0].as_float().unwrap();
+                let y = |i: usize| ops[i].operands[1].as_float().unwrap();
+                (x(0) == MARGIN && x(1) == PORTRAIT_WIDTH - MARGIN).then(|| (y(0), y(2)))
+            });
+            let mut last_bottom = 116.0;
+            let mut last_title_offset = 0;
+            for (top, bottom) in row_bounds {
+                assert!((top - last_bottom).abs() < 0.01);
+                assert!(bottom <= PORTRAIT_HEIGHT - MARGIN);
+                if index % 3 == 0 {
+                    assert!((bottom - top - 24.0).abs() < 0.01);
+                } else {
+                    assert!(bottom - top >= 31.0, "row {index} does not fit two lines");
+                }
+                let title = format!("QA-{index:03}");
+                let mut matches = text.match_indices(&title);
+                let (offset, _) = matches.next().expect("row text was rendered");
+                assert!(matches.next().is_none());
+                assert!(offset > last_title_offset, "row {index} is out of order");
+                last_title_offset = offset;
+                last_bottom = bottom;
+                index += 1;
+            }
+        }
+        assert_eq!(index, tasks.len());
+        assert!(pages.len() >= 3);
+    }
 
     #[test]
     fn project_pdf_paginates_uneven_board_columns() {

@@ -83,6 +83,12 @@ subsets of the [bundled fonts](../../src-tauri/src/pdf/fonts/README.md) with
 Unicode mappings. Layout uses the shaped glyph widths, including for wrapping
 and fitting text in narrow cards.
 
+On both covers, a project name can use two lines. The renderer measures the
+visible lines and leaves space between them and the subtitle. In the task
+list, the tallest cell sets the row height. A wrapped task or assignee can
+therefore move the whole row to the next page, where the column headings
+repeat. Cells keep their two-line limit and show an ellipsis for longer text.
+
 The regular and bold faces cover Latin text including French and Spanish
 accents, Arabic and Devanagari for Hindi. No system font installation or network
 access is required. The change preserves user-entered text in the six interface
