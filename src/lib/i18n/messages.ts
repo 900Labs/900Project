@@ -9,7 +9,11 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "workspace.sqlitePath": "SQLite path",
     "workspace.encrypt": "Encrypt with SQLCipher",
     "workspace.encryptionScope":
-      "SQLCipher encrypts the database. Attachment files and their backup copies remain unencrypted.",
+      "The database, attachments and backup copies are encrypted. Portable project exports remain unencrypted.",
+    "workspace.upgradeWarning": "Before opening an older encrypted workspace, back up the database and its .attachments folder together. Opening upgrades this copy permanently. You need v0.1.2 or later to open it again. Older backups stay unchanged.",
+    "attachments.externalNote": "Opening an attachment externally can create a temporary readable copy. In encrypted workspaces, Show in folder selects the encrypted stored file.",
+    "attachments.showSourceBundle": "Show source .900proj in folder",
+    "transfer.plaintextExport": "Portable .900proj exports contain readable project data and attachments, even from encrypted workspaces.",
     "workspace.passphrase": "Passphrase",
     "workspace.fileDialogHint":
       "Use a native file dialog or type a path directly.",
@@ -99,7 +103,7 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "attachments.previewUnsupported":
       "Inline preview is unavailable for this file type.",
     "attachments.previewArchive":
-      "Inline preview is unavailable for archive files. Use Open or Show in folder for inspection.",
+      "Inline preview is unavailable for archive files. Use Open to inspect the file.",
     "attachments.previewOfficeDocument":
       "Inline preview is unavailable for office documents. Use Open to inspect the original file.",
     "attachments.previewMediaFile":
@@ -123,6 +127,8 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.title": "Backup and transfer",
     "transfer.backupPath": "Workspace backup path",
     "transfer.backupButton": "Backup workspace",
+    "transfer.backupReceipt": "Backup complete. Database size in bytes",
+    "transfer.backupReceiptNote": "This count excludes attachments. Keep the database and its .attachments folder together.",
     "transfer.supportBundlePath": "Support bundle path",
     "transfer.supportBundleButton": "Export support bundle",
     "transfer.bundleExportPath": "`.900proj` export path",
@@ -247,7 +253,11 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "workspace.sqlitePath": "Chemin SQLite",
     "workspace.encrypt": "Chiffrer avec SQLCipher",
     "workspace.encryptionScope":
-      "SQLCipher chiffre la base de données. Les pièces jointes et leurs copies de sauvegarde restent en clair.",
+      "La base de données, les pièces jointes et leurs copies de sauvegarde sont chiffrées. Les exports portables de projets restent non chiffrés.",
+    "workspace.upgradeWarning": "Avant d’ouvrir un ancien espace chiffré, sauvegardez ensemble la base de données et son dossier .attachments. L’ouverture met cette copie à niveau de façon irréversible. Il faudra la version 0.1.2 ou ultérieure pour la rouvrir. Les anciennes sauvegardes restent inchangées.",
+    "attachments.externalNote": "L’ouverture externe peut créer une copie temporaire lisible. Dans un espace chiffré, afficher dans le dossier sélectionne le fichier chiffré stocké.",
+    "attachments.showSourceBundle": "Afficher le .900proj source dans le dossier",
+    "transfer.plaintextExport": "Les exports portables .900proj contiennent des données et pièces jointes lisibles, même depuis un espace chiffré.",
     "workspace.passphrase": "Phrase secrete",
     "workspace.fileDialogHint":
       "Utilisez un dialogue natif ou saisissez le chemin directement.",
@@ -338,7 +348,7 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "attachments.previewUnsupported":
       "L'aperçu integre n'est pas disponible pour ce type de fichier.",
     "attachments.previewArchive":
-      "L'aperçu integre n'est pas disponible pour les archives. Utilisez Ouvrir ou Montrer dans le dossier.",
+      "L’aperçu intégré des archives est indisponible. Utilisez Ouvrir pour examiner le fichier.",
     "attachments.previewOfficeDocument":
       "L'aperçu integre n'est pas disponible pour les documents bureautiques. Utilisez Ouvrir pour voir le fichier d'origine.",
     "attachments.previewMediaFile":
@@ -362,6 +372,8 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.title": "Sauvegarde et transfert",
     "transfer.backupPath": "Chemin de sauvegarde workspace",
     "transfer.backupButton": "Sauvegarder le workspace",
+    "transfer.backupReceipt": "Sauvegarde terminée. Taille de la base en octets",
+    "transfer.backupReceiptNote": "Ce total exclut les pièces jointes. Conservez la base et son dossier .attachments ensemble.",
     "transfer.supportBundlePath": "Chemin du bundle support",
     "transfer.supportBundleButton": "Exporter le bundle support",
     "transfer.bundleExportPath": "Chemin d'export `.900proj`",
@@ -491,7 +503,11 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "workspace.sqlitePath": "Ruta SQLite",
     "workspace.encrypt": "Cifrar con SQLCipher",
     "workspace.encryptionScope":
-      "SQLCipher cifra la base de datos. Los archivos adjuntos y sus copias de seguridad quedan sin cifrar.",
+      "La base de datos, los adjuntos y sus copias de seguridad están cifrados. Las exportaciones portátiles de proyectos siguen sin cifrar.",
+    "workspace.upgradeWarning": "Antes de abrir un espacio cifrado antiguo, guarda una copia de la base de datos y su carpeta .attachments juntas. Al abrirlo se actualiza esta copia de forma irreversible. Necesitarás la versión 0.1.2 o posterior para volver a abrirla. Las copias anteriores no cambian.",
+    "attachments.externalNote": "Abrir un adjunto externamente puede crear una copia temporal legible. En espacios cifrados, mostrar en carpeta selecciona el archivo cifrado almacenado.",
+    "attachments.showSourceBundle": "Mostrar el .900proj de origen en la carpeta",
+    "transfer.plaintextExport": "Las exportaciones portátiles .900proj contienen datos y adjuntos legibles, incluso de espacios cifrados.",
     "workspace.passphrase": "Contrasena",
     "workspace.fileDialogHint":
       "Usa un dialogo nativo o escribe la ruta directamente.",
@@ -582,7 +598,7 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "attachments.previewUnsupported":
       "La vista previa integrada no esta disponible para este tipo de archivo.",
     "attachments.previewArchive":
-      "La vista previa integrada no esta disponible para archivos comprimidos. Usa Abrir o Mostrar en carpeta para revisarlos.",
+      "La vista previa de archivos comprimidos no está disponible. Usa Abrir para examinar el archivo.",
     "attachments.previewOfficeDocument":
       "La vista previa integrada no esta disponible para documentos de oficina. Usa Abrir para inspeccionar el archivo original.",
     "attachments.previewMediaFile":
@@ -607,6 +623,8 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.title": "Respaldo y transferencia",
     "transfer.backupPath": "Ruta del respaldo del espacio",
     "transfer.backupButton": "Respaldar espacio",
+    "transfer.backupReceipt": "Copia de seguridad completada. Tamaño de la base de datos en bytes",
+    "transfer.backupReceiptNote": "Esta cifra excluye los adjuntos. Conserva la base de datos y su carpeta .attachments juntas.",
     "transfer.supportBundlePath": "Ruta del bundle de soporte",
     "transfer.supportBundleButton": "Exportar bundle de soporte",
     "transfer.bundleExportPath": "Ruta de exportacion `.900proj`",
@@ -735,7 +753,11 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "workspace.sqlitePath": "مسار SQLite",
     "workspace.encrypt": "تشفير باستخدام SQLCipher",
     "workspace.encryptionScope":
-      "يشفّر SQLCipher قاعدة البيانات. تبقى الملفات المرفقة ونسخها الاحتياطية من دون تشفير.",
+      "قاعدة البيانات والمرفقات ونسخها الاحتياطية مشفّرة. تظل صادرات المشاريع المحمولة غير مشفّرة.",
+    "workspace.upgradeWarning": "قبل فتح مساحة عمل مشفّرة قديمة، انسخ قاعدة البيانات ومجلد .attachments الخاص بها معاً احتياطياً. يؤدي فتحها إلى ترقية هذه النسخة بشكل دائم. ستحتاج إلى الإصدار 0.1.2 أو أحدث لفتحها مجدداً. تبقى النسخ الاحتياطية القديمة دون تغيير.",
+    "attachments.externalNote": "قد يؤدي فتح مرفق خارجياً إلى إنشاء نسخة مؤقتة قابلة للقراءة. في مساحات العمل المشفّرة، يحدد إظهاره في المجلد الملف المشفّر المخزّن.",
+    "attachments.showSourceBundle": "إظهار ملف .900proj المصدر في المجلد",
+    "transfer.plaintextExport": "تحتوي صادرات .900proj المحمولة على بيانات ومرفقات قابلة للقراءة، حتى من مساحات العمل المشفّرة.",
     "workspace.passphrase": "عبارة المرور",
     "workspace.fileDialogHint":
       "استخدم حوار ملفات اصليا او اكتب المسار مباشرة.",
@@ -822,7 +844,7 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "attachments.previewUnsupported":
       "المعاينة المضمنة غير متاحة لهذا النوع من الملفات.",
     "attachments.previewArchive":
-      "المعاينة المضمنة غير متاحة لملفات الارشيف. استخدم فتح أو إظهار في المجلد للفحص.",
+      "المعاينة المضمنة للأرشيف غير متاحة. استخدم فتح لفحص الملف.",
     "attachments.previewOfficeDocument":
       "المعاينة المضمنة غير متاحة لمستندات المكتب. استخدم فتح لمراجعة الملف الاصلي.",
     "attachments.previewMediaFile":
@@ -845,6 +867,8 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.title": "نسخ احتياطي ونقل",
     "transfer.backupPath": "مسار النسخة الاحتياطية",
     "transfer.backupButton": "نسخ مساحة العمل احتياطيا",
+    "transfer.backupReceipt": "اكتمل النسخ الاحتياطي. حجم قاعدة البيانات بالبايت",
+    "transfer.backupReceiptNote": "لا يشمل هذا العدد المرفقات. احتفظ بقاعدة البيانات ومجلد .attachments الخاص بها معاً.",
     "transfer.supportBundlePath": "مسار حزمة الدعم",
     "transfer.supportBundleButton": "تصدير حزمة الدعم",
     "transfer.bundleExportPath": "مسار تصدير `.900proj`",
@@ -964,7 +988,11 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "workspace.sqlitePath": "Njia ya SQLite",
     "workspace.encrypt": "Funga kwa SQLCipher",
     "workspace.encryptionScope":
-      "SQLCipher husimba hifadhidata kwa njia fiche. Faili zilizoambatishwa na nakala rudufu zake hazijasimbwa kwa njia fiche.",
+      "Hifadhidata, viambatisho na nakala zake za hifadhi zimesimbwa. Faili za mradi zinazohamishwa hazijasimbwa.",
+    "workspace.upgradeWarning": "Kabla ya kufungua workspace ya zamani iliyosimbwa, hifadhi hifadhidata na folda yake ya .attachments pamoja. Kuifungua huboresha nakala hii kabisa. Utahitaji toleo la 0.1.2 au jipya zaidi kuifungua tena. Nakala za zamani hazibadiliki.",
+    "attachments.externalNote": "Kufungua kiambatisho katika programu nyingine kunaweza kuunda nakala ya muda inayosomeka. Katika workspace iliyosimbwa, kuonyesha kwenye folda huchagua faili iliyosimbwa iliyohifadhiwa.",
+    "attachments.showSourceBundle": "Onyesha .900proj ya chanzo kwenye folda",
+    "transfer.plaintextExport": "Faili za .900proj zinazohamishwa zina data na viambatisho vinavyosomeka, hata kutoka workspace iliyosimbwa.",
     "workspace.passphrase": "Nenosiri",
     "workspace.fileDialogHint":
       "Tumia dirisha la faili asilia au andika njia moja kwa moja.",
@@ -1054,7 +1082,7 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "attachments.previewUnsupported":
       "Hakiki ya ndani haipatikani kwa aina hii ya faili.",
     "attachments.previewArchive":
-      "Hakiki ya ndani haipatikani kwa mafaili ya kumbukumbu. Tumia Fungua au Onyesha kwenye folda kuyakagua.",
+      "Hakiki ya ndani haipatikani kwa faili za kumbukumbu. Tumia Fungua kukagua faili.",
     "attachments.previewOfficeDocument":
       "Hakiki ya ndani haipatikani kwa nyaraka za ofisi. Tumia Fungua kuona faili halisi.",
     "attachments.previewMediaFile":
@@ -1078,6 +1106,8 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.title": "Hifadhi na hamisha",
     "transfer.backupPath": "Njia ya backup ya workspace",
     "transfer.backupButton": "Backup workspace",
+    "transfer.backupReceipt": "Hifadhi imekamilika. Ukubwa wa hifadhidata kwa baiti",
+    "transfer.backupReceiptNote": "Idadi hii haijumuishi viambatisho. Hifadhi hifadhidata na folda yake ya .attachments pamoja.",
     "transfer.supportBundlePath": "Njia ya bundle ya msaada",
     "transfer.supportBundleButton": "Hamisha bundle ya msaada",
     "transfer.bundleExportPath": "Njia ya export `.900proj`",
@@ -1208,7 +1238,11 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "workspace.sqlitePath": "SQLite पथ",
     "workspace.encrypt": "SQLCipher से एन्क्रिप्ट करें",
     "workspace.encryptionScope":
-      "SQLCipher डेटाबेस को एन्क्रिप्ट करता है। संलग्न फ़ाइलें और उनकी बैकअप प्रतियाँ एन्क्रिप्ट नहीं होतीं।",
+      "डेटाबेस, अटैचमेंट और उनकी बैकअप प्रतियाँ एन्क्रिप्टेड हैं। पोर्टेबल प्रोजेक्ट एक्सपोर्ट एन्क्रिप्टेड नहीं होते।",
+    "workspace.upgradeWarning": "पुराना एन्क्रिप्टेड वर्कस्पेस खोलने से पहले डेटाबेस और उसके .attachments फ़ोल्डर का साथ में बैकअप लें। खोलने पर इस प्रति का अपग्रेड स्थायी होगा। इसे दोबारा खोलने के लिए v0.1.2 या नया संस्करण चाहिए। पुराने बैकअप नहीं बदलेंगे।",
+    "attachments.externalNote": "अटैचमेंट को बाहरी ऐप में खोलने पर अस्थायी पठनीय प्रति बन सकती है। एन्क्रिप्टेड वर्कस्पेस में फ़ोल्डर में दिखाने पर संग्रहीत एन्क्रिप्टेड फ़ाइल चुनी जाती है।",
+    "attachments.showSourceBundle": "स्रोत .900proj फ़ोल्डर में दिखाएं",
+    "transfer.plaintextExport": "पोर्टेबल .900proj एक्सपोर्ट में पढ़े जा सकने वाले प्रोजेक्ट डेटा और अटैचमेंट होते हैं, एन्क्रिप्टेड वर्कस्पेस से भी।",
     "workspace.passphrase": "पासफ्रेज",
     "workspace.fileDialogHint":
       "मूल फाइल डायलॉग का उपयोग करें या पथ सीधे लिखें।",
@@ -1297,7 +1331,7 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "attachments.previewUnsupported":
       "इस फाइल प्रकार के लिए इनलाइन पूर्वावलोकन उपलब्ध नहीं है।",
     "attachments.previewArchive":
-      "आर्काइव फाइलों के लिए इनलाइन पूर्वावलोकन उपलब्ध नहीं है। जांच के लिए खोलें या फ़ोल्डर में दिखाएं का उपयोग करें।",
+      "आर्काइव का इनलाइन पूर्वावलोकन उपलब्ध नहीं है। फ़ाइल जाँचने के लिए खोलें का उपयोग करें।",
     "attachments.previewOfficeDocument":
       "ऑफिस दस्तावेज़ों के लिए इनलाइन पूर्वावलोकन उपलब्ध नहीं है। मूल फाइल देखने के लिए खोलें का उपयोग करें।",
     "attachments.previewMediaFile":
@@ -1321,6 +1355,8 @@ export const MESSAGES: Record<SupportedLocale, Record<MessageKey, string>> = {
     "transfer.title": "बैकअप और ट्रांसफर",
     "transfer.backupPath": "वर्कस्पेस बैकअप पथ",
     "transfer.backupButton": "वर्कस्पेस बैकअप करें",
+    "transfer.backupReceipt": "बैकअप पूरा हुआ। डेटाबेस का आकार बाइट में",
+    "transfer.backupReceiptNote": "इस संख्या में अटैचमेंट शामिल नहीं हैं। डेटाबेस और उसका .attachments फ़ोल्डर साथ रखें।",
     "transfer.supportBundlePath": "सपोर्ट बंडल पथ",
     "transfer.supportBundleButton": "सपोर्ट बंडल एक्सपोर्ट करें",
     "transfer.bundleExportPath": "`.900proj` एक्सपोर्ट पथ",

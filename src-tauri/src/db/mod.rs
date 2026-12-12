@@ -48,9 +48,14 @@ use crate::{
 };
 
 mod app_lock;
+mod attachment_crypto;
+mod attachment_migration;
 mod attachment_store;
 mod attachments;
+#[cfg(test)]
+mod backup_tests;
 mod bundle_archive;
+mod external_attachment_copy;
 mod merge;
 mod records;
 mod shell;
@@ -59,16 +64,21 @@ mod validation;
 #[cfg(test)]
 use app_lock::hex_encode;
 use app_lock::{hash_pin, trim_pin, verify_pin_against_stored, VerifiedPinHash};
-pub(crate) use attachment_store::ExternalAttachmentCopy;
+use attachment_migration::{
+    live_hashes, register_format_guard, unlock_encrypted_store, ENCRYPTED_WORKSPACE_SCHEMA_VERSION,
+};
+#[cfg(test)]
 use attachment_store::{
-    attachment_blob_path, attachment_storage_root, audit_attachment_store, open_attachment_blob,
-    prune_attachment_store, read_attachment_blob, write_attachment_blob, AttachmentBackup,
-    AttachmentBlobPublication,
+    attachment_blob_path, attachment_storage_root, read_attachment_blob, write_attachment_blob,
+};
+use attachment_store::{
+    audit_attachment_store, prune_attachment_store, AttachmentBackup, AttachmentBlobPublication,
+    AttachmentStore, EncryptedAttachmentStore,
 };
 use attachments::{
     attachment_archive_path, classify_attachment_preview, ensure_valid_sha256_hex,
-    infer_media_type, read_preview_prefix, sha256_hex, unavailable_attachment_preview,
-    AttachmentPreviewKind, MAX_BINARY_ATTACHMENT_PREVIEW_BYTES, MAX_TEXT_ATTACHMENT_PREVIEW_BYTES,
+    infer_media_type, sha256_hex, unavailable_attachment_preview, AttachmentPreviewKind,
+    MAX_BINARY_ATTACHMENT_PREVIEW_BYTES, MAX_TEXT_ATTACHMENT_PREVIEW_BYTES,
 };
 use bundle_archive::{
     archive_paths, open_bundle_archive, read_zip_entry_limited, read_zip_entry_prefix_limited,
@@ -81,6 +91,7 @@ use bundle_archive::{
     MAX_BUNDLE_ARCHIVE_BYTES, MAX_BUNDLE_CENTRAL_DIRECTORY_BYTES,
     MAX_BUNDLE_CENTRAL_DIRECTORY_OFFSET,
 };
+pub(crate) use external_attachment_copy::ExternalAttachmentCopy;
 use merge::{
     build_conflict_summary, build_import_resolution_map, conflict_field, decide_merge,
     group_change_log_records, history_key, is_legacy_deletion_resolution,
@@ -125,6 +136,7 @@ const MIGRATION_0004: &str = include_str!("../../migrations/0004_work_calendars.
 const MIGRATION_0005: &str = include_str!("../../migrations/0005_budget_actuals.sql");
 const MIGRATION_0006: &str = include_str!("../../migrations/0006_recurring_rule_sync.sql");
 pub(crate) const PROJECT_BUNDLE_FORMAT_VERSION: u32 = 1;
+// Plain databases and portable project bundles share the last portable schema.
 pub(crate) const LATEST_SCHEMA_VERSION: i64 = 6;
 const MIN_IMPORT_TIMESTAMP_MS: i64 = 946_684_800_000; // 2000-01-01 UTC
 const MAX_IMPORT_CLOCK_SKEW_MS: i64 = 24 * 60 * 60 * 1000;
@@ -136,6 +148,7 @@ pub struct WorkspaceDatabase {
     path: PathBuf,
     encrypted: bool,
     passphrase: Option<String>,
+    encrypted_attachments: Option<EncryptedAttachmentStore>,
     writer: Mutex<Connection>,
 }
 
@@ -166,11 +179,15 @@ impl WorkspaceDatabase {
         let mut connection = open_connection(path, encrypted, passphrase.as_deref(), false)?;
         apply_pragmas(&connection)?;
         run_migrations(&mut connection)?;
+        let encrypted_attachments = encrypted
+            .then(|| unlock_encrypted_store(path, &mut connection, true))
+            .transpose()?;
 
         Ok(Self {
             path: path.to_path_buf(),
             encrypted,
             passphrase,
+            encrypted_attachments,
             writer: Mutex::new(connection),
         })
     }
@@ -192,14 +209,42 @@ impl WorkspaceDatabase {
         }
 
         let mut connection = open_connection(path, encrypted, passphrase.as_deref(), false)?;
+        let exclusive_upgrade = encrypted && encrypted_workspace_requires_upgrade(&connection)?;
+        if exclusive_upgrade {
+            connection.close().map_err(|(_, error)| error)?;
+            connection = open_connection(path, encrypted, passphrase.as_deref(), false)?;
+            lock_database_exclusively(
+                &connection,
+                "close other sessions before upgrading this encrypted workspace",
+            )?;
+        }
         apply_pragmas(&connection)?;
         run_migrations(&mut connection)?;
         repair_legacy_workspace_deletions(&mut connection)?;
+        let mut encrypted_attachments = encrypted
+            .then(|| unlock_encrypted_store(path, &mut connection, exclusive_upgrade))
+            .transpose()?;
+        if exclusive_upgrade {
+            connection.close().map_err(|(_, error)| error)?;
+            connection = open_connection(path, encrypted, passphrase.as_deref(), false)?;
+            apply_pragmas(&connection)?;
+            let reopened = unlock_encrypted_store(path, &mut connection, false)?;
+            if encrypted_attachments
+                .as_ref()
+                .is_some_and(|store| !store.same_generation(&reopened))
+            {
+                return Err(AppError::State(
+                    "encrypted workspace changed while reopening; reopen the workspace".into(),
+                ));
+            }
+            encrypted_attachments = Some(reopened);
+        }
 
         Ok(Self {
             path: path.to_path_buf(),
             encrypted,
             passphrase,
+            encrypted_attachments,
             writer: Mutex::new(connection),
         })
     }
@@ -210,6 +255,10 @@ impl WorkspaceDatabase {
 
     pub fn encrypted(&self) -> bool {
         self.encrypted
+    }
+
+    fn attachment_store(&self) -> AttachmentStore<'_> {
+        AttachmentStore::new(&self.path, self.encrypted_attachments.as_ref())
     }
 
     pub fn counts(&self) -> Result<(usize, usize), AppError> {
@@ -466,7 +515,7 @@ impl WorkspaceDatabase {
             device_id,
             now,
         )?;
-        soft_delete_attachments_for_project(
+        let deleted_attachment_hashes = soft_delete_attachments_for_project(
             &transaction,
             Some(project_id),
             &project_task_ids,
@@ -481,7 +530,7 @@ impl WorkspaceDatabase {
         )?;
         transaction.commit()?;
         drop(connection);
-        self.prune_orphan_attachment_blobs()?;
+        self.prune_after_attachment_deletion(&deleted_attachment_hashes)?;
         Ok(())
     }
 
@@ -843,7 +892,13 @@ impl WorkspaceDatabase {
             device_id,
             now,
         )?;
-        soft_delete_attachments_referencing_tasks(&transaction, &deleted_task_ids, device_id, now)?;
+        let deleted_attachment_hashes = soft_delete_attachments_for_project(
+            &transaction,
+            None,
+            &deleted_task_ids,
+            device_id,
+            now,
+        )?;
         soft_delete_time_entries_referencing_tasks(
             &transaction,
             &deleted_task_ids,
@@ -852,7 +907,7 @@ impl WorkspaceDatabase {
         )?;
         transaction.commit()?;
         drop(connection);
-        self.prune_orphan_attachment_blobs()?;
+        self.prune_after_attachment_deletion(&deleted_attachment_hashes)?;
         Ok(())
     }
 
@@ -1376,7 +1431,7 @@ impl WorkspaceDatabase {
     pub fn list_attachments(&self, project_id: &str) -> Result<Vec<AttachmentSummary>, AppError> {
         let connection = self.open_read_connection()?;
         ensure_project_exists(&connection, project_id)?;
-        let attachment_root = attachment_storage_root(&self.path);
+        let attachment_store = self.attachment_store();
         let mut statement = connection.prepare(
             "SELECT a.id, a.project_id, a.task_id, t.title, a.file_name, a.media_type, a.byte_size,
                     a.sha256, a.created_at, a.updated_at
@@ -1387,7 +1442,7 @@ impl WorkspaceDatabase {
              ORDER BY a.created_at DESC",
         )?;
         let rows = statement.query_map([project_id], |row| {
-            map_attachment_summary(row, &attachment_root)
+            map_attachment_summary(row, attachment_store)
         })?;
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
     }
@@ -1482,7 +1537,7 @@ impl WorkspaceDatabase {
                 device_id,
                 1,
             )?;
-            write_attachment_blob(&self.path, &sha256, &bytes)?;
+            self.attachment_store().write(&sha256, &bytes)?;
             transaction.commit()?;
         }
 
@@ -1582,6 +1637,7 @@ impl WorkspaceDatabase {
             .lock()
             .map_err(|_| AppError::State("database mutex poisoned".into()))?;
         let transaction = connection.transaction()?;
+        let sha256 = fetch_attachment_record(&transaction, attachment_id)?.sha256;
         let version = checked_increment_version(
             current_version(&transaction, "attachments", attachment_id)?,
             "attachment",
@@ -1611,19 +1667,26 @@ impl WorkspaceDatabase {
         )?;
         transaction.commit()?;
         drop(connection);
-        self.prune_orphan_attachment_blobs()?;
+        self.prune_after_attachment_deletion(&HashSet::from([sha256.to_ascii_lowercase()]))?;
         Ok(())
     }
 
     pub fn preview_attachment(&self, attachment_id: &str) -> Result<AttachmentPreview, AppError> {
         let attachment = self.fetch_attachment(attachment_id)?;
-        let mut blob = open_attachment_blob(&self.path, &attachment.sha256)?;
-
+        let store = self.attachment_store();
+        let check_available = || {
+            if self.encrypted {
+                store.verify(&attachment.sha256)
+            } else {
+                store.open_blob(&attachment.sha256).map(drop)
+            }
+        };
         let media_type = attachment.media_type.as_deref();
         match classify_attachment_preview(&attachment.file_name, media_type) {
             AttachmentPreviewKind::Image | AttachmentPreviewKind::Pdf
                 if attachment.byte_size > MAX_BINARY_ATTACHMENT_PREVIEW_BYTES as i64 =>
             {
+                check_available()?;
                 Ok(unavailable_attachment_preview(
                     &attachment.file_name,
                     media_type,
@@ -1631,14 +1694,18 @@ impl WorkspaceDatabase {
                     "too_large",
                 ))
             }
-            AttachmentPreviewKind::Unsupported(reason) => Ok(unavailable_attachment_preview(
-                &attachment.file_name,
-                media_type,
-                attachment.byte_size,
-                reason,
-            )),
+            AttachmentPreviewKind::Unsupported(reason) => {
+                check_available()?;
+                Ok(unavailable_attachment_preview(
+                    &attachment.file_name,
+                    media_type,
+                    attachment.byte_size,
+                    reason,
+                ))
+            }
             AttachmentPreviewKind::Text => {
-                let bytes = read_preview_prefix(&mut blob, MAX_TEXT_ATTACHMENT_PREVIEW_BYTES + 1)?;
+                let bytes = store
+                    .preview_prefix(&attachment.sha256, MAX_TEXT_ATTACHMENT_PREVIEW_BYTES + 1)?;
                 Ok(build_attachment_preview(
                     &attachment.file_name,
                     media_type,
@@ -1647,8 +1714,8 @@ impl WorkspaceDatabase {
                 ))
             }
             AttachmentPreviewKind::Image | AttachmentPreviewKind::Pdf => {
-                let bytes =
-                    read_preview_prefix(&mut blob, MAX_BINARY_ATTACHMENT_PREVIEW_BYTES + 1)?;
+                let bytes = store
+                    .preview_prefix(&attachment.sha256, MAX_BINARY_ATTACHMENT_PREVIEW_BYTES + 1)?;
                 Ok(build_attachment_preview(
                     &attachment.file_name,
                     media_type,
@@ -1664,25 +1731,53 @@ impl WorkspaceDatabase {
         attachment_id: &str,
     ) -> Result<ExternalAttachmentCopy, AppError> {
         let attachment = self.fetch_attachment(attachment_id)?;
-        let blob = open_attachment_blob(&self.path, &attachment.sha256)?;
-        ExternalAttachmentCopy::create(&attachment.sha256, None, blob)
+        let store = self.attachment_store();
+        if self.encrypted {
+            ExternalAttachmentCopy::create_with_writer(
+                &attachment.sha256,
+                Some(&attachment.file_name),
+                |file| Ok(store.copy_contents(&attachment.sha256, file)?),
+            )
+        } else {
+            let blob = store.open_blob(&attachment.sha256)?;
+            ExternalAttachmentCopy::create(&attachment.sha256, None, blob)
+        }
     }
 
     pub fn reveal_attachment(&self, attachment_id: &str) -> Result<(), AppError> {
         let attachment = self.fetch_attachment(attachment_id)?;
-        let path = attachment_blob_path(&attachment_storage_root(&self.path), &attachment.sha256)?;
+        let store = self.attachment_store();
+        let path = store.path(&attachment.sha256)?;
         let path = std::path::absolute(path)?;
         // The platform file manager opens the managed path itself. Keep our checked
         // file handle alive through handoff and validate immediately before invoking it.
-        let _blob = open_attachment_blob(&self.path, &attachment.sha256)?;
+        let _blob = store.open_blob(&attachment.sha256)?;
         reveal_path_in_file_manager(&path)
     }
 
     pub fn prune_orphan_attachment_blobs(&self) -> Result<(), AppError> {
+        // Migrated orphans remain available for recovery until explicit pruning.
+        if self.encrypted {
+            return Ok(());
+        }
         self.prune_orphan_attachment_blobs_with_count().map(|_| ())
     }
 
     pub fn prune_orphan_attachment_blobs_with_count(&self) -> Result<usize, AppError> {
+        self.prune_attachment_blobs(None)
+    }
+
+    fn prune_after_attachment_deletion(&self, hashes: &HashSet<String>) -> Result<(), AppError> {
+        if !self.encrypted || !hashes.is_empty() {
+            self.prune_attachment_blobs(self.encrypted.then_some(hashes))?;
+        }
+        Ok(())
+    }
+
+    fn prune_attachment_blobs(
+        &self,
+        only_hashes: Option<&HashSet<String>>,
+    ) -> Result<usize, AppError> {
         let connection = self
             .writer
             .lock()
@@ -1703,7 +1798,11 @@ impl WorkspaceDatabase {
             }
             live_hashes.insert(hash.to_ascii_lowercase());
         }
-        Ok(prune_attachment_store(&self.path, &live_hashes)?)
+        Ok(prune_attachment_store(
+            self.attachment_store(),
+            &live_hashes,
+            only_hashes,
+        )?)
     }
 
     pub fn project_dashboard(&self, project_id: &str) -> Result<ProjectDashboard, AppError> {
@@ -3365,7 +3464,7 @@ impl WorkspaceDatabase {
                 milestones: &milestones,
                 team_members: &team_members,
             },
-        );
+        )?;
         fs::write(&output_path, &bytes)?;
 
         Ok(ExportArtifact {
@@ -3420,7 +3519,7 @@ impl WorkspaceDatabase {
                 milestones: &milestones,
                 team_members: &team_members,
             },
-        );
+        )?;
         fs::write(&output_path, &bytes)?;
 
         Ok(ExportArtifact {
@@ -3444,52 +3543,83 @@ impl WorkspaceDatabase {
             .lock()
             .map_err(|_| AppError::State("database mutex poisoned".into()))?;
         let snapshot = source.transaction()?;
-        let live_hashes = {
-            let mut statement = snapshot
-                .prepare("SELECT DISTINCT sha256 FROM attachments WHERE deleted_at IS NULL")?;
-            let hashes = statement.query_map([], |row| row.get::<_, String>(0))?;
-            hashes.collect::<Result<Vec<_>, _>>()?
-        };
-        let attachments = AttachmentBackup::prepare(&self.path, &output_path, &live_hashes)?;
+        let live_hashes = live_hashes(&snapshot)?;
 
-        match fs::symlink_metadata(&output_path) {
+        let existing_destination = match fs::symlink_metadata(&output_path) {
             Ok(metadata) if metadata.is_file() && !metadata.file_type().is_symlink() => {
-                let existing = open_connection(
-                    &output_path,
-                    self.encrypted,
-                    self.passphrase.as_deref(),
-                    true,
-                )?;
-                existing.pragma_query_value(None, "schema_version", |row| row.get::<_, i64>(0))?;
+                Some(self.open_backup_destination(&output_path)?)
             }
             Ok(_) => {
                 return Err(AppError::InvalidInput(
                     "backup output must be a regular file".into(),
                 ));
             }
-            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) if error.kind() == ErrorKind::NotFound => None,
             Err(error) => return Err(error.into()),
-        }
+        };
+        let attachments =
+            AttachmentBackup::prepare(self.attachment_store(), &output_path, &live_hashes)?;
         if let Some(parent) = output_path.parent() {
             fs::create_dir_all(parent)?;
         }
         // Verify and copy attachments before replacing an existing backup database.
         // A partial copy can only add or restore verified content-addressed blobs.
         attachments.copy()?;
-        let mut destination = open_connection(
-            &output_path,
-            self.encrypted,
-            self.passphrase.as_deref(),
-            false,
-        )?;
+        let mut destination = match existing_destination {
+            Some(destination) => destination,
+            None => self.open_backup_destination(&output_path)?,
+        };
         apply_pragmas(&destination)?;
-        let backup = Backup::new(&snapshot, &mut destination)?;
-        backup.run_to_completion(25, Duration::from_millis(20), None)?;
+        destination.pragma_update(None, "synchronous", "FULL")?;
+        {
+            let backup = Backup::new(&snapshot, &mut destination)?;
+            backup.run_to_completion(25, Duration::from_millis(20), None)?;
+        }
+        // A portable backup must include the last committed pages in the main
+        // file. Report its size only after checkpointing and closing SQLite.
+        let busy: i64 =
+            destination.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))?;
+        if busy != 0 {
+            return Err(AppError::Database(
+                "could not finish the backup while its destination was in use".into(),
+            ));
+        }
+        destination.close().map_err(|(_, error)| error)?;
 
         Ok(ExportArtifact {
             path: output_path.display().to_string(),
             bytes_written: fs::metadata(&output_path)?.len() as usize,
         })
+    }
+
+    fn open_backup_destination(&self, path: &Path) -> Result<Connection, AppError> {
+        let destination = open_connection(path, self.encrypted, self.passphrase.as_deref(), false)?;
+        lock_database_exclusively(
+            &destination,
+            "close other sessions before replacing this backup",
+        )?;
+        let version =
+            destination.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))?;
+        if version > ENCRYPTED_WORKSPACE_SCHEMA_VERSION {
+            return Err(AppError::InvalidInput(
+                "backup destination uses a newer workspace format; choose a new backup path".into(),
+            ));
+        }
+        if let Some(store) = &self.encrypted_attachments {
+            if version == ENCRYPTED_WORKSPACE_SCHEMA_VERSION {
+                let (id, active) = destination.query_row(
+                    "SELECT id, active FROM encrypted_attachment_store WHERE singleton = 1",
+                    [],
+                    |row| Ok((row.get::<_, String>(0)?, row.get::<_, bool>(1)?)),
+                )?;
+                if !active || !store.matches_id(&id) {
+                    return Err(AppError::InvalidInput(
+                        "backup destination uses a different encrypted attachment store; choose a new backup path".into(),
+                    ));
+                }
+            }
+        }
+        Ok(destination)
     }
 
     pub fn workspace_integrity_audit(&self) -> Result<WorkspaceIntegrityAuditReport, AppError> {
@@ -3500,7 +3630,7 @@ impl WorkspaceDatabase {
         collect_dependency_workspace_reference_findings(&connection, &mut findings)?;
         collect_dependency_cycle_findings(&connection, &mut findings)?;
         collect_attachment_workspace_reference_findings(&connection, &mut findings)?;
-        collect_attachment_blob_findings(&connection, &self.path, &mut findings)?;
+        collect_attachment_blob_findings(&connection, self.attachment_store(), &mut findings)?;
         collect_time_entry_workspace_reference_findings(&connection, &mut findings)?;
         collect_timer_workspace_reference_findings(&connection, &mut findings)?;
         findings.sort_by(|left, right| left.code.cmp(&right.code));
@@ -3533,7 +3663,7 @@ impl WorkspaceDatabase {
             if bundle_files.contains_key(&archive_path) {
                 continue;
             }
-            let blob = read_attachment_blob(&self.path, &attachment.sha256)?;
+            let blob = self.attachment_store().read(&attachment.sha256)?;
             if sha256_hex(&blob) != attachment.sha256 {
                 return Err(AppError::InvalidInput(format!(
                     "attachment blob checksum mismatch in local store: {}",
@@ -4052,11 +4182,8 @@ impl WorkspaceDatabase {
             .filter(|record| record.deleted_at.is_none())
         {
             let archive_path = attachment_archive_path(&attachment.sha256)?;
-            let needs_bundle_bytes = match read_attachment_blob(&self.path, &attachment.sha256) {
-                Ok(existing_bytes) => sha256_hex(&existing_bytes) != attachment.sha256,
-                Err(error) if error.kind() == ErrorKind::NotFound => true,
-                Err(error) => return Err(error.into()),
-            };
+            let store = self.attachment_store();
+            let needs_bundle_bytes = !store.contains_verified_blob(&attachment.sha256)?;
 
             if needs_bundle_bytes {
                 let bytes = attachment_files.get(&archive_path).ok_or_else(|| {
@@ -4071,7 +4198,7 @@ impl WorkspaceDatabase {
                         attachment.file_name
                     )));
                 }
-                blob_publication.stage(&self.path, &attachment.sha256, bytes)?;
+                blob_publication.stage(store, &attachment.sha256, bytes)?;
             }
         }
 
@@ -4387,7 +4514,7 @@ impl WorkspaceDatabase {
 
     fn fetch_attachment(&self, attachment_id: &str) -> Result<AttachmentSummary, AppError> {
         let connection = self.open_read_connection()?;
-        let attachment_root = attachment_storage_root(&self.path);
+        let attachment_store = self.attachment_store();
         connection
             .query_row(
                 "SELECT a.id, a.project_id, a.task_id, t.title, a.file_name, a.media_type,
@@ -4396,7 +4523,7 @@ impl WorkspaceDatabase {
                  LEFT JOIN tasks t ON t.id = a.task_id AND t.deleted_at IS NULL
                  WHERE a.id = ?1 AND a.deleted_at IS NULL",
                 [attachment_id],
-                |row| map_attachment_summary(row, &attachment_root),
+                |row| map_attachment_summary(row, attachment_store),
             )
             .map_err(|_| {
                 AppError::InvalidInput(format!("attachment does not exist: {attachment_id}"))
@@ -4429,11 +4556,12 @@ impl WorkspaceDatabase {
 
 fn map_attachment_summary(
     row: &Row,
-    attachment_root: &Path,
+    attachment_store: AttachmentStore<'_>,
 ) -> rusqlite::Result<AttachmentSummary> {
     let sha256 = row.get::<_, String>(7)?;
     // Keep malformed metadata visible for audit and removal without exposing a path.
-    let storage_path = attachment_blob_path(attachment_root, &sha256)
+    let storage_path = attachment_store
+        .path(&sha256)
         .map(|path| path.display().to_string())
         .unwrap_or_default();
     Ok(AttachmentSummary {
@@ -7225,31 +7353,24 @@ fn soft_delete_dependencies_referencing_tasks(
     Ok(())
 }
 
-fn soft_delete_attachments_referencing_tasks(
-    connection: &Connection,
-    task_ids: &[String],
-    device_id: &str,
-    now: i64,
-) -> Result<(), AppError> {
-    soft_delete_attachments_for_project(connection, None, task_ids, device_id, now)
-}
-
 fn soft_delete_attachments_for_project(
     connection: &Connection,
     project_id: Option<&str>,
     task_ids: &[String],
     device_id: &str,
     now: i64,
-) -> Result<(), AppError> {
-    let attachment_ids = if task_ids.is_empty() {
+) -> Result<HashSet<String>, AppError> {
+    let rows = if task_ids.is_empty() {
         match project_id {
             Some(project_id) => {
                 let mut statement = connection.prepare(
-                    "SELECT id FROM attachments
+                    "SELECT id, sha256 FROM attachments
                      WHERE deleted_at IS NULL AND project_id = ?1
                      ORDER BY id ASC",
                 )?;
-                let rows = statement.query_map([project_id], |row| row.get::<_, String>(0))?;
+                let rows = statement.query_map([project_id], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })?;
                 rows.collect::<Result<Vec<_>, _>>()?
             }
             None => Vec::new(),
@@ -7258,13 +7379,13 @@ fn soft_delete_attachments_for_project(
         let placeholders = repeat_vars(task_ids.len());
         let sql = match project_id {
             Some(_) => format!(
-                "SELECT id FROM attachments
+                "SELECT id, sha256 FROM attachments
                  WHERE deleted_at IS NULL
                    AND (project_id = ?1 OR task_id IN ({placeholders}))
                  ORDER BY id ASC"
             ),
             None => format!(
-                "SELECT id FROM attachments
+                "SELECT id, sha256 FROM attachments
                  WHERE deleted_at IS NULL
                    AND task_id IN ({placeholders})
                  ORDER BY id ASC"
@@ -7278,12 +7399,13 @@ fn soft_delete_attachments_for_project(
                     .map(|value| value.to_string())
                     .chain(task_ids.iter().cloned()),
             ),
-            |row| row.get::<_, String>(0),
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
         )?;
         rows.collect::<Result<Vec<_>, _>>()?
     };
 
-    for attachment_id in attachment_ids {
+    let mut deleted_hashes = HashSet::new();
+    for (attachment_id, sha256) in rows {
         let version = checked_increment_version(
             current_version(connection, "attachments", &attachment_id)?,
             "attachment",
@@ -7310,9 +7432,10 @@ fn soft_delete_attachments_for_project(
             device_id,
             version,
         )?;
+        deleted_hashes.insert(sha256.to_ascii_lowercase());
     }
 
-    Ok(())
+    Ok(deleted_hashes)
 }
 
 fn soft_delete_time_entries_referencing_tasks(
@@ -7629,6 +7752,11 @@ fn append_change_log(
 
 fn run_migrations(connection: &mut Connection) -> Result<(), AppError> {
     let current_version: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if current_version > ENCRYPTED_WORKSPACE_SCHEMA_VERSION {
+        return Err(AppError::InvalidInput(format!(
+            "workspace schema version {current_version} is newer than this app supports"
+        )));
+    }
     if current_version < 1 {
         let transaction = connection.transaction()?;
         transaction.execute_batch(MIGRATION_0001)?;
@@ -9287,7 +9415,7 @@ fn render_project_report_lines(snapshot: &ProjectReportSnapshot) -> Vec<String> 
     lines.push("Upcoming:".into());
     for event in snapshot.calendar_events.iter().take(8) {
         lines.push(format!(
-            "- {} {} ({})",
+            "- {} \u{2068}{}\u{2069} ({})",
             event.date,
             event.title,
             calendar_event_label(event)
@@ -10255,7 +10383,7 @@ fn collect_attachment_workspace_reference_findings(
 
 fn collect_attachment_blob_findings(
     connection: &Connection,
-    workspace_path: &Path,
+    store: AttachmentStore<'_>,
     findings: &mut Vec<WorkspaceIntegrityFinding>,
 ) -> Result<(), AppError> {
     let mut statement = connection.prepare(
@@ -10288,13 +10416,13 @@ fn collect_attachment_blob_findings(
             continue;
         }
         live_hashes.insert(sha256.to_ascii_lowercase());
-        match read_attachment_blob(workspace_path, &sha256) {
-            Ok(bytes) => {
-                if sha256_hex(&bytes) != sha256 {
+        match store.open_blob(&sha256) {
+            Ok(file) => {
+                if let Err(error) = store.verify_file(&sha256, file) {
                     checksum_mismatch_evidence.push(integrity_evidence(
                         "attachment",
                         attachment_id,
-                        format!("blob checksum mismatch for {file_name} ({sha256})"),
+                        format!("blob verification failed for {file_name} ({sha256}): {error}"),
                     ));
                 }
             }
@@ -10343,7 +10471,7 @@ fn collect_attachment_blob_findings(
         checksum_mismatch_evidence,
     );
 
-    let (blobs, unexpected) = audit_attachment_store(workspace_path)?;
+    let (blobs, unexpected) = audit_attachment_store(store)?;
     let orphaned_blob_evidence = blobs
         .into_iter()
         .filter(|sha256| !live_hashes.contains(&sha256.to_ascii_lowercase()))
@@ -10534,9 +10662,43 @@ fn open_connection(
         let passphrase = passphrase.ok_or(AppError::MissingPassphrase)?;
         let escaped = passphrase.replace('\'', "''");
         connection.execute_batch(&format!("PRAGMA key = '{escaped}';"))?;
+        register_format_guard(&connection)?;
     }
 
     Ok(connection)
+}
+
+fn encrypted_workspace_requires_upgrade(connection: &Connection) -> Result<bool, AppError> {
+    let version =
+        connection.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))?;
+    if version != ENCRYPTED_WORKSPACE_SCHEMA_VERSION {
+        return Ok(version < ENCRYPTED_WORKSPACE_SCHEMA_VERSION);
+    }
+    let active = connection.query_row(
+        "SELECT active FROM encrypted_attachment_store WHERE singleton = 1",
+        [],
+        |row| row.get::<_, bool>(0),
+    )?;
+    Ok(!active)
+}
+
+fn lock_database_exclusively(connection: &Connection, busy_message: &str) -> Result<(), AppError> {
+    connection.pragma_update(None, "busy_timeout", 5000_i64)?;
+    connection.pragma_update(None, "locking_mode", "EXCLUSIVE")?;
+    connection
+        .execute_batch("BEGIN EXCLUSIVE; ROLLBACK;")
+        .map_err(|error| {
+            if error.sqlite_error_code().is_some_and(|code| {
+                matches!(
+                    code,
+                    rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked
+                )
+            }) {
+                AppError::State(busy_message.into())
+            } else {
+                error.into()
+            }
+        })
 }
 
 fn now_ms() -> i64 {
@@ -10580,12 +10742,9 @@ mod tests {
         WorkspaceBackupRequest,
     };
 
-    fn pdf_text(bytes: &[u8]) -> String {
-        String::from_utf8_lossy(bytes).into_owned()
-    }
-
-    fn count_pdf_pages(pdf: &str) -> usize {
-        pdf.matches("/Type /Page ").count()
+    fn pdf_text(pdf: &lopdf::Document) -> String {
+        let pages = pdf.get_pages().into_keys().collect::<Vec<_>>();
+        pdf.extract_text(&pages).expect("extract PDF text")
     }
 
     fn write_test_bundle(
@@ -13864,14 +14023,14 @@ mod tests {
         );
         let pdf_bytes = fs::read(temp_dir.path().join("exports").join("project.pdf"))
             .expect("read project pdf");
-        assert!(pdf_bytes.is_ascii());
-        let pdf = pdf_text(&pdf_bytes);
-        assert!(pdf.contains("Print-ready project PDF pack"));
-        assert!(pdf.contains("Report summary"));
-        assert!(pdf.contains("Task list"));
-        assert!(pdf.contains("Board view"));
-        assert!(pdf.contains("Timeline"));
-        assert!(count_pdf_pages(&pdf) >= 5);
+        let pdf = lopdf::Document::load_mem(&pdf_bytes).expect("parse project PDF");
+        assert!(pdf.get_pages().len() >= 5);
+        let text = pdf_text(&pdf);
+        assert!(text.contains("Print-ready project PDF pack"));
+        assert!(text.contains("Report summary"));
+        assert!(text.contains("Task list"));
+        assert!(text.contains("Board view"));
+        assert!(text.contains("Timeline"));
 
         let lock_status = db
             .configure_app_lock(AppLockConfigureRequest {
@@ -14209,14 +14368,14 @@ mod tests {
             .expect("export project report pdf");
         assert!(pdf_artifact.bytes_written > 0);
         let pdf_bytes = fs::read(pdf_path).expect("read project report pdf");
-        assert!(pdf_bytes.is_ascii());
-        let pdf = pdf_text(&pdf_bytes);
-        assert!(pdf.contains("Project report PDF"));
-        assert!(pdf.contains("Report summary"));
-        assert!(!pdf.contains("Task list"));
-        assert!(!pdf.contains("Board view"));
-        assert!(!pdf.contains("Timeline"));
-        assert!(count_pdf_pages(&pdf) >= 2);
+        let pdf = lopdf::Document::load_mem(&pdf_bytes).expect("parse report PDF");
+        assert!(pdf.get_pages().len() >= 2);
+        let text = pdf_text(&pdf);
+        assert!(text.contains("Project report PDF"));
+        assert!(text.contains("Report summary"));
+        assert!(!text.contains("Task list"));
+        assert!(!text.contains("Board view"));
+        assert!(!text.contains("Timeline"));
     }
 
     #[test]
@@ -14259,12 +14418,11 @@ mod tests {
         })
         .expect("export project pdf");
 
-        let pdf_bytes = fs::read(pdf_path).expect("read project pdf");
-        assert!(pdf_bytes.is_ascii());
-        let pdf = pdf_text(&pdf_bytes);
-        assert!(pdf.contains("Timeline"));
-        assert!(pdf.contains("Kickoff - review"));
-        assert!(pdf.contains("0 scheduled tasks | 0 unscheduled | 1 milestones"));
+        let pdf = lopdf::Document::load(pdf_path).expect("parse milestone PDF");
+        let text = pdf_text(&pdf);
+        assert!(text.contains("Timeline"));
+        assert!(text.contains("Kickoff - review"));
+        assert!(text.contains("0 scheduled tasks | 0 unscheduled | 1 milestones"));
     }
 
     #[test]
@@ -14313,11 +14471,12 @@ mod tests {
         })
         .expect("export project pdf");
 
-        let pdf = pdf_text(&fs::read(pdf_path).expect("read project pdf"));
-        assert!(pdf.contains("Timeline"));
-        assert!(pdf.contains("1 scheduled tasks | 0 unscheduled | 0 milestones"));
-        assert!(pdf.contains("Submit permit pack"));
-        assert!(pdf.contains("Due"));
+        let pdf = lopdf::Document::load(pdf_path).expect("parse due-date PDF");
+        let text = pdf_text(&pdf);
+        assert!(text.contains("Timeline"));
+        assert!(text.contains("1 scheduled tasks | 0 unscheduled | 0 milestones"));
+        assert!(text.contains("Submit permit pack"));
+        assert!(text.contains("Due"));
     }
 
     #[test]

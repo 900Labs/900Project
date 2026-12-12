@@ -75,9 +75,21 @@ The full project pack renders:
 - Milestone-only projects still emit timeline pages, and milestone rows paginate instead of silently truncating after a fixed preview count.
 - Dependency lines stay derived from stored dependency type semantics rather than from UI-only drag state.
 
+## Multilingual project text
+
+Both export modes use the same Rust text layout and PDF engine. Parley shapes
+the text and orders mixed left-to-right and right-to-left runs. Krilla embeds
+subsets of the [bundled fonts](../../src-tauri/src/pdf/fonts/README.md) with
+Unicode mappings. Layout uses the shaped glyph widths, including for wrapping
+and fitting text in narrow cards.
+
+The regular and bold faces cover Latin text including French and Spanish
+accents, Arabic and Devanagari for Hindi. No system font installation or network
+access is required. The change preserves user-entered text in the six interface
+languages. Report headings and the page layout remain in English.
+
 ## Known Limits
 
-- The Sprint 66 engine is presentation-ready, but it still uses built-in PDF base fonts. It does not yet embed a custom multilingual font pack for arbitrary user-entered non-Latin text.
-- To keep generated PDFs byte-safe with base fonts, the renderer normalizes emitted text to an ASCII-safe fallback. Unsupported glyphs degrade until a real embedded font pack lands.
+- Coverage is limited to the bundled fonts. Other scripts and emoji can have missing glyphs. Text selection and extraction order for mixed scripts can vary by PDF viewer.
 - Timeline pages print current dependency semantics and scheduled tasks, but they do not attempt to mirror every interactive shell cue from the live Gantt surface.
 - The renderer is intentionally deterministic and offline; it does not depend on browser print output, screenshots, or WebView capture.

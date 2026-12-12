@@ -732,9 +732,8 @@ pub fn import_conflict_attachment_reveal(
 ) -> Result<(), ErrorPayload> {
     state
         .with_unlocked_session(|| {
-            let (bundle_path, attachment) = state.import_attachment_context(&attachment_id)?;
-            let copy = materialize_bundle_attachment(&bundle_path, &attachment)?;
-            state.hand_off_attachment(copy, reveal_path_in_file_manager)
+            let (bundle_path, _) = state.import_attachment_context(&attachment_id)?;
+            reveal_path_in_file_manager(&std::path::absolute(bundle_path)?)
         })
         .map_err(ErrorPayload::from)
 }

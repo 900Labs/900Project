@@ -82,7 +82,11 @@ Modern business software often assumes reliable broadband, cloud infrastructure,
 
 900Project does not require an account or hosted backend for its core workflows. Workspace data is stored locally, and the application does not need to send project content to 900 Labs.
 
-SQLCipher encrypts the workspace database. Attachments live in a separate plaintext folder, including in workspace backups. Portable `.900proj` exports also contain readable project data and attachments. Use device encryption and protect copies you store or share. Opening an attachment can leave a plaintext copy with the operating system or another application. Test a backup and restore before relying on this release for irreplaceable work.
+**Public v0.1.1 downloads.** SQLCipher protects the database in an encrypted workspace. Attachment files and their backup copies remain readable on disk.
+
+**v0.1.2 source builds.** Encrypted workspaces also encrypt attachments and their backup copies. Before opening an older encrypted workspace, close it and save a separate copy of the database and its matching `.attachments` folder together. Opening the workspace upgrades that copy permanently. Use v0.1.2 or later to reopen it. Earlier backups, snapshots and original source files may still contain readable attachments. See the [upgrade and restore guide](docs/architecture/backup-export-import-and-merge.md#encrypted-attachment-storage).
+
+Portable `.900proj` exports include readable project data and attachments. PDF and CSV exports are also readable. Opening an attachment externally can leave a copy with the operating system or another application. Use device encryption, protect exported files and test a restore before relying on a backup.
 
 Security issues should be reported through the process in [SECURITY.md](SECURITY.md). Do not put private workspaces, project bundles, attachments, secrets, personal data, or exploit details in a public issue.
 

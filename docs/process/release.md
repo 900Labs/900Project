@@ -28,7 +28,7 @@ This repo now has two automation layers:
 Current behavior:
 
 1. Selects the build matrix with `scripts/release/release-scope.js`. Both scopes build `linux` on `ubuntu-24.04` plus `windows-online` and `windows-offline` on `windows-2022`. Only `all` adds `macos` on `macos-15` and `macos-intel` on `macos-15-intel`.
-2. Tests workspace upgrades, attachment backups and deletion-conflict round trips before bundling on Linux, Windows online and each selected Mac architecture. Each build stages a per-variant `release-manifest.json` before upload.
+2. Tests workspace upgrades, attachment encryption and recovery, backup completion, external copy cleanup, multilingual PDFs and deletion-conflict round trips before bundling on Linux, Windows online and each selected Mac architecture. Each build stages a per-variant `release-manifest.json` before upload.
 3. Renames the offline Windows installer artifacts with an `-offline-webview2` suffix so they can coexist with the normal Windows installer in one release.
 4. Uses the repo-owned Windows icon asset set, including `src-tauri/icons/icon.ico`, during Tauri bundle generation. The Windows resource step does not accept a PNG-only icon set.
 5. When `sign_updater=true`, enables Tauri `createUpdaterArtifacts` for Linux, macOS, and Windows online builds only.
@@ -48,7 +48,7 @@ Current behavior:
 ## Workflow Inputs
 
 - `release_tag` must match the checkout's package, Cargo and Tauri app versions. Select the reviewed branch or commit for the candidate.
-- `release_scope` selects `windows-linux` or `all`. For v0.1.1, select `windows-linux` and leave both signing switches off. The workflow rejects `notarize_macos=true` for this scope before starting any builds.
+- `release_scope` selects `windows-linux` or `all`. For v0.1.1 and v0.1.2 rehearsals, select `windows-linux` and leave both signing switches off. The workflow rejects `notarize_macos=true` for this scope before starting any builds.
 - `publish_release`: when `true`, the workflow uploads assets to a draft GitHub release instead of leaving them only as workflow artifacts.
 - `sign_updater`: when `true`, the build expects signing secrets and emits signed updater-compatible assets plus `latest.json` during draft-release publication.
   The manifest only covers the selected platforms. Check existing clients on the same update endpoint before changing the scope of a signed release.

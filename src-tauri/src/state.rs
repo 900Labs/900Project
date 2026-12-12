@@ -1,7 +1,7 @@
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::{Mutex, RwLock},
+    sync::{Mutex, PoisonError, RwLock},
 };
 
 use tauri_plugin_updater::Update;
@@ -69,9 +69,28 @@ impl AppState {
             .map_err(|_| AppError::State("attachment copy mutex poisoned".into()))?;
         action(copy.path())?;
         // The platform launcher can return before the receiving application reads it.
-        // Keep the private copy alive for the lifetime of the app state.
+        // Keep the private copy alive until this workspace session ends.
         copies.push(copy);
         Ok(())
+    }
+
+    fn clear_external_attachment_copies(&self) {
+        self.external_attachment_copies
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
+    }
+
+    pub(crate) fn shutdown_external_attachments(&self) {
+        let _session = self
+            .session_gate
+            .write()
+            .unwrap_or_else(PoisonError::into_inner);
+        self.lock_state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .locked = true;
+        self.clear_external_attachment_copies();
     }
 
     pub fn replace_workspace(&self, context: WorkspaceContext) -> Result<(), AppError> {
@@ -96,6 +115,7 @@ impl AppState {
         drop(lock_state);
         drop(workspace);
 
+        self.clear_external_attachment_copies();
         self.replace_import_attachment_context(None)?;
         Ok(())
     }
@@ -236,6 +256,9 @@ impl AppState {
         let persisted_status = context.database.configure_app_lock(request.clone())?;
         lock_state.enabled = request.enabled;
         lock_state.locked = request.enabled;
+        if lock_state.locked {
+            self.clear_external_attachment_copies();
+        }
 
         Ok(persisted_status)
     }
@@ -283,6 +306,7 @@ impl AppState {
             .map_err(|_| AppError::State("lock mutex poisoned".into()))?;
         if lock_state.enabled {
             lock_state.locked = true;
+            self.clear_external_attachment_copies();
         }
 
         Ok(AppLockStatus {
@@ -340,6 +364,7 @@ impl AppState {
 #[cfg(test)]
 mod tests {
     use std::{
+        path::{Path, PathBuf},
         sync::{
             atomic::{AtomicBool, Ordering},
             mpsc, Arc, Barrier,
@@ -351,7 +376,7 @@ mod tests {
 
     use super::{AppState, WorkspaceContext};
     use crate::{
-        db::WorkspaceDatabase,
+        db::{ExternalAttachmentCopy, WorkspaceDatabase},
         error::AppError,
         models::{AppLockConfigureRequest, AppLockUnlockRequest, AttachmentConflictPreview},
         updater::UpdaterRuntimeConfig,
@@ -380,6 +405,73 @@ mod tests {
             })
             .expect("unlock guarded workspace");
         state
+    }
+
+    fn hand_off_copy(state: &AppState, cache_base: &Path) -> PathBuf {
+        state
+            .with_workspace(|_| {
+                let copy = ExternalAttachmentCopy::create_fixture(cache_base, b"sample")?;
+                let path = copy.path().to_path_buf();
+                state.hand_off_attachment(copy, |opened_path| {
+                    assert_eq!(opened_path, path);
+                    assert_eq!(std::fs::read(opened_path)?, b"sample");
+                    Ok(())
+                })?;
+                Ok(path)
+            })
+            .expect("hand off private copy")
+    }
+
+    #[test]
+    fn external_attachment_copies_end_at_lock_or_failed_handoff() {
+        let temporary = TempDir::new().expect("temporary session fixture");
+        let state = unlocked_state(&temporary.path().join("workspace.sqlite"));
+        let mut failed_path = PathBuf::new();
+        let result = state.with_workspace(|_| {
+            let copy = ExternalAttachmentCopy::create_fixture(temporary.path(), b"sample")?;
+            state.hand_off_attachment(copy, |path| {
+                failed_path = path.to_path_buf();
+                Err(AppError::Io("test launch failed".into()))
+            })
+        });
+        assert!(result.is_err());
+        assert!(!failed_path.as_os_str().is_empty());
+        assert!(!failed_path.exists());
+
+        let path = hand_off_copy(&state, temporary.path());
+        assert!(path.exists());
+        assert!(
+            state
+                .lock_workspace_session()
+                .expect("lock workspace")
+                .locked
+        );
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn external_attachment_copies_end_at_workspace_replacement_and_exit() {
+        let temporary = TempDir::new().expect("temporary session fixture");
+        let state = unlocked_state(&temporary.path().join("workspace.sqlite"));
+        let old_path = hand_off_copy(&state, temporary.path());
+        let replacement =
+            WorkspaceDatabase::create(&temporary.path().join("replacement.sqlite"), false, None)
+                .expect("create replacement workspace");
+        state
+            .replace_workspace(WorkspaceContext {
+                database: replacement,
+            })
+            .expect("replace workspace");
+        assert!(!old_path.exists());
+
+        let current_path = hand_off_copy(&state, temporary.path());
+        assert!(current_path.exists());
+        state.shutdown_external_attachments();
+        assert!(!current_path.exists());
+        assert!(matches!(
+            state.with_workspace(|_| Ok(())),
+            Err(AppError::WorkspaceLocked)
+        ));
     }
 
     #[test]

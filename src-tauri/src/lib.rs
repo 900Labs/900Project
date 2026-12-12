@@ -13,9 +13,11 @@ mod updater;
 
 use device::ensure_device_id;
 use state::AppState;
+use tauri::{Manager, RunEvent};
 
 pub fn run() {
     let device_id = ensure_device_id().expect("device identity should initialize");
+    let _ = db::ExternalAttachmentCopy::cleanup_stale();
     let updater_config = updater::UpdaterRuntimeConfig::from_build_env();
     #[cfg(desktop)]
     let updater_enabled = updater_config.status().enabled;
@@ -113,6 +115,11 @@ pub fn run() {
             commands::export_import_review_handoff,
             commands::import_project_bundle,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            if matches!(event, RunEvent::Exit) {
+                app.state::<AppState>().shutdown_external_attachments();
+            }
+        });
 }

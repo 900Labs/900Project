@@ -75,5 +75,5 @@ These features intentionally share the existing task and project model instead o
 
 - Recovery dialogs and crash-state messaging need deeper UX refinement.
 - Template creation/editing is still static and local; user-authored templates come later.
-- The print-ready pack still uses built-in PDF base fonts and does not yet embed a multilingual custom font set for arbitrary non-Latin task or project text.
+- Both PDF modes use [bundled fonts and script shaping](print-ready-pdf-layouts.md#multilingual-project-text) for Latin, Arabic and Devanagari project text.
 - Timer conflict and merge semantics for future sync/import need to continue treating `timer_state` as local-only while keeping `time_entries` portable.
