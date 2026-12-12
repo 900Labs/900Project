@@ -16,7 +16,7 @@ export default tseslint.config(
     }
   },
   {
-    files: ["**/*.{js,ts,svelte}"],
+    files: ["**/*.{js,ts,svelte}", "scripts/installer-check/*.mjs"],
     languageOptions: {
       globals: {
         ...globals.browser,
