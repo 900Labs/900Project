@@ -105,12 +105,13 @@ function Get-InstalledProject([string] $ExpectedVersion, [bool] $MsiExpected) {
 
 function Test-InstalledLicenses([System.IO.FileInfo] $Exe) {
     $fontSource = Join-Path $PSScriptRoot '../../src-tauri/src/pdf/fonts'
+    # The published v0.1.2 MSI replay on pull requests uses the original source filenames.
+    $replaysPublishedMsi = $msiExpected -and $env:GITHUB_EVENT_NAME -ceq 'pull_request' -and $newVersion -eq '0.1.2'
     foreach ($license in @(
         @{ Installed = 'Noto-OFL.txt'; Source = 'OFL.txt' }
         @{ Installed = 'Noto-credits.md'; Source = 'README.md' }
     )) {
-        # WiX retains the source filenames inside the licenses directory.
-        $file = if ($msiExpected) { $license.Source } else { $license.Installed }
+        $file = if ($replaysPublishedMsi) { $license.Source } else { $license.Installed }
         $installed = Join-Path $Exe.DirectoryName "licenses/$file"
         if (-not (Test-Path -LiteralPath $installed -PathType Leaf)) {
             Stop-Check "The installation is missing $file."

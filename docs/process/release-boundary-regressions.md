@@ -57,7 +57,7 @@ The expected CLI shape is one JSON object on stdout on both success and failure 
 - Workflow inspection uses parsed YAML rather than line regexes. Effective environment values include workflow, job, and step inheritance; secret detection covers dot and bracket context syntax.
 - Node script discovery covers inline and block scalar commands, quoting, continuations, subshells, brace groups, `env`, `command`, `exec`, `builtin`, and value-taking Node options.
 - Production CSP is exact. Development CSP is the same policy plus only the bounded Vite HTTP/WebSocket connect endpoints.
-- Tauri `mainBinaryName` and Cargo `default-run` must match the Cargo package name. The manifest declares a desktop `[[bin]]` with the implicit `src/main.rs` path. Tauri 2.10.1 then bundles the desktop target while Cargo still discovers the tools under `src/bin/`.
+- Tauri `mainBinaryName` and Cargo `default-run` must match the Cargo package name. Declare the desktop `[[bin]]` first with the implicit `src/main.rs` path and keep Cargo discovery of the tools under `src/bin/`. After a Tauri update, verify the packaged executable and run the installer checks.
 - The repo still avoids generic Tauri shell/filesystem/process/opener/store/CLI plugin surfaces it does not need.
 
 ## Expected Fail Conditions
