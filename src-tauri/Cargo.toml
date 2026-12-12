@@ -1,7 +1,7 @@
 [package]
 name = "nine-hundred-project"
 default-run = "nine-hundred-project"
-version = "0.1.2"
+version = "0.1.3"
 description = "900Project desktop application"
 authors = ["900 Labs contributors"]
 license = "Apache-2.0"
