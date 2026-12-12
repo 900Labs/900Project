@@ -11,33 +11,39 @@ import { verifyStaged } from "../installer-check/packages.mjs";
 import { parseWorkflowYaml } from "./workflow-yaml.js";
 
 test("the public replay runs each of seven packages fresh, over the broken build and over the migration baseline", () => {
-  const { include } = installerMatrix("v0.1.2", "v0.1.2", true);
-  assert.equal(include.length, 21);
-  assert.equal(new Set(include.map(row => row.id)).size, 21);
-  for (const [mode, oldVersion] of [["fresh", ""], ["legacy", "0.1.0"], ["upgrade", "0.1.1"]]) {
-    const rows = include.filter(row => row.mode === mode);
-    assert.deepEqual(rows.map(row => row.file).sort(), Object.keys(baselines["0.1.2"].hashes).sort());
-    assert.equal(rows.filter(row => row.os === "windows-2022").length, 4);
-    for (const row of rows) {
-      assert.equal(row.oldVersion, oldVersion);
-      assert.equal(row.oldFile, oldVersion ? row.file.replace(row.version, oldVersion) : "");
-      assert.equal(row.replaySigned, false);
+  for (const version of ["0.1.2", "0.1.3"]) {
+    const tag = "v" + version;
+    const { include } = installerMatrix(tag, tag, true);
+    assert.equal(include.length, 21);
+    assert.equal(new Set(include.map(row => row.id)).size, 21);
+    for (const [mode, oldVersion] of [["fresh", ""], ["legacy", "0.1.0"], ["upgrade", "0.1.1"]]) {
+      const rows = include.filter(row => row.mode === mode);
+      assert.deepEqual(rows.map(row => row.file).sort(), Object.keys(baselines[version].hashes).sort());
+      assert.equal(rows.filter(row => row.os === "windows-2022").length, 4);
+      for (const row of rows) {
+        assert.equal(row.oldVersion, oldVersion);
+        assert.equal(row.oldFile, oldVersion ? row.file.replace(row.version, oldVersion) : "");
+        assert.equal(row.replaySigned, false);
+      }
     }
   }
 });
 
 test("a future candidate also upgrades the last stable release with matching package and variant", () => {
-  const { include } = installerMatrix("v0.1.10", "v0.1.2");
-  assert.equal(include.length, 28);
-  assert.equal(new Set(include.map(row => row.id)).size, 28);
-  const recent = include.filter(row => row.oldVersion === "0.1.2");
-  assert.equal(recent.length, 7);
-  for (const row of recent) {
-    assert.equal(row.mode, "upgrade");
-    assert.ok(row.file.includes("0.1.10"));
-    assert.equal(row.file, row.oldFile.replace("0.1.2", "0.1.10"));
-    assert.ok(baselines["0.1.2"].hashes[row.oldFile]);
-    assert.equal(row.file.includes("-offline-webview2"), row.variant === "windows-offline");
+  for (const latest of ["0.1.2", "0.1.3"]) {
+    const { include } = installerMatrix("v0.1.10", "v" + latest);
+    assert.equal(include.length, 28);
+    assert.equal(new Set(include.map(row => row.id)).size, 28);
+    const recent = include.filter(row => row.oldVersion === latest);
+    assert.deepEqual(recent.map(row => row.oldFile).sort(), Object.keys(baselines[latest].hashes).sort());
+    for (const row of recent) {
+      assert.equal(row.mode, "upgrade");
+      assert.equal(row.id.endsWith("-upgrade"), true);
+      assert.equal(row.oldSigned, false);
+      assert.ok(row.file.includes("0.1.10"));
+      assert.equal(row.file, row.oldFile.replace(latest, "0.1.10"));
+      assert.equal(row.file.includes("-offline-webview2"), row.variant === "windows-offline");
+    }
   }
 });
 
