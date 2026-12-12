@@ -1,13 +1,9 @@
 # 900Project
 
-> [!WARNING]
-> **Do not install 900Project v0.1.0.** All eight packages for Windows, macOS and Linux launch a maintenance tool and exit before the desktop app opens.
->
-> If you already installed v0.1.0, reinstalling it will not fix the problem. Keep your workspaces and backups.
->
-> Wait for a corrected release or [build from the `main` branch](#build-from-source).
-
 **Offline-first project management for teams that need capable software without subscriptions, servers, or reliable internet.**
+
+> [!WARNING]
+> **Do not install 900Project v0.1.0.** All eight packages exit before the desktop app opens. [Download v0.1.1 for Windows or Linux](#download) to fix the startup problem. On macOS, [build from source](#build-from-source).
 
 900Project is an open-source desktop application for planning, delivering, and reporting on projects. It keeps the workspace on the user's device, works without a permanent internet connection, and packages the project data in portable formats that the user controls.
 
@@ -15,7 +11,27 @@ It is built with [Tauri](https://tauri.app/), [Svelte](https://svelte.dev/), Rus
 
 ## Download
 
-`v0.1.0` is an early public release. The [release page](https://github.com/900Labs/900Project/releases/tag/v0.1.0) lists the affected packages. The `main` branch includes the startup fix. The v0.1.0 source archives still contain the older code.
+Download [900Project v0.1.1](https://github.com/900Labs/900Project/releases/tag/v0.1.1) for Windows or Linux. The installers are unsigned, so your operating system may show a security warning.
+
+| Platform | Download |
+|---|---|
+| Windows x64, downloads WebView2 if needed | [EXE](https://github.com/900Labs/900Project/releases/download/v0.1.1/900Project_0.1.1_x64-setup.exe) or [MSI](https://github.com/900Labs/900Project/releases/download/v0.1.1/900Project_0.1.1_x64_en-US.msi) |
+| Windows x64, offline with WebView2 included | [EXE](https://github.com/900Labs/900Project/releases/download/v0.1.1/900Project_0.1.1_x64-setup-offline-webview2.exe) or [MSI](https://github.com/900Labs/900Project/releases/download/v0.1.1/900Project_0.1.1_x64_en-US-offline-webview2.msi) |
+| Debian or Ubuntu x64 | [DEB](https://github.com/900Labs/900Project/releases/download/v0.1.1/900Project_0.1.1_amd64.deb) |
+| Fedora x64 | [RPM](https://github.com/900Labs/900Project/releases/download/v0.1.1/900Project-0.1.1-1.x86_64.rpm) |
+| Portable Linux x64 | [AppImage](https://github.com/900Labs/900Project/releases/download/v0.1.1/900Project_0.1.1_amd64.AppImage) |
+
+All three Linux packages require glibc 2.38 or newer. We tested the DEB and AppImage on Ubuntu 24.04 and the RPM on Fedora 43.
+
+For the AppImage, open a terminal in the download folder and run `chmod +x 900Project_0.1.1_amd64.AppImage`, then `./900Project_0.1.1_amd64.AppImage`.
+
+There is no macOS installer for this release. The [release index](https://github.com/900Labs/900Project/releases/download/v0.1.1/release-index.json) lists SHA-256 checksums for all seven packages.
+
+### Upgrading from v0.1.0
+
+1. If you have a workspace, quit 900Project and copy the entire workspace folder to a separate local folder. Keep the database and its matching `.attachments` folder together. **Backups made by v0.1.0 omit attachments.**
+2. Install v0.1.1 manually. You can skip opening the old app. On Windows, use the same installer type as before (EXE or MSI).
+3. Open your original workspace in v0.1.1 and follow the [release notes](https://github.com/900Labs/900Project/releases/tag/v0.1.1) to make and test a new backup.
 
 ## Why it exists
 
