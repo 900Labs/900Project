@@ -35,7 +35,7 @@ In scope:
 
 ## At-rest protection and app lock
 
-In v0.1.1, SQLCipher protects the workspace database while attachments and their backup copies remain plaintext. The v0.1.2 source adds authenticated encryption for those files in encrypted workspaces. The attachment key stays inside the SQLCipher database. File sizes and content hashes remain visible. Plain workspaces retain plaintext storage.
+In v0.1.1, SQLCipher protects the workspace database while attachments and their backup copies remain plaintext. Version 0.1.2 adds authenticated encryption for those files in encrypted workspaces. The attachment key stays inside the SQLCipher database. File sizes and content hashes remain visible. Plain workspaces retain plaintext storage.
 
 Before upgrading an older encrypted workspace, make a separate backup with its matching attachment folder. Earlier backups, original files and snapshots may still contain plaintext. Portable project bundles, PDFs and CSVs remain readable. External applications can retain decrypted copies after 900Project closes. Use device encryption and protect anything you export or share. See [encrypted attachment storage](docs/architecture/backup-export-import-and-merge.md#encrypted-attachment-storage).
 
