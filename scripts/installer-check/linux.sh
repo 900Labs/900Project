@@ -76,10 +76,11 @@ fonts=${FONT_SOURCE:-"$repo_root/src-tauri/src/pdf/fonts"}
 [[ -f "$fonts/OFL.txt" && -f "$fonts/README.md" ]] || fail 'Bundled font reference files are missing'
 workflow_temp=${RUNNER_TEMP:-}
 # shellcheck source=/dev/null
-source /etc/os-release
+# Fedora defines VARIANT too. Read only the OS identity in a subshell.
+distribution=$(source /etc/os-release && printf '%s:%s' "$ID" "$VERSION_ID")
 if [[ "$inside_fedora" == true ]]; then
-  [[ "$format" == rpm && "$ID" == fedora && "$VERSION_ID" == 43 ]] || fail 'Only RPM tests may enter the Fedora container'
-elif [[ "$format" == rpm && "$ID" == ubuntu && "$VERSION_ID" == 24.04 ]]; then
+  [[ "$format" == rpm && "$distribution" == fedora:43 ]] || fail 'Only RPM tests may enter the Fedora container'
+elif [[ "$format" == rpm && "$distribution" == ubuntu:24.04 ]]; then
   [[ -d "$workflow_temp" ]] || fail 'The workflow RUNNER_TEMP directory is required for PDF proofs'
   cases="$repo_root/scripts/installer-check/linux-cases.mjs"
   shared_cases="$repo_root/scripts/installer-check/desktop-cases.mjs"
@@ -143,7 +144,7 @@ if [[ "$format" == rpm ]]; then
   chown -R installer-check:installer-check "$check_root"
   run_as=(runuser -u installer-check --)
 else
-  [[ "$ID" == ubuntu && "$VERSION_ID" == 24.04 && "$EUID" != 0 ]] || fail 'Expected a non-root Ubuntu 24.04 runner'
+  [[ "$distribution" == ubuntu:24.04 && "$EUID" != 0 ]] || fail 'Expected a non-root Ubuntu 24.04 runner'
   [[ -d "$workflow_temp" ]] || fail 'The workflow RUNNER_TEMP directory is required for PDF proofs'
   cases="$repo_root/scripts/installer-check/linux-cases.mjs"
   proof_destination="$workflow_temp/proofs"

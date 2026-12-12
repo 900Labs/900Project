@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -132,3 +133,18 @@ test("release depends on a read-only installer workflow before any draft write",
   assert.ok(job.steps.every(step => !step.uses?.startsWith("actions/upload-artifact@")));
   assert.ok(job.steps.every(step => !step["continue-on-error"]));
 });
+
+test("Fedora OS metadata cannot overwrite the release variant passed to the desktop checks",
+  { skip: process.platform === "win32" }, () => {
+    // Exercise just the OS probe, without starting an installer, VM or container.
+    const script = fs.readFileSync("scripts/installer-check/linux.sh", "utf8");
+    const probe = script.split("\n").find(line => line.includes("source /etc/os-release"));
+    assert.ok(probe);
+    const output = execFileSync("bash", ["-eu", "-c", [
+      'source() { ID=fedora; VERSION_ID=43; VARIANT="Container Image"; }',
+      "VARIANT=linux",
+      probe,
+      'echo "$VARIANT ${distribution:-}"'
+    ].join("\n")], { encoding: "utf8" });
+    assert.equal(output.trim(), "linux fedora:43");
+  });
