@@ -120,6 +120,8 @@ jobs:
           db::attachment_migration::tests::
           db::attachment_store::tests::
           db::backup_tests::
+          db::recovery::tests::
+          commands::recovery_tests::
           db::external_attachment_copy::tests::
           state::tests::external_attachment_copies_end_at
           pdf::tests::

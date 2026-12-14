@@ -575,6 +575,181 @@ describe("App sprint 65 wiring", () => {
     expect(target.querySelector('[aria-label="Read-only handoff summary"]')).toBeNull();
   });
 
+  it("keeps backup reminders local to the workspace and links a saved backup to verification", async () => {
+    const { target } = await renderWithScenario();
+    const notice = () => target.querySelector(".backup-reminder");
+    const select = findField<HTMLSelectElement>(target, "Backup reminders", "select");
+    expect(select.value).toBe("7");
+    expect(notice()?.textContent).toContain("No backup recorded");
+    findButton(target, "Review backup settings").click();
+    const path = findField<HTMLInputElement>(target, "Workspace backup path", "input");
+    expect(document.activeElement).toBe(path);
+    const update = vi.fn();
+    overrideInvoke("settings_upsert", update);
+    const change = async (interval: string) => {
+      select.value = interval;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      await settle();
+    };
+    await change("0");
+    expect(update).toHaveBeenCalledWith({ request: { key: "backup.reminder_days", value: "0" } });
+    expect(notice()).toBeNull();
+    await change("1");
+    expect(notice()).not.toBeNull();
+    inputText(path, "example.backup.sqlite");
+    const backup = vi.fn()
+      .mockRejectedValueOnce(new Error("Cannot write"))
+      .mockResolvedValueOnce({ bytes_written: 8192, recorded_at: Date.now() });
+    overrideInvoke("workspace_backup", backup);
+    findButton(target, "Backup workspace").click();
+    await settle();
+    expect(notice()).not.toBeNull();
+    findButton(target, "Backup workspace").click();
+    await settle();
+    expect(notice()).toBeNull();
+    expect(target.textContent).toContain("Last recorded backup");
+    expect(target.textContent).not.toContain("backup.last_success_ms");
+    findButton(target, "Check this backup").click();
+    await settle();
+    const source = findField<HTMLInputElement>(target, "Backup database", "input");
+    expect(source.value).toBe("example.backup.sqlite");
+    expect(document.activeElement).toBe(source);
+    expect(backup).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the previous reminder frequency on save failure and flags an unrecorded success", async () => {
+    const { target } = await renderWithScenario();
+    const select = findField<HTMLSelectElement>(target, "Backup reminders", "select");
+    overrideInvoke("settings_upsert", () => { throw new Error("Cannot save preference"); });
+    select.value = "0";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+    expect(select.value).toBe("7");
+    overrideInvoke("workspace_backup", () => ({ bytes_written: 4096, recorded_at: null }));
+    findButton(target, "Backup workspace").click();
+    await settle();
+    expect(target.textContent).toContain("Backup complete.");
+    expect(target.textContent).toContain("its date could not be recorded");
+    expect(target.querySelector(".backup-reminder")).not.toBeNull();
+  });
+
+  it("verifies before restoring and leaves the current workspace open until the user chooses the copy", async () => {
+    const { target, scenario } = await renderWithScenario();
+    const summary = {
+      encrypted: true, project_count: 2, task_count: 9, attachment_count: 3,
+      attachment_bytes: 4096, fingerprint: "synthetic-snapshot",
+    };
+    const verify = vi.fn(() => summary);
+    const restore = vi.fn(() => summary);
+    const open = vi.fn()
+      .mockRejectedValueOnce(new Error("private diagnostic"))
+      .mockImplementationOnce(() => {
+        scenario.workspaceStatus.workspace_path = "restored.sqlite";
+        return scenario.workspaceStatus;
+      });
+    overrideInvoke("workspace_backup_verify", verify);
+    overrideInvoke("workspace_backup_restore", restore);
+    overrideInvoke("workspace_open", open);
+    const click = async (name: string) => {
+      findButton(target, name).click();
+      await settle();
+    };
+    await click("Restore a backup");
+    mocks.dialogOpen.mockResolvedValueOnce("example.sqlite");
+    await click("Browse for backup");
+    findField<HTMLInputElement>(target, "Encrypted backup", "input").click();
+    await settle();
+    const enter = (label: string, value: string) =>
+      inputText(findField<HTMLInputElement>(target, label, "input"), value);
+    const sample = crypto.randomUUID();
+    const pin = crypto.randomUUID().slice(0, 6);
+    enter("Backup passphrase", sample);
+    enter("Workspace PIN", pin);
+    await settle();
+    await click("Verify backup");
+    const request = {
+      backup_path: "example.sqlite", encrypted: true,
+      passphrase: sample, pin,
+    };
+    expect(verify).toHaveBeenCalledWith({ request });
+    expect(target.textContent).toContain("Backup verified");
+    expect(target.textContent).not.toContain(summary.fingerprint);
+    expect(restore).not.toHaveBeenCalled();
+    mocks.dialogSave.mockResolvedValueOnce("restored.sqlite");
+    await click("Browse for restore location");
+    await click("Restore to new location");
+    expect(restore).toHaveBeenCalledWith({
+      request: { ...request, fingerprint: summary.fingerprint, output_path: "restored.sqlite" },
+    });
+    expect(open).not.toHaveBeenCalled();
+    expect(target.textContent).toContain("Backup restored");
+    expect(findField<HTMLInputElement>(target, "Restored workspace passphrase", "input").value).toBe("");
+    enter("Restored workspace passphrase", "incorrect");
+    await settle();
+    await click("Open restored workspace");
+    expect(target.textContent).not.toContain("private diagnostic");
+    expect(target.textContent).toContain("could not be opened");
+    expect(restore).toHaveBeenCalledTimes(1);
+    overrideInvoke("app_lock_status", () => ({ enabled: true, locked: true }));
+    enter("Restored workspace passphrase", sample);
+    await settle();
+    await click("Open restored workspace");
+    expect(open).toHaveBeenLastCalledWith({
+      request: { workspace_path: "restored.sqlite", encrypted: true, passphrase: sample },
+    });
+    expect(target.querySelector(".lock-panel")).not.toBeNull();
+    expect(target.querySelector(".recovery")).toBeNull();
+    expect(target.querySelector(".backup-reminder")).toBeNull();
+  });
+
+  it("requires a fresh check for changed backups and never displays native diagnostics", async () => {
+    const { target } = await renderWithScenario({ workspaceOpen: false });
+    const verify = vi.fn()
+      .mockRejectedValueOnce({ message: "private diagnostic" })
+      .mockRejectedValueOnce({ message: "recovery_attachments" })
+      .mockResolvedValueOnce({
+        encrypted: false, project_count: 0, task_count: 0, attachment_count: 0,
+        attachment_bytes: 0, fingerprint: "synthetic-snapshot",
+      });
+    overrideInvoke("workspace_backup_verify", verify);
+    const restore = vi.fn()
+      .mockRejectedValueOnce({ message: "recovery_sync" })
+      .mockRejectedValueOnce({ message: "recovery_changed" });
+    overrideInvoke("workspace_backup_restore", restore);
+    const click = async (name: string) => {
+      findButton(target, name).click();
+      await settle();
+    };
+    await click("Restore a backup");
+    inputText(findField(target, "Backup database", "input"), "backup.sqlite");
+    await settle();
+    await click("Verify backup");
+    expect(target.textContent).not.toContain("private diagnostic");
+    expect(target.querySelector(".recovery [role=alert]")?.textContent).toContain("free space");
+    await click("Verify backup");
+    expect(target.querySelector(".recovery [role=alert]")?.textContent).toContain("matching .attachments");
+    await click("Verify backup");
+    const path = findField<HTMLInputElement>(target, "New workspace path", "input");
+    inputText(path, "backup.sqlite");
+    await settle();
+    await click("Restore to new location");
+    expect(restore).not.toHaveBeenCalled();
+    inputText(path, "copy.sqlite");
+    await settle();
+    await click("Restore to new location");
+    expect(target.textContent).toContain("could not confirm");
+    expect(target.textContent).not.toContain("Backup restored");
+    inputText(path, "another-copy.sqlite");
+    await settle();
+    await click("Restore to new location");
+    expect(target.textContent).toContain("changed since verification");
+    expect(target.textContent).not.toContain("Backup verified");
+    expect(findButton(target, "Verify backup").disabled).toBe(false);
+    await click("Close recovery");
+    await click("Restore a backup");
+    expect(findField<HTMLInputElement>(target, "Backup database", "input").value).toBe("");
+  });
+
   it("shows only the current backup receipt and clears it on destination changes, failure and lock", async () => {
     const { target } = await renderWithScenario();
     const backup = vi.fn()

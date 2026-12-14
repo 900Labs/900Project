@@ -39,6 +39,17 @@ The [release index](https://github.com/900Labs/900Project/releases/download/v0.1
 3. **Install v0.1.3.** On Windows, use the same installer type as before (EXE or MSI). Open the original workspace with your usual passphrase and PIN if enabled. If an encrypted attachment upgrade stops, keep the files together and reopen in v0.1.3 to resume.
 4. **Test a new backup.** Select **Run integrity audit** and preview several attachments. Back up to a new destination. Copy the backup database and its matching `.attachments` folder together. With the original workspace offline, open the copied database and repeat the checks. The reported size counts the database alone.
 
+### Check and restore a backup in the v0.1.4 development build
+
+The public v0.1.3 installers use the manual steps above. In the development build, you can check a backup before you decide whether to restore it.
+
+1. Keep the backup database and its matching `.attachments` folder together on a local drive. Close any running copy of 900Project that has the backup open.
+2. Select **Restore a backup** and choose the backup database. For an encrypted backup, select **Encrypted backup** and enter its original passphrase. Enter the workspace PIN if it had one.
+3. Select **Verify backup**. Review the project, task and attachment totals. You can stop here. If the check fails, keep the files intact and follow the [recovery guide](docs/architecture/backup-export-import-and-merge.md#guided-recovery).
+4. To recover a copy, choose an unused filename in an existing local folder, then select **Restore to new location**. Select **Open restored workspace** when you are ready to switch. Check your projects and preview a few attachments before relying on the copy.
+
+**Backup reminders** default to weekly. You can choose daily, every 30 days or off for each workspace. The reminder prompts you to make a backup yourself. After a successful backup, select **Check this backup** to verify it.
+
 ## What you can do
 
 - Start from a template or plan your own tasks, subtasks, milestones, recurring work and dependencies.

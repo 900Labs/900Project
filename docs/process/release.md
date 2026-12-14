@@ -67,6 +67,8 @@ Each case uses a separate hosted runner. Ubuntu 24.04 exercises the DEB and AppI
 
 All cases exercise PINs, keys, attachment previews, integrity checks, backup byte counts and a relocated restore with the source offline. Each runner checks four synthetic multilingual PDFs for embedded fonts, text, cover spacing, table borders and task order across pages. It discards the workspaces and PDFs locally. The logs show the tested digests and results.
 
+Starting with v0.1.4, each candidate also verifies plain and encrypted backups and restores them to fresh destinations through the recovery commands. Upgrade cases first test untouched backups created by the older installed app. The runner compares their contents before and after recovery, moves the backup out of reach, then opens the restored copy and checks its PIN, data and attachments.
+
 A new version gets 28 cases and 112 PDF checks. A same-version rehearsal gets 21 cases and 84 PDFs because reinstalling the same version cannot prove an upgrade. PRs changing the installer verifier also run those 21 cases on the pinned public packages. A PR run checks the test scripts. Use `Release` with `publish_release=false` to test freshly built packages.
 
 Windows checks compare the installed font license and credits with the source files. New EXE and MSI builds use `licenses/Noto-OFL.txt` and `licenses/Noto-credits.md` as configured in `src-tauri/tauri.conf.json`. Only the pinned public v0.1.2 MSI replay expects the earlier filenames `licenses/OFL.txt` and `licenses/README.md`.

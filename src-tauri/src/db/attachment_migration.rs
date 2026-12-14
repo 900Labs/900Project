@@ -14,7 +14,8 @@ use super::{
 use crate::error::AppError;
 
 pub(super) const ENCRYPTED_WORKSPACE_SCHEMA_VERSION: i64 = 7;
-const MIGRATION_0007: &str = include_str!("../../migrations/0007_encrypted_attachment_storage.sql");
+pub(super) const MIGRATION_0007: &str =
+    include_str!("../../migrations/0007_encrypted_attachment_storage.sql");
 
 pub(super) fn register_format_guard(connection: &Connection) -> Result<(), AppError> {
     connection.create_scalar_function(

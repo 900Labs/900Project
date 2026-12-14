@@ -180,6 +180,72 @@ async function openAndVerify(target, fixture, invoke, request) {
   assert.equal(audit.total_findings, 0);
 }
 
+function treeDigest(directory) {
+  const digest = createHash("sha256");
+  const visit = (relative) => {
+    const absolute = path.join(directory, relative);
+    for (const entry of fs.readdirSync(absolute, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const child = path.join(relative, entry.name);
+      digest.update(JSON.stringify([child, entry.isDirectory() ? "directory" : "file"]));
+      if (entry.isDirectory()) visit(child);
+      else {
+        assert.ok(entry.isFile());
+        digest.update(fs.readFileSync(path.join(directory, child)));
+      }
+    }
+  };
+  visit("");
+  return digest.digest("hex");
+}
+
+export async function createPredecessorBackup(candidate, previous, caseRoot, fixture, request) {
+  if (versionOrder(candidate, "0.1.4") < 0) return null;
+  const directory = path.join(caseRoot, "predecessor-backup");
+  fs.mkdirSync(directory);
+  const backup = path.join(directory, "backup.sqlite");
+  await request("app_lock_unlock", { pin: fixture.pin });
+  const artifact = await request("workspace_backup", { output_path: backup });
+  sameFile(artifact.path, backup);
+  assert.ok(fs.statSync(backup).size > 0);
+  // v0.1.1 reports an inaccurate byte count and still stores encrypted workspace attachments in plaintext.
+  if (previous !== "0.1.1") assertArtifact(artifact, backup);
+  assertDatabaseFormat(backup, fixture.encrypted);
+  assertSidecar(backup, fixture.encrypted && previous !== "0.1.1");
+  return treeDigest(directory);
+}
+
+export async function guidedRecovery(version, candidate, backup, output, fixture, invoke, request) {
+  if (version !== candidate || versionOrder(candidate, "0.1.4") < 0) return false;
+
+  assert.ok(!fs.existsSync(output) && !fs.existsSync(sidecar(output)));
+  const active = await invoke("workspace_status");
+  const input = {
+    backup_path: backup, encrypted: fixture.encrypted,
+    passphrase: fixture.passphrase, pin: fixture.pin,
+  };
+  const check = (result) => {
+    assert.equal(result.project_count, 1);
+    assert.equal(result.task_count, 1);
+    assert.equal(result.attachment_count, 1);
+    assert.equal(result.attachment_bytes, plaintext.length);
+    assert.equal(result.encrypted, fixture.encrypted);
+    assert.equal(typeof result.fingerprint, "string");
+    assert.ok(result.fingerprint.length > 0);
+  };
+  const verified = await request("workspace_backup_verify", input);
+  check(verified);
+  assert.equal((await invoke("workspace_status")).workspace_path, active.workspace_path);
+  const restored = await request("workspace_backup_restore", {
+    ...input, output_path: output, fingerprint: verified.fingerprint,
+  });
+  check(restored);
+  assert.equal(restored.fingerprint, verified.fingerprint);
+  assert.equal((await invoke("workspace_status")).workspace_path, active.workspace_path);
+  assertDatabaseFormat(output, fixture.encrypted);
+  assertSidecar(output, fixture.encrypted);
+  return true;
+}
+
 function assertArtifact(artifact, output) {
   sameFile(artifact.path, output);
   const actual = fs.statSync(output);
@@ -294,6 +360,7 @@ export async function runCases(version, invoke) {
       phase = `${kind}-fixture`;
       if (baseline) {
         const fixture = await seed(caseRoot, encrypted, encrypted && encryptedSidecarBeforeOpen, request);
+        fixture.predecessorBackupDigest = await createPredecessorBackup(candidate, previous, caseRoot, fixture, request);
         fs.writeFileSync(reference, JSON.stringify(fixture), { flag: "wx" });
         console.log(`PASS: v${version} created a PIN-protected ${kind} workspace`);
         continue;
@@ -307,6 +374,18 @@ export async function runCases(version, invoke) {
 
       const scratch = { workspace_path: path.join(caseRoot, "scratch.sqlite"), encrypted: false, passphrase: null };
       await request("workspace_create", scratch);
+      if (upgrade && versionOrder(candidate, "0.1.4") >= 0) {
+        phase = `${kind}-predecessor-recovery`;
+        const predecessorDir = path.join(caseRoot, "predecessor-backup");
+        const predecessorBackup = path.join(predecessorDir, "backup.sqlite");
+        const predecessorRestored = path.join(caseRoot, "predecessor-restored.sqlite");
+        assert.equal(treeDigest(predecessorDir), fixture.predecessorBackupDigest);
+        await guidedRecovery(version, candidate, predecessorBackup, predecessorRestored, fixture, invoke, request);
+        assert.equal(treeDigest(predecessorDir), fixture.predecessorBackupDigest);
+        fs.renameSync(predecessorDir, path.join(caseRoot, "predecessor-backup-offline"));
+        await openAndVerify(predecessorRestored, fixture, invoke, request);
+        console.log(`PASS: v${version} verified and restored the untouched ${kind} backup from v${previous}`);
+      }
       phase = `${kind}-open-and-preview`;
       await openAndVerify(original, fixture, invoke, request);
 
@@ -338,6 +417,15 @@ export async function runCases(version, invoke) {
       assert.ok(!fs.existsSync(backup) && !fs.existsSync(sidecar(backup)));
       await openAndVerify(restored, fixture, invoke, request);
       console.log(`PASS: v${version} verified the ${kind} workspace, exact backup size and offline restore`);
+
+      phase = `${kind}-guided-recovery`;
+      const guided = path.join(restoreDir, "guided.sqlite");
+      const offlineBackupDir = path.join(caseRoot, "backup-offline");
+      if (await guidedRecovery(version, candidate, path.join(offlineBackupDir, "backup.sqlite"), guided, fixture, invoke, request)) {
+        fs.renameSync(offlineBackupDir, path.join(caseRoot, "backup-offline-final"));
+        await openAndVerify(guided, fixture, invoke, request);
+        console.log(`PASS: v${version} verified and restored the ${kind} backup through guided recovery`);
+      }
 
       phase = `${kind}-multilingual-pdf`;
       const pdfs = await exportPdfs(caseRoot, fixture, runner, request);

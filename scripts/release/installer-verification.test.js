@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes, randomInt } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
 import { baselines, installerMatrix } from "../installer-check/plan.mjs";
+import { createPredecessorBackup, guidedRecovery } from "../installer-check/desktop-cases.mjs";
 import { verifyStaged } from "../installer-check/packages.mjs";
 import { parseWorkflowYaml } from "./workflow-yaml.js";
 
@@ -154,3 +155,89 @@ test("Fedora OS metadata cannot overwrite the release variant passed to the desk
     ].join("\n")], { encoding: "utf8" });
     assert.equal(output.trim(), "linux fedora:43");
   });
+
+test("guided recovery uses verified fingerprints for new candidates and leaves the active workspace alone", async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "900project-recovery-"));
+  t.after(() => fs.rmSync(root, { force: true, recursive: true }));
+  const text = "900Project synthetic attachment\r\nÅterställning | مرحبا | नमस्ते\r\n";
+  const bytes = Buffer.from(text);
+  const hash = createHash("sha256").update(bytes).digest("hex");
+  for (const encrypted of [false, true]) {
+    const backup = path.join(root, `backup-${encrypted}.sqlite`);
+    const output = path.join(root, `restored-${encrypted}.sqlite`);
+    const fixture = { encrypted, passphrase: encrypted ? randomBytes(24).toString("hex") : null, pin: String(randomInt(100_000, 1_000_000)) };
+    const calls = [];
+    const summary = { project_count: 1, task_count: 1, attachment_count: 1,
+      attachment_bytes: bytes.length, encrypted, fingerprint: "synthetic-fingerprint" };
+    const invoke = async name => {
+      assert.equal(name, "workspace_status");
+      return { workspace_path: "active-synthetic-workspace" };
+    };
+    const request = async (name, data) => {
+      calls.push({ name, data });
+      if (name === "workspace_backup_restore") {
+        fs.writeFileSync(output, encrypted ? "encrypted database" : "SQLite format 3\0synthetic");
+        const store = encrypted ? "encrypted-blobs-synthetic" : "blobs";
+        const folder = path.join(output + ".attachments", store, hash.slice(0, 2));
+        fs.mkdirSync(folder, { recursive: true });
+        fs.writeFileSync(path.join(folder, hash), encrypted ? Buffer.concat([Buffer.from("900ATT01"), Buffer.alloc(bytes.length + 1)]) : bytes);
+      }
+      return summary;
+    };
+    assert.equal(await guidedRecovery("0.1.3", "0.1.3", backup, output, fixture, invoke, request), false);
+    assert.equal(await guidedRecovery("0.1.3", "0.1.4", backup, output, fixture, invoke, request), false);
+    assert.equal(calls.length, 0);
+    assert.equal(await guidedRecovery("0.1.4", "0.1.4", backup, output, fixture, invoke, request), true);
+    assert.deepEqual(calls, [
+      { name: "workspace_backup_verify", data: { backup_path: backup, ...fixture } },
+      { name: "workspace_backup_restore", data: { backup_path: backup, ...fixture, output_path: output, fingerprint: summary.fingerprint } },
+    ]);
+  }
+});
+
+test("guided recovery rejects a changed active workspace and inconsistent verified counts", async () => {
+  const fixture = { encrypted: false, passphrase: null, pin: String(randomInt(100_000, 1_000_000)) };
+  const summary = { project_count: 1, task_count: 1, attachment_count: 1,
+    attachment_bytes: Buffer.byteLength("900Project synthetic attachment\r\nÅterställning | مرحبا | नमस्ते\r\n"),
+    encrypted: false, fingerprint: "synthetic-fingerprint" };
+  let statusCalls = 0;
+  await assert.rejects(guidedRecovery("0.1.4", "0.1.4", "backup", "nonexistent-recovery-output", fixture,
+    async () => ({ workspace_path: ++statusCalls === 1 ? "before" : "after" }), async () => summary));
+  let requests = 0;
+  await assert.rejects(guidedRecovery("0.1.4", "0.1.4", "backup", "nonexistent-recovery-output", fixture,
+    async () => ({ workspace_path: "active" }), async () => { requests++; return { ...summary, attachment_count: 0 }; }));
+  assert.equal(requests, 1);
+});
+
+test("predecessor backup creation preserves public replays and handles v0.1.1 legacy attachment storage", async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "900project-predecessor-"));
+  t.after(() => fs.rmSync(root, { force: true, recursive: true }));
+  const bytes = Buffer.from("900Project synthetic attachment\r\nÅterställning | مرحبا | नमस्ते\r\n");
+  const hash = createHash("sha256").update(bytes).digest("hex");
+  for (const previous of ["0.1.1", "0.1.2", "0.1.3"]) {
+    for (const encrypted of [false, true]) {
+      const folder = path.join(root, `${previous}-${encrypted}`);
+      fs.mkdirSync(folder);
+      const fixture = { encrypted, passphrase: encrypted ? randomBytes(24).toString("hex") : null, pin: String(randomInt(100_000, 1_000_000)) };
+      const calls = [];
+      const request = async (name, data) => {
+        calls.push({ name, data });
+        if (name === "app_lock_unlock") return { locked: false };
+        assert.equal(name, "workspace_backup");
+        fs.writeFileSync(data.output_path, encrypted ? "encrypted database" : "SQLite format 3\0synthetic");
+        const store = encrypted && previous !== "0.1.1" ? "encrypted-blobs-synthetic" : "blobs";
+        const blobDir = path.join(data.output_path + ".attachments", store, hash.slice(0, 2));
+        fs.mkdirSync(blobDir, { recursive: true });
+        fs.writeFileSync(path.join(blobDir, hash), encrypted && previous !== "0.1.1"
+          ? Buffer.concat([Buffer.from("900ATT01"), Buffer.alloc(bytes.length + 1)]) : bytes);
+        return { path: data.output_path, bytes_written: previous === "0.1.1" ? 0 : fs.statSync(data.output_path).size };
+      };
+      assert.equal(await createPredecessorBackup("0.1.3", previous, folder, fixture, request), null);
+      assert.equal(calls.length, 0);
+      const digest = await createPredecessorBackup("0.1.4", previous, folder, fixture, request);
+      assert.match(digest, /^[0-9a-f]{64}$/);
+      assert.deepEqual(calls.map(call => call.name), ["app_lock_unlock", "workspace_backup"]);
+      assert.deepEqual(calls[0].data, { pin: fixture.pin });
+    }
+  }
+});

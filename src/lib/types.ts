@@ -608,6 +608,31 @@ export interface WorkspaceBackupRequest {
   output_path: string;
 }
 
+export interface BackupReceipt extends ExportArtifact {
+  recorded_at: number | null;
+}
+
+export interface BackupRecoveryRequest {
+  backup_path: string;
+  encrypted: boolean;
+  passphrase: string | null;
+  pin: string | null;
+}
+
+export interface BackupRestoreRequest extends BackupRecoveryRequest {
+  output_path: string;
+  fingerprint: string;
+}
+
+export interface BackupVerification {
+  project_count: number;
+  task_count: number;
+  attachment_count: number;
+  attachment_bytes: number;
+  encrypted: boolean;
+  fingerprint: string;
+}
+
 export interface ExportSupportBundleRequest {
   output_path: string;
 }

@@ -713,6 +713,39 @@ pub struct WorkspaceBackupRequest {
     pub output_path: String,
 }
 
+#[derive(Serialize)]
+pub struct BackupReceipt {
+    #[serde(flatten)]
+    pub artifact: ExportArtifact,
+    pub recorded_at: Option<i64>,
+}
+
+#[derive(Deserialize)]
+pub struct BackupRecoveryRequest {
+    pub backup_path: String,
+    pub encrypted: bool,
+    pub passphrase: Option<String>,
+    pub pin: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct BackupRestoreRequest {
+    #[serde(flatten)]
+    pub backup: BackupRecoveryRequest,
+    pub output_path: String,
+    pub fingerprint: String,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct BackupVerification {
+    pub project_count: usize,
+    pub task_count: usize,
+    pub attachment_count: usize,
+    pub attachment_bytes: u64,
+    pub encrypted: bool,
+    pub fingerprint: String,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct ExportSupportBundleRequest {
     pub output_path: String,

@@ -11,6 +11,10 @@ import type {
   AttachmentPreview,
   AttachmentSummary,
   AttachmentUpdateRequest,
+  BackupReceipt,
+  BackupRecoveryRequest,
+  BackupRestoreRequest,
+  BackupVerification,
   BudgetAllocationCreateRequest,
   BudgetAllocationSummary,
   BudgetCategoryCreateRequest,
@@ -120,8 +124,20 @@ export async function workspaceOverview(): Promise<AppOverview> {
 
 export async function backupWorkspace(
   request: WorkspaceBackupRequest,
-): Promise<ExportArtifact> {
+): Promise<BackupReceipt> {
   return invoke("workspace_backup", { request });
+}
+
+export function verifyBackup(
+  request: BackupRecoveryRequest,
+): Promise<BackupVerification> {
+  return invoke("workspace_backup_verify", { request });
+}
+
+export function restoreBackup(
+  request: BackupRestoreRequest,
+): Promise<BackupVerification> {
+  return invoke("workspace_backup_restore", { request });
 }
 
 export async function exportSupportBundle(

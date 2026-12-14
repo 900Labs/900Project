@@ -5,7 +5,7 @@ use std::{
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use tauri::State;
+use tauri::{Manager, State};
 
 use crate::{
     db::{
@@ -16,7 +16,8 @@ use crate::{
     models::{
         AppLockConfigureRequest, AppLockStatus, AppLockUnlockRequest, AppOverview, AppSettingEntry,
         AppSettingUpsertRequest, AttachmentCreateRequest, AttachmentPreview, AttachmentSummary,
-        AttachmentUpdateRequest, AvailableUpdateSummary, BudgetAllocationCreateRequest,
+        AttachmentUpdateRequest, AvailableUpdateSummary, BackupReceipt, BackupRecoveryRequest,
+        BackupRestoreRequest, BackupVerification, BudgetAllocationCreateRequest,
         BudgetAllocationSummary, BudgetCategoryCreateRequest, BudgetCategorySummary,
         BudgetExpenseEntryCreateRequest, BudgetExpenseEntrySummary, ExportArtifact,
         ExportImportReviewHandoffRequest, ExportProjectBundleRequest, ExportProjectPdfRequest,
@@ -114,11 +115,113 @@ pub fn workspace_overview(state: State<'_, AppState>) -> Result<AppOverview, Err
 pub fn workspace_backup(
     state: State<'_, AppState>,
     request: WorkspaceBackupRequest,
-) -> Result<ExportArtifact, ErrorPayload> {
+) -> Result<BackupReceipt, ErrorPayload> {
     state
-        .with_workspace(|db| db.workspace_backup(request))
+        .with_workspace(|db| backup_and_record(db, request))
         .map_err(ErrorPayload::from)
 }
+
+const LAST_BACKUP: &str = "backup.last_success_ms";
+
+fn backup_and_record(
+    db: &WorkspaceDatabase,
+    request: WorkspaceBackupRequest,
+) -> Result<BackupReceipt, AppError> {
+    let artifact = db.workspace_backup(request)?;
+    // The destination is already closed and complete. A failure to save a
+    // reminder preference must never turn that success into a failed backup.
+    let now = chrono::Utc::now().timestamp_millis();
+    let recorded_at = db
+        .upsert_app_setting(AppSettingUpsertRequest {
+            key: LAST_BACKUP.into(),
+            value: now.to_string(),
+        })
+        .ok()
+        .map(|_| now);
+    Ok(BackupReceipt {
+        artifact,
+        recorded_at,
+    })
+}
+
+#[tauri::command]
+pub async fn workspace_backup_verify(
+    app: tauri::AppHandle,
+    request: BackupRecoveryRequest,
+) -> Result<BackupVerification, ErrorPayload> {
+    run_recovery(app, request, None).await
+}
+
+#[tauri::command]
+pub async fn workspace_backup_restore(
+    app: tauri::AppHandle,
+    request: BackupRestoreRequest,
+) -> Result<BackupVerification, ErrorPayload> {
+    run_recovery(
+        app,
+        request.backup,
+        Some((PathBuf::from(request.output_path), request.fingerprint)),
+    )
+    .await
+}
+
+async fn run_recovery(
+    app: tauri::AppHandle,
+    backup: BackupRecoveryRequest,
+    restore: Option<(PathBuf, String)>,
+) -> Result<BackupVerification, ErrorPayload> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        recover_in_session(
+            &state,
+            backup,
+            restore
+                .as_ref()
+                .map(|(path, hash)| (path.as_path(), hash.as_str())),
+        )
+    })
+    .await
+    .unwrap_or_else(|_| Err(AppError::State("recovery_io".into())))
+    .map_err(|error| {
+        // Only localized recovery categories cross this boundary, never paths,
+        // database diagnostics, user data or credentials.
+        let message = match error {
+            AppError::InvalidInput(code)
+                if matches!(
+                    code.as_str(),
+                    "recovery_source"
+                        | "recovery_credentials"
+                        | "recovery_pin"
+                        | "recovery_attachments"
+                        | "recovery_database"
+                        | "recovery_in_use"
+                        | "recovery_destination"
+                        | "recovery_changed"
+                        | "recovery_sync"
+                        | "recovery_io"
+                ) =>
+            {
+                code
+            }
+            AppError::WorkspaceLocked => "recovery_in_use".into(),
+            _ => "recovery_io".into(),
+        };
+        ErrorPayload { message }
+    })
+}
+
+fn recover_in_session(
+    state: &AppState,
+    backup: BackupRecoveryRequest,
+    restore: Option<(&Path, &str)>,
+) -> Result<BackupVerification, AppError> {
+    state.with_unlocked_session(|| {
+        crate::db::recover_backup(backup, restore, state.workspace_path()?.as_deref())
+    })
+}
+
+#[cfg(test)]
+mod recovery_tests;
 
 #[tauri::command]
 pub fn workspace_integrity_audit(
@@ -759,6 +862,9 @@ pub fn settings_upsert(
     state: State<'_, AppState>,
     request: AppSettingUpsertRequest,
 ) -> Result<AppSettingEntry, ErrorPayload> {
+    if request.key.trim() == LAST_BACKUP {
+        return Err(AppError::InvalidInput("backup history is managed by the app".into()).into());
+    }
     state
         .with_workspace(|db| db.upsert_app_setting(request))
         .map_err(ErrorPayload::from)

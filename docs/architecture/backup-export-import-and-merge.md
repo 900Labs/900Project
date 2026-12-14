@@ -21,6 +21,29 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 - The backup destination must be different from the open workspace path. The backend rejects exact matches and same-file aliases so a backup cannot overwrite the database it is currently reading.
 - Choose a fresh destination for the first encrypted backup after upgrading. Reuse a destination only for the same upgraded workspace. Keep older plaintext attachment folders separate.
 
+## Guided recovery
+
+The v0.1.4 development build offers **Restore a backup** at startup and when a workspace is unlocked. You can verify a backup without opening or restoring it. Keep the original and the verified backup until you have checked the new workspace independently.
+
+| If you see a problem | What to do |
+| --- | --- |
+| The database is in use | Close every copy using that file. Keep any SQLite journal files with it. If they remain, preserve the entire set and try a different complete backup. |
+| The backup will not unlock | Use the passphrase and workspace PIN in effect when the backup was made. A newer PIN may differ. |
+| Attachment checks fail | Find the matching `.attachments` folder from the same backup. A v0.1.0 backup requires separately preserved files for its attachment records. Never mix folders from different backups. |
+| The backup changed | Check that the selected database and folder are still a pair, then verify them again. |
+| The destination is unavailable | Choose a new filename in an existing writable local directory outside managed attachment folders. Leave room for temporary copies on the system drive and for the recovered workspace at the destination. |
+| A restore was interrupted | Preserve any output and the source. Use a fresh name for another attempt. Open and inspect the new copy before removing anything. |
+
+### What the checks cover
+
+`workspace_backup_verify` reads an isolated database snapshot. It checks the supported schema, SQLite integrity and foreign keys, validates the workspace PIN when enabled, and checks attachment sizes and content hashes. It returns counts, the total recorded attachment bytes, the encryption mode and a fingerprint covering the database and managed files. This detects a change between verification and restore. It cannot establish who created the backup.
+
+`workspace_backup_restore` repeats verification and compares the fingerprint. Any upgrade, including conversion of older encrypted workspaces with plaintext attachments, happens on a temporary copy. The app stages the result on the destination drive and places the attachment folder before the database. It refuses to overwrite an existing destination, matching attachment folder or SQLite sidecar. Opening the result is a separate action and retains the original lock settings.
+
+### Backup reminders
+
+The warning appears in an unlocked workspace with projects when no successful backup is recorded or the selected time has elapsed. Choose one, seven or 30 days, or turn reminders off. Only an explicit backup sets the last successful time in the source workspace. The new record is written after the snapshot, so the restored copy can show an earlier date. Older versions do not record a date. A reminder stores no destination or credentials and runs no background backup.
+
 ## Bundle Format
 
 - `.900proj` is a ZIP archive.
