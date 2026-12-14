@@ -12,7 +12,7 @@ import { verifyStaged } from "../installer-check/packages.mjs";
 import { parseWorkflowYaml } from "./workflow-yaml.js";
 
 test("the public replay runs each of seven packages fresh, over the broken build and over the migration baseline", () => {
-  for (const version of ["0.1.2", "0.1.3"]) {
+  for (const version of ["0.1.2", "0.1.3", "0.1.4"]) {
     const tag = "v" + version;
     const { include } = installerMatrix(tag, tag, true);
     assert.equal(include.length, 21);
@@ -31,7 +31,7 @@ test("the public replay runs each of seven packages fresh, over the broken build
 });
 
 test("a future candidate also upgrades the last stable release with matching package and variant", () => {
-  for (const latest of ["0.1.2", "0.1.3"]) {
+  for (const latest of ["0.1.2", "0.1.3", "0.1.4"]) {
     const { include } = installerMatrix("v0.1.10", "v" + latest);
     assert.equal(include.length, 28);
     assert.equal(new Set(include.map(row => row.id)).size, 28);

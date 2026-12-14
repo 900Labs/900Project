@@ -23,7 +23,7 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 
 ## Guided recovery
 
-The v0.1.4 development build offers **Restore a backup** at startup and when a workspace is unlocked. You can verify a backup without opening or restoring it. Keep the original and the verified backup until you have checked the new workspace independently.
+900Project v0.1.4 offers **Restore a backup** at startup and when a workspace is unlocked. You can verify a backup without opening or restoring it. Keep the original and the verified backup until you have checked the new workspace independently.
 
 | If you see a problem | What to do |
 | --- | --- |
@@ -65,9 +65,9 @@ The warning appears in an unlocked workspace with projects when no successful ba
 ### Upgrade and restore
 
 1. Close the workspace in every running copy of 900Project. Keep a separate, protected copy of the closed database and its matching `.attachments` directory. If present, keep the matching SQLite journal files too. A v0.1.0 in-app backup alone omits the attachments.
-2. Allow space for both the original and the converted files. Open the **copy you want to upgrade** with its original passphrase in v0.1.2. Conversion is automatic and one-way. Reopen this workspace with v0.1.2 or later. To return to an earlier app, restore the untouched pair in a separate location.
-3. If interrupted, leave the database and folder together and reopen them with v0.1.2 to resume. If a file is missing, damaged or unexpected, preserve the entire pair for recovery. Do not mix databases and folders from different backups or manually remove migration files.
-4. Run the integrity audit and preview representative attachments. Make a fresh backup to a separate destination. With the original offline, open a copy of the backup and its matching folder with the same passphrase and repeat these checks.
+2. Allow space for both the original and the converted files. Open the **copy you want to upgrade** with its original passphrase in v0.1.4. Since v0.1.2, conversion is automatic and one-way. To return to an earlier app, restore the untouched pair in a separate location.
+3. If interrupted, leave the database and folder together and reopen the workspace with the version that started the conversion to resume. If a file is missing, damaged or unexpected, preserve the entire pair for recovery. Do not mix databases and folders from different backups or manually remove migration files.
+4. Run the integrity audit and preview representative attachments. Make a fresh backup to a separate destination. Use [guided recovery](#guided-recovery) to verify and restore the backup to a new location. With the original offline, open the restored workspace and repeat these checks.
 
 Older backups, snapshots and original files can still contain plaintext. Removing managed plaintext files does not guarantee secure erasure on the underlying device.
 
