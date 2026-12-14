@@ -11,44 +11,43 @@
 A team renovating a clinic needs to know which rooms are ready, what supplies are due and how much money is left. That work has to continue even when the network is down. 900Project is part of the [900 Labs impact mission](https://www.900labs.com/impact) to make practical software available to people and communities priced out of subscription tools.
 
 > [!WARNING]
-> **Do not install 900Project v0.1.0.** All eight installers leave you with an app that exits at startup. [Download v0.1.3 for Windows or Linux](#download). On macOS, [build from source](#build-from-source).
+> **Do not install 900Project v0.1.0.** All eight installers leave you with an app that exits at startup. [Download v0.1.4 for Windows or Linux](#download). On macOS, [build from source](#build-from-source).
 
 ## Download
 
-The current public release is [900Project v0.1.3](https://github.com/900Labs/900Project/releases/tag/v0.1.3) for Windows or Linux. This maintenance update improves project import checks and updates the desktop runtime and supporting libraries. The `.900proj` format remains compatible with v0.1.2.
+The current public release is [900Project v0.1.4](https://github.com/900Labs/900Project/releases/tag/v0.1.4) for Windows and Linux. You can now [check a backup and restore it to a new workspace](#check-and-restore-a-backup) without overwriting the original. Weekly reminders help you keep backups up to date.
 
-**Upgrading?** [Copy your whole workspace first](#upgrading-an-existing-workspace). Opening an encrypted workspace from v0.1.1 or earlier upgrades its attachments automatically. The change is one-way. Workspaces already upgraded in v0.1.2 do not repeat this conversion.
+**Upgrading?** [Copy your whole workspace first](#upgrading-an-existing-workspace). Opening an encrypted workspace from v0.1.1 or earlier upgrades its attachments automatically. The change is one-way. Workspaces already upgraded in v0.1.2 or v0.1.3 skip this conversion.
 
 | Platform | Download |
 |---|---|
-| Windows x64, downloads WebView2 if needed | [EXE](https://github.com/900Labs/900Project/releases/download/v0.1.3/900Project_0.1.3_x64-setup.exe) or [MSI](https://github.com/900Labs/900Project/releases/download/v0.1.3/900Project_0.1.3_x64_en-US.msi) |
-| Windows x64, offline with WebView2 included | [EXE](https://github.com/900Labs/900Project/releases/download/v0.1.3/900Project_0.1.3_x64-setup-offline-webview2.exe) or [MSI](https://github.com/900Labs/900Project/releases/download/v0.1.3/900Project_0.1.3_x64_en-US-offline-webview2.msi) |
-| Debian or Ubuntu x64 | [DEB](https://github.com/900Labs/900Project/releases/download/v0.1.3/900Project_0.1.3_amd64.deb) |
-| Fedora x64 | [RPM](https://github.com/900Labs/900Project/releases/download/v0.1.3/900Project-0.1.3-1.x86_64.rpm) |
-| Portable Linux x64 | [AppImage](https://github.com/900Labs/900Project/releases/download/v0.1.3/900Project_0.1.3_amd64.AppImage) |
+| Windows x64, downloads WebView2 if needed | [EXE](https://github.com/900Labs/900Project/releases/download/v0.1.4/900Project_0.1.4_x64-setup.exe) or [MSI](https://github.com/900Labs/900Project/releases/download/v0.1.4/900Project_0.1.4_x64_en-US.msi) |
+| Windows x64, offline with WebView2 included | [EXE](https://github.com/900Labs/900Project/releases/download/v0.1.4/900Project_0.1.4_x64-setup-offline-webview2.exe) or [MSI](https://github.com/900Labs/900Project/releases/download/v0.1.4/900Project_0.1.4_x64_en-US-offline-webview2.msi) |
+| Debian or Ubuntu x64 | [DEB](https://github.com/900Labs/900Project/releases/download/v0.1.4/900Project_0.1.4_amd64.deb) |
+| Fedora x64 | [RPM](https://github.com/900Labs/900Project/releases/download/v0.1.4/900Project-0.1.4-1.x86_64.rpm) |
+| Portable Linux x64 | [AppImage](https://github.com/900Labs/900Project/releases/download/v0.1.4/900Project_0.1.4_amd64.AppImage) |
 
-The [release index](https://github.com/900Labs/900Project/releases/download/v0.1.3/release-index.json) lists SHA-256 checksums for all seven packages. The installers are unsigned, so your system may show a warning. Install updates manually. The in-app updater is disabled. There is no macOS installer in this release.
+The [release index](https://github.com/900Labs/900Project/releases/download/v0.1.4/release-index.json) lists SHA-256 checksums for all seven packages. The installers are unsigned, so your system may show a warning. Install updates manually. The in-app updater is disabled. There is no macOS installer in this release.
 
 - For **Windows**, choose the standard EXE for a typical installation. Choose an offline package if you need WebView2 included. First-time setup on a disconnected PC without WebView2 remains untested. Keep workspaces and backups on a local drive.
-- **Linux** packages require glibc 2.38 or newer. We tested the DEB and AppImage on Ubuntu 24.04 and the RPM on Fedora 43. To run the AppImage, open a terminal in the download folder and run `chmod +x 900Project_0.1.3_amd64.AppImage`, then `./900Project_0.1.3_amd64.AppImage`.
+- **Linux** packages require glibc 2.38 or newer. We tested the DEB and AppImage on Ubuntu 24.04 and the RPM in a Fedora 43 container. To run the AppImage, open a terminal in the download folder and run `chmod +x 900Project_0.1.4_amd64.AppImage`, then `./900Project_0.1.4_amd64.AppImage`.
 
 ### Upgrading an existing workspace
 
 1. **Quit 900Project everywhere.** Copy the whole workspace folder to a separate, protected location. Keep the database, its matching attachment folder (for example, `Team.sqlite` and `Team.sqlite.attachments`) and any SQLite journal files together. A v0.1.0 in-app backup alone omits attachments.
 2. **Keep the copy untouched.** If coming from v0.1.1 or earlier with an encrypted workspace, allow space for both versions of the files. To go back to v0.1.1 after conversion, restore the untouched copy separately.
-3. **Install v0.1.3.** On Windows, use the same installer type as before (EXE or MSI). Open the original workspace with your usual passphrase and PIN if enabled. If an encrypted attachment upgrade stops, keep the files together and reopen in v0.1.3 to resume.
-4. **Test a new backup.** Select **Run integrity audit** and preview several attachments. Back up to a new destination. Copy the backup database and its matching `.attachments` folder together. With the original workspace offline, open the copied database and repeat the checks. The reported size counts the database alone.
+3. **Install v0.1.4.** On Windows, use the same installer type as before (EXE or MSI). Open the original workspace with your usual passphrase and PIN if enabled. If an encrypted attachment upgrade stops, keep the files together and reopen in v0.1.4 to resume.
+4. **Test a new backup.** Select **Run integrity audit** and preview several attachments. Use **Backup workspace** to save a backup to a new location. The reported size counts the database alone. Select **Check this backup**. Enter the passphrase and PIN if required, then select **Verify backup**.
 
-### Check and restore a backup in the v0.1.4 development build
-
-The public v0.1.3 installers use the manual steps above. In the development build, you can check a backup before you decide whether to restore it.
+### Check and restore a backup
 
 1. Keep the backup database and its matching `.attachments` folder together on a local drive. Close any running copy of 900Project that has the backup open.
-2. Select **Restore a backup** and choose the backup database. For an encrypted backup, select **Encrypted backup** and enter its original passphrase. Enter the workspace PIN if it had one.
+2. Select **Restore a backup** at startup or from an unlocked workspace. Choose the backup database. For an encrypted backup, select **Encrypted backup** and enter its original passphrase. If you used a PIN, enter the one in effect when you made the backup.
 3. Select **Verify backup**. Review the project, task and attachment totals. You can stop here. If the check fails, keep the files intact and follow the [recovery guide](docs/architecture/backup-export-import-and-merge.md#guided-recovery).
-4. To recover a copy, choose an unused filename in an existing local folder, then select **Restore to new location**. Select **Open restored workspace** when you are ready to switch. Check your projects and preview a few attachments before relying on the copy.
+4. To recover a copy, choose an unused filename in an existing local folder and select **Restore to new location**. Leave room for temporary files on the system drive and for the new workspace at the destination.
+5. Select **Open restored workspace** when you are ready to switch. Check your projects and preview a few attachments before relying on the copy.
 
-**Backup reminders** default to weekly. You can choose daily, every 30 days or off for each workspace. The reminder prompts you to make a backup yourself. After a successful backup, select **Check this backup** to verify it.
+**Backup reminders** default to weekly. You can choose daily, every 30 days or off for each workspace. Backups are manual. You may see a reminder soon after upgrading because earlier versions did not record the last backup date.
 
 ## What you can do
 
