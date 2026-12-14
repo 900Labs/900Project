@@ -58,6 +58,7 @@ mod bundle_archive;
 mod external_attachment_copy;
 mod merge;
 mod records;
+mod recovery;
 mod shell;
 mod validation;
 
@@ -120,6 +121,7 @@ use records::{
     upsert_task_dependency_record, upsert_task_label_record, upsert_task_record,
     upsert_team_member_record, upsert_time_entry_record,
 };
+pub(crate) use recovery::recover_backup;
 use shell::paths_refer_to_same_location;
 pub(crate) use shell::{open_path_with_default_app, reveal_path_in_file_manager};
 use validation::{

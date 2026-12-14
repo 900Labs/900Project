@@ -39,6 +39,8 @@ pub fn run() {
             commands::workspace_open,
             commands::workspace_overview,
             commands::workspace_backup,
+            commands::workspace_backup_verify,
+            commands::workspace_backup_restore,
             commands::workspace_integrity_audit,
             commands::workspace_integrity_repair,
             commands::export_support_bundle,

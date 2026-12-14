@@ -1,5 +1,5 @@
 use std::{
-    collections::HashSet,
+    collections::{BTreeMap, HashSet},
     io::{self, ErrorKind, Read, Write},
     path::{Path, PathBuf},
 };
@@ -159,10 +159,116 @@ impl<'a> AttachmentStore<'a> {
     }
 
     pub(super) fn verify_file(self, sha256: &str, mut input: File) -> io::Result<()> {
+        self.verify_stream(sha256, &mut input, &mut io::sink())
+    }
+
+    fn verify_stream(
+        self,
+        sha256: &str,
+        input: &mut impl Read,
+        output: &mut impl Write,
+    ) -> io::Result<()> {
         match self.encrypted {
-            Some(store) => attachment_crypto::decrypt(&store.key, sha256, input, io::sink()),
-            None => copy_verified_blob(&mut input, &mut io::sink(), sha256),
+            Some(store) => attachment_crypto::decrypt(&store.key, sha256, input, output),
+            None => copy_verified_blob(input, output, sha256),
         }
+    }
+
+    pub(super) fn snapshot_for_recovery(
+        self,
+        parent: &Dir,
+        stage: Option<(&Dir, &str)>,
+        expected_sizes: &BTreeMap<String, u64>,
+        fingerprint: &mut Sha256,
+    ) -> io::Result<()> {
+        let name = attachment_storage_root(self.workspace_path);
+        let name = name.file_name().ok_or_else(|| invalid_entry(&name))?;
+        let mut verified = 0;
+        if let Some(store) = StoreDirectory::open_in(parent, name, self.directory_name(), false)? {
+            let mut inventory = store.inventory()?;
+            inventory.check_safe("backup")?;
+            if !inventory.unfinished.is_empty() {
+                return Err(invalid_entry(name));
+            }
+            for entry in &inventory.unexpected {
+                if !matches!(
+                    entry.rsplit('/').next(),
+                    Some(".DS_Store" | "Thumbs.db" | "desktop.ini")
+                ) {
+                    return Err(invalid_entry(entry));
+                }
+                // Desktop file managers add these to paths they browse. Read
+                // no contents and never copy them to the restored workspace.
+                open_regular_file(&store.root, entry)?;
+            }
+            let destination = stage
+                .map(|(parent, name)| {
+                    let store = require_present(StoreDirectory::open_in(
+                        parent,
+                        name.as_ref(),
+                        self.directory_name(),
+                        true,
+                    )?)?;
+                    sync_directory(parent)?;
+                    sync_directory(&store.root)?;
+                    Ok::<_, io::Error>(store)
+                })
+                .transpose()?;
+            inventory
+                .prefixes
+                .sort_unstable_by(|left, right| left.0.cmp(&right.0));
+            for (prefix, mut hashes) in inventory.prefixes {
+                let blobs = require_present(store.blobs.as_ref())?;
+                let directory = require_present(open_directory(blobs, &prefix, false)?)?;
+                let staged_prefix = destination
+                    .as_ref()
+                    .map(|destination| {
+                        let blobs = require_present(destination.blobs.as_ref())?;
+                        let dir = require_present(open_directory(blobs, &prefix, true)?)?;
+                        sync_directory(blobs)?;
+                        Ok::<_, io::Error>(dir)
+                    })
+                    .transpose()?;
+                hashes.sort_unstable();
+                for sha256 in hashes {
+                    let mut input = open_regular_file(&directory, &sha256)?;
+                    let expected = expected_sizes.get(&sha256).copied();
+                    let mut digest = Sha256::new();
+                    let mut counted = BlobByteCount::default();
+                    if let Some(destination) = &staged_prefix {
+                        let mut staged =
+                            StagedFile::write(destination.try_clone()?, true, |target| {
+                                let mut read = RecoveryBlobReader {
+                                    input: &mut input,
+                                    digest: &mut digest,
+                                    copy: target,
+                                };
+                                self.verify_stream(&sha256, &mut read, &mut counted)
+                            })?;
+                        staged.publish(&sha256)?;
+                    } else {
+                        let mut read = RecoveryBlobReader {
+                            input: &mut input,
+                            digest: &mut digest,
+                            copy: &mut io::sink(),
+                        };
+                        self.verify_stream(&sha256, &mut read, &mut counted)?;
+                    }
+                    if let Some(expected) = expected {
+                        if counted.0 != expected {
+                            return Err(invalid_entry(&sha256));
+                        }
+                        verified += 1;
+                    }
+                    fingerprint.update(sha256.as_bytes());
+                    fingerprint.update(digest.finalize());
+                }
+            }
+        }
+        if verified != expected_sizes.len() {
+            return Err(io::Error::new(ErrorKind::NotFound, "attachment is missing"));
+        }
+        Ok(())
     }
 
     pub(super) fn contains_verified_blob(self, sha256: &str) -> io::Result<bool> {
@@ -455,7 +561,11 @@ impl<'a> AttachmentBackup<'a> {
     }
 }
 
-fn copy_verified_blob(input: &mut File, output: &mut impl Write, sha256: &str) -> io::Result<()> {
+fn copy_verified_blob(
+    input: &mut impl Read,
+    output: &mut impl Write,
+    sha256: &str,
+) -> io::Result<()> {
     let mut hasher = Sha256::new();
     let mut buffer = [0; 64 * 1024];
     loop {
@@ -473,6 +583,38 @@ fn copy_verified_blob(input: &mut File, output: &mut impl Write, sha256: &str) -
         ));
     }
     Ok(())
+}
+
+struct RecoveryBlobReader<'a, W> {
+    input: &'a mut File,
+    digest: &'a mut Sha256,
+    copy: &'a mut W,
+}
+
+impl<W: Write> Read for RecoveryBlobReader<'_, W> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let count = self.input.read(buffer)?;
+        self.digest.update(&buffer[..count]);
+        self.copy.write_all(&buffer[..count])?;
+        Ok(count)
+    }
+}
+
+#[derive(Default)]
+struct BlobByteCount(u64);
+
+impl Write for BlobByteCount {
+    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+        self.0 = self
+            .0
+            .checked_add(buffer.len() as u64)
+            .ok_or_else(|| io::Error::new(ErrorKind::InvalidData, "attachment length overflow"))?;
+        Ok(buffer.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 
 struct StoreDirectory<'a> {
@@ -513,12 +655,21 @@ impl<'a> StoreDirectory<'a> {
         if create {
             require_local_directory(&parent)?;
         }
-        let Some(root) = open_directory(&parent, name, create)? else {
+        Self::open_in(&parent, name, directory, create)
+    }
+
+    fn open_in(
+        parent: &Dir,
+        name: &std::ffi::OsStr,
+        directory: &'a str,
+        create: bool,
+    ) -> io::Result<Option<Self>> {
+        let Some(root) = open_directory(parent, name, create)? else {
             return Ok(None);
         };
         let blobs = open_directory(&root, directory, create)?;
         if create && directory != "blobs" {
-            sync_directory(&parent)?;
+            sync_directory(parent)?;
             sync_directory(&root)?;
         }
         Ok(Some(Self {
@@ -707,12 +858,12 @@ fn remove_blobs(
 }
 
 #[cfg(unix)]
-fn sync_directory(directory: &Dir) -> io::Result<()> {
+pub(super) fn sync_directory(directory: &Dir) -> io::Result<()> {
     directory.open(".")?.sync_all()
 }
 
 #[cfg(windows)]
-fn sync_directory(_directory: &Dir) -> io::Result<()> {
+pub(super) fn sync_directory(_directory: &Dir) -> io::Result<()> {
     // Windows does not support fsync on directories. Durable publication uses
     // MoveFileExW with MOVEFILE_WRITE_THROUGH after syncing the staged file.
     Ok(())
@@ -822,7 +973,11 @@ fn blob_prefix(sha256: &str) -> io::Result<&str> {
     Ok(&sha256[..2])
 }
 
-fn open_directory(parent: &Dir, name: impl AsRef<Path>, create: bool) -> io::Result<Option<Dir>> {
+pub(super) fn open_directory(
+    parent: &Dir,
+    name: impl AsRef<Path>,
+    create: bool,
+) -> io::Result<Option<Dir>> {
     let name = name.as_ref();
     match parent.symlink_metadata(name) {
         Ok(metadata) if !metadata.is_dir() || is_link(&metadata) => {
@@ -858,7 +1013,7 @@ fn regular_file_metadata(directory: &Dir, name: impl AsRef<Path>) -> io::Result<
     }
 }
 
-fn open_regular_file(directory: &Dir, name: &str) -> io::Result<File> {
+pub(super) fn open_regular_file(directory: &Dir, name: &str) -> io::Result<File> {
     require_present(regular_file_metadata(directory, name)?)?;
     let mut options = OpenOptions::new();
     options.read(true).follow(FollowSymlinks::No).nonblock(true);

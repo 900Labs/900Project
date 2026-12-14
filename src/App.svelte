@@ -6,6 +6,9 @@
   import OverviewCards from "./lib/OverviewCards.svelte";
   import PdfPreviewFrame from "./lib/PdfPreviewFrame.svelte";
   import WorkspaceHero from "./lib/WorkspaceHero.svelte";
+  import BackupRecovery from "./lib/BackupRecovery.svelte";
+  import { BACKUP_INTERVAL, LAST_BACKUP, REMINDER_OPTIONS, backupReminder } from "./lib/backup-reminders";
+  import { BACKUP_REMINDERS } from "./lib/i18n/backup-reminders";
   import {
     archiveProject,
     checkForUpdate,
@@ -279,6 +282,7 @@
   let recentTimeEntries: TimeEntrySummary[] = [];
   let error = "";
   let loading = false;
+  let recoveryBusy = false;
   let pendingActions = 0;
   let workspaceTransitionPending = false;
   // Async results can outlive the workspace, attachment list, or review that requested them.
@@ -384,6 +388,15 @@
   let backupOutputPath = "";
   let backupReceiptBytes: number | null = null;
   let backupReceiptGeneration = 0;
+  let backupRecordingFailed = false;
+  let backupInput: HTMLInputElement;
+  let recoveryPanel: BackupRecovery;
+  let reminderNow = Date.now();
+  $: reminder = backupReminder(appSettings, reminderNow);
+  $: reminderText = BACKUP_REMINDERS[currentLocale];
+  $: lastBackupText = reminder.last
+    ? `${reminderText.last} · ${formatDateTime(reminder.last, currentLocale)}`
+    : reminderText.missing;
   let supportBundleOutputPath = "";
   let workspaceIntegrityReport: WorkspaceIntegrityAuditReport | null = null;
   let lastWorkspaceIntegrityRepair: WorkspaceIntegrityRepairResult | null =
@@ -877,7 +890,7 @@
   }
 
   async function run(action: () => Promise<void>, isCurrent = () => true) {
-    if (workspaceTransitionPending) {
+    if (workspaceTransitionPending || recoveryBusy) {
       return;
     }
 
@@ -893,8 +906,13 @@
       }
     } finally {
       pendingActions--;
-      loading = pendingActions > 0;
+      loading = pendingActions > 0 || recoveryBusy;
     }
+  }
+
+  function setRecoveryBusy(busy: boolean) {
+    recoveryBusy = busy;
+    loading = busy || pendingActions > 0;
   }
 
   async function runWorkspaceTransition(action: () => Promise<void>) {
@@ -945,6 +963,7 @@
   function clearBackupReceipt() {
     backupReceiptGeneration++;
     backupReceiptBytes = null;
+    backupRecordingFailed = false;
   }
 
   function resetWorkspaceData() {
@@ -1251,6 +1270,7 @@
     projects = nextProjects;
     projectTemplates = nextTemplates;
     appSettings = nextAppSettings;
+    reminderNow = Date.now();
     currentLocale = normalizeLocale(
       appSettings.find((setting) => setting.key === "locale")?.value ??
         currentLocale,
@@ -1376,20 +1396,47 @@
     });
   }
 
-  async function handleOpenWorkspace() {
-    await runWorkspaceTransition(async () => {
-      const request = {
-        workspace_path: openPath,
-        encrypted: openEncrypted,
-        passphrase: openEncrypted ? openPassphrase : null,
-      };
-      createPassphrase = "";
-      openPassphrase = "";
-      const nextStatus = await openWorkspace(request);
-      resetWorkspaceData();
-      status = nextStatus;
-      await refreshWorkspaceData();
+  async function openSelectedWorkspace(
+    path: string,
+    encrypted: boolean,
+    passphrase: string | null,
+  ) {
+    createPassphrase = "";
+    openPassphrase = "";
+    const nextStatus = await openWorkspace({
+      workspace_path: path,
+      encrypted,
+      passphrase: encrypted ? passphrase : null,
     });
+    resetWorkspaceData();
+    status = nextStatus;
+    openPath = path;
+    openEncrypted = encrypted;
+    await refreshWorkspaceData();
+  }
+
+  async function handleOpenWorkspace() {
+    await runWorkspaceTransition(() =>
+      openSelectedWorkspace(openPath, openEncrypted, openPassphrase),
+    );
+  }
+
+  async function openRestoredWorkspace(
+    path: string,
+    encrypted: boolean,
+    passphrase: string | null,
+  ) {
+    // Keep an open failure in the recovery panel so that the completed copy
+    // can be retried without running another restore.
+    workspaceTransitionPending = true;
+    setRecoveryBusy(true);
+    error = "";
+    try {
+      await openSelectedWorkspace(path, encrypted, passphrase);
+    } finally {
+      setRecoveryBusy(false);
+      workspaceTransitionPending = false;
+    }
   }
 
   async function handleBrowseCreateWorkspace() {
@@ -2319,6 +2366,21 @@
     });
   }
 
+  function updateBackupSetting(key: string, value: string) {
+    appSettings = [...appSettings.filter((entry) => entry.key !== key), { key, value }];
+    reminderNow = Date.now();
+  }
+
+  async function changeBackupInterval(select: HTMLSelectElement) {
+    const generation = workspaceGeneration;
+    const value = select.value;
+    select.value = reminder.interval;
+    await run(async () => {
+      await upsertAppSetting({ key: BACKUP_INTERVAL, value });
+      if (workspaceGeneration === generation) updateBackupSetting(BACKUP_INTERVAL, value);
+    }, () => workspaceGeneration === generation);
+  }
+
   async function handleBackupWorkspace() {
     clearBackupReceipt();
     if (!backupOutputPath.trim()) {
@@ -2327,11 +2389,18 @@
     }
 
     const generation = backupReceiptGeneration;
+    const workspace = workspaceGeneration;
     const isCurrent = () => generation === backupReceiptGeneration;
     const outputPath = backupOutputPath.trim();
     await run(async () => {
       const artifact = await backupWorkspace({ output_path: outputPath });
-      if (isCurrent()) backupReceiptBytes = artifact.bytes_written;
+      if (workspace === workspaceGeneration && artifact.recorded_at != null) {
+        updateBackupSetting(LAST_BACKUP, String(artifact.recorded_at));
+      }
+      if (isCurrent()) {
+        backupReceiptBytes = artifact.bytes_written;
+        backupRecordingFailed = artifact.recorded_at === null;
+      }
     }, isCurrent);
   }
 
@@ -3650,6 +3719,9 @@
   }
 
   onMount(() => {
+    const refreshReminder = () => (reminderNow = Date.now());
+    const reminderClock = window.setInterval(refreshReminder, 60_000);
+    window.addEventListener("focus", refreshReminder);
     const handlePointerMove = (event: PointerEvent) => {
       if (!ganttDragState) {
         updateBoardPointerTarget(event);
@@ -3675,6 +3747,8 @@
     void run(refreshWorkspaceData);
 
     return () => {
+      window.clearInterval(reminderClock);
+      window.removeEventListener("focus", refreshReminder);
       window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerup", handlePointerUp);
       window.removeEventListener("pointercancel", handlePointerCancel);
@@ -3705,6 +3779,18 @@
       <h1>900Project</h1>
       <p class="lede">{t("sidebar.lede")}</p>
     </div>
+
+    {#if !appLockStatus.locked}
+      {#key workspaceGeneration}
+        <BackupRecovery
+          bind:this={recoveryPanel}
+          {currentLocale}
+          {loading}
+          onBusy={setRecoveryBusy}
+          onOpen={openRestoredWorkspace}
+        />
+      {/key}
+    {/if}
 
     <section class="panel">
       <h2>{t("workspace.create")}</h2>
@@ -3809,6 +3895,20 @@
 
   <main class="content">
     <WorkspaceHero {status} {appLockStatus} {currentLocale} />
+
+    {#if status?.is_open && !appLockStatus.locked && overview && overview.total_projects > 0 && reminder.due}
+      <section class="backup-reminder">
+        <div>
+          <strong>{reminderText.due}</strong>
+          <p>{lastBackupText}</p>
+        </div>
+        <button
+          class="secondary-button"
+          disabled={loading}
+          on:click={() => backupInput.focus()}
+        >{reminderText.choose}</button>
+      </section>
+    {/if}
 
     <OverviewCards {status} {overview} {currentLocale} />
 
@@ -5967,7 +6067,7 @@
             </button>
           </div>
           <div class="task-list compact">
-            {#each appSettings as setting}
+            {#each appSettings.filter((entry) => entry.key !== LAST_BACKUP && entry.key !== BACKUP_INTERVAL) as setting}
               <div class="task-row">
                 <div>
                   <strong>{setting.key}</strong>
@@ -6007,12 +6107,28 @@
 
         <article class="panel">
           <p class="eyebrow">{t("transfer.title")}</p>
+          {#if status?.is_open}
+            <label>
+              {reminderText.title}
+              <select
+                value={reminder.interval}
+                disabled={loading}
+                on:change={(event) => changeBackupInterval(event.currentTarget)}
+              >
+                {#each REMINDER_OPTIONS as option}
+                  <option value={option}>{reminderText.options[option]}</option>
+                {/each}
+              </select>
+            </label>
+            <small>{lastBackupText}</small>
+          {/if}
           <p class="panel-note">{t("transfer.plaintextExport")}</p>
           <p class="panel-note">{t("attachments.externalNote")}</p>
           <label>
             {t("transfer.backupPath")}
             <div class="path-picker">
               <input
+                bind:this={backupInput}
                 bind:value={backupOutputPath}
                 on:input={clearBackupReceipt}
                 placeholder="/path/to/workspace.backup.sqlite"
@@ -6036,7 +6152,13 @@
             <p class="panel-note" role="status">
               {t("transfer.backupReceipt")}: {formatLocalizedNumber(backupReceiptBytes)}.
               {t("transfer.backupReceiptNote")}
+              {#if backupRecordingFailed}{reminderText.unrecorded}{/if}
             </p>
+            <button
+              class="secondary-button"
+              disabled={loading}
+              on:click={() => recoveryPanel.showBackup(backupOutputPath.trim(), !!status?.encrypted)}
+            >{reminderText.verify}</button>
           {/if}
           <label>
             {t("transfer.supportBundlePath")}
