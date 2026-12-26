@@ -11,33 +11,33 @@
 A team renovating a clinic needs to know which rooms are ready, what supplies are due and how much money is left. That work has to continue even when the network is down. 900Project is part of the [900 Labs impact mission](https://www.900labs.com/impact) to make practical software available to people and communities priced out of subscription tools.
 
 > [!WARNING]
-> **Do not install 900Project v0.1.0.** All eight installers leave you with an app that exits at startup. [Download v0.1.4 for Windows or Linux](#download). On macOS, [build from source](#build-from-source).
+> **Do not install 900Project v0.1.0.** All eight installers leave you with an app that exits at startup. [Download v0.1.5 for Windows or Linux](#download). On macOS, [build from source](#build-from-source).
 
 ## Download
 
-The current public release is [900Project v0.1.4](https://github.com/900Labs/900Project/releases/tag/v0.1.4) for Windows and Linux. You can now [check a backup and restore it to a new workspace](#check-and-restore-a-backup) without overwriting the original. Weekly reminders help you keep backups up to date.
+The current public release is [900Project v0.1.5](https://github.com/900Labs/900Project/releases/tag/v0.1.5) for Windows and Linux. You can now switch languages while editing without losing your work. PDF reports, project packs and WhatsApp summaries are available in English, French, Spanish, Arabic, Swahili and Hindi.
 
-**Upgrading?** [Copy your whole workspace first](#upgrading-an-existing-workspace). Opening an encrypted workspace from v0.1.1 or earlier upgrades its attachments automatically. The change is one-way. Workspaces already upgraded in v0.1.2 or v0.1.3 skip this conversion.
+**Upgrading?** [Copy your whole workspace first](#upgrading-an-existing-workspace). Opening an encrypted workspace from v0.1.1 or earlier upgrades its attachments automatically. The change is one-way. Workspaces already upgraded in v0.1.2 or later skip this conversion.
 
 | Platform | Download |
 |---|---|
-| Windows x64, downloads WebView2 if needed | [EXE](https://github.com/900Labs/900Project/releases/download/v0.1.4/900Project_0.1.4_x64-setup.exe) or [MSI](https://github.com/900Labs/900Project/releases/download/v0.1.4/900Project_0.1.4_x64_en-US.msi) |
-| Windows x64, offline with WebView2 included | [EXE](https://github.com/900Labs/900Project/releases/download/v0.1.4/900Project_0.1.4_x64-setup-offline-webview2.exe) or [MSI](https://github.com/900Labs/900Project/releases/download/v0.1.4/900Project_0.1.4_x64_en-US-offline-webview2.msi) |
-| Debian or Ubuntu x64 | [DEB](https://github.com/900Labs/900Project/releases/download/v0.1.4/900Project_0.1.4_amd64.deb) |
-| Fedora x64 | [RPM](https://github.com/900Labs/900Project/releases/download/v0.1.4/900Project-0.1.4-1.x86_64.rpm) |
-| Portable Linux x64 | [AppImage](https://github.com/900Labs/900Project/releases/download/v0.1.4/900Project_0.1.4_amd64.AppImage) |
+| Windows x64, downloads WebView2 if needed | [EXE](https://github.com/900Labs/900Project/releases/download/v0.1.5/900Project_0.1.5_x64-setup.exe) or [MSI](https://github.com/900Labs/900Project/releases/download/v0.1.5/900Project_0.1.5_x64_en-US.msi) |
+| Windows x64, offline with WebView2 included | [EXE](https://github.com/900Labs/900Project/releases/download/v0.1.5/900Project_0.1.5_x64-setup-offline-webview2.exe) or [MSI](https://github.com/900Labs/900Project/releases/download/v0.1.5/900Project_0.1.5_x64_en-US-offline-webview2.msi) |
+| Debian or Ubuntu x64 | [DEB](https://github.com/900Labs/900Project/releases/download/v0.1.5/900Project_0.1.5_amd64.deb) |
+| Fedora x64 | [RPM](https://github.com/900Labs/900Project/releases/download/v0.1.5/900Project-0.1.5-1.x86_64.rpm) |
+| Portable Linux x64 | [AppImage](https://github.com/900Labs/900Project/releases/download/v0.1.5/900Project_0.1.5_amd64.AppImage) |
 
-The [release index](https://github.com/900Labs/900Project/releases/download/v0.1.4/release-index.json) lists SHA-256 checksums for all seven packages. The installers are unsigned, so your system may show a warning. Install updates manually. The in-app updater is disabled. There is no macOS installer in this release.
+The [release index](https://github.com/900Labs/900Project/releases/download/v0.1.5/release-index.json) lists SHA-256 checksums for all seven packages. The installers are unsigned, so your system may show a warning. Install updates manually. The in-app updater is disabled. There is no macOS installer in this release.
 
 - For **Windows**, choose the standard EXE for a typical installation. Choose an offline package if you need WebView2 included. First-time setup on a disconnected PC without WebView2 remains untested. Keep workspaces and backups on a local drive.
-- **Linux** packages require glibc 2.38 or newer. We tested the DEB and AppImage on Ubuntu 24.04 and the RPM in a Fedora 43 container. To run the AppImage, open a terminal in the download folder and run `chmod +x 900Project_0.1.4_amd64.AppImage`, then `./900Project_0.1.4_amd64.AppImage`.
+- **Linux** packages require glibc 2.38 or newer. We tested the DEB and AppImage on Ubuntu 24.04 and the RPM in a Fedora 43 container. To run the AppImage, open a terminal in the download folder and run `chmod +x 900Project_0.1.5_amd64.AppImage`, then `./900Project_0.1.5_amd64.AppImage`.
 
 ### Upgrading an existing workspace
 
 1. **Quit 900Project everywhere.** Copy the whole workspace folder to a separate, protected location. Keep the database, its matching attachment folder (for example, `Team.sqlite` and `Team.sqlite.attachments`) and any SQLite journal files together. A v0.1.0 in-app backup alone omits attachments.
 2. **Keep the copy untouched.** If coming from v0.1.1 or earlier with an encrypted workspace, allow space for both versions of the files. To go back to v0.1.1 after conversion, restore the untouched copy separately.
-3. **Install v0.1.4.** On Windows, use the same installer type as before (EXE or MSI). Open the original workspace with your usual passphrase and PIN if enabled. If an encrypted attachment upgrade stops, keep the files together and reopen in v0.1.4 to resume.
-4. **Test a new backup.** Select **Run integrity audit** and preview several attachments. Use **Backup workspace** to save a backup to a new location. The reported size counts the database alone. Select **Check this backup**. Enter the passphrase and PIN if required, then select **Verify backup**.
+3. **Install v0.1.5.** On Windows, use the same installer type as before (EXE or MSI). Open the original workspace with your usual passphrase and PIN if enabled. If attachment conversion stops, keep the files together and reopen the workspace with the version that started the conversion.
+4. **Test a new backup.** Select **Run integrity audit** and preview several attachments. Use **Back up workspace** to save a backup to a new location. The reported size counts the database alone. Select **Check this backup**. Enter the passphrase and PIN if required, then select **Verify backup**. [Test a restore](#check-and-restore-a-backup) before relying on the copy.
 
 ### Check and restore a backup
 
@@ -47,7 +47,7 @@ The [release index](https://github.com/900Labs/900Project/releases/download/v0.1
 4. To recover a copy, choose an unused filename in an existing local folder and select **Restore to new location**. Leave room for temporary files on the system drive and for the new workspace at the destination.
 5. Select **Open restored workspace** when you are ready to switch. Check your projects and preview a few attachments before relying on the copy.
 
-**Backup reminders** default to weekly. You can choose daily, every 30 days or off for each workspace. Backups are manual. You may see a reminder soon after upgrading because earlier versions did not record the last backup date.
+**Backup reminders** default to weekly. You can choose daily, every 30 days or off for each workspace. Backups are manual. If you upgrade from a version before v0.1.4, you may see a reminder soon because those versions did not record the last backup date.
 
 ## What you can do
 
@@ -56,14 +56,16 @@ The [release index](https://github.com/900Labs/900Project/releases/download/v0.1
 - Assign work, track time and compare actual spending with budgets and donor allocations.
 - Export reports as CSV or PDF, or put together a PDF pack for the whole project.
 - Exchange `.900proj` files with teammates and review conflicting edits when you import a project. There is no live sync.
-- Choose English, French, Spanish, Arabic, Swahili or Hindi. Arabic uses a right-to-left layout. Some controls and PDF report headings remain in English.
+- Use regional date, duration and currency formats, with right-to-left screens and reports in Arabic. Changing currency does not apply an exchange rate.
 
 ## First steps
+
+Choose a language in the sidebar before you open a workspace. In an open workspace, save your choice in **Settings** to use it for future sessions and PDF exports. The WhatsApp preview follows the language on screen. Names and descriptions stay as you entered them.
 
 1. Under **Create workspace**, select **Browse** and choose where to save your database. For an encrypted workspace, select **Encrypt with SQLCipher** and enter a passphrase. Select **Create**.
 2. Under **Create project**, enter a name such as *Clinic renovation*, choose a template and select **Add project**.
 3. Under **Create task**, enter *Order paint*, set a due date and select **Add task**. Repeat for *Paint the waiting room* with a later due date. Switch to **Gantt** to see both tasks on the schedule.
-4. Select **Export project PDF pack** to share a report. To keep a restorable copy of your work, use **Backup workspace** and keep the database and its matching `.attachments` folder together.
+4. Select **Export project PDF pack** to share a report. To keep a restorable copy of your work, use **Back up workspace** and keep the database and its matching `.attachments` folder together.
 
 ## Data and privacy
 

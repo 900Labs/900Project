@@ -58,5 +58,17 @@
       "900Project_0.1.4_x64_en-US-offline-webview2.msi": "40d63b1a7eb9c63780511331876597326560683d3e44f5df4592e02f3cd44a0d",
       "900Project_0.1.4_x64_en-US.msi": "7625836f4aaf5826b27d80a2c608dd4d577ecc0e0e0e554f23192d62cfcf326c"
     }
+  },
+  "0.1.5": {
+    "signUpdater": false,
+    "hashes": {
+      "900Project-0.1.5-1.x86_64.rpm": "aa4c347ef49150169edb39a2c48aebc533491a6f42277a0f564f492d1445d9b8",
+      "900Project_0.1.5_amd64.AppImage": "7ac55bf04232479595dc2dac11de266927d015b493805bdcf5b879ab0c588422",
+      "900Project_0.1.5_amd64.deb": "05f6ab6776ec5b097e7389b4eca09ce5b322f8f2978132c300c19da95e426a5b",
+      "900Project_0.1.5_x64-setup-offline-webview2.exe": "1401dbbc1fe45d5005eb965fb737d9d715325514f8837ada59db6ed95b2d823b",
+      "900Project_0.1.5_x64-setup.exe": "a02bd8cf256d0d4f91c5f6558b81ae8091e9d0ee5a42cb91944976d0f8d4ad67",
+      "900Project_0.1.5_x64_en-US-offline-webview2.msi": "6854b64dc4893ed0228d9f22eae5e1875ef78055cb8d52a5344b421ee7c673c7",
+      "900Project_0.1.5_x64_en-US.msi": "f223359b10cfb84bd513025e01954a203e7709cd339e148a0ac3494b46a53c5b"
+    }
   }
 }

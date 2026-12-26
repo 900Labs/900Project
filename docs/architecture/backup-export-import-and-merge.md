@@ -23,7 +23,7 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 
 ## Guided recovery
 
-900Project v0.1.4 offers **Restore a backup** at startup and when a workspace is unlocked. You can verify a backup without opening or restoring it. Keep the original and the verified backup until you have checked the new workspace independently.
+Since v0.1.4, **Restore a backup** is available at startup and when a workspace is unlocked. You can verify a backup without opening or restoring it. Keep the original and the verified backup until you have checked the new workspace independently.
 
 | If you see a problem | What to do |
 | --- | --- |
@@ -42,7 +42,7 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 
 ### Backup reminders
 
-The warning appears in an unlocked workspace with projects when no successful backup is recorded or the selected time has elapsed. Choose one, seven or 30 days, or turn reminders off. Only an explicit backup sets the last successful time in the source workspace. The new record is written after the snapshot, so the restored copy can show an earlier date. Older versions do not record a date. A reminder stores no destination or credentials and runs no background backup.
+The warning appears in an unlocked workspace with projects when no successful backup is recorded or the selected time has elapsed. Choose one, seven or 30 days, or turn reminders off. Only an explicit backup sets the last successful time in the source workspace. The new record is written after the snapshot, so the restored copy can show an earlier date. Versions before v0.1.4 do not record a date. A reminder stores no destination or credentials and runs no background backup.
 
 ## Bundle Format
 
@@ -65,7 +65,7 @@ The warning appears in an unlocked workspace with projects when no successful ba
 ### Upgrade and restore
 
 1. Close the workspace in every running copy of 900Project. Keep a separate, protected copy of the closed database and its matching `.attachments` directory. If present, keep the matching SQLite journal files too. A v0.1.0 in-app backup alone omits the attachments.
-2. Allow space for both the original and the converted files. Open the **copy you want to upgrade** with its original passphrase in v0.1.4. Since v0.1.2, conversion is automatic and one-way. To return to an earlier app, restore the untouched pair in a separate location.
+2. Allow space for both the original and the converted files. Open the **copy you want to upgrade** with its original passphrase in v0.1.5. Since v0.1.2, conversion is automatic and one-way. To return to an earlier app, restore the untouched pair in a separate location.
 3. If interrupted, leave the database and folder together and reopen the workspace with the version that started the conversion to resume. If a file is missing, damaged or unexpected, preserve the entire pair for recovery. Do not mix databases and folders from different backups or manually remove migration files.
 4. Run the integrity audit and preview representative attachments. Make a fresh backup to a separate destination. Use [guided recovery](#guided-recovery) to verify and restore the backup to a new location. With the original offline, open the restored workspace and repeat these checks.
 
