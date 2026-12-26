@@ -117,7 +117,7 @@ async function openAndVerify(target, fixture, invoke, request) {
     const wrong = randomBytes(24).toString("hex");
     await assert.rejects(
       request("workspace_open", { ...workspace(target, fixture), passphrase: wrong }),
-      matchesNativeError(/file is not a database|database disk image is malformed/i),
+      matchesNativeError(/^workspace_unreadable$|file is not a database|database disk image is malformed/i),
     );
     const activeAfter = await invoke("workspace_status");
     assert.equal(activeAfter.workspace_path, activeBefore.workspace_path);
@@ -136,7 +136,7 @@ async function openAndVerify(target, fixture, invoke, request) {
   const entered = Number(fixture.pin);
   const differentPin = entered === 999_999 ? "100000" : String(entered + 1);
   await assert.rejects(
-    request("app_lock_unlock", { pin: differentPin }), matchesNativeError(/incorrect workspace pin/i),
+    request("app_lock_unlock", { pin: differentPin }), matchesNativeError(/^pin_incorrect$|incorrect workspace pin/i),
   );
   assert.equal((await invoke("app_lock_status")).locked, true);
   const unlocked = await request("app_lock_unlock", { pin: fixture.pin });

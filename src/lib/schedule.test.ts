@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   formatCapacityMinutes,
+  formatDailyCapacity,
   formatWorkingWeekdayLabels,
   isHolidayForCalendar,
   isWorkingDayForCalendar,
@@ -10,6 +11,12 @@ import {
 } from "./schedule";
 
 describe("schedule helpers", () => {
+  it("uses the chosen language for daily capacity units", () => {
+    expect(formatDailyCapacity(60, "en")).toBe("1 hr/day");
+    expect(formatDailyCapacity(60, "sw")).toBe("saa 1 kwa siku");
+    expect(formatDailyCapacity(60, "ar")).toBe("١ س يوميًا");
+  });
+
   it("parses, sorts, and deduplicates holiday dates", () => {
     const parsed = parseHolidayDateList("2026-07-10\n2026-07-01, 2026-07-10");
 
@@ -48,5 +55,23 @@ describe("schedule helpers", () => {
     expect(formatWorkingWeekdayLabels([0, 2, 4])).toBe("Mon, Wed, Fri");
     expect(formatCapacityMinutes(480)).toBe("8h");
     expect(formatCapacityMinutes(450)).toBe("7h 30m");
+  });
+
+  it.each([
+    ["en", "Mon, Wed, Sat"],
+    ["fr", "lun., mer. et sam."],
+    ["es", "lun, mié, sáb"],
+    ["ar", "الاثنين، والأربعاء، والسبت"],
+    ["sw", "Jumatatu, Jumatano na Jumamosi"],
+    ["hi", "सोम, बुध, शनि"],
+  ])("formats working weekdays in Monday-first order for %s", (locale, expected) => {
+    expect(formatWorkingWeekdayLabels([5, 0, 0, -1, 2, 7], locale)).toBe(expected);
+  });
+
+  it("formats capacity units and keeps zero capacity explicit", () => {
+    expect(formatCapacityMinutes(65, "sw")).toBe("saa 1 na dakika 5");
+    expect(formatCapacityMinutes(60, "ar")).toBe("١ س");
+    expect(formatCapacityMinutes(0, "ar")).toBe("٠ د");
+    expect(formatCapacityMinutes(Infinity, "ar")).toBe("٠ د");
   });
 });

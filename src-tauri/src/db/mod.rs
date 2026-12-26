@@ -45,6 +45,7 @@ use crate::{
         WorkspaceIntegrityFindingEvidence,
     },
     pdf::{render_project_pdf as render_print_ready_pdf, ProjectPdfMode, ProjectPdfRenderData},
+    report_format::ReportLocale,
 };
 
 mod app_lock;
@@ -59,7 +60,12 @@ mod external_attachment_copy;
 mod merge;
 mod records;
 mod recovery;
+#[cfg(test)]
+mod report_locale_tests;
+mod report_text;
 mod shell;
+mod starter_copy;
+use report_text::{format_project_whatsapp_share, render_project_report_lines};
 mod validation;
 
 #[cfg(test)]
@@ -336,6 +342,15 @@ impl WorkspaceDatabase {
         request: ProjectCreateRequest,
         device_id: &str,
     ) -> Result<ProjectSummary, AppError> {
+        self.create_project_with_locale(request, device_id, None)
+    }
+
+    pub(crate) fn create_project_with_locale(
+        &self,
+        request: ProjectCreateRequest,
+        device_id: &str,
+        preview_locale: Option<&str>,
+    ) -> Result<ProjectSummary, AppError> {
         if request.name.trim().is_empty() {
             return Err(AppError::InvalidInput("project name is required".into()));
         }
@@ -365,7 +380,8 @@ impl WorkspaceDatabase {
                 ],
             )?;
             if let Some(template_id) = request.template_id.as_deref() {
-                apply_project_template(&transaction, &id, template_id, device_id, now)?;
+                let locale = read_workspace_locale(&transaction, preview_locale)?;
+                apply_project_template(&transaction, &id, template_id, device_id, now, locale)?;
             }
             append_change_log(
                 &transaction,
@@ -1869,8 +1885,34 @@ impl WorkspaceDatabase {
         &self,
         project_id: &str,
     ) -> Result<ProjectReportSnapshot, AppError> {
+        self.project_report_snapshot_and_locale(project_id)
+            .map(|(snapshot, _)| snapshot)
+    }
+
+    // A live language choice must not write workspace settings or change exports.
+    pub(crate) fn project_report_preview(
+        &self,
+        project_id: &str,
+        preview_locale: Option<&str>,
+    ) -> Result<ProjectReportSnapshot, AppError> {
         let connection = self.open_read_connection()?;
-        self.build_project_report_snapshot(&connection, project_id)
+        let locale = read_workspace_locale(&connection, preview_locale)?;
+        let mut snapshot = self.build_project_report_snapshot(&connection, project_id, locale)?;
+        if snapshot.schedule.work_calendar.is_default {
+            snapshot.schedule.work_calendar.name =
+                starter_copy::default_work_calendar_name(locale).into();
+        }
+        Ok(snapshot)
+    }
+
+    fn project_report_snapshot_and_locale(
+        &self,
+        project_id: &str,
+    ) -> Result<(ProjectReportSnapshot, ReportLocale), AppError> {
+        let connection = self.open_read_connection()?;
+        let locale = read_workspace_locale(&connection, None)?;
+        let snapshot = self.build_project_report_snapshot(&connection, project_id, locale)?;
+        Ok((snapshot, locale))
     }
 
     pub fn project_schedule_summary(
@@ -1882,9 +1924,14 @@ impl WorkspaceDatabase {
             .into_iter()
             .map(|member| (member.id, member.name))
             .collect::<HashMap<_, _>>();
-        Ok(self
+        let mut summary = self
             .build_project_schedule_context(&connection, project_id, &member_lookup)?
-            .summary)
+            .summary;
+        if summary.work_calendar.is_default {
+            let locale = read_workspace_locale(&connection, None)?;
+            summary.work_calendar.name = starter_copy::default_work_calendar_name(locale).into();
+        }
+        Ok(summary)
     }
 
     pub fn project_budget_snapshot(
@@ -2650,6 +2697,7 @@ impl WorkspaceDatabase {
         &self,
         connection: &Connection,
         project_id: &str,
+        locale: ReportLocale,
     ) -> Result<ProjectReportSnapshot, AppError> {
         ensure_project_exists(connection, project_id)?;
         let project = fetch_project_record(connection, project_id)?;
@@ -2677,6 +2725,7 @@ impl WorkspaceDatabase {
         let utilization = build_project_utilization_report(&time_entries, &schedule);
         let calendar_events = build_project_calendar_events(&tasks, &milestones, &member_lookup);
         let whatsapp_share_text = format_project_whatsapp_share(
+            locale,
             &project,
             &dashboard,
             &budget,
@@ -2722,51 +2771,52 @@ impl WorkspaceDatabase {
             .unwrap_or(window_end);
         let calendar_record = fetch_project_work_calendar_record(connection, project_id)?;
 
-        let (work_calendar, holiday_dates, window_holiday_dates) =
-            if let Some(record) = calendar_record {
-                let working_weekdays = parse_work_calendar_weekdays(&record.working_weekdays_json)?;
-                let holiday_dates = parse_holiday_dates(&record.holiday_dates_json)?;
-                let window_holiday_dates = holiday_dates
-                    .iter()
-                    .filter_map(|date| {
-                        parse_iso_date(date)
-                            .ok()
-                            .filter(|value| *value >= window_start && *value <= window_end)
-                            .map(|_| date.clone())
-                    })
-                    .collect::<Vec<_>>();
-                (
-                    ProjectWorkCalendarSummary {
-                        id: Some(record.id),
-                        project_id: record.project_id,
-                        name: record.name,
-                        working_weekdays,
-                        holiday_dates: holiday_dates.clone(),
-                        default_daily_capacity_minutes: record.default_daily_capacity_minutes,
-                        is_default: false,
-                        created_at: Some(record.created_at),
-                        updated_at: Some(record.updated_at),
-                    },
-                    holiday_dates,
-                    window_holiday_dates,
-                )
-            } else {
-                (
-                    ProjectWorkCalendarSummary {
-                        id: None,
-                        project_id: project_id.to_string(),
-                        name: "Default work week".into(),
-                        working_weekdays: default_work_calendar_weekdays(),
-                        holiday_dates: Vec::new(),
-                        default_daily_capacity_minutes: 8 * 60,
-                        is_default: true,
-                        created_at: None,
-                        updated_at: None,
-                    },
-                    Vec::new(),
-                    Vec::new(),
-                )
-            };
+        let (work_calendar, holiday_dates, window_holiday_dates) = if let Some(record) =
+            calendar_record
+        {
+            let working_weekdays = parse_work_calendar_weekdays(&record.working_weekdays_json)?;
+            let holiday_dates = parse_holiday_dates(&record.holiday_dates_json)?;
+            let window_holiday_dates = holiday_dates
+                .iter()
+                .filter_map(|date| {
+                    parse_iso_date(date)
+                        .ok()
+                        .filter(|value| *value >= window_start && *value <= window_end)
+                        .map(|_| date.clone())
+                })
+                .collect::<Vec<_>>();
+            (
+                ProjectWorkCalendarSummary {
+                    id: Some(record.id),
+                    project_id: record.project_id,
+                    name: record.name,
+                    working_weekdays,
+                    holiday_dates: holiday_dates.clone(),
+                    default_daily_capacity_minutes: record.default_daily_capacity_minutes,
+                    is_default: false,
+                    created_at: Some(record.created_at),
+                    updated_at: Some(record.updated_at),
+                },
+                holiday_dates,
+                window_holiday_dates,
+            )
+        } else {
+            (
+                ProjectWorkCalendarSummary {
+                    id: None,
+                    project_id: project_id.to_string(),
+                    name: starter_copy::default_work_calendar_name(ReportLocale::English).into(),
+                    working_weekdays: default_work_calendar_weekdays(),
+                    holiday_dates: Vec::new(),
+                    default_daily_capacity_minutes: 8 * 60,
+                    is_default: true,
+                    created_at: None,
+                    updated_at: None,
+                },
+                Vec::new(),
+                Vec::new(),
+            )
+        };
 
         let holiday_set = holiday_dates
             .iter()
@@ -2848,6 +2898,8 @@ impl WorkspaceDatabase {
         let start_date_offset_days = request.start_date_offset_days.unwrap_or(0);
         let due_date_offset_days = request.due_date_offset_days;
         validate_recurrence_offsets(start_date_offset_days, due_date_offset_days)?;
+        recurrence_task_dates(next_run_date, start_date_offset_days, due_date_offset_days)?;
+        advance_recurrence_date(next_run_date, &request.frequency, interval_count)?;
 
         let id = Uuid::new_v4().to_string();
         let now = now_ms();
@@ -2863,7 +2915,6 @@ impl WorkspaceDatabase {
             if let Some(assignee_id) = request.assignee_id.as_deref() {
                 ensure_team_member_exists(&transaction, assignee_id)?;
             }
-            ensure_supported_recurrence_frequency(&request.frequency)?;
             transaction.execute(
                 "INSERT INTO recurring_task_rules (
                     id, project_id, title, description, status, priority, assignee_id,
@@ -2904,10 +2955,10 @@ impl WorkspaceDatabase {
                 device_id,
                 1,
             )?;
+            Self::materialize_due_recurring_tasks(&transaction, device_id)?;
             transaction.commit()?;
         }
 
-        self.materialize_recurring_tasks(device_id)?;
         self.fetch_recurring_task_rule(&id)
     }
 
@@ -2954,17 +3005,25 @@ impl WorkspaceDatabase {
     }
 
     pub fn materialize_recurring_tasks(&self, device_id: &str) -> Result<usize, AppError> {
-        let today = Local::now().date_naive();
-        let today_iso = format_iso_date(today);
-        let now = now_ms();
-        let mut created_count = 0_usize;
-
         let mut connection = self
             .writer
             .lock()
             .map_err(|_| AppError::State("database mutex poisoned".into()))?;
         let transaction = connection.transaction()?;
-        let rules = list_due_recurring_rules(&transaction, &today_iso)?;
+        let created_count = Self::materialize_due_recurring_tasks(&transaction, device_id)?;
+        transaction.commit()?;
+        Ok(created_count)
+    }
+
+    fn materialize_due_recurring_tasks(
+        transaction: &Transaction<'_>,
+        device_id: &str,
+    ) -> Result<usize, AppError> {
+        let today = Local::now().date_naive();
+        let today_iso = format_iso_date(today);
+        let now = now_ms();
+        let mut created_count = 0_usize;
+        let rules = list_due_recurring_rules(transaction, &today_iso)?;
 
         for rule in rules {
             let interval_count = normalized_interval_count(Some(rule.interval_count))?;
@@ -2972,7 +3031,7 @@ impl WorkspaceDatabase {
             let mut next_run_date = parse_iso_date(&rule.next_run_date)?;
             let mut last_run_date = rule.last_run_date.clone();
             let assignee_id = match rule.assignee_id.as_deref() {
-                Some(candidate) if team_member_exists(&transaction, candidate)? => {
+                Some(candidate) if team_member_exists(transaction, candidate)? => {
                     Some(candidate.to_string())
                 }
                 _ => None,
@@ -2998,18 +3057,16 @@ impl WorkspaceDatabase {
                 catch_up_count += 1;
 
                 let recurrence_key = format_iso_date(next_run_date);
-                if !recurrence_task_exists(&transaction, &rule.id, &recurrence_key)? {
+                if !recurrence_task_exists(transaction, &rule.id, &recurrence_key)? {
                     let task_id = Uuid::new_v4().to_string();
-                    let next_position = next_task_position(&transaction, &rule.project_id)?;
-                    let start_date = Some(format_iso_date(shift_date(
+                    let next_position = next_task_position(transaction, &rule.project_id)?;
+                    let (start_date, due_date) = recurrence_task_dates(
                         next_run_date,
                         rule.start_date_offset_days,
-                    )?));
-                    let due_date = rule
-                        .due_date_offset_days
-                        .map(|offset| shift_date(next_run_date, offset))
-                        .transpose()?
-                        .map(format_iso_date);
+                        rule.due_date_offset_days,
+                    )?;
+                    let start_date = format_iso_date(start_date);
+                    let due_date = due_date.map(format_iso_date);
 
                     transaction.execute(
                         "INSERT INTO tasks (
@@ -3028,7 +3085,7 @@ impl WorkspaceDatabase {
                             rule.priority.as_str(),
                             next_position,
                             assignee_id.as_deref(),
-                            start_date.as_deref(),
+                            start_date.as_str(),
                             due_date.as_deref(),
                             rule.estimated_minutes,
                             rule.id.as_str(),
@@ -3038,7 +3095,7 @@ impl WorkspaceDatabase {
                         ],
                     )?;
                     append_change_log(
-                        &transaction,
+                        transaction,
                         "tasks",
                         &task_id,
                         "insert",
@@ -3069,7 +3126,7 @@ impl WorkspaceDatabase {
             }
 
             let rule_version = checked_increment_version(
-                current_version(&transaction, "recurring_task_rules", &rule.id)?,
+                current_version(transaction, "recurring_task_rules", &rule.id)?,
                 "recurring task rule",
             )?;
             transaction.execute(
@@ -3090,7 +3147,7 @@ impl WorkspaceDatabase {
                 ],
             )?;
             append_change_log(
-                &transaction,
+                transaction,
                 "recurring_task_rules",
                 &rule.id,
                 "update",
@@ -3103,7 +3160,6 @@ impl WorkspaceDatabase {
             )?;
         }
 
-        transaction.commit()?;
         Ok(created_count)
     }
 
@@ -3442,8 +3498,16 @@ impl WorkspaceDatabase {
         &self,
         request: ExportProjectPdfRequest,
     ) -> Result<ExportArtifact, AppError> {
-        let snapshot = self.project_report_snapshot(&request.project_id)?;
-        let report_lines = render_project_report_lines(&snapshot);
+        self.export_pdf(request, ProjectPdfMode::ProjectPack)
+    }
+
+    fn export_pdf(
+        &self,
+        request: ExportProjectPdfRequest,
+        mode: ProjectPdfMode,
+    ) -> Result<ExportArtifact, AppError> {
+        let (snapshot, locale) = self.project_report_snapshot_and_locale(&request.project_id)?;
+        let report_lines = render_project_report_lines(&snapshot, locale);
         let tasks = self.list_tasks(&request.project_id)?;
         let dependencies = self.list_task_dependencies(&request.project_id)?;
         let milestones = self
@@ -3457,9 +3521,10 @@ impl WorkspaceDatabase {
             fs::create_dir_all(parent)?;
         }
         let bytes = render_print_ready_pdf(
-            ProjectPdfMode::ProjectPack,
+            mode,
             ProjectPdfRenderData {
                 snapshot: &snapshot,
+                locale,
                 report_lines: &report_lines,
                 tasks: &tasks,
                 dependencies: &dependencies,
@@ -3497,37 +3562,7 @@ impl WorkspaceDatabase {
         &self,
         request: ExportProjectPdfRequest,
     ) -> Result<ExportArtifact, AppError> {
-        let snapshot = self.project_report_snapshot(&request.project_id)?;
-        let lines = render_project_report_lines(&snapshot);
-        let tasks = self.list_tasks(&request.project_id)?;
-        let dependencies = self.list_task_dependencies(&request.project_id)?;
-        let milestones = self
-            .list_milestones()?
-            .into_iter()
-            .filter(|milestone| milestone.project_id == request.project_id)
-            .collect::<Vec<_>>();
-        let team_members = self.list_team_members()?;
-        let output_path = PathBuf::from(&request.output_path);
-        if let Some(parent) = output_path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        let bytes = render_print_ready_pdf(
-            ProjectPdfMode::ReportOnly,
-            ProjectPdfRenderData {
-                snapshot: &snapshot,
-                report_lines: &lines,
-                tasks: &tasks,
-                dependencies: &dependencies,
-                milestones: &milestones,
-                team_members: &team_members,
-            },
-        )?;
-        fs::write(&output_path, &bytes)?;
-
-        Ok(ExportArtifact {
-            path: output_path.display().to_string(),
-            bytes_written: bytes.len(),
-        })
+        self.export_pdf(request, ProjectPdfMode::ReportOnly)
     }
 
     pub fn workspace_backup(
@@ -8038,7 +8073,10 @@ fn apply_project_template(
     template_id: &str,
     device_id: &str,
     now: i64,
+    locale: ReportLocale,
 ) -> Result<(), AppError> {
+    use starter_copy::{localize, StarterField};
+
     let template: (Option<String>, String) = connection
         .query_row(
             "SELECT default_labels_json, metadata FROM project_templates WHERE id = ?1",
@@ -8056,6 +8094,7 @@ fn apply_project_template(
                 .get("name")
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or("Template label");
+            let name = localize(locale, template_id, StarterField::Label, name);
             let color = label
                 .get("color")
                 .and_then(serde_json::Value::as_str)
@@ -8095,6 +8134,7 @@ fn apply_project_template(
                 .get("title")
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or("Template task");
+            let title = localize(locale, template_id, StarterField::Task, title);
             let status = task
                 .get("status")
                 .and_then(serde_json::Value::as_str)
@@ -8143,6 +8183,7 @@ fn apply_project_template(
                 .get("title")
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or("Template milestone");
+            let title = localize(locale, template_id, StarterField::Milestone, title);
             let status = milestone
                 .get("status")
                 .and_then(serde_json::Value::as_str)
@@ -8241,6 +8282,19 @@ fn read_app_setting(connection: &Connection, key: &str) -> Result<Option<String>
         )
         .optional()
         .map_err(Into::into)
+}
+
+fn read_workspace_locale(
+    connection: &Connection,
+    preview_locale: Option<&str>,
+) -> Result<ReportLocale, AppError> {
+    match preview_locale {
+        Some(locale) => Ok(ReportLocale::from_setting(Some(locale))),
+        None => {
+            let locale = read_app_setting(connection, "locale")?;
+            Ok(ReportLocale::from_setting(locale.as_deref()))
+        }
+    }
 }
 
 fn upsert_app_setting_value(
@@ -8759,6 +8813,18 @@ fn shift_date(value: NaiveDate, offset_days: i64) -> Result<NaiveDate, AppError>
     }
 }
 
+fn recurrence_task_dates(
+    run_date: NaiveDate,
+    start_offset_days: i64,
+    due_offset_days: Option<i64>,
+) -> Result<(NaiveDate, Option<NaiveDate>), AppError> {
+    let start_date = shift_date(run_date, start_offset_days)?;
+    let due_date = due_offset_days
+        .map(|offset| shift_date(run_date, offset))
+        .transpose()?;
+    Ok((start_date, due_date))
+}
+
 fn advance_recurrence_date(
     value: NaiveDate,
     frequency: &str,
@@ -9037,6 +9103,7 @@ fn build_project_utilization_report(
             .entry(profile.member_id.clone())
             .or_insert_with(|| UtilizationSummary {
                 member_id: Some(profile.member_id.clone()),
+                member_name_missing: profile.member_name.is_none(),
                 member_name: profile
                     .member_name
                     .clone()
@@ -9060,18 +9127,17 @@ fn build_project_utilization_report(
             .member_id
             .clone()
             .unwrap_or_else(|| "unassigned".into());
-        let member_name = entry.member_name.clone().unwrap_or_else(|| {
+        let member_name = entry.member_name.as_ref().or_else(|| {
             entry
                 .member_id
                 .as_ref()
-                .and_then(|member_id| profile_name_lookup.get(member_id))
-                .cloned()
-                .unwrap_or_else(|| "Unassigned".into())
+                .and_then(|id| profile_name_lookup.get(id))
         });
         let tracked_minutes = (entry.duration_ms / 60_000).max(0);
         let bucket = totals.entry(key).or_insert_with(|| UtilizationSummary {
             member_id: entry.member_id.clone(),
-            member_name,
+            member_name_missing: member_name.is_none(),
+            member_name: member_name.cloned().unwrap_or_else(|| "Unassigned".into()),
             tracked_minutes: 0,
             available_minutes: if entry.member_id.is_some() {
                 entry
@@ -9168,263 +9234,6 @@ fn build_project_calendar_events(
             .then_with(|| left.title.cmp(&right.title))
     });
     events
-}
-
-fn format_project_whatsapp_share(
-    project: &ProjectRecord,
-    dashboard: &ProjectDashboard,
-    budget: &ProjectBudgetSnapshot,
-    calendar_events: &[CalendarEventSummary],
-    utilization: &[UtilizationSummary],
-) -> String {
-    let today = today_utc_date();
-    let horizon = today.checked_add_days(Days::new(14)).unwrap_or(today);
-    let upcoming = calendar_events
-        .iter()
-        .filter_map(|event| {
-            parse_iso_date(&event.date)
-                .ok()
-                .filter(|date| *date >= today && *date <= horizon)
-                .map(|date| (date, event))
-        })
-        .take(5)
-        .collect::<Vec<_>>();
-    let tracked_minutes_total = utilization
-        .iter()
-        .map(|summary| summary.tracked_minutes)
-        .sum::<i64>();
-
-    let mut lines = vec![
-        format!("900Project update: {}", project.name),
-        format!("Status: {}", project.status),
-        format!(
-            "Progress: {}/{} tasks done, {} in progress, {} overdue",
-            dashboard.completed_tasks,
-            dashboard.total_tasks,
-            dashboard.in_progress_tasks,
-            dashboard.overdue_tasks
-        ),
-        format!(
-            "Tracked time (last 28d): {}",
-            format_compact_minutes(tracked_minutes_total)
-        ),
-    ];
-
-    if let (Some(amount), Some(currency)) = (budget.budget_amount, budget.budget_currency.clone()) {
-        lines.push(format!(
-            "Budget: {} {} planned, {} funded, {} spent",
-            amount, currency, budget.allocation_total_minor, budget.actual_total_minor
-        ));
-        lines.push(format!(
-            "Variance: {} budget, {} funding",
-            budget.budget_variance_minor.unwrap_or_default(),
-            budget.funding_variance_minor
-        ));
-    } else if budget.actual_total_minor > 0 || budget.allocation_total_minor > 0 {
-        lines.push(format!(
-            "Budget: {} funded, {} spent",
-            budget.allocation_total_minor, budget.actual_total_minor
-        ));
-    }
-
-    if budget.actual_total_minor > 0 {
-        lines.push(format!(
-            "Actual mix: {} donor-linked, {} unlinked",
-            budget.donor_linked_actual_total_minor, budget.unlinked_actual_total_minor
-        ));
-    }
-
-    if let Some(top_member) = utilization.first() {
-        lines.push(format!(
-            "Top utilization: {} at {}",
-            top_member.member_name,
-            format_ratio_percent(top_member.utilization_ratio)
-        ));
-    }
-
-    if upcoming.is_empty() {
-        lines.push("Upcoming: no dated tasks or milestones in the next 14 days.".into());
-    } else {
-        lines.push("Upcoming:".into());
-        for (date, event) in upcoming {
-            lines.push(format!(
-                "- {}: {} ({})",
-                format_iso_date(date),
-                event.title,
-                calendar_event_label(event)
-            ));
-        }
-    }
-
-    lines.join("\n")
-}
-
-fn render_project_report_lines(snapshot: &ProjectReportSnapshot) -> Vec<String> {
-    let mut lines = vec![
-        format!("900Project Report: {}", snapshot.project_name),
-        format!(
-            "Generated at: {}",
-            format_report_timestamp(snapshot.generated_at)
-        ),
-        format!("Status: {}", snapshot.project_status),
-        format!(
-            "Tasks: total {}, completed {}, in progress {}, overdue {}",
-            snapshot.dashboard.total_tasks,
-            snapshot.dashboard.completed_tasks,
-            snapshot.dashboard.in_progress_tasks,
-            snapshot.dashboard.overdue_tasks
-        ),
-        format!(
-            "Tracked time (ms): {}",
-            snapshot.dashboard.tracked_duration_ms
-        ),
-    ];
-    if let (Some(amount), Some(currency)) =
-        (snapshot.budget_amount, snapshot.budget_currency.clone())
-    {
-        lines.push(format!(
-            "Budget: {} {} planned, {} funded, {} spent",
-            amount, currency, snapshot.funded_minor, snapshot.actual_minor
-        ));
-        lines.push(format!(
-            "Budget variance: {} | Funding variance: {}",
-            snapshot.budget_variance_minor.unwrap_or_default(),
-            snapshot.funding_variance_minor
-        ));
-    } else if snapshot.actual_minor > 0 || snapshot.funded_minor > 0 {
-        lines.push(format!(
-            "Budget: {} funded, {} spent",
-            snapshot.funded_minor, snapshot.actual_minor
-        ));
-        lines.push(format!(
-            "Funding variance: {}",
-            snapshot.funding_variance_minor
-        ));
-    }
-    if snapshot.actual_minor > 0 {
-        lines.push(format!(
-            "Actual mix: {} donor-linked, {} unlinked",
-            snapshot.budget.donor_linked_actual_total_minor,
-            snapshot.budget.unlinked_actual_total_minor
-        ));
-    }
-
-    if !snapshot.budget.categories.is_empty() {
-        lines.push("Budget categories:".into());
-        for category in snapshot.budget.categories.iter().take(6) {
-            lines.push(format!(
-                "- {}: planned {}, funded {}, spent {}, variance {}, expenses {}",
-                category.name,
-                category.amount_minor,
-                category.allocated_minor,
-                category.actual_minor,
-                category.variance_minor,
-                category.expense_count
-            ));
-        }
-    }
-
-    if !snapshot.budget.expenses.is_empty() {
-        lines.push("Recent expenses:".into());
-        for expense in snapshot.budget.expenses.iter().take(6) {
-            lines.push(format!(
-                "- {} {} {} ({})",
-                expense.spent_on,
-                expense.amount_minor,
-                expense.description,
-                expense
-                    .donor_name
-                    .clone()
-                    .unwrap_or_else(|| expense.category_name.clone())
-            ));
-        }
-    }
-
-    lines.push(format!(
-        "Capacity basis: {} working days, {} default minutes/day, weekdays {}",
-        snapshot.schedule.working_day_count,
-        snapshot
-            .schedule
-            .work_calendar
-            .default_daily_capacity_minutes,
-        format_working_weekday_labels(&snapshot.schedule.work_calendar.working_weekdays)
-    ));
-    if !snapshot.schedule.window_holiday_dates.is_empty() {
-        lines.push(format!(
-            "Window holidays: {}",
-            snapshot.schedule.window_holiday_dates.join(", ")
-        ));
-    }
-    if !snapshot.schedule.capacity_profiles.is_empty() {
-        lines.push("Capacity overrides:".into());
-        for profile in snapshot.schedule.capacity_profiles.iter().take(6) {
-            lines.push(format!(
-                "- {}: {} minutes/day",
-                profile
-                    .member_name
-                    .as_deref()
-                    .unwrap_or(profile.member_id.as_str()),
-                profile.daily_capacity_minutes
-            ));
-        }
-    }
-
-    lines.push("Burndown:".into());
-    for point in snapshot
-        .burndown
-        .iter()
-        .rev()
-        .take(7)
-        .collect::<Vec<_>>()
-        .into_iter()
-        .rev()
-    {
-        lines.push(format!(
-            "- {} remaining {}",
-            point.date, point.remaining_tasks
-        ));
-    }
-
-    lines.push("Velocity:".into());
-    for bucket in snapshot
-        .velocity
-        .iter()
-        .rev()
-        .take(6)
-        .collect::<Vec<_>>()
-        .into_iter()
-        .rev()
-    {
-        lines.push(format!(
-            "- {} to {}: {} tasks, {} estimated minutes",
-            bucket.week_start,
-            bucket.week_end,
-            bucket.completed_task_count,
-            bucket.completed_estimated_minutes
-        ));
-    }
-
-    lines.push("Utilization:".into());
-    for summary in snapshot.utilization.iter().take(6) {
-        lines.push(format!(
-            "- {}: {} tracked minutes ({})",
-            summary.member_name,
-            summary.tracked_minutes,
-            format_ratio_percent(summary.utilization_ratio)
-        ));
-    }
-
-    lines.push("Upcoming:".into());
-    for event in snapshot.calendar_events.iter().take(8) {
-        lines.push(format!(
-            "- {} \u{2068}{}\u{2069} ({})",
-            event.date,
-            event.title,
-            calendar_event_label(event)
-        ));
-    }
-
-    lines
 }
 
 fn render_project_report_csv(snapshot: &ProjectReportSnapshot) -> String {
@@ -9811,35 +9620,6 @@ fn csv_escape(value: &str) -> String {
     } else {
         sanitized
     }
-}
-
-fn calendar_event_label(event: &CalendarEventSummary) -> &'static str {
-    match event.source_type.as_str() {
-        "task_start" => "task start",
-        "task_due" => "task due",
-        "milestone" => "milestone",
-        _ => "event",
-    }
-}
-
-fn format_compact_minutes(total_minutes: i64) -> String {
-    let hours = total_minutes / 60;
-    let minutes = total_minutes % 60;
-    if hours > 0 {
-        format!("{hours}h {minutes}m")
-    } else {
-        format!("{minutes}m")
-    }
-}
-
-fn format_ratio_percent(ratio: f64) -> String {
-    format!("{:.0}%", ratio * 100.0)
-}
-
-fn format_report_timestamp(timestamp: i64) -> String {
-    chrono::DateTime::<Utc>::from_timestamp_millis(timestamp)
-        .map(|value| value.format("%Y-%m-%d %H:%M UTC").to_string())
-        .unwrap_or_else(|| timestamp.to_string())
 }
 
 fn list_change_log_records_for_entities(
@@ -12197,6 +11977,147 @@ mod tests {
     }
 
     #[test]
+    fn invalid_recurrence_dates_leave_no_rules_tasks_or_history() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("recurrence-validation.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create workspace");
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Recurrence validation".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+        let today = Local::now().date_naive();
+        let yesterday = today.pred_opt().expect("yesterday");
+        let tomorrow = today.succ_opt().expect("tomorrow");
+        let last_valid_offset = chrono::NaiveDate::MAX
+            .signed_duration_since(yesterday)
+            .num_days();
+        let largest_browser_integer = 9_007_199_254_740_991;
+
+        for (frequency, interval, first_run, start_offset, due_offset, error_code) in [
+            (
+                "daily",
+                1,
+                today,
+                largest_browser_integer,
+                None,
+                "recurrence_date_range",
+            ),
+            ("daily", 1, today, i64::MIN, None, "recurrence_date_range"),
+            (
+                "daily",
+                1,
+                tomorrow,
+                0,
+                Some(largest_browser_integer),
+                "recurrence_date_range",
+            ),
+            (
+                "daily",
+                largest_browser_integer,
+                tomorrow,
+                0,
+                None,
+                "recurrence_date_range",
+            ),
+            (
+                "weekly",
+                largest_browser_integer,
+                today,
+                0,
+                None,
+                "recurrence_date_range",
+            ),
+            (
+                "weekly",
+                i64::MAX,
+                today,
+                0,
+                None,
+                "recurrence_interval_too_large",
+            ),
+            (
+                "monthly",
+                largest_browser_integer,
+                today,
+                0,
+                None,
+                "recurrence_interval_too_large",
+            ),
+            (
+                "monthly",
+                i64::from(u32::MAX),
+                today,
+                0,
+                None,
+                "recurrence_date_range",
+            ),
+            (
+                "daily",
+                1,
+                yesterday,
+                0,
+                Some(last_valid_offset),
+                "recurrence_date_range",
+            ),
+        ] {
+            let error = db
+                .create_recurring_task_rule(
+                    RecurringTaskRuleCreateRequest {
+                        project_id: project.id.clone(),
+                        title: "Out-of-range recurrence".into(),
+                        description: None,
+                        status: None,
+                        priority: None,
+                        assignee_id: None,
+                        estimated_minutes: None,
+                        frequency: frequency.into(),
+                        interval_count: Some(interval),
+                        next_run_date: format_iso_date(first_run),
+                        start_date_offset_days: Some(start_offset),
+                        due_date_offset_days: due_offset,
+                    },
+                    "device-test",
+                )
+                .expect_err("invalid recurrence must fail");
+            assert_eq!(crate::error::ErrorPayload::from(error).message, error_code);
+            let connection = db.open_read_connection().expect("open read connection");
+            let (rules, tasks, history): (i64, i64, i64) = connection
+                .query_row(
+                    "SELECT (SELECT COUNT(*) FROM recurring_task_rules),
+                            (SELECT COUNT(*) FROM tasks),
+                            (SELECT COUNT(*) FROM change_log
+                             WHERE entity_type IN ('recurring_task_rules', 'tasks'))",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                )
+                .expect("count recurrence records after rejection");
+            assert_eq!(
+                (rules, tasks, history),
+                (0, 0, 0),
+                "{frequency} {interval} from {first_run}, offsets {start_offset} and {due_offset:?}"
+            );
+        }
+
+        drop(db);
+        let reopened =
+            WorkspaceDatabase::open(&workspace_path, false, None).expect("reopen workspace");
+        assert_eq!(
+            reopened
+                .materialize_recurring_tasks("device-test")
+                .expect("materialize after reopening"),
+            0
+        );
+    }
+
+    #[test]
     fn recurrence_catch_up_cap_is_exact() {
         fn create_rule_with_age(days_ago: u64) -> Result<usize, crate::error::AppError> {
             let temp_dir = TempDir::new().expect("temp dir");
@@ -14327,15 +14248,17 @@ mod tests {
         let snapshot = db
             .project_report_snapshot(&project.id)
             .expect("project report snapshot");
-        let report_lines = super::render_project_report_lines(&snapshot).join("\n");
+        let report_lines =
+            super::render_project_report_lines(&snapshot, Default::default()).join("\n");
         assert_eq!(snapshot.project_name, "Reporting");
         assert_eq!(snapshot.dashboard.total_tasks, 2);
         assert_eq!(snapshot.actual_minor, 12_000);
         assert_eq!(snapshot.funded_minor, 30_000);
         assert_eq!(snapshot.budget.categories.len(), 1);
         assert_eq!(snapshot.budget.expenses.len(), 1);
-        assert!(report_lines.contains("Budget: 50000 KES planned, 30000 funded, 12000 spent"));
-        assert!(report_lines.contains("Budget variance: 38000 | Funding variance: 18000"));
+        assert!(report_lines
+            .contains("Budget: 500.00 KES planned, 300.00 KES funded, 120.00 KES spent"));
+        assert!(report_lines.contains("Budget variance: 380.00 KES | Funding variance: 180.00 KES"));
         assert!(!snapshot.burnup.is_empty());
         assert_eq!(snapshot.velocity.len(), 8);
         assert!(snapshot
@@ -14378,6 +14301,257 @@ mod tests {
         assert!(!text.contains("Task list"));
         assert!(!text.contains("Board view"));
         assert!(!text.contains("Timeline"));
+    }
+
+    #[test]
+    fn exports_workspace_money_format_without_changing_machine_values() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let db = WorkspaceDatabase::create(&temp_dir.path().join("workspace.sqlite"), false, None)
+            .expect("create report workspace");
+        for (locale, currency, planned, spent, variance, date) in [
+            (
+                "fr",
+                Some("USD"),
+                "123,45 USD",
+                "200,00 USD",
+                "-76,55 USD",
+                "01/07/2026",
+            ),
+            (
+                "fr",
+                Some("ZZZ"),
+                "12\u{202f}345 unités mineures (ZZZ)",
+                "20\u{202f}000 unités mineures (ZZZ)",
+                "-7\u{202f}655 unités mineures (ZZZ)",
+                "01/07/2026",
+            ),
+            (
+                "fr",
+                None,
+                "12\u{202f}345 unités mineures",
+                "20\u{202f}000 unités mineures",
+                "-7\u{202f}655 unités mineures",
+                "01/07/2026",
+            ),
+            (
+                "ar",
+                Some("USD"),
+                "١٢٣٫٤٥ USD",
+                "٢٠٠٫٠٠ USD",
+                "-٧٦٫٥٥ USD",
+                "١/٧/٢٠٢٦",
+            ),
+            (
+                "es",
+                Some("JPY"),
+                "12.345 JPY",
+                "20.000 JPY",
+                "-7655 JPY",
+                "1/7/2026",
+            ),
+            (
+                "hi",
+                Some("KWD"),
+                "12.345 KWD",
+                "20.000 KWD",
+                "-7.655 KWD",
+                "1/7/2026",
+            ),
+            (
+                "sw",
+                Some("CLF"),
+                "1.2345 CLF",
+                "2.0000 CLF",
+                "-0.7655 CLF",
+                "01/07/2026",
+            ),
+        ] {
+            db.upsert_app_setting(AppSettingUpsertRequest {
+                key: "locale".into(),
+                value: locale.into(),
+            })
+            .expect("save report locale");
+            let project = db
+                .create_project(
+                    ProjectCreateRequest {
+                        name: "Synthetic money report".into(),
+                        description: None,
+                        template_id: None,
+                        budget_amount: Some(12_345),
+                        budget_currency: currency.map(str::to_string),
+                    },
+                    "device-test",
+                )
+                .expect("create report project");
+            db.create_task(
+                TaskCreateRequest {
+                    project_id: project.id.clone(),
+                    parent_id: None,
+                    title: "Synthetic work estimate".into(),
+                    description: None,
+                    status: None,
+                    priority: None,
+                    start_date: None,
+                    due_date: None,
+                    estimated_minutes: Some(62),
+                    assignee_id: None,
+                },
+                "device-test",
+            )
+            .expect("create report task with an estimate");
+            let category = db
+                .create_budget_category(
+                    BudgetCategoryCreateRequest {
+                        project_id: project.id.clone(),
+                        name: "Operations".into(),
+                        amount_minor: 12_345,
+                        notes: None,
+                    },
+                    "device-test",
+                )
+                .expect("create report category");
+            db.create_budget_expense_entry(
+                BudgetExpenseEntryCreateRequest {
+                    project_id: project.id.clone(),
+                    category_id: category.id,
+                    donor_name: None,
+                    description: "Synthetic expense".into(),
+                    amount_minor: 20_000,
+                    spent_on: "2026-07-01".into(),
+                    notes: None,
+                },
+                "device-test",
+            )
+            .expect("create over-budget report expense");
+
+            if locale == "fr" && currency == Some("USD") {
+                let preview = db
+                    .project_report_preview(&project.id, Some("ar"))
+                    .expect("preview without saving");
+                assert!(preview.whatsapp_share_text.contains("١٢٣٫٤٥ USD"));
+            }
+            let snapshot = db
+                .project_report_snapshot(&project.id)
+                .expect("report snapshot");
+            assert_eq!(snapshot.budget_amount, Some(12_345));
+            assert_eq!(snapshot.actual_minor, 20_000);
+            assert_eq!(snapshot.budget_variance_minor, Some(-7_655));
+            let budget_label = match locale {
+                "fr" => "Budget :",
+                "es" => "Presupuesto:",
+                "ar" => "الميزانية:",
+                "sw" => "Bajeti:",
+                "hi" => "बजट:",
+                _ => unreachable!("synthetic locale fixture"),
+            };
+            let share = &snapshot.whatsapp_share_text;
+            let budget_line = share
+                .lines()
+                .find(|line| line.contains(budget_label))
+                .expect("translated budget");
+            assert!(
+                budget_line.contains(planned) && budget_line.contains(spent),
+                "{share}"
+            );
+            assert!(share.contains(variance), "{share}");
+
+            let csv_path = temp_dir.path().join("report.csv");
+            db.export_project_report_csv(ExportProjectReportCsvRequest {
+                project_id: project.id.clone(),
+                output_path: csv_path.display().to_string(),
+            })
+            .expect("export report CSV");
+            let csv = fs::read_to_string(csv_path).expect("read report CSV");
+            assert!(csv.contains("\nbudget_amount,12345\n"));
+            assert!(csv.contains("\nactual_minor,20000\n"));
+            assert!(csv.contains("\nbudget_variance_minor,-7655\n"));
+            assert!(csv.contains("\n2026-07-01,Operations,,Synthetic expense,20000,\n"));
+            assert!(
+                csv.contains(&share.replace('"', "\"\"")),
+                "translated share row"
+            );
+
+            for mode in [
+                super::ProjectPdfMode::ProjectPack,
+                super::ProjectPdfMode::ReportOnly,
+            ] {
+                let pdf_path = temp_dir.path().join("report.pdf");
+                let request = ExportProjectPdfRequest {
+                    project_id: project.id.clone(),
+                    output_path: pdf_path.display().to_string(),
+                };
+                match mode {
+                    super::ProjectPdfMode::ProjectPack => db.export_project_pdf(request),
+                    super::ProjectPdfMode::ReportOnly => db.export_project_report_pdf(request),
+                }
+                .expect("export PDF");
+                let pdf = lopdf::Document::load(pdf_path).expect("parse PDF");
+                let cover = pdf.extract_text(&[1]).expect("read PDF cover");
+                let text = pdf_text(&pdf);
+                // The PDF extractor separates shaped runs by font, including Arabic digits.
+                let without_spacing = |value: &str| {
+                    value
+                        .chars()
+                        .filter(|character| {
+                            !character.is_whitespace()
+                                && !matches!(
+                                    character,
+                                    '\u{200e}' | '\u{200f}' | '\u{2066}'..='\u{2069}'
+                                )
+                        })
+                        .collect::<String>()
+                };
+                let compact_cover = without_spacing(&cover);
+                let compact_text = without_spacing(&text);
+                assert!(
+                    compact_cover.contains(&without_spacing(planned)),
+                    "{cover:?}"
+                );
+                // Text extraction returns visual run order for RTL and shaped
+                // scripts. Check the exact figures on the corresponding report
+                // page and the association of each label in the logical rows.
+                let summary = without_spacing(&pdf.extract_text(&[2]).expect("read summary"));
+                for expected in [variance, date, spent, "Synthetic expense"] {
+                    assert!(
+                        summary.contains(&without_spacing(expected)),
+                        "{expected}: {summary}"
+                    );
+                }
+                let lines = super::render_project_report_lines(
+                    &snapshot,
+                    super::ReportLocale::from_setting(Some(locale)),
+                );
+                let variance_label = match locale {
+                    "fr" => "Écart budgétaire",
+                    "es" => "Desviación del presupuesto",
+                    "ar" => "فرق الميزانية",
+                    "sw" => "Tofauti ya bajeti",
+                    "hi" => "बजट का अंतर",
+                    _ => unreachable!("synthetic locale fixture"),
+                };
+                assert!(lines
+                    .iter()
+                    .any(|row| row.contains(variance_label) && row.contains(variance)));
+                assert!(lines.iter().any(|row| row.contains(date)
+                    && row.contains(spent)
+                    && row.contains("Synthetic expense")));
+                if mode == super::ProjectPdfMode::ProjectPack {
+                    let estimate: &[&str] = match locale {
+                        "ar" => &["د٢وس١"], // PDF glyphs are emitted in visual order.
+                        // lopdf ignores ActualText for reused combining marks.
+                        // Check each Hindi value and unit independently of the
+                        // trailing marks. report_format tests the full string.
+                        "hi" => &["1घं", "2मि"],
+                        "fr" | "es" => &["1h2min"],
+                        "sw" => &["saa1nadakika2"],
+                        _ => unreachable!("synthetic locale fixture"),
+                    };
+                    for part in estimate {
+                        assert!(compact_text.contains(part), "{text:?}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]
@@ -14539,6 +14713,16 @@ mod tests {
         assert!(initial_tasks
             .iter()
             .all(|task| task.title == "Daily field sync"));
+        assert_eq!(
+            initial_tasks[0].start_date,
+            Some(format_iso_date(first_run))
+        );
+        assert_eq!(
+            initial_tasks[0].due_date,
+            Some(format_iso_date(
+                first_run.succ_opt().expect("first due date")
+            ))
+        );
 
         let created_again = db
             .materialize_recurring_tasks("device-test")
@@ -14833,9 +15017,10 @@ mod tests {
         let snapshot = db
             .project_report_snapshot(&project.id)
             .expect("project report snapshot");
-        let report_lines = super::render_project_report_lines(&snapshot).join("\n");
-        assert!(report_lines.contains("Budget: 10000 funded, 6000 spent"));
-        assert!(report_lines.contains("Funding variance: 4000"));
+        let report_lines =
+            super::render_project_report_lines(&snapshot, Default::default()).join("\n");
+        assert!(report_lines.contains("Budget: 10,000 minor units funded, 6,000 minor units spent"));
+        assert!(report_lines.contains("Funding variance: 4,000 minor units"));
 
         let csv_path = temp_dir
             .path()

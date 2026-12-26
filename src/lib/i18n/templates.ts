@@ -13,22 +13,22 @@ export const TEMPLATE_COPY: Record<
     fr: {
       name: "Vide",
       description: "Commencer avec un espace de travail vide.",
-      sector: "General",
+      sector: "Général",
     },
     es: {
       name: "En blanco",
-      description: "Comenzar con un espacio de trabajo vacio.",
+      description: "Comenzar con un espacio de trabajo vacío.",
       sector: "General",
     },
     ar: { name: "فارغ", description: "ابدأ بمساحة عمل فارغة.", sector: "عام" },
     sw: {
       name: "Tupu",
-      description: "Anza na workspace tupu ya utoaji.",
+      description: "Anza na eneo la kazi tupu.",
       sector: "Jumla",
     },
     hi: {
       name: "खाली",
-      description: "खाली डिलीवरी वर्कस्पेस से शुरू करें।",
+      description: "एक खाली कार्यक्षेत्र से शुरू करें।",
       sector: "सामान्य",
     },
   },
@@ -40,27 +40,28 @@ export const TEMPLATE_COPY: Record<
     },
     fr: {
       name: "Sprint logiciel",
-      description: "Backlog, implementation, QA et base de release.",
+      description: "Tâches en attente, développement, contrôle qualité et préparation de la version.",
       sector: "Logiciel",
     },
     es: {
       name: "Sprint de software",
-      description: "Backlog, implementacion, QA y base de release.",
-      sector: "Software",
+      description: "Tareas pendientes, implementación, control de calidad y preparación de la versión.",
+      sector: "Desarrollo de software",
     },
     ar: {
       name: "سبرنت برمجي",
-      description: "تراكم وتنفيذ وضمان جودة وهيكل إصدار.",
+      description:
+        "قائمة بالمهام المتبقية، وتنفيذ البرمجيات، وفحص الجودة، والتحضير للإصدار.",
       sector: "برمجيات",
     },
     sw: {
       name: "Sprint ya programu",
-      description: "Backlog, utekelezaji, QA, na msingi wa release.",
+      description: "Kazi zinazosubiri, utekelezaji, ukaguzi wa ubora na maandalizi ya toleo.",
       sector: "Programu",
     },
     hi: {
       name: "सॉफ्टवेयर स्प्रिंट",
-      description: "बैकलॉग, इम्प्लीमेंटेशन, QA और रिलीज आधार।",
+      description: "लंबित कार्य, क्रियान्वयन, गुणवत्ता जाँच और रिलीज़ की तैयारी।",
       sector: "सॉफ्टवेयर",
     },
   },
@@ -73,28 +74,28 @@ export const TEMPLATE_COPY: Record<
     },
     fr: {
       name: "Programme ONG",
-      description: "Execution terrain, reporting bailleur et jalons.",
+      description: "Travail sur le terrain, rapports aux bailleurs et jalons.",
       sector: "ONG",
     },
     es: {
       name: "Programa ONG",
-      description: "Trabajo de campo, reportes a donantes y jalones.",
+      description: "Trabajo de campo, reportes a donantes e hitos.",
       sector: "ONG",
     },
     ar: {
-      name: "برنامج منظمة",
+      name: "برنامج منظمة غير حكومية",
       description: "تنفيذ ميداني وتقارير مانحين وهيكل معالم.",
       sector: "منظمة",
     },
     sw: {
       name: "Programu ya NGO",
       description:
-        "Utekelezaji wa shambani, ripoti za wafadhili, na hatua muhimu.",
+        "Kazi katika eneo la mradi, ripoti kwa wafadhili na hatua muhimu.",
       sector: "NGO",
     },
     hi: {
-      name: "NGO कार्यक्रम",
-      description: "मैदानी कार्य, दाता रिपोर्टिंग, और माइलस्टोन ढांचा।",
+      name: "गैर-सरकारी संगठन का कार्यक्रम",
+      description: "मैदानी कार्य, दाताओं के लिए रिपोर्ट और मुख्य पड़ाव।",
       sector: "NGO",
     },
   },
@@ -105,14 +106,14 @@ export const TEMPLATE_COPY: Record<
       sector: "Construction",
     },
     fr: {
-      name: "Livraison construction",
+      name: "Livraison d’un chantier",
       description: "Planification de site, achats et remise finale.",
       sector: "Construction",
     },
     es: {
-      name: "Entrega de construccion",
-      description: "Planificacion de obra, compras y entrega final.",
-      sector: "Construccion",
+      name: "Entrega de obra",
+      description: "Planificación de obra, compras y entrega final.",
+      sector: "Construcción",
     },
     ar: {
       name: "تسليم إنشائي",
@@ -125,8 +126,8 @@ export const TEMPLATE_COPY: Record<
       sector: "Ujenzi",
     },
     hi: {
-      name: "निर्माण डिलीवरी",
-      description: "साइट योजना, खरीद, और हैंडओवर ढांचा।",
+      name: "निर्माण परियोजना",
+      description: "निर्माण स्थल की योजना, खरीद और परियोजना सौंपने की तैयारी।",
       sector: "निर्माण",
     },
   },
@@ -139,13 +140,13 @@ export const TEMPLATE_COPY: Record<
     fr: {
       name: "Programme agricole",
       description:
-        "Planification de saison, execution terrain et rapport de recolte.",
+        "Planification de la saison, travail sur le terrain et bilan de la récolte.",
       sector: "Agriculture",
     },
     es: {
-      name: "Programa agricola",
+      name: "Programa agrícola",
       description:
-        "Plan de temporada, ejecucion en campo y reporte de cosecha.",
+        "Plan de temporada, ejecución en campo y reporte de cosecha.",
       sector: "Agricultura",
     },
     ar: {
@@ -161,7 +162,7 @@ export const TEMPLATE_COPY: Record<
     },
     hi: {
       name: "कृषि कार्यक्रम",
-      description: "मौसम योजना, फील्ड कार्यान्वयन, और फसल रिपोर्टिंग।",
+      description: "खेती के मौसम की योजना, खेत का काम और फसल की रिपोर्ट।",
       sector: "कृषि",
     },
   },
@@ -173,15 +174,15 @@ export const TEMPLATE_COPY: Record<
       sector: "Government",
     },
     fr: {
-      name: "Livraison gouvernementale",
+      name: "Projet d’administration publique",
       description:
-        "Etapes d'approbation, suivi d'execution et reporting public.",
+        "Étapes d’approbation, suivi de l’exécution et rapports publics.",
       sector: "Gouvernement",
     },
     es: {
-      name: "Entrega gubernamental",
+      name: "Proyecto de la administración pública",
       description:
-        "Aprobaciones, seguimiento de implementacion y reporte publico.",
+        "Aprobaciones, seguimiento de la implementación e informes públicos.",
       sector: "Gobierno",
     },
     ar: {
@@ -196,9 +197,9 @@ export const TEMPLATE_COPY: Record<
       sector: "Serikali",
     },
     hi: {
-      name: "सरकारी डिलीवरी",
+      name: "सरकारी परियोजना",
       description:
-        "अनुमोदन चरण, कार्यान्वयन ट्रैकिंग, और सार्वजनिक रिपोर्टिंग।",
+        "मंज़ूरी के चरण, क्रियान्वयन की निगरानी और सार्वजनिक रिपोर्ट।",
       sector: "सरकार",
     },
   },

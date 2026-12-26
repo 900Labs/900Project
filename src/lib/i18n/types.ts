@@ -15,6 +15,7 @@ export type MessageKey =
   | "workspace.open"
   | "workspace.sqlitePath"
   | "workspace.encrypt"
+  | "workspace.isEncrypted"
   | "workspace.encryptionScope"
   | "workspace.upgradeWarning"
   | "attachments.externalNote"

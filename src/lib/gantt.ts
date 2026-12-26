@@ -1,4 +1,5 @@
-import { normalizeLocale, type SupportedLocale } from "./i18n";
+import { formatUnit, regionalLocale } from "./format";
+import { normalizeLocale } from "./i18n";
 import { matchesTaskFilters, sortTasksByPosition, type TaskFilters } from "./task-board";
 import type { MilestoneSummary, TaskDependencySummary, TaskSummary } from "./types";
 
@@ -10,12 +11,76 @@ const ROW_HEIGHT = 44;
 const MILESTONE_ROW_HEIGHT = 28;
 const LEFT_PADDING = 12;
 
+const GANTT_LABELS = {
+  en: {
+    weekOf: "Week of",
+    noLag: "No lag",
+    lag: "Lag",
+    lead: "Lead",
+    FS: "Finish to start",
+    SS: "Start to start",
+    FF: "Finish to finish",
+    SF: "Start to finish"
+  },
+  fr: {
+    weekOf: "Semaine du",
+    noLag: "Sans décalage",
+    lag: "Retard",
+    lead: "Avance",
+    FS: "Fin à début",
+    SS: "Début à début",
+    FF: "Fin à fin",
+    SF: "Début à fin"
+  },
+  es: {
+    weekOf: "Semana del",
+    noLag: "Sin desfase",
+    lag: "Retraso",
+    lead: "Adelanto",
+    FS: "Fin a comienzo",
+    SS: "Comienzo a comienzo",
+    FF: "Fin a fin",
+    SF: "Comienzo a fin"
+  },
+  ar: {
+    weekOf: "أسبوع",
+    noLag: "بلا إزاحة",
+    lag: "تأخير",
+    lead: "تقديم",
+    FS: "من النهاية إلى البداية",
+    SS: "من البداية إلى البداية",
+    FF: "من النهاية إلى النهاية",
+    SF: "من البداية إلى النهاية"
+  },
+  sw: {
+    weekOf: "Wiki ya",
+    noLag: "Hakuna pengo",
+    lag: "Ucheleweshaji",
+    lead: "Utangulizi",
+    FS: "Mwisho hadi mwanzo",
+    SS: "Mwanzo hadi mwanzo",
+    FF: "Mwisho hadi mwisho",
+    SF: "Mwanzo hadi mwisho"
+  },
+  hi: {
+    weekOf: "सप्ताह शुरू",
+    noLag: "कोई अंतराल नहीं",
+    lag: "विलंब",
+    lead: "अग्रता",
+    FS: "समाप्ति से शुरुआत",
+    SS: "शुरुआत से शुरुआत",
+    FF: "समाप्ति से समाप्ति",
+    SF: "शुरुआत से समाप्ति"
+  }
+};
+
 export type GanttZoom = (typeof GANTT_ZOOM_LEVELS)[number];
 export type GanttDragMode = "move" | "resize-start" | "resize-end";
 
 export interface GanttHeaderCell {
   key: string;
   label: string;
+  lines: string[];
   x: number;
   width: number;
 }
@@ -119,7 +184,7 @@ export function buildGanttModel(
   dependencies: TaskDependencySummary[],
   filters: TaskFilters,
   zoom: GanttZoom,
-  locale: SupportedLocale = "en"
+  locale?: string
 ): GanttModel {
   const visibleTasks = sortTasksByPosition(tasks).filter((task) => matchesTaskFilters(task, filters));
   const scheduledTasks = visibleTasks.flatMap((task) => {
@@ -157,7 +222,14 @@ export function buildGanttModel(
   ]);
   const rangeStart = clampRangeStart(earliestDate, zoom);
   const rangeEnd = clampRangeEnd(latestDate, zoom);
-  const headers = buildHeaders(rangeStart, rangeEnd, zoom, locale);
+  const headers = buildHeaders(rangeStart, rangeEnd, zoom, locale ?? "en");
+  const formatDateLabel = locale
+    ? new Intl.DateTimeFormat(regionalLocale(locale), {
+      calendar: "gregory",
+      dateStyle: "medium",
+      timeZone: "UTC"
+    }).format
+    : toIsoDate;
   const milestoneHeight =
     scheduledMilestones.length > 0 ? scheduledMilestones.length * MILESTONE_ROW_HEIGHT : 0;
   const criticalPath = computeCriticalPath(scheduledTasks, dependencies);
@@ -169,8 +241,8 @@ export function buildGanttModel(
     x: LEFT_PADDING + unitOffset(rangeStart, entry.start, zoom) * unitWidth,
     width: Math.max(18, spanUnits(entry.start, entry.end, zoom) * unitWidth),
     y: HEADER_HEIGHT + milestoneHeight + index * ROW_HEIGHT + 8,
-    startLabel: toIsoDate(entry.start),
-    endLabel: toIsoDate(entry.end),
+    startLabel: formatDateLabel(entry.start),
+    endLabel: formatDateLabel(entry.end),
     isCritical: criticalPath.taskIds.has(entry.task.id)
   }));
   const milestonesForRender = scheduledMilestones.map((entry, index) => ({
@@ -178,7 +250,7 @@ export function buildGanttModel(
     title: entry.milestone.title,
     x: LEFT_PADDING + unitOffset(rangeStart, entry.date, zoom) * unitWidth + unitWidth / 2,
     y: HEADER_HEIGHT + 14 + index * MILESTONE_ROW_HEIGHT,
-    dateLabel: toIsoDate(entry.date)
+    dateLabel: formatDateLabel(entry.date)
   }));
   const rowLookup = new Map(rows.map((row) => [row.id, row]));
   const dependencyLines = dependencies.flatMap((dependency) => {
@@ -209,7 +281,7 @@ export function buildGanttModel(
         startY,
         endX,
         endY,
-        ...buildDependencyVisualMetadata(dependency)
+        ...buildDependencyVisualMetadata(dependency, locale)
       }
     ];
   });
@@ -443,16 +515,32 @@ function buildHeaders(
   start: Date,
   end: Date,
   zoom: GanttZoom,
-  locale: SupportedLocale
+  locale: string
 ): GanttHeaderCell[] {
+  const formatter = new Intl.DateTimeFormat(regionalLocale(locale), {
+    calendar: "gregory",
+    month: "short",
+    day: zoom === "month" ? undefined : "numeric",
+    year: zoom === "month" ? "numeric" : undefined,
+    timeZone: "UTC"
+  });
+  const weekPrefix = zoom === "week" ? GANTT_LABELS[normalizeLocale(locale)].weekOf : null;
   const cells: GanttHeaderCell[] = [];
   let cursor = start;
   let index = 0;
 
   while (cursor <= end) {
+    const dateLabel = formatter.format(cursor);
     cells.push({
       key: `${zoom}-${toIsoDate(cursor)}-${index}`,
-      label: formatHeaderLabel(cursor, zoom, locale),
+      label: weekPrefix ? `${weekPrefix} ${dateLabel}` : dateLabel,
+      lines: weekPrefix
+        ? [weekPrefix, dateLabel]
+        : zoom === "day"
+          ? formatter.formatToParts(cursor)
+              .filter((part) => part.type === "month" || part.type === "day")
+              .map((part) => part.value)
+          : [dateLabel],
       x: LEFT_PADDING + index * unitWidthForZoom(zoom),
       width: unitWidthForZoom(zoom)
     });
@@ -549,38 +637,13 @@ function shiftDateByUnits(date: Date, amount: number, zoom: GanttZoom): Date {
   return new Date(date.getTime() + delta * DAY_MS);
 }
 
-function formatHeaderLabel(date: Date, zoom: GanttZoom, locale: SupportedLocale): string {
-  const normalizedLocale = normalizeLocale(locale);
-  if (zoom === "month") {
-    return new Intl.DateTimeFormat(normalizedLocale, {
-      month: "short",
-      year: "numeric",
-      timeZone: "UTC"
-    }).format(date);
-  }
-
-  if (zoom === "week") {
-    const prefix = normalizedLocale === "fr" ? "Semaine du" : "Week of";
-    return `${prefix} ${new Intl.DateTimeFormat(normalizedLocale, {
-      month: "short",
-      day: "numeric",
-      timeZone: "UTC"
-    }).format(date)}`;
-  }
-
-  return new Intl.DateTimeFormat(normalizedLocale, {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC"
-  }).format(date);
-}
-
 function parseIsoDate(value: string): Date {
   return new Date(`${value}T00:00:00Z`);
 }
 
 function buildDependencyVisualMetadata(
-  dependency: TaskDependencySummary
+  dependency: TaskDependencySummary,
+  locale?: string
 ): Omit<
   GanttDependencyLine,
   | "id"
@@ -595,54 +658,40 @@ function buildDependencyVisualMetadata(
   | "endX"
   | "endY"
 > {
-  const normalizedType = dependency.dependency_type || "finish_to_start";
-
-  if (normalizedType === "start_to_start") {
-    return {
-      dependencyType: normalizedType,
-      dependencyTypeCode: "SS",
-      dependencyTypeLabel: "Start to start",
-      lagMinutes: dependency.lag_minutes,
-      lagLabel: formatLagLabel(dependency.lag_minutes),
-      strokeDasharray: "8 4"
-    };
-  }
-
-  if (normalizedType === "finish_to_finish") {
-    return {
-      dependencyType: normalizedType,
-      dependencyTypeCode: "FF",
-      dependencyTypeLabel: "Finish to finish",
-      lagMinutes: dependency.lag_minutes,
-      lagLabel: formatLagLabel(dependency.lag_minutes),
-      strokeDasharray: "3 3"
-    };
-  }
-
-  if (normalizedType === "start_to_finish") {
-    return {
-      dependencyType: normalizedType,
-      dependencyTypeCode: "SF",
-      dependencyTypeLabel: "Start to finish",
-      lagMinutes: dependency.lag_minutes,
-      lagLabel: formatLagLabel(dependency.lag_minutes),
-      strokeDasharray: "10 4 2 4"
-    };
-  }
-
+  const dependencyType = dependency.dependency_type || "finish_to_start";
+  const { dependencyTypeCode, strokeDasharray } = dependencyStyle(dependencyType);
   return {
-    dependencyType: normalizedType,
-    dependencyTypeCode: "FS",
-    dependencyTypeLabel: "Finish to start",
+    dependencyType,
+    dependencyTypeCode,
+    dependencyTypeLabel: GANTT_LABELS[normalizeLocale(locale)][dependencyTypeCode],
     lagMinutes: dependency.lag_minutes,
-    lagLabel: formatLagLabel(dependency.lag_minutes),
-    strokeDasharray: null
+    lagLabel: formatLagLabel(dependency.lag_minutes, locale),
+    strokeDasharray
   };
 }
 
-function formatLagLabel(lagMinutes: number): string {
+function dependencyStyle(dependencyType: string) {
+  switch (dependencyType) {
+    case "start_to_start":
+      return { dependencyTypeCode: "SS", strokeDasharray: "8 4" } as const;
+    case "finish_to_finish":
+      return { dependencyTypeCode: "FF", strokeDasharray: "3 3" } as const;
+    case "start_to_finish":
+      return { dependencyTypeCode: "SF", strokeDasharray: "10 4 2 4" } as const;
+    default:
+      return { dependencyTypeCode: "FS", strokeDasharray: null } as const;
+  }
+}
+
+export function formatDependencyType(dependencyType: string, locale?: string): string {
+  const labels = GANTT_LABELS[normalizeLocale(locale)];
+  return labels[dependencyStyle(dependencyType).dependencyTypeCode];
+}
+
+export function formatLagLabel(lagMinutes: number, locale = "en"): string {
+  const labels = GANTT_LABELS[normalizeLocale(locale)];
   if (lagMinutes === 0) {
-    return "No lag";
+    return labels.noLag;
   }
 
   const absoluteMinutes = Math.abs(lagMinutes);
@@ -650,12 +699,12 @@ function formatLagLabel(lagMinutes: number): string {
   const wholeHours = absoluteMinutes / 60;
   const value =
     Number.isInteger(wholeDays) && wholeDays >= 1
-      ? `${wholeDays}d`
+      ? formatUnit(wholeDays, "day", locale)
       : Number.isInteger(wholeHours) && wholeHours >= 1
-        ? `${wholeHours}h`
-        : `${absoluteMinutes}m`;
+        ? formatUnit(wholeHours, "hour", locale)
+        : formatUnit(absoluteMinutes, "minute", locale);
 
-  return lagMinutes > 0 ? `Lag ${value}` : `Lead ${value}`;
+  return `${lagMinutes > 0 ? labels.lag : labels.lead} ${value}`;
 }
 
 function toIsoDate(date: Date): string {

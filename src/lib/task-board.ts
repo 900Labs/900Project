@@ -195,24 +195,18 @@ export function planTaskPointerDrop(
   return buildMovePatches(ordered, reordered);
 }
 
+export function adjacentStatus(status: string, direction: "left" | "right") {
+  const index = TASK_STATUS_ORDER.indexOf(status as (typeof TASK_STATUS_ORDER)[number]);
+  return index < 0 ? undefined : TASK_STATUS_ORDER[index + (direction === "left" ? -1 : 1)];
+}
+
 function planStatusShift(
   ordered: TaskSummary[],
   task: TaskSummary,
   direction: "left" | "right"
 ): TaskMovePatch[] {
-  const currentIndex = TASK_STATUS_ORDER.indexOf(task.status as (typeof TASK_STATUS_ORDER)[number]);
-
-  if (currentIndex === -1) {
-    return [];
-  }
-
-  const nextIndex = direction === "left" ? currentIndex - 1 : currentIndex + 1;
-
-  if (nextIndex < 0 || nextIndex >= TASK_STATUS_ORDER.length) {
-    return [];
-  }
-
-  const nextStatus = TASK_STATUS_ORDER[nextIndex];
+  const nextStatus = adjacentStatus(task.status, direction);
+  if (!nextStatus) return [];
   const withoutTask = ordered.filter((candidate) => candidate.id !== task.id);
   const targetInsertAt = findStatusInsertIndex(withoutTask, nextStatus);
   const movedTask: TaskSummary = { ...task, status: nextStatus };

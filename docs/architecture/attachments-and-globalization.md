@@ -62,20 +62,72 @@ Sprint 11 extends the stable offline-first core in four directions:
   - Swahili
   - Hindi
 - The locale setting remains local-only in `app_settings`.
-- Translation coverage in this sprint focuses on:
-  - shell copy
-  - settings copy
-  - task status labels
-  - calendar event labels
-  - template labels and descriptions
-  - attachment workflow copy
-- Locale-dependent labels are derived from stable IDs and enums rather than stored as translated database values.
+- Before opening or unlocking a workspace, the sidebar language selector
+  controls the current session, including recovery. Opening an unlocked
+  workspace loads its saved language when present.
+- In an open workspace, Settings previews changes immediately. Save records
+  the preference for that workspace. Refreshing other data preserves a pending
+  language choice. The native share preview accepts an optional
+  `previewLocale` and does not save it.
+- The shell binds translations and regional formatters to the selected
+  language. This keeps mounted controls, live announcements and the import
+  handoff summary in sync while preserving edits and focus.
+- Calendar dates use Gregorian day values without a time-zone shift. Clock
+  timestamps use local time in the shell. Weekday identifiers still start at
+  Monday. Arabic uses Arabic-Indic digits and Hindi uses Indian grouping.
+  [Budget entry](recurrence-and-budgets.md#amounts-in-the-interface) has its own precision rules.
+- The interface covers projects, tasks, dependencies, planning, budgets, team
+  management, reporting controls, settings, recovery, transfers and maintenance.
+  The application supplies localized native picker titles and filter names.
+  The operating system controls the picker buttons and other system text.
+
+The Create form offers encryption for a new workspace. The Open form asks
+whether the selected workspace is already encrypted. For older encrypted
+workspaces, the warning identifies which copy is upgraded in place and
+which files to keep together. When a workspace cannot be read, the recovery
+message directs the user to verify a backup and restore it to a new file.
+See [guided recovery](backup-export-import-and-merge.md#guided-recovery)
+and the [six-language checks](../process/local-validation.md#six-language-regression-checks).
+
+### Display messages and validation
+
+- Domain catalogs under `src/lib/i18n/` group complete messages in the order
+  English, French, Spanish, Arabic, Swahili and Hindi. Bind the catalog to the
+  active locale in a reactive statement. Replace named placeholders once so
+  values containing braces or dollar signs stay intact.
+- Use localized labels for known status, role, frequency and dependency codes.
+  Counts use regional digits and plural rules. Board actions describe the
+  destination status, including in the accessible name.
+- Validation alerts retain the information needed to render them again when
+  the language changes. The native command error envelope keeps its `message`
+  field and carries a stable code. Map new cases in `src-tauri/src/error.rs`
+  and `src/lib/i18n/native-errors.ts`. Unknown failures get safe localized
+  guidance. Backup verification and restore retain dedicated recovery codes.
+- Import comparisons localize known field names and values at display time.
+  Fields labeled in milliseconds or minor units retain their original
+  unit and integer precision. IDs, file hashes, original text and resolution
+  payloads remain unchanged. Integrity review presents translated explanations
+  and separates technical diagnostics from the guidance.
+- Picker examples are localized. Suggested project filenames retain Unicode
+  letters and combining marks, with stable extensions and export suffixes.
+  The app preserves author-supplied update notes and existing project text.
+- The WhatsApp preview follows the current selection. Save the language
+  preference to apply it to [both PDF modes](print-ready-pdf-layouts.md#report-language)
+  and the human-readable summary in the CSV. Structured fields retain
+  their original formats.
+- The Rust report templates in `src-tauri/src/db/report_text.rs` and
+  `src-tauri/src/pdf.rs` share labels and regional formats through
+  `src-tauri/src/report_format.rs`. Keep the same six-language order as the
+  interface and use named placeholders for values that change position.
 
 ## RTL Support
 
 - Arabic enables `dir="rtl"` at the document and shell level.
 - CSS now prefers logical properties such as `border-inline-end`, `padding-inline-end`, and `text-align: start/end` on the key shared surfaces.
-- The shell grid mirrors sidebar placement for RTL instead of treating Arabic as LTR copy in a fixed layout.
+- Grid auto-placement starts at the right edge in Arabic. The desktop sidebar
+  and workspace share a first row. Narrow windows stack the panels.
+- File paths and the Gantt time axis run left to right. User text uses automatic
+  direction or bidirectional isolation where it appears beside other labels.
 
 ## Template Expansion
 
@@ -86,7 +138,14 @@ Sprint 11 extends the stable offline-first core in four directions:
   - Construction Delivery
   - Agriculture Program
   - Government Delivery
-- Template localization is frontend-derived from stable template IDs so portable records stay locale-neutral.
+- The shell derives template labels and descriptions from stable IDs.
+- The `project_create` command accepts an optional `previewLocale`. New
+  template tasks, labels and milestones use this active language or the saved
+  workspace language when omitted. Creation leaves the preference unchanged.
+- Starter text becomes editable project data. Changing the language leaves
+  existing records alone. Bundles preserve this text and the domain codes.
+- The default work-week name follows the interface until edited. Saved custom
+  calendar names and unsaved edits, including an empty field, are preserved.
 
 ## Sprint 12 Extension: Native Dialogs and Shell Coverage
 

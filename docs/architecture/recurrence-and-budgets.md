@@ -22,6 +22,25 @@ Both slices are intentionally conservative. They extend the current local-first 
 - Category deletion cascades into soft-deletion of live donor allocations in the same transaction so bundle history stays coherent.
 - Category deletion now also cascades into soft-deletion of live expense entries so plan-versus-actual history stays reviewable through one entity graph.
 
+## Amounts in the interface
+
+Project totals, categories, donor allocations and expenses use the project's
+currency. Enter an amount such as `123.45` for USD or `123,45` in French.
+The app sends `12345` minor units to storage in both cases. The same stored
+integer displays as 12,345 JPY, 12.345 KWD or 1.2345 CLF in English.
+Existing projects and imported bundles keep their original integers.
+
+The frontend and native reports use the same [currency precision table](../../src/lib/currency-digits.json).
+Missing and unrecognized codes use explicitly labeled whole minor units.
+The parser rejects ambiguous grouping, excess precision and amounts outside
+the JavaScript safe integer range. Clearing the total removes the plan.
+A zero total is a saved value. When line items remain, they keep their currency.
+
+Changing the currency of an existing budget requires confirmation. No exchange
+rate is applied. Stored amounts and pending line items keep the same number
+of minor units. Check the displayed total before saving. Import comparisons
+label raw minor units, and machine-readable CSV fields retain their integer values.
+
 ## Recurrence Model
 
 - `recurring_task_rules` are schema-6 sync records and are included in `.900proj` bundles with their tombstones and history.
@@ -44,7 +63,11 @@ Both slices are intentionally conservative. They extend the current local-first 
 - Generated tasks carry `recurrence_rule_id` and `recurrence_key`.
 - A unique partial index over that pair prevents duplicate creation for the same rule/date instance.
 - Workspace create/open triggers recurrence catch-up before the UI refreshes.
-- Rule creation also runs the same materialization path so already-due rules produce tasks immediately.
+- Rule creation checks the first start and due offsets and the next run date
+  before inserting the rule. Out-of-range dates and intervals get localized
+  guidance. The rule, its history and immediate catch-up share a transaction,
+  so a failed catch-up rolls back the new rule and any generated tasks.
+- The validation applies to new rules. It leaves existing stored rules intact.
 - If a rule has fallen behind, the backend catches up each overdue date in order and advances `next_run_date` atomically.
 
 ## Portability Boundaries

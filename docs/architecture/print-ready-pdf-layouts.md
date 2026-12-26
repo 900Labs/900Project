@@ -91,8 +91,32 @@ repeat. Cells keep their two-line limit and show an ellipsis for longer text.
 
 The regular and bold faces cover Latin text including French and Spanish
 accents, Arabic and Devanagari for Hindi. No system font installation or network
-access is required. The change preserves user-entered text in the six interface
-languages. Report headings and the page layout remain in English.
+access is required.
+
+## Report language
+
+Both PDF modes use the saved workspace language for headings, status labels,
+summaries, dates, durations and [currency amounts](recurrence-and-budgets.md#amounts-in-the-interface).
+The supported languages are English, French, Spanish, Arabic, Swahili and
+Hindi. Generation timestamps stay in UTC. The report keeps user-entered names
+and descriptions in their original language.
+
+The Arabic layout places the first metric, task column and board lane on the
+right. Timeline labels move to the right while dates keep their chronological
+order from left to right. Text alignment follows the page and the direction
+of a standalone name determines which end receives an ellipsis.
+
+The calendar section includes dates from the report window, including past
+events. The WhatsApp summary lists up to five events from today through
+14 days ahead in UTC, with a separate message when no events qualify.
+The live preview follows the selected language. Save the preference before
+exporting to change the language of the PDF and the share summary in the CSV.
+Structured CSV fields retain their identifiers, integer amounts and ISO dates.
+
+[Native export tests](../../src-tauri/src/db/report_locale_tests.rs) exercise
+both PDF modes, populated and empty summaries and an unsaved language change.
+Set `PROJECT_REPORT_TEST_OUTPUT` to a dedicated test directory to keep the
+synthetic examples for visual inspection.
 
 ## Known Limits
 

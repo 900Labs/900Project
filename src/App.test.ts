@@ -4,6 +4,16 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import App from "./App.svelte";
+import { displayError } from "./lib/i18n/native-errors";
+import { PROJECTS } from "./lib/i18n/projects";
+import { REPORTS } from "./lib/i18n/reports";
+import { formatWorkingWeekdayLabels } from "./lib/schedule";
+import { SHARED, visibleConflictCount } from "./lib/i18n/shared";
+import { TASKS } from "./lib/i18n/tasks";
+import { validation } from "./lib/i18n/validation";
+import { LOCALE_OPTIONS, translate, translateImportConflictFieldLabel, type SupportedLocale } from "./lib/i18n";
+import { bindCatalog } from "./lib/i18n/ui";
+import { PLANNING } from "./lib/i18n/planning";
 import { version } from "../package.json";
 import type {
   AppOverview,
@@ -171,6 +181,8 @@ function buildScenario(options?: {
   attachments?: AttachmentSummary[];
   attachmentPreview?: AttachmentPreview;
   budgetAmount?: number;
+  locale?: SupportedLocale;
+  locked?: boolean;
 }) {
   const workspaceOpen = options?.workspaceOpen ?? true;
   const project: ProjectSummary = {
@@ -207,7 +219,7 @@ function buildScenario(options?: {
     columns_json: "[]",
     default_labels_json: null,
   };
-  const appSettings: AppSettingEntry[] = [{ key: "locale", value: "en" }];
+  const appSettings: AppSettingEntry[] = [{ key: "locale", value: options?.locale ?? "en" }];
   const updaterStatus: UpdaterStatusSummary = {
     current_version: "0.1.0",
     platform: "darwin-aarch64",
@@ -279,6 +291,7 @@ function buildScenario(options?: {
   return {
     project,
     workspaceStatus,
+    locked: options?.locked ?? false,
     overview,
     template,
     appSettings,
@@ -305,7 +318,7 @@ function installScenario(scenario: Scenario) {
         case "updater_status":
           return scenario.updaterStatus;
         case "app_lock_status":
-          return { enabled: false, locked: false };
+          return { enabled: scenario.locked, locked: scenario.locked };
         case "workspace_overview":
           return scenario.overview;
         case "project_list":
@@ -491,21 +504,360 @@ describe("App sprint 65 wiring", () => {
     ).toBe(false);
   });
 
+  async function switchLanguage(target: HTMLElement, code: SupportedLocale) {
+    const selector = target.querySelector<HTMLSelectElement>("#interface-language")!;
+    selector.value = code;
+    selector.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+    expect(document.documentElement.lang).toBe(code);
+    expect(document.documentElement.dir).toBe(code === "ar" ? "rtl" : "ltr");
+    expect(target.querySelector(".sidebar h2")?.textContent).toBe(translate(code, "workspace.create"));
+  }
+
+  it("waits for the localized native picker to finish before accepting another request", async () => {
+    const { target } = await renderWithScenario({ workspaceOpen: false });
+    const panel = target.querySelectorAll<HTMLElement>(".sidebar .panel")[1];
+    const path = panel.querySelector<HTMLInputElement>(".path-picker input")!;
+    const browse = panel.querySelector<HTMLButtonElement>(".path-picker button")!;
+    inputText(path, "مشروع-नमस्ते.sqlite");
+    let cancel!: () => void;
+    mocks.dialogOpen.mockImplementationOnce(() => new Promise<null>((resolve) => {
+      cancel = () => resolve(null);
+    }));
+    await switchLanguage(target, "ar");
+    browse.click();
+    browse.click();
+    await settle();
+    expect(browse.disabled).toBe(true);
+    expect(browse.getAttribute("aria-busy")).toBe("true");
+    expect(mocks.dialogOpen).toHaveBeenCalledTimes(1);
+    expect(mocks.dialogOpen).toHaveBeenCalledWith(
+      expect.objectContaining({ title: translate("ar", "dialog.workspaceOpen") }),
+    );
+    cancel();
+    await settle();
+    expect(browse.disabled).toBe(false);
+    expect(browse.getAttribute("aria-busy")).toBe("false");
+    expect(path.value).toBe("مشروع-नमस्ते.sqlite");
+    expect(target.querySelector(".sidebar [role=alert]")).toBeNull();
+  });
+
+  it("distinguishes existing encryption from creating a new encrypted workspace in each language", async () => {
+    const { target } = await renderWithScenario({ workspaceOpen: false });
+    const [create, open] = target.querySelectorAll<HTMLElement>(".sidebar .panel");
+    const existing = open.querySelector<HTMLInputElement>("input[type=checkbox]")!;
+    existing.click();
+    await settle();
+    for (const { value: locale } of LOCALE_OPTIONS) {
+      await switchLanguage(target, locale);
+      const encrypt = translate(locale, "workspace.encrypt");
+      const encrypted = translate(locale, "workspace.isEncrypted");
+      expect(encrypt).not.toBe(encrypted);
+      expect(create.querySelector(".checkbox")?.textContent?.trim()).toBe(encrypt);
+      expect(open.querySelector(".checkbox")?.textContent?.trim()).toBe(encrypted);
+      expect(existing.checked).toBe(true);
+      expect(open.textContent).toContain(translate(locale, "workspace.encryptionScope"));
+      expect(open.textContent).toContain("v0.1.1");
+      const warning = open.querySelector('[role="note"]')?.textContent;
+      expect(warning).toBe(translate(locale, "workspace.upgradeWarning"));
+      expect(warning).toContain(".attachments");
+      expect(warning).toContain("v0.1.2");
+    }
+  });
+
+  it("updates saved and live language across components without replacing dirty fields", async () => {
+    const { scenario, target } = await renderWithScenario({ locale: "fr", budgetAmount: 12345 });
+    expect(target.textContent).toContain(translate("fr", "workspace.create"));
+    const budget = findField<HTMLInputElement>(target, bindCatalog(PLANNING, "fr")("totalBudget"), "input");
+    expect(budget.value).toBe("123,45");
+    inputText(budget, "12,34");
+    for (const locale of ["ar", "es", "hi", "sw", "en"] as const) {
+      await switchLanguage(target, locale);
+      for (const key of ["overview.projects", "settings.language", "updater.title", "sidebar.lede"] as const) {
+        expect(target.textContent).toContain(translate(locale, key));
+      }
+      expect(budget.isConnected).toBe(true);
+    }
+    expect(budget.value).toBe("12.34");
+    const save = vi.fn(() => scenario.project);
+    overrideInvoke("project_update", save);
+    findButton(target, "Save project budget").click();
+    await settle();
+    expect(save).toHaveBeenCalledWith({
+      request: expect.objectContaining({ budget_amount: 1234, budget_currency: "KES" }),
+    });
+  });
+
+  it("translates an open validation alert and all panels while preserving edits", async () => {
+    const { target, scenario } = await renderWithScenario();
+    const calendar = findField<HTMLInputElement>(target, "Calendar name", "input");
+    const name = findField<HTMLInputElement>(target, "Project name", "input");
+    findButton(target, "Add project").click();
+    await settle();
+    const draft = "Plan $& {name} · خطة";
+    inputText(name, draft);
+
+    for (const { value: locale } of LOCALE_OPTIONS) {
+      await switchLanguage(target, locale);
+      expect(target.querySelector(".danger [role=alert]")?.textContent?.trim())
+        .toBe(validation(locale, "projectNameRequired"));
+      const create = bindCatalog(PROJECTS, locale);
+      expect(findField(target, create("projectName"), "input")).toBe(name);
+      expect(name.value).toBe(draft);
+      expect(calendar.value).toBe(bindCatalog(SHARED, locale)("workWeek"));
+      expect(target.textContent).toContain(bindCatalog(TASKS, locale)("list"));
+      expect(target.textContent).toContain(bindCatalog(PLANNING, locale)("calendarName"));
+      expect(target.textContent).toContain(bindCatalog(REPORTS, locale)("title"));
+      expect(target.textContent).toContain(scenario.project.name);
+    }
+
+    inputText(calendar, "");
+    await switchLanguage(target, "fr");
+    expect(calendar.value).toBe("");
+    expect(scenario.appSettings[0].value).toBe("en");
+    const create = vi.fn(() => scenario.project);
+    overrideInvoke("project_create", create);
+    findButton(target, bindCatalog(PROJECTS, "fr")("addProject")).click();
+    await settle();
+    expect(create).toHaveBeenCalledWith({
+      previewLocale: "fr", request: expect.objectContaining({ name: draft }),
+    });
+  });
+
+  it("relocalizes a single rejected PIN without retrying unlock or exposing the code", async () => {
+    const { target } = await renderWithScenario({ locked: true });
+    const failure = { message: "pin_incorrect" };
+    const unlock = vi.fn().mockRejectedValue(failure);
+    overrideInvoke("app_lock_unlock", unlock);
+    const input = target.querySelector<HTMLInputElement>(".lock-panel input")!;
+    inputText(input, "0000");
+    findButton(target, translate("en", "lock.unlock")).click();
+    await settle();
+    for (const { value: locale } of LOCALE_OPTIONS) {
+      await switchLanguage(target, locale);
+      expect(target.querySelector(".danger [role=alert]")?.textContent?.trim())
+        .toBe(displayError(failure, locale));
+      expect(input.value).toBe("");
+      expect(target.textContent).not.toContain(failure.message);
+    }
+    expect(unlock).toHaveBeenCalledTimes(1);
+  });
+
+  it("allows a language choice before unlock and then reads the saved workspace language", async () => {
+    const { scenario, target } = await renderWithScenario({ locked: true, locale: "hi" });
+    await switchLanguage(target, "ar");
+    expect(target.textContent).toContain(translate("ar", "lock.title"));
+    expect(mocks.invoke.mock.calls.some(([name]) => name === "settings_list")).toBe(false);
+    overrideInvoke("app_lock_unlock", () => {
+      scenario.locked = false;
+      return { enabled: true, locked: false };
+    });
+    inputText(target.querySelector(".lock-panel input")!, "1234");
+    findButton(target, translate("ar", "lock.unlock")).click();
+    await settle();
+    expect(document.documentElement.lang).toBe("hi");
+    expect(target.textContent).toContain(translate("hi", "workspace.create"));
+  });
+
+  it("retains minor units for an edited total and pending entries when changing currency", async () => {
+    const { scenario, target } = await renderWithScenario({ budgetAmount: 12345 });
+    const budget = findField<HTMLInputElement>(target, "Total budget", "input");
+    const panel = budget.closest("article")!;
+    const currency = findField<HTMLInputElement>(panel, "Currency", "input");
+    const category = findField<HTMLInputElement>(panel, "Category amount", "input");
+    const save = findButton(panel, "Save project budget");
+    const update = vi.fn((payload?: Record<string, unknown>) => {
+      Object.assign(scenario.project, payload?.request);
+      return scenario.project;
+    });
+    overrideInvoke("project_update", update);
+    const add = vi.fn();
+    overrideInvoke("project_budget_category_create", add);
+
+    inputText(budget, "12.34");
+    inputText(category, "100");
+    inputText(currency, "JPY");
+    await settle();
+    expect(budget.value).toBe("1234");
+    expect(save.disabled).toBe(true);
+    panel.querySelector<HTMLInputElement>("input[type=checkbox]")!.click();
+    await settle();
+    save.click();
+    await settle();
+    expect(update).toHaveBeenCalledWith({
+      request: expect.objectContaining({ budget_amount: 1234, budget_currency: "JPY" }),
+    });
+    expect(category.value).toBe("10000");
+    inputText(findField<HTMLInputElement>(panel, "Category name", "input"), "Materials");
+    findButton(panel, "Add category").click();
+    await settle();
+    expect(add).toHaveBeenCalledWith({
+      request: expect.objectContaining({ amount_minor: 10000 }),
+    });
+  });
+
+  it("keeps invalid money drafts invalid across switches and retranslates validation", async () => {
+    const { target } = await renderWithScenario({ budgetAmount: 12345 });
+    const field = findField<HTMLInputElement>(target, "Total budget", "input");
+    const save = findButton(target, "Save project budget");
+    const update = vi.fn();
+    overrideInvoke("project_update", update);
+    inputText(field, "10,25");
+    save.click();
+    await settle();
+    expect(target.querySelector(".danger p")?.textContent).toContain("Enter a valid");
+    await switchLanguage(target, "fr");
+    expect(field.value).toBe("10,25");
+    expect(target.querySelector(".danger p")?.textContent).toContain("Saisissez");
+    save.click();
+    await settle();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("relocalizes accessible import handoff text and saves the chosen language explicitly", async () => {
+    const { target, scenario } = await renderWithScenario();
+    overrideInvoke("import_project_bundle", () => importResult);
+    inputText(findField<HTMLInputElement>(target, "import path", "input"), "review.900proj");
+    findButton(target, "Import project bundle").click();
+    await settle();
+    const calendar = findField<HTMLInputElement>(target, "Calendar name", "input");
+    inputText(calendar, "Edited calendar");
+    const label = "transfer.handoffSummaryLabel";
+    const copy = target.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${translate("en", label)}"]`)!;
+    expect(copy.value).toContain("Imported project");
+    await switchLanguage(target, "ar");
+    expect(copy.getAttribute("aria-label")).toBe(translate("ar", label));
+    expect(copy.value).toContain(translate("ar", "transfer.project"));
+    expect(copy.value).toContain("١");
+    expect(scenario.appSettings[0].value).toBe("en");
+    overrideInvoke("settings_upsert", (payload) => {
+      const setting = payload!.request as AppSettingEntry;
+      scenario.appSettings[0] = setting;
+      return setting;
+    });
+    findButton(target.querySelector("#interface-language")!.closest("article")!, translate("ar", "common.save")).click();
+    await settle();
+    expect(scenario.appSettings[0]).toEqual({ key: "locale", value: "ar" });
+    expect(calendar.value).toBe("Edited calendar");
+    expect(copy.value).toContain(translate("ar", "transfer.project"));
+  });
+
+  it("translates the spoken conflict count and the visible comparison in place", async () => {
+    const { target } = await renderWithScenario();
+    const diff = { field: "working_weekdays", label: "Working days", local_value: "Mon, Tue", incoming_value: "Thu, Fri" };
+    overrideInvoke("import_project_bundle", () => ({
+      ...importResult,
+      conflicts: [{
+        entity_type: "project_work_calendars", entity_id: "calendar-1", reason: "edit_vs_edit",
+        local_version: 2, incoming_version: 3, local_operation: "update", incoming_operation: "update",
+        local_change_id: "change-1", incoming_change_id: "change-2", project_id: importResult.project_id,
+        display_name: "Plan 123", related_task_id: null, field_diffs: [diff],
+      }],
+    } satisfies ImportProjectBundleResult));
+    inputText(findField<HTMLInputElement>(target, "import path", "input"), "review.900proj");
+    findButton(target, "Import project bundle").click();
+    await settle();
+    const details = target.querySelector<HTMLDetailsElement>(".conflict-details")!;
+    details.open = true;
+    const filter = target.querySelector<HTMLSelectElement>("#import-review-focus-entity")!;
+    filter.value = "project_work_calendars";
+    filter.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+    for (const { value: locale } of LOCALE_OPTIONS) {
+      await switchLanguage(target, locale);
+      expect(details.open).toBe(true);
+      expect(target.textContent).toContain("Plan 123");
+      const announcement = target.querySelector(".visually-hidden[aria-live=polite]")?.textContent;
+      expect(announcement).toContain(visibleConflictCount(locale, 1));
+      expect(announcement).toContain(translate(locale, "transfer.focusFiltersActive"));
+      expect(findButton(target, translate(locale, "transfer.resetFocusFilters")).disabled).toBe(false);
+      expect(details.querySelector(".conflict-diff-field")?.textContent?.trim())
+        .toBe(translateImportConflictFieldLabel(locale, diff.field, diff.label));
+      expect(details.querySelector(".conflict-diff-side p")?.textContent?.trim())
+        .toBe(formatWorkingWeekdayLabels([0, 1], locale));
+      if (locale === "ar") {
+        expect(details.textContent).not.toContain("Working days");
+        expect(details.textContent).not.toContain("Mon");
+      }
+    }
+    expect(diff.local_value).toBe("Mon, Tue");
+  });
+
+  it("previews the current language without persisting it and ignores late report responses", async () => {
+    const { scenario, target } = await renderWithScenario();
+    let finish!: (value: ProjectReportSnapshot) => void;
+    overrideInvoke("report_project_snapshot", (payload) =>
+      payload?.previewLocale === "fr"
+        ? new Promise<ProjectReportSnapshot>((resolve) => { finish = resolve; })
+        : { ...scenario.report, whatsapp_share_text: "١٢٣٫٤٥ USD" },
+    );
+    await switchLanguage(target, "fr");
+    await switchLanguage(target, "ar");
+    finish({ ...scenario.report, whatsapp_share_text: "123,45 USD" });
+    await settle();
+    const preview = findField<HTMLTextAreaElement>(target, "WhatsApp", "textarea");
+    expect(preview.value).toBe("١٢٣٫٤٥ USD");
+    expect(preview.dir).toBe("rtl");
+    expect(target.textContent).toContain(translate("ar", "exports.pdfNote"));
+    expect(target.textContent).toContain(translate("ar", "exports.reportNote"));
+    expect(scenario.appSettings[0].value).toBe("en");
+  });
+
+  it("sends exact integers from new project, donor and expense forms", async () => {
+    const { scenario, target } = await renderWithScenario({ budgetAmount: 12345 });
+    const create = vi.fn(() => scenario.project);
+    overrideInvoke("project_create", create);
+    inputText(findField<HTMLInputElement>(target, "Project name", "input"), "Materials");
+    inputText(findField<HTMLInputElement>(target, "Currency", "input"), "KWD");
+    inputText(findField<HTMLInputElement>(target, "Budget amount", "input"), "१२.३४५");
+    scenario.budget.categories = [{
+      id: "supplies", project_id: scenario.project.id, name: "Supplies",
+      amount_minor: 12345, notes: null, sort_order: 0, allocated_minor: 0,
+      remaining_minor: 12345, actual_minor: 0, variance_minor: 12345,
+      expense_count: 0, created_at: 1, updated_at: 1,
+    }];
+    findButton(target, "Add project").click();
+    await settle();
+    expect(create).toHaveBeenCalledWith({
+      previewLocale: "en",
+      request: expect.objectContaining({ budget_amount: 12345, budget_currency: "KWD" }),
+    });
+
+    await switchLanguage(target, "ar");
+    const ar = bindCatalog(PLANNING, "ar");
+    const donor = vi.fn();
+    const expense = vi.fn();
+    overrideInvoke("project_budget_allocation_create", donor);
+    overrideInvoke("project_budget_expense_create", expense);
+    inputText(findField<HTMLInputElement>(target, ar("donor"), "input"), "Fund");
+    inputText(findField<HTMLInputElement>(target, ar("donorAmount"), "input"), "١٬٢٣٤٫٥٦");
+    findButton(target, ar("addDonorAllocation")).click();
+    await settle();
+    expect(donor).toHaveBeenCalledWith({
+      request: expect.objectContaining({ amount_minor: 123456 }),
+    });
+    inputText(findField<HTMLInputElement>(target, ar("expenseDescription"), "input"), "Supplies");
+    inputText(findField<HTMLInputElement>(target, ar("expenseAmount"), "input"), "٠٫٠٥");
+    findButton(target, ar("addExpenseEntry")).click();
+    await settle();
+    expect(expense).toHaveBeenCalledWith({
+      request: expect.objectContaining({ amount_minor: 5 }),
+    });
+  });
+
   it("only sends an empty project budget when the field is empty", async () => {
     const { scenario, target } = await renderWithScenario({ budgetAmount: 125 });
     const updateBudget = vi.fn(() => scenario.project);
     overrideInvoke("project_update", updateBudget);
     const budget = findField<HTMLInputElement>(target, "Total budget", "input");
     const save = findButton(target, "Save project budget");
-    expect(budget.value).toBe("125");
+    expect(budget.value).toBe("1.25");
 
     inputText(budget, "invalid");
     save.click();
     await settle();
     expect(updateBudget).not.toHaveBeenCalled();
-    expect(target.querySelector(".danger")?.textContent).toContain(
-      "Enter a whole number",
-    );
+    expect(target.querySelector(".danger")?.textContent).toContain("KES");
     expect(budget.value).toBe("invalid");
 
     inputText(budget, " ");
@@ -546,7 +898,7 @@ describe("App sprint 65 wiring", () => {
     inputText(findField<HTMLInputElement>(openPanel, "SQLite path", "input"),
       scenario.workspaceStatus.workspace_path!);
     findField<HTMLInputElement>(createPanel, "Encrypt with SQLCipher", "input").click();
-    findField<HTMLInputElement>(openPanel, "Encrypt with SQLCipher", "input").click();
+    findField<HTMLInputElement>(openPanel, "This workspace is encrypted", "input").click();
     await settle();
     expect(openPanel.textContent).toContain("Before opening an older encrypted workspace");
     expect(openPanel.textContent).toContain(".attachments");
@@ -601,10 +953,10 @@ describe("App sprint 65 wiring", () => {
       .mockRejectedValueOnce(new Error("Cannot write"))
       .mockResolvedValueOnce({ bytes_written: 8192, recorded_at: Date.now() });
     overrideInvoke("workspace_backup", backup);
-    findButton(target, "Backup workspace").click();
+    findButton(target, "Back up workspace").click();
     await settle();
     expect(notice()).not.toBeNull();
-    findButton(target, "Backup workspace").click();
+    findButton(target, "Back up workspace").click();
     await settle();
     expect(notice()).toBeNull();
     expect(target.textContent).toContain("Last recorded backup");
@@ -626,7 +978,7 @@ describe("App sprint 65 wiring", () => {
     await settle();
     expect(select.value).toBe("7");
     overrideInvoke("workspace_backup", () => ({ bytes_written: 4096, recorded_at: null }));
-    findButton(target, "Backup workspace").click();
+    findButton(target, "Back up workspace").click();
     await settle();
     expect(target.textContent).toContain("Backup complete.");
     expect(target.textContent).toContain("its date could not be recorded");
@@ -759,7 +1111,7 @@ describe("App sprint 65 wiring", () => {
     overrideInvoke("workspace_backup", backup);
     const path = findField<HTMLInputElement>(target, "Workspace backup path", "input");
     inputText(path, "backup.sqlite");
-    findButton(target, "Backup workspace").click();
+    findButton(target, "Back up workspace").click();
     await settle();
     expect(target.textContent).toContain("1,234,567");
     expect(target.textContent).toContain("This count excludes attachments");
@@ -767,10 +1119,10 @@ describe("App sprint 65 wiring", () => {
     inputText(path, "other.sqlite");
     await settle();
     expect(target.textContent).not.toContain("1,234,567");
-    findButton(target, "Backup workspace").click();
+    findButton(target, "Back up workspace").click();
     await settle();
     expect(target.textContent).not.toContain("Backup complete.");
-    findButton(target, "Backup workspace").click();
+    findButton(target, "Back up workspace").click();
     await settle();
     expect(target.textContent).toContain("Database size in bytes: 42");
     overrideInvoke("app_lock_status", () => ({ enabled: true, locked: false }));
@@ -790,7 +1142,7 @@ describe("App sprint 65 wiring", () => {
     overrideInvoke("workspace_backup", () => new Promise((resolve) => { finish = resolve; }));
     const path = findField<HTMLInputElement>(target, "Workspace backup path", "input");
     inputText(path, "backup.sqlite");
-    findButton(target, "Backup workspace").click();
+    findButton(target, "Back up workspace").click();
     await settle();
     inputText(path, "other.sqlite");
     finish({ path: "backup.sqlite", bytes_written: 7654321 });

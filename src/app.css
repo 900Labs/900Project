@@ -162,6 +162,14 @@ small,
   min-height: 100vh;
 }
 
+.shell[dir="rtl"] {
+  line-height: 1.65;
+}
+
+.shell[dir="rtl"] button {
+  line-height: 1.5;
+}
+
 .sidebar {
   display: grid;
   align-content: start;
@@ -254,6 +262,10 @@ small,
 
 .data-panel {
   align-content: start;
+}
+
+.planning-view {
+  grid-column: 1 / -1;
 }
 
 .eyebrow {
@@ -457,6 +469,8 @@ small,
 
 .path-picker input {
   margin-top: 0;
+  direction: ltr;
+  text-align: left;
 }
 
 .path-picker button {
@@ -902,6 +916,7 @@ small,
 
 .gantt-rows {
   display: grid;
+  min-width: 0;
   align-content: start;
   background: rgba(8, 21, 27, 0.96);
   border-inline-end: 1px solid rgba(125, 161, 170, 0.18);
@@ -910,14 +925,33 @@ small,
 .gantt-row-label {
   display: grid;
   align-content: center;
-  gap: 0.2rem;
-  min-height: 44px;
-  padding: 0.85rem 1rem;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  height: var(--row-height);
+  padding: 0 0.75rem;
+  font-size: 0.9rem;
   border-radius: 0;
   border-bottom: 1px solid rgba(125, 161, 170, 0.08);
   background: transparent;
   color: #dbe9eb;
   text-align: start;
+}
+
+/* Match the SVG model, even when Arabic text uses a taller line box. */
+.gantt-row-label.header {
+  height: var(--header-height);
+}
+
+.gantt-row-label.milestones {
+  height: var(--milestone-height);
+}
+
+.gantt-row-label > * {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  line-height: 1.4;
 }
 
 .gantt-row-label:hover:enabled {
@@ -975,6 +1009,7 @@ small,
 }
 
 .gantt-bar-label {
+  pointer-events: none;
   fill: #062029;
   font-weight: 700;
 }
@@ -1194,25 +1229,9 @@ small,
   max-width: 34rem;
 }
 
-.shell[dir="rtl"] {
-  grid-template-columns: minmax(0, 1fr) minmax(18rem, 21rem);
-}
-
-.shell[dir="rtl"] .sidebar {
-  grid-column: 2;
-}
-
-.shell[dir="rtl"] .content {
-  grid-column: 1;
-}
-
 @media (max-width: 1320px) {
   .shell {
     grid-template-columns: minmax(17rem, 19rem) minmax(0, 1fr);
-  }
-
-  .shell[dir="rtl"] {
-    grid-template-columns: minmax(0, 1fr) minmax(17rem, 19rem);
   }
 
   .workspace-panel {
@@ -1255,11 +1274,6 @@ small,
   .sidebar,
   .content {
     padding: 1.2rem;
-  }
-
-  .shell[dir="rtl"] .sidebar,
-  .shell[dir="rtl"] .content {
-    grid-column: auto;
   }
 
   .sidebar {
@@ -1430,9 +1444,6 @@ small,
     min-width: 33rem;
   }
 
-  .gantt-row-label {
-    padding: 0.65rem 0.75rem;
-  }
 
   .attachment-preview-frame {
     min-height: 17rem;

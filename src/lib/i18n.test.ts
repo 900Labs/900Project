@@ -7,10 +7,13 @@ import {
   translate,
   translateImportConflictEntityType,
   translateImportConflictFieldLabel,
+  translateImportConflictGuidance,
   translateImportConflictOperation,
   translateImportConflictReason,
   translateTaskStatus,
 } from "./i18n";
+import { MESSAGES } from "./i18n/messages";
+import { RECOVERY_COPY } from "./i18n/recovery";
 
 describe("i18n", () => {
   it("normalizes locale variants and unsupported locales", () => {
@@ -30,9 +33,72 @@ describe("i18n", () => {
 
   it("localizes task statuses and template names", () => {
     expect(translateTaskStatus("es", "in_progress")).toContain("progreso");
+    expect(translateTaskStatus("fr", "todo")).toBe("À faire");
+    expect(translateTaskStatus("fr", "done")).toBe("Terminé");
     expect(
       localizeTemplateName("ar", "construction", "Construction Delivery"),
     ).toContain("تسليم");
+  });
+
+  it("keeps backup instructions and portable export warnings next to the correct identifiers", () => {
+    const unencrypted = {
+      en: "unencrypted",
+      fr: "non chiffrées",
+      es: "sin cifrar",
+      ar: "دون تشفير",
+      sw: "bila usimbaji fiche",
+      hi: "बिना एन्क्रिप्शन",
+    };
+    for (const locale of Object.keys(MESSAGES) as (keyof typeof MESSAGES)[]) {
+      const copy = MESSAGES[locale];
+      expect(copy["workspace.encryptionScope"]).toContain("v0.1.1");
+      expect(copy["workspace.upgradeWarning"]).toContain(".attachments");
+      expect(copy["workspace.upgradeWarning"]).toContain("v0.1.2");
+      expect(copy["transfer.plaintextExport"]).toContain(".900proj");
+      expect(copy["transfer.plaintextExport"]).toContain(unencrypted[locale]);
+      expect(copy["exports.pdfNote"]).toContain("PDF");
+      expect(copy["exports.reportNote"]).toContain("CSV");
+      expect(copy["exports.reportNote"]).toContain("WhatsApp");
+    }
+  });
+
+  it("uses consistent labels for opening, unlocking and recovering workspaces", () => {
+    expect(translate("en", "transfer.backupButton")).toBe("Back up workspace");
+    expect(translate("en", "attachments.reassignTask")).toBe(
+      "Change linked task",
+    );
+    expect(translate("fr", "workspace.create")).toBe(
+      "Créer un espace de travail",
+    );
+    expect(translate("fr", "workspace.passphrase")).toBe("Phrase secrète");
+    expect(translate("es", "workspace.passphrase")).toBe("Contraseña");
+    expect(translate("es", "error.title")).toBe("Último error");
+    expect(translate("ar", "error.title")).toBe("آخر خطأ");
+    expect(translate("ar", "lock.unlock")).toBe("إلغاء قفل مساحة العمل");
+    expect(translate("sw", "workspace.encrypt")).toContain(
+      "Simba kwa njia fiche",
+    );
+    expect(translate("sw", "workspace.passphrase")).toBe("Kaulisiri");
+    expect(RECOVERY_COPY.sw.passphrase).toContain("Kaulisiri");
+    expect(translate("hi", "workspace.passphrase")).toBe("पासफ़्रेज़");
+    expect(RECOVERY_COPY.hi.passphrase).toContain("पासफ़्रेज़");
+    expect(RECOVERY_COPY.hi.restoredPath).toContain("कार्यक्षेत्र");
+  });
+
+  it("keeps complete Devanagari transfer guidance and Swahili conflict history", () => {
+    const hindiTransferActions = Object.entries(MESSAGES.hi)
+      .filter(([key]) => key.startsWith("transfer."))
+      .map(([, copy]) => copy.replaceAll(/JSON|\.900proj|\.attachments/g, ""));
+
+    expect(hindiTransferActions.length).toBeGreaterThan(0);
+    for (const copy of hindiTransferActions) {
+      expect(copy).toMatch(/\p{Script=Devanagari}/u);
+      expect(copy).not.toMatch(/[a-z]/i);
+    }
+
+    expect(
+      translateImportConflictGuidance("sw", "no_common_ancestor"),
+    ).toContain("toleo la pamoja la rekodi hii");
   });
 
   it("covers transfer polish strings and conflict labels", () => {
@@ -47,7 +113,9 @@ describe("i18n", () => {
     expect(translate("ar", "updater.disabledWindowsOfflineVariant")).toContain(
       "Windows",
     );
-    expect(translate("fr", "attachments.reassignTask")).toContain("Reaffecter");
+    expect(translate("fr", "attachments.reassignTask")).toBe(
+      "Changer la tâche associée",
+    );
     expect(translate("en", "transfer.applyResolutions")).toContain("Retry");
     expect(translate("en", "transfer.viewDetails")).toContain("details");
     expect(translate("en", "transfer.compareVersions")).toContain("Compare");
@@ -57,10 +125,10 @@ describe("i18n", () => {
       "attachment",
     );
     expect(translate("fr", "transfer.bulkHybridAttachmentHint")).toContain(
-      "piece jointe",
+      "pièce jointe",
     );
     expect(translate("en", "transfer.focusFiltersTitle")).toContain("Focus");
-    expect(translate("fr", "transfer.entityFilterAll")).toContain("entite");
+    expect(translate("fr", "transfer.entityFilterAll")).toContain("entité");
     expect(translate("es", "transfer.attachmentFilterCompare")).toContain(
       "versiones",
     );
@@ -95,7 +163,7 @@ describe("i18n", () => {
     expect(translate("en", "transfer.detailsActionsLabel")).toContain("detail");
     expect(translate("en", "transfer.selectionAuditTitle")).toContain("retry");
     expect(translate("fr", "transfer.selectionAuditGuidance")).toContain(
-      "strategie",
+      "stratégie",
     );
     expect(translate("en", "transfer.handoffTitle")).toContain("handoff");
     expect(translate("fr", "transfer.copyHandoffSummary")).toContain(
@@ -118,7 +186,7 @@ describe("i18n", () => {
     expect(translate("fr", "transfer.clearGroupSelections")).toContain(
       "groupe",
     );
-    expect(translate("es", "transfer.clearSelection")).toContain("decision");
+    expect(translate("es", "transfer.clearSelection")).toContain("decisión");
     expect(translate("sw", "transfer.visibleConflicts")).toContain("onekana");
     expect(translate("fr", "transfer.attachmentSameContent")).toContain(
       "contenu",
@@ -136,7 +204,7 @@ describe("i18n", () => {
     ).toContain("fichier");
     expect(
       translateImportConflictFieldLabel("fr", "spent_on", "Spent on"),
-    ).toContain("depense");
+    ).toContain("dépense");
     expect(
       translateImportConflictFieldLabel("es", "project_id", "Project scope"),
     ).toContain("Alcance");

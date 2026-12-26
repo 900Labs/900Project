@@ -7,7 +7,12 @@
   import PdfPreviewFrame from "./lib/PdfPreviewFrame.svelte";
   import WorkspaceHero from "./lib/WorkspaceHero.svelte";
   import BackupRecovery from "./lib/BackupRecovery.svelte";
-  import { BACKUP_INTERVAL, LAST_BACKUP, REMINDER_OPTIONS, backupReminder } from "./lib/backup-reminders";
+  import {
+    BACKUP_INTERVAL,
+    LAST_BACKUP,
+    REMINDER_OPTIONS,
+    backupReminder,
+  } from "./lib/backup-reminders";
   import { BACKUP_REMINDERS } from "./lib/i18n/backup-reminders";
   import {
     archiveProject,
@@ -107,20 +112,43 @@
     currentCalendarMonthAnchor,
     shiftCalendarMonth,
   } from "./lib/calendar";
-  import { formatErrorCause } from "./lib/errors";
   import {
-    BUNDLE_DIALOG_FILTERS,
-    IMPORT_REVIEW_HANDOFF_DIALOG_FILTERS,
-    PDF_DIALOG_FILTERS,
-    REPORT_CSV_DIALOG_FILTERS,
-    SUPPORT_BUNDLE_DIALOG_FILTERS,
-    WORKSPACE_DIALOG_FILTERS,
-    pickOpenPath,
-    pickSavePath,
-  } from "./lib/file-dialog";
+    CURRENCY_CONFIRMATION,
+    formatMoney,
+    moneyFieldValue,
+    moneyInputError,
+    moneyInputHint,
+    parseMoneyDraft,
+    type MoneyDraft,
+  } from "./lib/money";
+  import { bindCatalog } from "./lib/i18n/ui";
+  import { displayError } from "./lib/i18n/native-errors";
+  import { validation } from "./lib/i18n/validation";
+  import { PROJECTS } from "./lib/i18n/projects";
+  import { TASKS } from "./lib/i18n/tasks";
+  import { formatImportConflictFieldValue } from "./lib/i18n/conflict-values";
+  import { PLANNING } from "./lib/i18n/planning";
+  import {
+    REPORTS,
+    integrityFindingCopy,
+    integrityEvidenceSubjectKey,
+    integrityEvidenceCopy,
+    integrityRepairActionKey,
+  } from "./lib/i18n/reports";
+  import {
+    SHARED,
+    enumLabel,
+    taskCount,
+    visibleConflictCount,
+  } from "./lib/i18n/shared";
+  import { dialogFilters, pickOpenPath, pickSavePath } from "./lib/file-dialog";
   import {
     formatDate,
     formatDateTime,
+    formatDueDate,
+    formatDuration,
+    formatUnit,
+    regionalLocale,
     formatNumber,
     parseIntegerInput,
   } from "./lib/format";
@@ -128,17 +156,18 @@
     applyTaskDateDelta,
     buildGanttModel,
     chooseZoomToFit,
+    formatDependencyType,
+    formatLagLabel,
     GANTT_ZOOM_LEVELS,
     type GanttDragMode,
     type GanttZoom,
   } from "./lib/gantt";
   import {
     applySuggestedPath,
+    slugifyProjectFileSegment,
     buildImportReviewHandoffOutputPath,
     buildSupportBundleOutputPath,
     canRepairOrphanAttachmentBlobs,
-    formatIntegrityFindingCode,
-    formatIntegrityRepairAction,
     summarizeIntegrityEvidence,
     validateSupportBundleOutputPath,
   } from "./lib/maintainer-panel";
@@ -183,6 +212,7 @@
     type ImportResolutionSelections,
   } from "./lib/import-resolutions";
   import {
+    adjacentStatus,
     buildBoardColumns,
     buildVisibleTaskTree,
     getTaskStatusLabel,
@@ -206,7 +236,7 @@
   } from "./lib/reporting";
   import { describeRecurringRule } from "./lib/recurrence";
   import {
-    formatCapacityMinutes,
+    formatDailyCapacity,
     formatWorkingWeekdayLabels,
     parseHolidayDateList,
     serializeHolidayDates,
@@ -276,11 +306,25 @@
   let milestones: MilestoneSummary[] = [];
   let projectDashboardSummary: ProjectDashboard | null = null;
   let projectReportSummary: ProjectReportSnapshot | null = null;
+  let reportLocale: SupportedLocale = "en";
   let projectBudgetSummary: ProjectBudgetSnapshot | null = null;
   let recurringTaskRules: RecurringTaskRuleSummary[] = [];
   let workspaceTimer: TimerStateSummary | null = null;
   let recentTimeEntries: TimeEntrySummary[] = [];
-  let error = "";
+  type LocalMessage = (locale: SupportedLocale) => string;
+  class InputError extends Error {
+    readonly localize: LocalMessage;
+    constructor(localize: LocalMessage) {
+      super(localize(currentLocale));
+      this.localize = localize;
+    }
+  }
+  function localizedError(cause: unknown): LocalMessage {
+    return cause instanceof InputError
+      ? cause.localize
+      : (locale) => displayError(cause, locale);
+  }
+  let error: string | LocalMessage = "";
   let loading = false;
   let recoveryBusy = false;
   let pendingActions = 0;
@@ -299,31 +343,33 @@
   let createPassphrase = "";
 
   let openPath = "";
+  let choosingOpenPath = false;
   let openEncrypted = false;
   let openPassphrase = "";
 
   let projectName = "";
   let projectDescription = "";
-  let projectBudgetAmount = "";
+  let projectBudgetAmount: MoneyDraft = null;
   let projectBudgetCurrency = "KES";
   let projectBudgetEditProjectId = "";
-  let projectBudgetEditAmount = "";
-  let projectBudgetEditCurrency = "KES";
+  let projectBudgetEditAmount: MoneyDraft = null;
+  let projectBudgetEditCurrency = "";
+  let currencyConfirmed = false;
   let selectedTemplateId = "";
   let budgetCategoryName = "";
-  let budgetCategoryAmount = "";
+  let budgetCategoryAmount: MoneyDraft = null;
   let budgetCategoryNotes = "";
   let budgetAllocationCategoryId = "";
   let budgetAllocationDonorName = "";
-  let budgetAllocationAmount = "";
+  let budgetAllocationAmount: MoneyDraft = null;
   let budgetAllocationNotes = "";
   let budgetExpenseCategoryId = "";
   let budgetExpenseDonorName = "";
   let budgetExpenseDescription = "";
-  let budgetExpenseAmount = "";
+  let budgetExpenseAmount: MoneyDraft = null;
   let budgetExpenseSpentOn = currentLocalIsoDate();
   let budgetExpenseNotes = "";
-  let projectWorkCalendarName = "";
+  let calendarNameEdit: string | null = null;
   let projectWorkCalendarCapacityMinutes = "480";
   let projectWorkCalendarHolidayText = "";
   let projectWorkCalendarWeekdays = [0, 1, 2, 3, 4];
@@ -437,6 +483,44 @@
   let conflictLocalPreviewById: Record<string, AttachmentPreview> = {};
   let conflictIncomingPreviewById: Record<string, AttachmentPreview> = {};
   let currentLocale: SupportedLocale = "en";
+  let localeLoaded = false;
+
+  // Legacy Svelte tracks template dependencies at the call site. Rebind
+  // translations and formatters on a language change without remounting forms.
+  $: t = translate.bind(null, currentLocale);
+  $: sharedText = bindCatalog(SHARED, currentLocale);
+  $: projectText = bindCatalog(PROJECTS, currentLocale);
+  $: taskText = bindCatalog(TASKS, currentLocale);
+  $: planText = bindCatalog(PLANNING, currentLocale);
+  $: reportText = bindCatalog(REPORTS, currentLocale);
+  $: formatLocalizedNumber = withLocale(formatNumber, currentLocale);
+  $: formatLocalizedDate = withLocale(formatDate, currentLocale);
+  $: formatLocalizedDateTime = withLocale(formatDateTime, currentLocale);
+  $: formatBudgetMinor = moneyFormatter(currentLocale);
+  // Reuse the native formatter for unsaved preview changes. The await block
+  // drops stale responses after a second switch, lock, or project change.
+  $: sharePreview =
+    !projectReportSummary ||
+    projectReportSummary.project_id !== selectedProjectId
+      ? ""
+      : reportLocale === currentLocale
+        ? projectReportSummary.whatsapp_share_text
+        : projectReportSnapshot(selectedProjectId, currentLocale).then(
+            (report) => report.whatsapp_share_text,
+          );
+  $: calendarEventLabel = translateCalendarEventLabel.bind(null, currentLocale);
+
+  function moneyFormatter(locale: SupportedLocale) {
+    return (value: number, currency: string | null | undefined) =>
+      formatMoney(value, currency, locale);
+  }
+
+  function withLocale<T>(
+    format: (value: T, locale: string) => string,
+    locale: SupportedLocale,
+  ) {
+    return (value: T) => format(value, locale);
+  }
   let calendarMonthAnchor = currentCalendarMonthAnchor();
   let appLockEnabled = false;
   let appLockPin = "";
@@ -616,7 +700,8 @@
     currentProjectSchedule &&
     currentProjectSchedule.project_id === selectedProjectId
   ) {
-    projectWorkCalendarName = currentProjectSchedule.work_calendar.name;
+    const calendar = currentProjectSchedule.work_calendar;
+    calendarNameEdit = calendar.is_default ? null : calendar.name;
     projectWorkCalendarCapacityMinutes = String(
       currentProjectSchedule.work_calendar.default_daily_capacity_minutes,
     );
@@ -638,6 +723,9 @@
     projectCapacityMinutesByMember = nextCapacityMinutes;
     projectCapacityNotesByMember = nextCapacityNotes;
   }
+  // An untouched default follows the interface. An explicit edit, including
+  // clearing the field, belongs to the user.
+  $: projectWorkCalendarName = calendarNameEdit ?? sharedText("workWeek");
   $: burndownPath = buildTrendPath(
     burndownValues(projectReportSummary?.burndown ?? []),
     220,
@@ -730,6 +818,9 @@
     lastImportResult?.conflicts ?? [],
     importResolutionSelections,
   );
+  $: hasImportConflictFocusFilters =
+    importConflictEntityTypeFilter !== "all" ||
+    importConflictAttachmentCapabilityFilter !== "all";
   $: importReviewStatusMessage = buildImportReviewStatusMessage(
     currentLocale,
     lastImportResult,
@@ -737,7 +828,7 @@
     visibleImportConflictCount,
     queuedImportConflictCount,
     importConflictVisibilityMode,
-    hasImportConflictFocusFilters(),
+    hasImportConflictFocusFilters,
   );
   $: importReviewHandoffArtifact = lastImportResult
     ? buildImportReviewHandoffArtifact({
@@ -746,7 +837,10 @@
       })
     : null;
   $: importReviewHandoffSummaryText = importReviewHandoffArtifact
-    ? buildImportReviewHandoffSummary(importReviewHandoffArtifact)
+    ? buildImportReviewHandoffSummary(
+        currentLocale,
+        importReviewHandoffArtifact,
+      )
     : "";
   $: importReviewHandoffSummaryRows = Math.min(
     16,
@@ -797,12 +891,29 @@
   }
   $: if (selectedProject && selectedProject.id !== projectBudgetEditProjectId) {
     projectBudgetEditProjectId = selectedProject.id;
-    projectBudgetEditAmount =
-      selectedProject.budget_amount !== null
-        ? String(selectedProject.budget_amount)
-        : "";
-    projectBudgetEditCurrency = selectedProject.budget_currency ?? "KES";
+    projectBudgetEditAmount = null;
+    projectBudgetEditCurrency = selectedProject.budget_currency ?? "";
+    currencyConfirmed = false;
+    budgetCategoryAmount = null;
+    budgetAllocationAmount = null;
+    budgetExpenseAmount = null;
   }
+  $: budgetCurrency = selectedProject?.budget_currency ?? null;
+  $: hasBudgetEntries = Boolean(
+    projectBudgetSummary?.categories.length ||
+    projectBudgetSummary?.allocations.length ||
+    projectBudgetSummary?.expenses.length,
+  );
+  $: confirmCurrencyChange =
+    Boolean(
+      selectedProject?.budget_amount != null ||
+      hasBudgetEntries ||
+      budgetCategoryAmount?.text ||
+      budgetAllocationAmount?.text ||
+      budgetExpenseAmount?.text,
+    ) &&
+    projectBudgetEditCurrency.trim().toUpperCase() !==
+      (budgetCurrency ?? "").trim().toUpperCase();
   $: if (
     projectBudgetSummary &&
     (!budgetAllocationCategoryId ||
@@ -902,7 +1013,7 @@
       await action();
     } catch (cause) {
       if (isCurrent()) {
-        error = formatErrorCause(cause);
+        error = localizedError(cause);
       }
     } finally {
       pendingActions--;
@@ -939,7 +1050,7 @@
       await action(isCurrentWorkspace);
     } catch (cause) {
       if (isCurrentWorkspace() && isCurrent()) {
-        error = formatErrorCause(cause);
+        error = localizedError(cause);
       }
     }
   }
@@ -969,6 +1080,7 @@
   function resetWorkspaceData() {
     clearBackupReceipt();
     workspaceGeneration++;
+    localeLoaded = false;
     createPassphrase = "";
     openPassphrase = "";
     appLockPin = "";
@@ -1015,19 +1127,26 @@
     selectedProjectId = "";
     selectedTaskId = "";
     projectBudgetEditProjectId = "";
+    projectBudgetAmount = null;
     cancelPointerInteractions();
   }
 
-  function importConflictDisplayName(conflict: ConflictSummary) {
+  function importConflictDisplayName(
+    locale: SupportedLocale,
+    conflict: ConflictSummary,
+  ) {
     return (
       conflict.display_name ??
-      translateImportConflictEntityType(currentLocale, conflict.entity_type)
+      translateImportConflictEntityType(locale, conflict.entity_type)
     );
   }
 
-  function importConflictAccessibleLabel(conflict: ConflictSummary) {
-    return `${importConflictDisplayName(conflict)} (${translateImportConflictEntityType(
-      currentLocale,
+  function importConflictAccessibleLabel(
+    locale: SupportedLocale,
+    conflict: ConflictSummary,
+  ) {
+    return `${importConflictDisplayName(locale, conflict)} (${translateImportConflictEntityType(
+      locale,
       conflict.entity_type,
     )} · ${conflict.entity_id})`;
   }
@@ -1148,10 +1267,10 @@
     }
 
     const fragments = [
-      `${formatNumber(resolvedCount, locale)} / ${formatNumber(
-        importResult.conflicts.length,
-        locale,
-      )} ${translate(locale, "transfer.resolutionProgress")}.`,
+      bindCatalog(SHARED, locale)("selected", {
+        count: formatNumber(resolvedCount, locale),
+        total: formatNumber(importResult.conflicts.length, locale),
+      }) + ".",
       `${translate(
         locale,
         visibilityMode === "unresolved"
@@ -1170,15 +1289,10 @@
       } else if (visibilityMode === "selected") {
         fragments.push(translate(locale, "transfer.selectedReviewEmpty"));
       } else {
-        fragments.push(`0 ${translate(locale, "transfer.visibleConflicts")}.`);
+        fragments.push(visibleConflictCount(locale, 0) + ".");
       }
     } else {
-      fragments.push(
-        `${formatNumber(visibleCount, locale)} ${translate(
-          locale,
-          "transfer.visibleConflicts",
-        )}.`,
-      );
+      fragments.push(visibleConflictCount(locale, visibleCount) + ".");
     }
 
     if (hasFocusFilters) {
@@ -1271,10 +1385,13 @@
     projectTemplates = nextTemplates;
     appSettings = nextAppSettings;
     reminderNow = Date.now();
-    currentLocale = normalizeLocale(
-      appSettings.find((setting) => setting.key === "locale")?.value ??
-        currentLocale,
-    );
+    if (!localeLoaded) {
+      currentLocale = normalizeLocale(
+        appSettings.find((setting) => setting.key === "locale")?.value ??
+          currentLocale,
+      );
+      localeLoaded = true;
+    }
     workspaceTimer = nextTimer;
     teamMembers = nextTeamMembers;
     labels = nextLabels;
@@ -1312,6 +1429,7 @@
     }
     selectedProjectId = projectId;
     const generation = workspaceGeneration;
+    const previewLocale = currentLocale;
     const [
       nextTasks,
       nextDependencies,
@@ -1330,7 +1448,7 @@
       taskTree(projectId),
       listMilestones(),
       projectDashboard(projectId),
-      projectReportSnapshot(projectId),
+      projectReportSnapshot(projectId, previewLocale),
       projectBudgetSnapshot(projectId),
       listRecurringTaskRules(projectId),
       timeEntries(projectId),
@@ -1346,6 +1464,7 @@
     taskTreeRows = nextTree;
     milestones = nextMilestones;
     projectDashboardSummary = nextDashboard;
+    reportLocale = previewLocale;
     projectReportSummary = nextReport;
     projectBudgetSummary = nextBudget;
     recurringTaskRules = nextRecurringRules;
@@ -1444,7 +1563,7 @@
       const path = await pickSavePath({
         title: t("dialog.workspaceCreate"),
         defaultPath: createPath || "900project.sqlite",
-        filters: WORKSPACE_DIALOG_FILTERS,
+        filters: dialogFilters("workspace", currentLocale),
       });
 
       if (path && path !== createPath && isCurrentWorkspace()) {
@@ -1455,19 +1574,25 @@
   }
 
   async function handleBrowseOpenWorkspace() {
-    await browse(async (isCurrentWorkspace) => {
-      const path = await pickOpenPath({
-        title: t("dialog.workspaceOpen"),
-        defaultPath:
-          openPath || createPath || status?.workspace_path || undefined,
-        filters: WORKSPACE_DIALOG_FILTERS,
-      });
+    if (choosingOpenPath) return;
+    choosingOpenPath = true;
+    try {
+      await browse(async (isCurrentWorkspace) => {
+        const path = await pickOpenPath({
+          title: t("dialog.workspaceOpen"),
+          defaultPath:
+            openPath || createPath || status?.workspace_path || undefined,
+          filters: dialogFilters("workspace", currentLocale),
+        });
 
-      if (path && path !== openPath && isCurrentWorkspace()) {
-        openPath = path;
-        openPassphrase = "";
-      }
-    });
+        if (path && path !== openPath && isCurrentWorkspace()) {
+          openPath = path;
+          openPassphrase = "";
+        }
+      });
+    } finally {
+      choosingOpenPath = false;
+    }
   }
 
   function readOptionalInteger(value: string, minimum?: 0 | 1) {
@@ -1477,36 +1602,63 @@
 
     const number = parseIntegerInput(value);
     if (number === null || (minimum !== undefined && number < minimum)) {
-      const message = t(
-        minimum === 0
-          ? "error.invalidNonnegativeInteger"
-          : minimum === 1
-            ? "error.invalidPositiveInteger"
-            : "error.invalidInteger",
+      throw new InputError((locale) =>
+        translate(
+          locale,
+          minimum === 0
+            ? "error.invalidNonnegativeInteger"
+            : minimum === 1
+              ? "error.invalidPositiveInteger"
+              : "error.invalidInteger",
+        ),
       );
-      throw new Error(message);
     }
     return number;
   }
 
+  function readBudgetAmount(
+    draft: MoneyDraft,
+    currency: string | null,
+    stored: number | null = null,
+  ): number | null {
+    if (draft?.text === "") return null;
+    if (!draft && stored === null) return null;
+    const amount = draft ? parseMoneyDraft(draft, currency) : stored;
+    if (
+      amount === null ||
+      !Number.isSafeInteger(amount) ||
+      (draft && amount < 0)
+    ) {
+      throw new InputError((locale) => moneyInputError(currency, locale));
+    }
+    return amount;
+  }
+
   async function handleCreateProject() {
     if (!projectName.trim()) {
-      error = "Project name is required.";
+      error = (locale) => validation(locale, "projectNameRequired");
       return;
     }
 
     await run(async () => {
-      const budgetAmount = readOptionalInteger(projectBudgetAmount);
-      const project = await createProject({
-        name: projectName,
-        description: projectDescription || null,
-        template_id: selectedTemplateId || null,
-        budget_amount: budgetAmount,
-        budget_currency: budgetAmount === null ? null : projectBudgetCurrency,
-      });
+      const budgetAmount = readBudgetAmount(
+        projectBudgetAmount,
+        projectBudgetCurrency,
+      );
+      const project = await createProject(
+        {
+          name: projectName,
+          description: projectDescription || null,
+          template_id: selectedTemplateId || null,
+          budget_amount: budgetAmount,
+          budget_currency:
+            budgetAmount === null ? null : projectBudgetCurrency.trim() || null,
+        },
+        currentLocale,
+      );
       projectName = "";
       projectDescription = "";
-      projectBudgetAmount = "";
+      projectBudgetAmount = null;
       selectedProjectId = project.id;
       await refreshWorkspaceData();
     });
@@ -1514,12 +1666,19 @@
 
   async function handleSaveProjectBudget() {
     if (!selectedProject) {
-      error = "Select a project first.";
+      error = (locale) => validation(locale, "selectProject");
       return;
     }
 
     await run(async () => {
-      const budgetAmount = readOptionalInteger(projectBudgetEditAmount);
+      if (confirmCurrencyChange && !currencyConfirmed) {
+        throw new InputError((locale) => CURRENCY_CONFIRMATION[locale]);
+      }
+      const budgetAmount = readBudgetAmount(
+        projectBudgetEditAmount,
+        projectBudgetEditCurrency,
+        selectedProject.budget_amount,
+      );
       await updateProject({
         id: selectedProject.id,
         name: selectedProject.name,
@@ -1527,20 +1686,24 @@
         status: selectedProject.status,
         budget_amount: budgetAmount,
         budget_currency:
-          budgetAmount === null ? null : projectBudgetEditCurrency,
+          budgetAmount === null && !hasBudgetEntries
+            ? null
+            : projectBudgetEditCurrency.trim() || null,
       });
       projects = await listProjects();
+      projectBudgetEditAmount = null;
+      currencyConfirmed = false;
       await refreshProjectData(selectedProject.id);
     });
   }
 
   async function handleCreateBudgetCategory() {
     if (!selectedProjectId) {
-      error = "Select a project first.";
+      error = (locale) => validation(locale, "selectProject");
       return;
     }
     if (!budgetCategoryName.trim()) {
-      error = "Budget category name is required.";
+      error = (locale) => validation(locale, "budgetCategoryNameRequired");
       return;
     }
 
@@ -1548,11 +1711,12 @@
       await createBudgetCategory({
         project_id: selectedProjectId,
         name: budgetCategoryName,
-        amount_minor: readOptionalInteger(budgetCategoryAmount, 0) ?? 0,
+        amount_minor:
+          readBudgetAmount(budgetCategoryAmount, budgetCurrency) ?? 0,
         notes: budgetCategoryNotes || null,
       });
       budgetCategoryName = "";
-      budgetCategoryAmount = "";
+      budgetCategoryAmount = null;
       budgetCategoryNotes = "";
       await refreshProjectData(selectedProjectId);
     });
@@ -1571,15 +1735,15 @@
 
   async function handleCreateBudgetAllocation() {
     if (!selectedProjectId) {
-      error = "Select a project first.";
+      error = (locale) => validation(locale, "selectProject");
       return;
     }
     if (!budgetAllocationCategoryId) {
-      error = "Choose a budget category first.";
+      error = (locale) => validation(locale, "selectBudgetCategory");
       return;
     }
     if (!budgetAllocationDonorName.trim()) {
-      error = "Donor name is required.";
+      error = (locale) => validation(locale, "donorNameRequired");
       return;
     }
 
@@ -1588,11 +1752,12 @@
         project_id: selectedProjectId,
         category_id: budgetAllocationCategoryId,
         donor_name: budgetAllocationDonorName,
-        amount_minor: readOptionalInteger(budgetAllocationAmount, 0) ?? 0,
+        amount_minor:
+          readBudgetAmount(budgetAllocationAmount, budgetCurrency) ?? 0,
         notes: budgetAllocationNotes || null,
       });
       budgetAllocationDonorName = "";
-      budgetAllocationAmount = "";
+      budgetAllocationAmount = null;
       budgetAllocationNotes = "";
       await refreshProjectData(selectedProjectId);
     });
@@ -1611,19 +1776,19 @@
 
   async function handleCreateBudgetExpenseEntry() {
     if (!selectedProjectId) {
-      error = "Select a project first.";
+      error = (locale) => validation(locale, "selectProject");
       return;
     }
     if (!budgetExpenseCategoryId) {
-      error = "Choose a budget category first.";
+      error = (locale) => validation(locale, "selectBudgetCategory");
       return;
     }
     if (!budgetExpenseDescription.trim()) {
-      error = "Expense description is required.";
+      error = (locale) => validation(locale, "expenseDescriptionRequired");
       return;
     }
     if (!budgetExpenseSpentOn.trim()) {
-      error = "Expense date is required.";
+      error = (locale) => validation(locale, "expenseDateRequired");
       return;
     }
 
@@ -1633,13 +1798,14 @@
         category_id: budgetExpenseCategoryId,
         donor_name: budgetExpenseDonorName || null,
         description: budgetExpenseDescription,
-        amount_minor: readOptionalInteger(budgetExpenseAmount, 0) ?? 0,
+        amount_minor:
+          readBudgetAmount(budgetExpenseAmount, budgetCurrency) ?? 0,
         spent_on: budgetExpenseSpentOn,
         notes: budgetExpenseNotes || null,
       });
       budgetExpenseDonorName = "";
       budgetExpenseDescription = "";
-      budgetExpenseAmount = "";
+      budgetExpenseAmount = null;
       budgetExpenseSpentOn = currentLocalIsoDate();
       budgetExpenseNotes = "";
       await refreshProjectData(selectedProjectId);
@@ -1667,22 +1833,24 @@
 
   async function handleSaveProjectWorkCalendar() {
     if (!selectedProjectId) {
-      error = "Select a project first.";
+      error = (locale) => validation(locale, "selectProject");
       return;
     }
     if (!projectWorkCalendarName.trim()) {
-      error = "Work calendar name is required.";
+      error = (locale) => validation(locale, "workCalendarNameRequired");
       return;
     }
     if (projectWorkCalendarWeekdays.length === 0) {
-      error = "Select at least one working weekday.";
+      error = (locale) => validation(locale, "workingWeekdayRequired");
       return;
     }
     const { dates, invalidEntries } = parseHolidayDateList(
       projectWorkCalendarHolidayText,
     );
     if (invalidEntries.length > 0) {
-      error = `Holiday dates must use YYYY-MM-DD. Invalid: ${invalidEntries.join(", ")}`;
+      const entries = invalidEntries.join(", ");
+      error = (locale) =>
+        validation(locale, "invalidHolidayDates", { entries });
       return;
     }
 
@@ -1701,13 +1869,13 @@
 
   async function handleSaveProjectCapacityProfile(memberId: string) {
     if (!selectedProjectId) {
-      error = "Select a project first.";
+      error = (locale) => validation(locale, "selectProject");
       return;
     }
 
     const rawMinutes = projectCapacityMinutesByMember[memberId] ?? "";
     if (!rawMinutes) {
-      error = "Capacity override minutes are required to save an override.";
+      error = (locale) => validation(locale, "capacityOverrideMinutesRequired");
       return;
     }
 
@@ -1738,11 +1906,11 @@
 
   async function handleCreateRecurringRule() {
     if (!selectedProjectId) {
-      error = "Select a project first.";
+      error = (locale) => validation(locale, "selectProject");
       return;
     }
     if (!recurrenceTitle.trim()) {
-      error = "Recurring task title is required.";
+      error = (locale) => validation(locale, "recurringTaskTitleRequired");
       return;
     }
 
@@ -1821,12 +1989,12 @@
 
   async function handleCreateTask() {
     if (!selectedProjectId) {
-      error = "Create or select a project first.";
+      error = (locale) => validation(locale, "createOrSelectProject");
       return;
     }
 
     if (!taskTitle.trim()) {
-      error = "Task title is required.";
+      error = (locale) => validation(locale, "taskTitleRequired");
       return;
     }
 
@@ -1874,7 +2042,7 @@
 
   async function handleCreateDependency() {
     if (!dependencyPredecessorId || !dependencySuccessorId) {
-      error = "Choose both dependency tasks.";
+      error = (locale) => validation(locale, "chooseBothDependencyTasks");
       return;
     }
 
@@ -1967,7 +2135,7 @@
 
   async function handleCreateTeamMember() {
     if (!teamMemberName.trim()) {
-      error = "Team member name is required.";
+      error = (locale) => validation(locale, "teamMemberNameRequired");
       return;
     }
 
@@ -1993,7 +2161,7 @@
 
   async function handleCreateLabel() {
     if (!labelName.trim()) {
-      error = "Label name is required.";
+      error = (locale) => validation(locale, "labelNameRequired");
       return;
     }
 
@@ -2017,12 +2185,12 @@
 
   async function handleCreateMilestone() {
     if (!selectedProjectId) {
-      error = "Select a project before creating a milestone.";
+      error = (locale) => validation(locale, "selectProjectForMilestone");
       return;
     }
 
     if (!milestoneTitle.trim()) {
-      error = "Milestone title is required.";
+      error = (locale) => validation(locale, "milestoneTitleRequired");
       return;
     }
 
@@ -2048,12 +2216,12 @@
 
   async function handleCreateAttachment() {
     if (!selectedProjectId) {
-      error = "Select a project before adding an attachment.";
+      error = (locale) => validation(locale, "selectProjectForAttachment");
       return;
     }
 
     if (!attachmentSourcePath.trim()) {
-      error = "Attachment source path is required.";
+      error = (locale) => validation(locale, "attachmentSourcePathRequired");
       return;
     }
 
@@ -2131,7 +2299,7 @@
         expandedAttachmentPreviewId === attachmentId
       ) {
         expandedAttachmentPreviewId = "";
-        error = formatErrorCause(cause);
+        error = localizedError(cause);
       }
     } finally {
       if (
@@ -2152,11 +2320,7 @@
           attachmentSourcePath || status?.workspace_path || undefined,
       });
 
-      if (
-        path &&
-        isCurrentWorkspace() &&
-        projectId === selectedProjectId
-      ) {
+      if (path && isCurrentWorkspace() && projectId === selectedProjectId) {
         attachmentSourcePath = path;
       }
     });
@@ -2164,7 +2328,7 @@
 
   async function handleStartTimer() {
     if (!selectedTask) {
-      error = "Select a task before starting a timer.";
+      error = (locale) => validation(locale, "selectTaskForTimer");
       return;
     }
 
@@ -2203,19 +2367,25 @@
   }
 
   async function handleSaveLocale() {
-    await run(async () => {
-      await upsertAppSetting({ key: "locale", value: currentLocale });
-      await refreshWorkspaceData();
-    });
+    const generation = workspaceGeneration;
+    const value = currentLocale;
+    await run(
+      async () => {
+        await upsertAppSetting({ key: "locale", value });
+        if (workspaceGeneration === generation)
+          updateLocalSetting("locale", value);
+      },
+      () => workspaceGeneration === generation,
+    );
   }
 
   async function handleConfigureWorkspaceLock() {
     if (appLockEnabled && !appLockPin.trim()) {
-      error = "Workspace PIN is required.";
+      error = (locale) => validation(locale, "workspacePinRequired");
       return;
     }
     if (appLockStatus.enabled && !currentAppLockPin.trim()) {
-      error = "Current workspace PIN is required.";
+      error = (locale) => validation(locale, "currentWorkspacePinRequired");
       return;
     }
 
@@ -2237,7 +2407,7 @@
 
   async function handleUnlockWorkspace() {
     if (!unlockPin.trim()) {
-      error = "Workspace PIN is required.";
+      error = (locale) => validation(locale, "workspacePinRequired");
       return;
     }
 
@@ -2301,12 +2471,12 @@
 
   async function handleExportPdf() {
     if (!selectedProjectId) {
-      error = t("exports.pdfProjectRequired");
+      error = (locale) => translate(locale, "exports.pdfProjectRequired");
       return;
     }
 
     if (!pdfOutputPath.trim()) {
-      error = t("exports.pdfPathRequired");
+      error = (locale) => translate(locale, "exports.pdfPathRequired");
       return;
     }
 
@@ -2323,7 +2493,7 @@
       const path = await pickSavePath({
         title: t("dialog.pdfSave"),
         defaultPath: pdfOutputPath || suggestedPdfOutputPath || undefined,
-        filters: PDF_DIALOG_FILTERS,
+        filters: dialogFilters("pdf", currentLocale),
       });
 
       if (path && isCurrentWorkspace()) {
@@ -2334,12 +2504,12 @@
 
   async function handleExportReportCsv() {
     if (!selectedProjectId) {
-      error = "Select a project before exporting a report CSV.";
+      error = (locale) => validation(locale, "selectProjectForReportCsv");
       return;
     }
 
     if (!reportCsvOutputPath.trim()) {
-      error = "Report CSV output path is required.";
+      error = (locale) => validation(locale, "reportCsvPathRequired");
       return;
     }
 
@@ -2357,7 +2527,7 @@
         title: t("dialog.reportCsvSave"),
         defaultPath:
           reportCsvOutputPath || suggestedReportCsvOutputPath || undefined,
-        filters: REPORT_CSV_DIALOG_FILTERS,
+        filters: dialogFilters("csv", currentLocale),
       });
 
       if (path && isCurrentWorkspace()) {
@@ -2366,8 +2536,11 @@
     });
   }
 
-  function updateBackupSetting(key: string, value: string) {
-    appSettings = [...appSettings.filter((entry) => entry.key !== key), { key, value }];
+  function updateLocalSetting(key: string, value: string) {
+    appSettings = [
+      ...appSettings.filter((entry) => entry.key !== key),
+      { key, value },
+    ];
     reminderNow = Date.now();
   }
 
@@ -2375,16 +2548,20 @@
     const generation = workspaceGeneration;
     const value = select.value;
     select.value = reminder.interval;
-    await run(async () => {
-      await upsertAppSetting({ key: BACKUP_INTERVAL, value });
-      if (workspaceGeneration === generation) updateBackupSetting(BACKUP_INTERVAL, value);
-    }, () => workspaceGeneration === generation);
+    await run(
+      async () => {
+        await upsertAppSetting({ key: BACKUP_INTERVAL, value });
+        if (workspaceGeneration === generation)
+          updateLocalSetting(BACKUP_INTERVAL, value);
+      },
+      () => workspaceGeneration === generation,
+    );
   }
 
   async function handleBackupWorkspace() {
     clearBackupReceipt();
     if (!backupOutputPath.trim()) {
-      error = "Backup output path is required.";
+      error = (locale) => validation(locale, "backupPathRequired");
       return;
     }
 
@@ -2395,7 +2572,7 @@
     await run(async () => {
       const artifact = await backupWorkspace({ output_path: outputPath });
       if (workspace === workspaceGeneration && artifact.recorded_at != null) {
-        updateBackupSetting(LAST_BACKUP, String(artifact.recorded_at));
+        updateLocalSetting(LAST_BACKUP, String(artifact.recorded_at));
       }
       if (isCurrent()) {
         backupReceiptBytes = artifact.bytes_written;
@@ -2409,7 +2586,7 @@
       supportBundleOutputPath,
     );
     if (validationError) {
-      error = validationError;
+      error = (locale) => validation(locale, validationError);
       return;
     }
 
@@ -2428,7 +2605,7 @@
 
   async function handleRepairOrphanAttachmentBlobs() {
     if (!canRepairOrphanAttachmentBlobs(workspaceIntegrityReport)) {
-      error = "No deterministic integrity repair is available.";
+      error = (locale) => validation(locale, "integrityRepairUnavailable");
       return;
     }
 
@@ -2445,7 +2622,7 @@
       const path = await pickSavePath({
         title: t("dialog.backupSave"),
         defaultPath: backupOutputPath || suggestedBackupOutputPath || undefined,
-        filters: WORKSPACE_DIALOG_FILTERS,
+        filters: dialogFilters("workspace", currentLocale),
       });
 
       if (path && isCurrentWorkspace()) {
@@ -2463,7 +2640,7 @@
           supportBundleOutputPath ||
           suggestedSupportBundleOutputPath ||
           undefined,
-        filters: SUPPORT_BUNDLE_DIALOG_FILTERS,
+        filters: dialogFilters("support", currentLocale),
       });
 
       if (path && isCurrentWorkspace()) {
@@ -2474,12 +2651,12 @@
 
   async function handleExportBundle() {
     if (!selectedProjectId) {
-      error = "Select a project before exporting a bundle.";
+      error = (locale) => validation(locale, "selectProjectForBundle");
       return;
     }
 
     if (!bundleOutputPath.trim()) {
-      error = "Bundle output path is required.";
+      error = (locale) => validation(locale, "bundleOutputPathRequired");
       return;
     }
 
@@ -2496,7 +2673,7 @@
       const path = await pickSavePath({
         title: t("dialog.bundleExport"),
         defaultPath: bundleOutputPath || suggestedBundleOutputPath || undefined,
-        filters: BUNDLE_DIALOG_FILTERS,
+        filters: dialogFilters("bundle", currentLocale),
       });
 
       if (path && isCurrentWorkspace()) {
@@ -2507,12 +2684,12 @@
 
   async function handleExportImportReviewHandoff() {
     if (!importReviewHandoffArtifact) {
-      error = "Import review data is required before exporting a handoff.";
+      error = (locale) => validation(locale, "importReviewRequired");
       return;
     }
 
     if (!importReviewHandoffOutputPath.trim()) {
-      error = "Import review handoff output path is required.";
+      error = (locale) => validation(locale, "importHandoffPathRequired");
       return;
     }
 
@@ -2543,7 +2720,7 @@
           importReviewHandoffOutputPath ||
           suggestedImportReviewHandoffOutputPath ||
           undefined,
-        filters: IMPORT_REVIEW_HANDOFF_DIALOG_FILTERS,
+        filters: dialogFilters("review", currentLocale),
       });
 
       if (path && isCurrent()) {
@@ -2554,7 +2731,7 @@
 
   async function handleCopyImportReviewHandoffSummary() {
     if (!importReviewHandoffSummaryText.trim()) {
-      error = "Import review handoff summary is empty.";
+      error = (locale) => validation(locale, "importHandoffSummaryEmpty");
       return;
     }
 
@@ -2565,8 +2742,8 @@
       summary === importReviewHandoffSummaryText;
     await browse(async () => {
       if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) {
-        throw new Error(
-          "Clipboard access is unavailable. Copy the handoff summary manually from the review panel.",
+        throw new InputError((locale) =>
+          validation(locale, "clipboardUnavailable"),
         );
       }
 
@@ -2579,7 +2756,7 @@
 
   async function handleImportBundle() {
     if (!bundleInputPath.trim()) {
-      error = "Bundle input path is required.";
+      error = (locale) => validation(locale, "bundleInputPathRequired");
       return;
     }
 
@@ -2600,16 +2777,15 @@
 
   async function handleApplyImportResolutions() {
     if (!bundleInputPath.trim()) {
-      error = "Bundle input path is required.";
+      error = (locale) => validation(locale, "bundleInputPathRequired");
       return;
     }
     if (!lastImportResult || lastImportResult.conflicts.length === 0) {
-      error = "Import conflicts are required before applying resolutions.";
+      error = (locale) => validation(locale, "importConflictsRequired");
       return;
     }
     if (pendingImportResolutions.length !== lastImportResult.conflicts.length) {
-      error =
-        "Select one resolution for each conflict before retrying the import.";
+      error = (locale) => validation(locale, "selectEachConflictResolution");
       return;
     }
 
@@ -2958,7 +3134,7 @@
         expandedConflictLocalPreviewId === conflict.entity_id
       ) {
         expandedConflictLocalPreviewId = "";
-        error = formatErrorCause(cause);
+        error = localizedError(cause);
       }
     }
   }
@@ -2986,7 +3162,7 @@
         expandedConflictIncomingPreviewId === conflict.entity_id
       ) {
         expandedConflictIncomingPreviewId = "";
-        error = formatErrorCause(cause);
+        error = localizedError(cause);
       }
     }
   }
@@ -3026,7 +3202,7 @@
       ) {
         expandedConflictLocalPreviewId = "";
         expandedConflictIncomingPreviewId = "";
-        error = formatErrorCause(cause);
+        error = localizedError(cause);
       }
     }
   }
@@ -3101,7 +3277,7 @@
       const path = await pickOpenPath({
         title: t("dialog.bundleImport"),
         defaultPath: bundleInputPath || status?.workspace_path || undefined,
-        filters: BUNDLE_DIALOG_FILTERS,
+        filters: dialogFilters("bundle", currentLocale),
       });
 
       if (path && isCurrent()) {
@@ -3238,22 +3414,22 @@
     ganttZoom = chooseZoomToFit(filteredTasks);
   }
 
-  function projectTaskSummary(projectId: string) {
-    if (projectId === selectedProjectId) {
-      return `${tasks.length} loaded`;
-    }
-
-    return "Select to load";
+  function assigneeLabel(locale: SupportedLocale, assigneeId: string | null) {
+    const text = bindCatalog(TASKS, locale);
+    if (!assigneeId) return text("unassigned");
+    return (
+      teamMembers.find((member) => member.id === assigneeId)?.name ??
+      text("unknownAssignee")
+    );
   }
 
-  function assigneeLabel(assigneeId: string | null) {
-    if (!assigneeId) {
-      return "Unassigned";
-    }
-
-    return (
-      teamMembers.find((member) => member.id === assigneeId)?.name ?? "Unknown"
-    );
+  function taskMoveDestination(
+    locale: SupportedLocale,
+    status: string,
+    direction: "left" | "right",
+  ) {
+    const destination = adjacentStatus(status, direction);
+    return destination && getTaskStatusLabel(destination, locale);
   }
 
   function canMoveTask(task: TaskSummary, direction: TaskMoveDirection) {
@@ -3282,37 +3458,6 @@
     dependencyLagMinutes = String(dependency.lag_minutes);
   }
 
-  function formatDependencyTypeLabel(type: string) {
-    switch (type) {
-      case "start_to_start":
-        return "Start to start";
-      case "finish_to_finish":
-        return "Finish to finish";
-      case "start_to_finish":
-        return "Start to finish";
-      default:
-        return "Finish to start";
-    }
-  }
-
-  function formatDependencyLagLabel(lagMinutes: number) {
-    if (lagMinutes === 0) {
-      return "No lag";
-    }
-
-    const absoluteMinutes = Math.abs(lagMinutes);
-    const wholeDays = absoluteMinutes / 1440;
-    const wholeHours = absoluteMinutes / 60;
-    const value =
-      Number.isInteger(wholeDays) && wholeDays >= 1
-        ? `${wholeDays}d`
-        : Number.isInteger(wholeHours) && wholeHours >= 1
-          ? `${wholeHours}h`
-          : `${absoluteMinutes}m`;
-
-    return lagMinutes > 0 ? `Lag ${value}` : `Lead ${value}`;
-  }
-
   function dependencyCueText(
     dependency: (typeof ganttModel.dependencies)[number],
   ) {
@@ -3337,9 +3482,15 @@
   }
 
   function dependencyAccessibleLabel(
+    locale: SupportedLocale,
     dependency: (typeof ganttModel.dependencies)[number],
   ) {
-    return `Select dependency ${dependency.predecessorTitle} to ${dependency.successorTitle}, ${dependency.dependencyTypeLabel}, ${dependency.lagLabel}`;
+    return bindCatalog(TASKS, locale)("selectDependency", {
+      predecessor: dependency.predecessorTitle,
+      successor: dependency.successorTitle,
+      type: dependency.dependencyTypeLabel,
+      lag: dependency.lagLabel,
+    });
   }
 
   function cancelPointerInteractions() {
@@ -3348,39 +3499,41 @@
     boardDragState = null;
   }
 
-  function templateName(templateId: string | null) {
+  function templateName(locale: SupportedLocale, templateId: string | null) {
     if (!templateId) {
-      return t("template.custom");
+      return translate(locale, "template.custom");
     }
 
     const template = projectTemplates.find(
       (candidate) => candidate.id === templateId,
     );
     return localizeTemplateName(
-      currentLocale,
+      locale,
       templateId,
       template?.name ?? templateId,
     );
   }
 
-  function templateDescription(template: ProjectTemplateSummary) {
+  function templateDescription(
+    locale: SupportedLocale,
+    template: ProjectTemplateSummary,
+  ) {
     return localizeTemplateDescription(
-      currentLocale,
+      locale,
       template.id,
       template.description,
     );
   }
 
-  function templateSectorLabel(template: ProjectTemplateSummary) {
-    return localizeTemplateSector(currentLocale, template.id, template.sector);
+  function templateSectorLabel(
+    locale: SupportedLocale,
+    template: ProjectTemplateSummary,
+  ) {
+    return localizeTemplateSector(locale, template.id, template.sector);
   }
 
   function buildPdfOutputPath(workspacePath: string, projectName: string) {
-    const slug = projectName
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "");
+    const slug = slugifyProjectFileSegment(projectName);
     return `${workspacePath}.${slug || "project"}-pdf-pack.pdf`;
   }
 
@@ -3388,11 +3541,7 @@
     workspacePath: string,
     projectName: string,
   ) {
-    const slug = projectName
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "");
+    const slug = slugifyProjectFileSegment(projectName);
     return `${workspacePath}.${slug || "project"}-report.csv`;
   }
 
@@ -3401,11 +3550,7 @@
   }
 
   function buildBundleOutputPath(workspacePath: string, projectName: string) {
-    const slug = projectName
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "");
+    const slug = slugifyProjectFileSegment(projectName);
     return `${workspacePath}.${slug || "project"}.900proj`;
   }
 
@@ -3416,61 +3561,65 @@
   }
 
   function buildImportReviewHandoffSummary(
+    locale: SupportedLocale,
     artifact: ImportReviewHandoffArtifact,
   ) {
+    const formatCount = withLocale(formatNumber, locale);
     const lines = [
-      `${t("transfer.project")}: ${artifact.project_name} (${artifact.project_id})`,
-      `${t("transfer.appliedEntities")}: ${formatLocalizedNumber(
+      `${translate(locale, "transfer.project")}: ${artifact.project_name} (${artifact.project_id})`,
+      `${translate(locale, "transfer.appliedEntities")}: ${formatCount(
         artifact.summary.applied_entity_count,
       )}`,
-      `${t("transfer.skippedEntities")}: ${formatLocalizedNumber(
+      `${translate(locale, "transfer.skippedEntities")}: ${formatCount(
         artifact.summary.skipped_entity_count,
       )}`,
-      `${t("transfer.importedHistory")}: ${formatLocalizedNumber(
+      `${translate(locale, "transfer.importedHistory")}: ${formatCount(
         artifact.summary.imported_change_log_count,
       )}`,
-      `${t("transfer.resolvedEntities")}: ${formatLocalizedNumber(
+      `${translate(locale, "transfer.resolvedEntities")}: ${formatCount(
         artifact.summary.resolved_entity_count,
       )}`,
-      `${t("transfer.conflictCount")}: ${formatLocalizedNumber(
+      `${translate(locale, "transfer.conflictCount")}: ${formatCount(
         artifact.summary.total_conflict_count,
       )}`,
-      `${t("transfer.handoffSelectedResolutions")}: ${formatLocalizedNumber(
+      `${translate(locale, "transfer.handoffSelectedResolutions")}: ${formatCount(
         artifact.summary.selected_resolution_count,
       )}`,
-      `${t("transfer.handoffRemainingConflicts")}: ${formatLocalizedNumber(
+      `${translate(locale, "transfer.handoffRemainingConflicts")}: ${formatCount(
         artifact.summary.unresolved_conflict_count,
       )}`,
     ];
 
-    lines.push("", `${t("transfer.selectionAuditTitle")}:`);
+    lines.push("", `${translate(locale, "transfer.selectionAuditTitle")}:`);
     if (artifact.summary.strategy_summary.length === 0) {
-      lines.push(`- ${t("common.none")}`);
+      lines.push(`- ${translate(locale, "common.none")}`);
     } else {
       for (const summary of artifact.summary.strategy_summary) {
         lines.push(
-          `- ${formatLocalizedNumber(summary.count)} ${formatImportResolutionStrategyLabel(
+          `- ${formatCount(summary.count)} ${formatImportResolutionStrategyLabel(
+            locale,
             summary.strategy,
           )}`,
         );
       }
     }
 
-    lines.push("", `${t("transfer.handoffResolutionList")}:`);
+    lines.push("", `${translate(locale, "transfer.handoffResolutionList")}:`);
     if (artifact.resolutions.length === 0) {
-      lines.push(`- ${t("common.none")}`);
+      lines.push(`- ${translate(locale, "common.none")}`);
     } else {
       for (const resolution of artifact.resolutions) {
         lines.push(
-          `- ${formatImportReviewConflictLabel(resolution)} (${translateImportConflictEntityType(
-            currentLocale,
+          `- ${formatImportReviewConflictLabel(locale, resolution)} (${translateImportConflictEntityType(
+            locale,
             resolution.entity_type,
           )} · ${resolution.entity_id}) - ${translateImportConflictReason(
-            currentLocale,
+            locale,
             resolution.reason,
           )} - ${formatImportResolutionStrategyLabel(
+            locale,
             resolution.strategy,
-          )} - ${t("transfer.localVersion")} ${resolution.local_version ?? t("common.none")} / ${t("transfer.incomingVersion")} ${resolution.incoming_version}`,
+          )} - ${translate(locale, "transfer.localVersion")} ${resolution.local_version ?? translate(locale, "common.none")} / ${translate(locale, "transfer.incomingVersion")} ${resolution.incoming_version}`,
         );
       }
     }
@@ -3486,6 +3635,7 @@
   }
 
   function formatImportReviewConflictLabel(
+    locale: SupportedLocale,
     conflict: Pick<
       ImportReviewHandoffArtifact["resolutions"][number],
       "display_name" | "entity_type" | "entity_id"
@@ -3494,39 +3644,10 @@
     return (
       conflict.display_name ??
       `${translateImportConflictEntityType(
-        currentLocale,
+        locale,
         conflict.entity_type,
       )} ${conflict.entity_id}`
     );
-  }
-
-  function t(key: Parameters<typeof translate>[1]) {
-    return translate(currentLocale, key);
-  }
-
-  function formatLocalizedNumber(value: number) {
-    return formatNumber(value, currentLocale);
-  }
-
-  function formatBudgetMinor(
-    value: number,
-    currency: string | null | undefined,
-  ) {
-    return currency
-      ? `${formatLocalizedNumber(value)} ${currency}`
-      : formatLocalizedNumber(value);
-  }
-
-  function formatLocalizedDateTime(value: number | null) {
-    return formatDateTime(value, currentLocale);
-  }
-
-  function formatLocalizedDate(value: string | null) {
-    return formatDate(value, currentLocale);
-  }
-
-  function calendarEventLabel(sourceType: string) {
-    return translateCalendarEventLabel(currentLocale, sourceType);
   }
 
   function projectCapacityProfileFor(memberId: string) {
@@ -3551,14 +3672,17 @@
     };
   }
 
-  function attachmentScopeLabel(attachment: AttachmentSummary) {
+  function attachmentScopeLabel(
+    locale: SupportedLocale,
+    attachment: AttachmentSummary,
+  ) {
     if (attachment.task_title) {
       return attachment.task_title;
     }
 
     return attachmentNeedsTaskReassignment(attachment)
-      ? t("attachments.deletedTask")
-      : t("attachments.projectLevel");
+      ? translate(locale, "attachments.deletedTask")
+      : translate(locale, "attachments.projectLevel");
   }
 
   function attachmentScopeSelectionValue(attachmentId: string) {
@@ -3576,89 +3700,74 @@
   }
 
   function formatImportConflictVersions(
+    locale: SupportedLocale,
     conflict: ImportProjectBundleResult["conflicts"][number],
   ) {
     const localOperation = translateImportConflictOperation(
-      currentLocale,
+      locale,
       conflict.local_operation,
     );
     const incomingOperation = translateImportConflictOperation(
-      currentLocale,
+      locale,
       conflict.incoming_operation,
     );
-    return `${t("transfer.localVersion")} ${localOperation} ${conflict.local_version ?? t("common.none")} / ${t("transfer.incomingVersion")} ${incomingOperation} ${conflict.incoming_version}`;
-  }
-
-  function formatImportConflictFieldValue(
-    value: string | null,
-    operation: string | null,
-  ) {
-    if (operation === "delete") {
-      return t("transfer.deletedState");
-    }
-
-    return value && value.trim().length > 0 ? value : t("common.none");
+    return `${translate(locale, "transfer.localVersion")} ${localOperation} ${conflict.local_version == null ? translate(locale, "common.none") : formatNumber(conflict.local_version, locale)} / ${translate(locale, "transfer.incomingVersion")} ${incomingOperation} ${formatNumber(conflict.incoming_version, locale)}`;
   }
 
   function formatImportConflictFieldLabel(
+    locale: SupportedLocale,
     diff: ConflictSummary["field_diffs"][number],
   ) {
-    return translateImportConflictFieldLabel(
-      currentLocale,
-      diff.field,
-      diff.label,
-    );
+    return translateImportConflictFieldLabel(locale, diff.field, diff.label);
   }
 
   function formatImportResolutionStrategyLabel(
+    locale: SupportedLocale,
     strategy: ImportConflictResolutionStrategy,
   ) {
     switch (strategy) {
       case "keep_local":
-        return t("transfer.keepLocal");
+        return translate(locale, "transfer.keepLocal");
       case "keep_local_file":
-        return t("transfer.keepLocalFile");
+        return translate(locale, "transfer.keepLocalFile");
       case "use_incoming_file":
-        return t("transfer.useIncomingFile");
+        return translate(locale, "transfer.useIncomingFile");
       case "use_incoming":
       default:
-        return t("transfer.useIncoming");
+        return translate(locale, "transfer.useIncoming");
     }
   }
 
-  function importConflictEntityTypeFilterLabel(value: string) {
+  function importConflictEntityTypeFilterLabel(
+    locale: SupportedLocale,
+    value: string,
+  ) {
     if (value === "all") {
-      return t("transfer.entityFilterAll");
+      return translate(locale, "transfer.entityFilterAll");
     }
 
-    return translateImportConflictEntityType(currentLocale, value);
+    return translateImportConflictEntityType(locale, value);
   }
 
   function importConflictAttachmentCapabilityFilterLabel(
+    locale: SupportedLocale,
     value: ImportConflictAttachmentCapabilityFilter,
   ) {
     switch (value) {
       case "attachments_only":
-        return t("transfer.attachmentFilterAny");
+        return translate(locale, "transfer.attachmentFilterAny");
       case "local_attachment_actions":
-        return t("transfer.attachmentFilterLocal");
+        return translate(locale, "transfer.attachmentFilterLocal");
       case "incoming_attachment_actions":
-        return t("transfer.attachmentFilterIncoming");
+        return translate(locale, "transfer.attachmentFilterIncoming");
       case "compare_available":
-        return t("transfer.attachmentFilterCompare");
+        return translate(locale, "transfer.attachmentFilterCompare");
       case "hybrid_file_actions":
-        return t("transfer.attachmentFilterHybrid");
+        return translate(locale, "transfer.attachmentFilterHybrid");
       case "all":
       default:
-        return t("transfer.attachmentFilterAll");
+        return translate(locale, "transfer.attachmentFilterAll");
     }
-  }
-
-  function hasImportConflictFocusFilters() {
-    return (
-      importConflictEntityTypeFilter !== "all" ||
-      importConflictAttachmentCapabilityFilter !== "all"
-    );
   }
 
   function currentImportConflictFocusFilters() {
@@ -3691,31 +3800,23 @@
     );
   }
 
-  function formatBytes(value: number) {
-    if (value < 1024) {
-      return `${formatLocalizedNumber(value)} B`;
-    }
-
-    if (value < 1024 * 1024) {
-      return `${(value / 1024).toFixed(1)} KB`;
-    }
-
-    return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+  function formatBytes(locale: SupportedLocale, value: number) {
+    const scale = value < 1024 ? 1 : value < 1024 ** 2 ? 1024 : 1024 ** 2;
+    const digits = scale === 1 ? 0 : 1;
+    return new Intl.NumberFormat(regionalLocale(locale), {
+      style: "unit",
+      unit: scale === 1 ? "byte" : scale === 1024 ? "kilobyte" : "megabyte",
+      maximumFractionDigits: digits,
+      minimumFractionDigits: digits,
+    }).format(value / scale);
   }
 
-  function attachmentPreviewReasonLabel(preview: AttachmentPreview) {
+  function attachmentPreviewReasonLabel(
+    locale: SupportedLocale,
+    preview: AttachmentPreview,
+  ) {
     const messageKey = attachmentPreviewMessageKey(preview);
-    return messageKey ? t(messageKey) : "";
-  }
-
-  function formatDuration(durationMs: number) {
-    const totalMinutes = Math.max(0, Math.floor(durationMs / 60000));
-    const hours = Math.floor(totalMinutes / 60);
-    const minutes = totalMinutes % 60;
-    if (hours === 0) {
-      return `${minutes} min`;
-    }
-    return `${hours}h ${minutes}m`;
+    return messageKey ? translate(locale, messageKey) : "";
   }
 
   onMount(() => {
@@ -3758,20 +3859,17 @@
 
 <svelte:head>
   <title>900Project</title>
-  <meta
-    name="description"
-    content="Offline-first project management for developing economies."
-  />
+  <meta name="description" content={t("sidebar.lede")} />
 </svelte:head>
 
 <div class="shell" dir={localeDirection(currentLocale)}>
   <aside class="sidebar">
     <div>
       <div class="section-header brand-header">
-        <p class="eyebrow">900 Labs</p>
+        <p class="eyebrow" dir="ltr">900 Labs</p>
         <small
           class="status-pill release-badge"
-          aria-label={`Release version v${version}`}
+          aria-label={sharedText("version", { version })}
         >
           v{version}
         </small>
@@ -3779,6 +3877,17 @@
       <h1>900Project</h1>
       <p class="lede">{t("sidebar.lede")}</p>
     </div>
+
+    {#if !status?.is_open || appLockStatus.locked}
+      <label>
+        {t("settings.language")}
+        <select id="interface-language" bind:value={currentLocale}>
+          {#each LOCALE_OPTIONS as option}
+            <option value={option.value}>{option.label}</option>
+          {/each}
+        </select>
+      </label>
+    {/if}
 
     {#if !appLockStatus.locked}
       {#key workspaceGeneration}
@@ -3798,10 +3907,11 @@
         {t("workspace.sqlitePath")}
         <div class="path-picker">
           <input
+            dir="ltr"
             bind:value={createPath}
             on:input={() => (createPassphrase = "")}
             disabled={loading}
-            placeholder="/path/to/workspace/900project.sqlite"
+            placeholder="900Project.sqlite"
           />
           <button
             class="secondary-button"
@@ -3830,7 +3940,11 @@
         </p>
         <label>
           {t("workspace.passphrase")}
-          <input bind:value={createPassphrase} type="password" disabled={loading} />
+          <input
+            bind:value={createPassphrase}
+            type="password"
+            disabled={loading}
+          />
         </label>
       {/if}
       <button disabled={loading} on:click={handleCreateWorkspace}
@@ -3844,14 +3958,16 @@
         {t("workspace.sqlitePath")}
         <div class="path-picker">
           <input
+            dir="ltr"
             bind:value={openPath}
             on:input={() => (openPassphrase = "")}
             disabled={loading}
-            placeholder="/path/to/workspace/900project.sqlite"
+            placeholder="900Project.sqlite"
           />
           <button
             class="secondary-button"
-            disabled={loading}
+            aria-busy={choosingOpenPath}
+            disabled={loading || choosingOpenPath}
             on:click={handleBrowseOpenWorkspace}
           >
             {t("common.browse")}
@@ -3868,7 +3984,7 @@
             if (!event.currentTarget.checked) openPassphrase = "";
           }}
         />
-        {t("workspace.encrypt")}
+        {t("workspace.isEncrypted")}
       </label>
       {#if openEncrypted}
         <p class="panel-note">
@@ -3877,7 +3993,11 @@
         <p class="panel-note" role="note">{t("workspace.upgradeWarning")}</p>
         <label>
           {t("workspace.passphrase")}
-          <input bind:value={openPassphrase} type="password" disabled={loading} />
+          <input
+            bind:value={openPassphrase}
+            type="password"
+            disabled={loading}
+          />
         </label>
       {/if}
       <button disabled={loading} on:click={handleOpenWorkspace}
@@ -3888,7 +4008,9 @@
     {#if error}
       <section class="panel danger">
         <h2>{t("error.title")}</h2>
-        <p>{error}</p>
+        <p role="alert">
+          {typeof error === "function" ? error(currentLocale) : error}
+        </p>
       </section>
     {/if}
   </aside>
@@ -3905,8 +4027,8 @@
         <button
           class="secondary-button"
           disabled={loading}
-          on:click={() => backupInput.focus()}
-        >{reminderText.choose}</button>
+          on:click={() => backupInput.focus()}>{reminderText.choose}</button
+        >
       </section>
     {/if}
 
@@ -3949,14 +4071,17 @@
         <article class="panel data-panel">
           <div class="section-header">
             <div>
-              <p class="eyebrow">Projects</p>
-              <h2>Project roster</h2>
+              <p class="eyebrow">{t("overview.projects")}</p>
+              <h2>{projectText("projectRoster")}</h2>
             </div>
             <div class="project-meta">
-              <strong>{selectedProject?.name ?? "No project selected"}</strong>
+              <strong
+                >{selectedProject?.name ??
+                  projectText("noProjectSelected")}</strong
+              >
               <small
                 >{selectedProject?.description ??
-                  "Select a project to load its workflow."}</small
+                  projectText("selectProject")}</small
               >
             </div>
           </div>
@@ -3976,23 +4101,40 @@
             {#each projects as project}
               <div class="task-row">
                 <div>
-                  <strong>{project.name}</strong>
+                  <strong><bdi>{project.name}</bdi></strong>
                   <p>
-                    {project.status} · {templateName(project.template_id)} · {projectTaskSummary(
-                      project.id,
-                    )}
+                    <bdi
+                      >{enumLabel(
+                        currentLocale,
+                        "projectStatus",
+                        project.status,
+                      )}</bdi
+                    >
+                    ·
+                    <bdi>{templateName(currentLocale, project.template_id)}</bdi
+                    >
+                    ·
+                    {project.id === selectedProjectId
+                      ? projectText("tasksLoaded", {
+                          count: formatLocalizedNumber(tasks.length),
+                        })
+                      : projectText("selectToLoad")}
                   </p>
-                  <p>Updated {formatLocalizedDateTime(project.updated_at)}</p>
+                  <p>
+                    {projectText("updatedAt", {
+                      date: formatLocalizedDateTime(project.updated_at),
+                    })}
+                  </p>
                 </div>
                 <div class="row-actions">
                   <button on:click={() => handleArchiveProject(project.id)}
-                    >Archive</button
+                    >{projectText("archive")}</button
                   >
                   <button on:click={() => handleUpdateProject(project)}
-                    >Refresh</button
+                    >{projectText("refresh")}</button
                   >
                   <button on:click={() => handleDeleteProject(project.id)}
-                    >Delete</button
+                    >{projectText("delete")}</button
                   >
                 </div>
               </div>
@@ -4002,20 +4144,21 @@
 
         <div class="stack">
           <article class="panel">
-            <p class="eyebrow">Create project</p>
+            <p class="eyebrow">{projectText("createProject")}</p>
             <label>
-              Project name
+              {projectText("projectName")}
               <input
+                dir="auto"
                 bind:value={projectName}
-                placeholder="Community health rollout"
+                placeholder={projectText("projectExample")}
               />
             </label>
             <label>
-              Description
-              <textarea bind:value={projectDescription}></textarea>
+              {projectText("description")}
+              <textarea dir="auto" bind:value={projectDescription}></textarea>
             </label>
             <label>
-              Template
+              {projectText("template")}
               <select bind:value={selectedTemplateId}>
                 {#each projectTemplates as template}
                   <option value={template.id}>
@@ -4030,32 +4173,48 @@
             </label>
             <div class="two-up">
               <label>
-                Budget amount
-                <input bind:value={projectBudgetAmount} inputmode="numeric" />
+                {projectText("budgetAmount")}
+                <input
+                  dir="ltr"
+                  inputmode="decimal"
+                  value={moneyFieldValue(
+                    projectBudgetAmount,
+                    projectBudgetCurrency,
+                    currentLocale,
+                  )}
+                  on:input={(event) =>
+                    (projectBudgetAmount = {
+                      text: event.currentTarget.value,
+                      locale: currentLocale,
+                    })}
+                />
+                <small
+                  >{moneyInputHint(projectBudgetCurrency, currentLocale)}</small
+                >
               </label>
               <label>
-                Currency
-                <input bind:value={projectBudgetCurrency} />
+                {projectText("currency")}
+                <input dir="ltr" bind:value={projectBudgetCurrency} />
               </label>
             </div>
             <button disabled={loading} on:click={handleCreateProject}
-              >Add project</button
+              >{projectText("addProject")}</button
             >
           </article>
 
           <article class="panel">
-            <p class="eyebrow">Project dashboard</p>
+            <p class="eyebrow">{projectText("projectDashboard")}</p>
             <div class="metric-grid">
               <div class="metric-tile">
-                <span>Template</span>
+                <span>{projectText("template")}</span>
                 <strong
                   >{selectedProject
-                    ? templateName(selectedProject.template_id)
+                    ? templateName(currentLocale, selectedProject.template_id)
                     : t("template.noneSelected")}</strong
                 >
               </div>
               <div class="metric-tile">
-                <span>Total tasks</span>
+                <span>{projectText("totalTasks")}</span>
                 <strong
                   >{formatLocalizedNumber(
                     projectDashboardSummary?.total_tasks ?? 0,
@@ -4063,7 +4222,7 @@
                 >
               </div>
               <div class="metric-tile">
-                <span>Done</span>
+                <span>{projectText("doneTasks")}</span>
                 <strong
                   >{formatLocalizedNumber(
                     projectDashboardSummary?.completed_tasks ?? 0,
@@ -4071,7 +4230,7 @@
                 >
               </div>
               <div class="metric-tile">
-                <span>In progress</span>
+                <span>{projectText("inProgressTasks")}</span>
                 <strong
                   >{formatLocalizedNumber(
                     projectDashboardSummary?.in_progress_tasks ?? 0,
@@ -4079,7 +4238,7 @@
                 >
               </div>
               <div class="metric-tile">
-                <span>Overdue</span>
+                <span>{projectText("overdueTasks")}</span>
                 <strong
                   >{formatLocalizedNumber(
                     projectDashboardSummary?.overdue_tasks ?? 0,
@@ -4087,17 +4246,18 @@
                 >
               </div>
               <div class="metric-tile">
-                <span>Tracked time</span>
+                <span>{projectText("trackedTime")}</span>
                 <strong
                   >{formatDuration(
                     projectDashboardSummary?.tracked_duration_ms ?? 0,
+                    currentLocale,
                   )}</strong
                 >
               </div>
             </div>
             <div class="detail-grid">
               <div>
-                <span>Milestones</span>
+                <span>{projectText("milestones")}</span>
                 <strong
                   >{formatLocalizedNumber(
                     projectDashboardSummary?.milestone_count ??
@@ -4106,12 +4266,14 @@
                 >
               </div>
               <div>
-                <span>Budget</span>
+                <span>{projectText("budget")}</span>
                 <strong>
-                  {selectedProject?.budget_amount !== null &&
-                  selectedProject?.budget_currency
-                    ? `${formatLocalizedNumber(selectedProject.budget_amount)} ${selectedProject.budget_currency}`
-                    : "Not set"}
+                  {selectedProject?.budget_amount != null
+                    ? formatBudgetMinor(
+                        selectedProject.budget_amount,
+                        selectedProject.budget_currency,
+                      )
+                    : projectText("budgetNotSet")}
                 </strong>
               </div>
             </div>
@@ -4120,14 +4282,18 @@
       </section>
 
       <section class="workspace-panel">
-        <article class="panel data-panel">
+        <article
+          class="panel data-panel"
+          class:planning-view={taskViewMode === "gantt" ||
+            taskViewMode === "calendar"}
+        >
           <div class="section-header">
             <div>
-              <p class="eyebrow">Tasks</p>
+              <p class="eyebrow">{taskText("tasks")}</p>
               <h2>
                 {selectedProject
-                  ? `${selectedProject.name} workflow`
-                  : "Task workspace"}
+                  ? taskText("workflow", { project: selectedProject.name })
+                  : taskText("taskWorkspace")}
               </h2>
             </div>
             <div class="segmented">
@@ -4135,64 +4301,65 @@
                 class:selected={taskViewMode === "kanban"}
                 on:click={() => (taskViewMode = "kanban")}
               >
-                Kanban
+                {taskText("kanban")}
               </button>
               <button
                 class:selected={taskViewMode === "list"}
                 on:click={() => (taskViewMode = "list")}
               >
-                List
+                {taskText("list")}
               </button>
               <button
                 class:selected={taskViewMode === "gantt"}
                 on:click={() => (taskViewMode = "gantt")}
               >
-                Gantt
+                {taskText("gantt")}
               </button>
               <button
                 class:selected={taskViewMode === "calendar"}
                 on:click={() => (taskViewMode = "calendar")}
               >
-                Calendar
+                {taskText("calendar")}
               </button>
             </div>
           </div>
 
           <div class="toolbar-grid">
             <label class="toolbar-search">
-              Search tasks
+              {taskText("searchTasks")}
               <input
                 bind:value={searchQuery}
-                placeholder="kickoff donor review"
+                dir="auto"
+                placeholder={taskText("searchExample")}
               />
             </label>
             <div class="toolbar-actions">
               <button
                 disabled={loading || !selectedProjectId}
-                on:click={handleSearch}>Search</button
+                on:click={handleSearch}>{taskText("search")}</button
               >
               <button
                 class="secondary-button"
                 disabled={!activeSearchQuery}
                 on:click={clearSearch}
               >
-                Clear
+                {taskText("clear")}
               </button>
             </div>
             <label>
-              Status filter
+              {taskText("statusFilter")}
               <select bind:value={statusFilter}>
-                <option value="all">All statuses</option>
+                <option value="all">{taskText("allStatuses")}</option>
                 {#each taskStatusOptions as option}
                   <option value={option.value}>{option.label}</option>
                 {/each}
               </select>
             </label>
             <label>
-              Assignee filter
+              {taskText("assigneeFilter")}
               <select bind:value={assigneeFilter}>
-                <option value="all">Anyone</option>
-                <option value="unassigned">Unassigned</option>
+                <option value="all">{taskText("anyone")}</option>
+                <option value="unassigned">{taskText("unassigned")}</option>
                 {#each teamMembers as member}
                   <option value={member.id}>{member.name}</option>
                 {/each}
@@ -4202,18 +4369,18 @@
 
           <p class="panel-note">
             {#if activeSearchQuery}
-              Search for "{activeSearchQuery}" matched {formatLocalizedNumber(
-                searchResults.length,
-              )} tasks in this project.
+              {taskText("searchResults", {
+                query: activeSearchQuery,
+                count: taskCount(currentLocale, searchResults.length),
+              })}
             {:else}
-              Shared filters drive the list, Kanban, Gantt, and calendar views
-              across the same task model.
+              {taskText("sharedFilters")}
             {/if}
           </p>
 
           {#if taskViewMode === "gantt"}
             <div class="zoom-toolbar">
-              <p class="eyebrow">Zoom</p>
+              <p class="eyebrow">{taskText("zoom")}</p>
               <div class="row-actions">
                 <div class="segmented">
                   {#each GANTT_ZOOM_LEVELS as level}
@@ -4221,18 +4388,24 @@
                       class:selected={ganttZoom === level}
                       on:click={() => (ganttZoom = level)}
                     >
-                      {level}
+                      {taskText(
+                        level === "day"
+                          ? "zoomDay"
+                          : level === "week"
+                            ? "zoomWeek"
+                            : "zoomMonth",
+                      )}
                     </button>
                   {/each}
                 </div>
                 <button class="secondary-button" on:click={zoomToFitGantt}
-                  >Fit</button
+                  >{taskText("fit")}</button
                 >
               </div>
             </div>
           {:else if taskViewMode === "calendar"}
             <div class="zoom-toolbar">
-              <p class="eyebrow">Month</p>
+              <p class="eyebrow">{taskText("month")}</p>
               <div class="row-actions">
                 <button
                   class="secondary-button"
@@ -4242,14 +4415,14 @@
                       -1,
                     ))}
                 >
-                  Prev
+                  {taskText("previous")}
                 </button>
                 <button
                   class="secondary-button"
                   on:click={() =>
                     (calendarMonthAnchor = currentCalendarMonthAnchor())}
                 >
-                  Today
+                  {taskText("today")}
                 </button>
                 <button
                   class="secondary-button"
@@ -4259,58 +4432,70 @@
                       1,
                     ))}
                 >
-                  Next
+                  {taskText("next")}
                 </button>
               </div>
             </div>
           {/if}
 
           {#if !selectedProjectId}
-            <p class="empty">Create or select a project to load its tasks.</p>
+            <p class="empty">{taskText("projectForTasks")}</p>
           {:else if tasks.length === 0}
-            <p class="empty">Create the first task for this project.</p>
+            <p class="empty">{taskText("firstTask")}</p>
           {:else if matchingTaskCount === 0}
             <p class="empty">
-              No tasks match the current search and filter combination.
+              {taskText("noMatchingTasks")}
             </p>
           {:else if taskViewMode === "gantt"}
             {#if ganttModel.rows.length === 0 && ganttModel.milestones.length === 0}
               <p class="empty">
-                Add start dates, due dates, or milestone dates to render the
-                timeline.
+                {taskText("ganttEmpty")}
               </p>
             {:else}
               <div class="gantt-frame">
                 <div class="gantt-summary">
                   <strong
-                    >{formatLocalizedNumber(ganttModel.rows.length)} scheduled tasks</strong
+                    >{taskText("scheduledTasks", {
+                      count: formatLocalizedNumber(ganttModel.rows.length),
+                    })}</strong
                   >
                   <small>
                     {ganttModel.unscheduledCount > 0
-                      ? `${formatLocalizedNumber(ganttModel.unscheduledCount)} visible tasks still need dates.`
-                      : "Every visible task is scheduled."}
+                      ? taskText("unscheduledTasks", {
+                          count: formatLocalizedNumber(
+                            ganttModel.unscheduledCount,
+                          ),
+                        })
+                      : taskText("allScheduled")}
                   </small>
                 </div>
                 <p class="panel-note">
-                  Drag the bar body to move dates, or drag either handle to
-                  resize. Dependencies and critical-path tasks render directly
-                  in the same timeline.
+                  {taskText("ganttHint")}
                 </p>
 
                 <div class="gantt-shell">
-                  <div class="gantt-rows">
-                    <div class="gantt-row-label header">Task</div>
+                  <div
+                    class="gantt-rows"
+                    style:--header-height={`${ganttModel.headerHeight}px`}
+                    style:--milestone-height={`${ganttModel.milestoneHeight}px`}
+                    style:--row-height={`${ganttModel.rowHeight}px`}
+                  >
+                    <div class="gantt-row-label header">{taskText("task")}</div>
                     {#if ganttModel.milestones.length > 0}
-                      <div class="gantt-row-label milestones">Milestones</div>
+                      <div class="gantt-row-label milestones">
+                        {taskText("milestones")}
+                      </div>
                     {/if}
                     {#each ganttModel.rows as row}
                       <button
                         class="gantt-row-label"
                         class:critical={row.isCritical}
                         class:selected={selectedTaskId === row.id}
+                        title={`${row.title} · ${row.startLabel} – ${row.endLabel}`}
+                        aria-label={`${row.title} · ${getTaskStatusLabel(row.status, currentLocale)} · ${row.startLabel} – ${row.endLabel}`}
                         on:click={() => (selectedTaskId = row.id)}
                       >
-                        <span>{row.title}</span>
+                        <span><bdi>{row.title}</bdi></span>
                         <small
                           >{getTaskStatusLabel(
                             row.status,
@@ -4321,9 +4506,10 @@
                     {/each}
                   </div>
 
-                  <div class="gantt-canvas">
+                  <!-- SVG date coordinates and horizontal drag deltas run from earlier to later. -->
+                  <div class="gantt-canvas" dir="ltr">
                     <svg
-                      aria-label="Project timeline"
+                      aria-label={taskText("projectTimeline")}
                       height={ganttModel.height}
                       viewBox={`0 0 ${ganttModel.width} ${ganttModel.height}`}
                       width={ganttModel.width}
@@ -4339,9 +4525,18 @@
                         />
                         <text
                           class="gantt-header-label"
-                          x={header.x + 10}
-                          y="30">{header.label}</text
+                          x={header.x + header.width / 2}
+                          text-anchor="middle"
+                          y={header.lines.length > 1 ? 20 : 30}
+                          aria-label={header.label}
                         >
+                          {#each header.lines as line, index}
+                            <tspan
+                              x={header.x + header.width / 2}
+                              dy={index === 0 ? 0 : 20}>{line}</tspan
+                            >
+                          {/each}
+                        </text>
                         <line
                           stroke="rgba(125, 161, 170, 0.1)"
                           x1={header.x}
@@ -4379,11 +4574,18 @@
                           dependencyCuePosition(dependency)}
                         <g>
                           <title>
-                            {dependency.predecessorTitle} to {dependency.successorTitle}
-                            · {dependency.dependencyTypeLabel} · {dependency.lagLabel}
+                            {taskText("dependencyTooltip", {
+                              predecessor: dependency.predecessorTitle,
+                              successor: dependency.successorTitle,
+                              type: dependency.dependencyTypeLabel,
+                              lag: dependency.lagLabel,
+                            })}
                           </title>
                           <path
-                            aria-label={dependencyAccessibleLabel(dependency)}
+                            aria-label={dependencyAccessibleLabel(
+                              currentLocale,
+                              dependency,
+                            )}
                             class="gantt-dependency-hitbox"
                             d={dependency.path}
                             on:click={() =>
@@ -4472,7 +4674,11 @@
                           y={row.y}
                           on:pointerdown={(event) =>
                             startGanttDrag(row.id, "move", event)}
-                        />
+                        >
+                          <title
+                            >{row.title} · {row.startLabel} – {row.endLabel}</title
+                          >
+                        </rect>
                         <!-- svelte-ignore a11y_no_static_element_interactions -->
                         <rect
                           class="gantt-handle"
@@ -4497,13 +4703,16 @@
                           on:pointerdown={(event) =>
                             startGanttDrag(row.id, "resize-end", event)}
                         />
-                        <text
-                          class="gantt-bar-label"
-                          x={row.x + 12}
-                          y={row.y + 18}
-                        >
-                          {row.startLabel} to {row.endLabel}
-                        </text>
+                        <!-- Short bars keep their date range in the tooltip and accessible task label. -->
+                        {#if row.width >= 196}
+                          <text
+                            class="gantt-bar-label"
+                            x={row.x + 12}
+                            y={row.y + 18}
+                          >
+                            {row.startLabel} – {row.endLabel}
+                          </text>
+                        {/if}
                       {/each}
 
                       <defs>
@@ -4547,16 +4756,16 @@
           {:else if taskViewMode === "calendar"}
             {#if !calendarModel.weeks.some( (week) => week.some((day) => day.events.length > 0), )}
               <p class="empty">
-                Add task start dates, due dates, or milestone dates to populate
-                the calendar.
+                {taskText("calendarEmpty")}
               </p>
             {:else}
               <div class="calendar-frame">
                 <div class="calendar-header">
                   <strong>{calendarModel.monthLabel}</strong>
                   <small
-                    >{formatLocalizedNumber(matchingTaskCount)} filtered tasks visible
-                    in this month view.</small
+                    >{taskText("calendarFilteredTasks", {
+                      count: formatLocalizedNumber(matchingTaskCount),
+                    })}</small
                   >
                 </div>
                 <div class="calendar-weekdays">
@@ -4575,11 +4784,12 @@
                         class:today={day.isToday}
                       >
                         <div class="calendar-day-header">
-                          <strong>{day.dayNumber}</strong>
+                          <strong>{formatLocalizedNumber(day.dayNumber)}</strong
+                          >
                           {#if day.isToday}
-                            <span class="task-chip">Today</span>
+                            <span class="task-chip">{taskText("today")}</span>
                           {:else if day.isHoliday}
-                            <span class="task-chip">Holiday</span>
+                            <span class="task-chip">{taskText("holiday")}</span>
                           {/if}
                         </div>
                         <div class="calendar-events">
@@ -4594,7 +4804,7 @@
                                 event.source_type !== "milestone" &&
                                 (selectedTaskId = event.source_id)}
                             >
-                              <strong>{event.title}</strong>
+                              <strong><bdi>{event.title}</bdi></strong>
                               <small>
                                 {calendarEventLabel(event.source_type)}
                                 {#if event.assignee_name}
@@ -4621,41 +4831,74 @@
                   >
                     <div
                       class="task-primary"
-                      style={`padding-left: ${0.9 + row.depth * 1.25}rem`}
+                      style={`padding-inline-start: ${0.9 + row.depth * 1.25}rem`}
                     >
-                      <strong>{row.title}</strong>
+                      <strong><bdi>{row.title}</bdi></strong>
                       <div class="task-meta">
                         <span class="task-chip"
                           >{getTaskStatusLabel(row.status, currentLocale)}</span
                         >
-                        <span>{row.priority}</span>
-                        <span>{assigneeLabel(row.assignee_id)}</span>
                         <span
-                          >{row.due_date
-                            ? `Due ${row.due_date}`
-                            : "No due date"}</span
+                          >{enumLabel(
+                            currentLocale,
+                            "priority",
+                            row.priority,
+                          )}</span
+                        >
+                        <span
+                          >{assigneeLabel(currentLocale, row.assignee_id)}</span
+                        >
+                        <span>{formatDueDate(row.due_date, currentLocale)}</span
                         >
                       </div>
                     </div>
                     {#if task}
+                      {@const previousStatus = taskMoveDestination(
+                        currentLocale,
+                        task.status,
+                        "left",
+                      )}
+                      {@const nextStatus = taskMoveDestination(
+                        currentLocale,
+                        task.status,
+                        "right",
+                      )}
                       <div class="row-actions">
                         <button on:click={() => (selectedTaskId = task.id)}
-                          >Select</button
+                          >{taskText("select")}</button
                         >
                         <button
-                          disabled={!canMoveTask(task, "left")}
+                          disabled={!previousStatus}
+                          aria-label={previousStatus
+                            ? taskText("moveTaskToStatus", {
+                                task: task.title,
+                                status: previousStatus,
+                              })
+                            : undefined}
                           on:click={() => handleTaskMove(task.id, "left")}
                         >
-                          Back
+                          {previousStatus
+                            ? taskText("moveToStatus", {
+                                status: previousStatus,
+                              })
+                            : taskText("previousStatus")}
                         </button>
                         <button
-                          disabled={!canMoveTask(task, "right")}
+                          disabled={!nextStatus}
+                          aria-label={nextStatus
+                            ? taskText("moveTaskToStatus", {
+                                task: task.title,
+                                status: nextStatus,
+                              })
+                            : undefined}
                           on:click={() => handleTaskMove(task.id, "right")}
                         >
-                          Forward
+                          {nextStatus
+                            ? taskText("moveToStatus", { status: nextStatus })
+                            : taskText("nextStatus")}
                         </button>
                         <button on:click={() => handleDeleteTask(task.id)}
-                          >Delete</button
+                          >{taskText("delete")}</button
                         >
                       </div>
                     {/if}
@@ -4667,13 +4910,9 @@
             <div class="task-scroll">
               <p class="kanban-hint">
                 {#if boardPointerDragEnabled}
-                  Drag from a card handle to drop before, after, or at the end
-                  of a lane. The move buttons remain the keyboard-first
-                  fallback.
+                  {taskText("dragEnabled")}
                 {:else}
-                  Clear search and board filters to enable pointer drag.
-                  Persisted board order stays guarded against partial visible
-                  subsets.
+                  {taskText("dragDisabled")}
                 {/if}
               </p>
               <div class="kanban-board">
@@ -4688,16 +4927,26 @@
                       <div>
                         <p class="eyebrow">{column.label}</p>
                         <h3>
-                          {formatLocalizedNumber(column.tasks.length)} tasks
+                          {taskCount(currentLocale, column.tasks.length)}
                         </h3>
                       </div>
                     </header>
 
                     {#if column.tasks.length === 0}
-                      <p class="empty compact-empty">No tasks in this lane.</p>
+                      <p class="empty compact-empty">{taskText("emptyLane")}</p>
                     {:else}
                       <div class="kanban-cards">
                         {#each column.tasks as task}
+                          {@const previousStatus = taskMoveDestination(
+                            currentLocale,
+                            task.status,
+                            "left",
+                          )}
+                          {@const nextStatus = taskMoveDestination(
+                            currentLocale,
+                            task.status,
+                            "right",
+                          )}
                           <article
                             class="kanban-card"
                             class:selected={selectedTaskId === task.id}
@@ -4715,9 +4964,10 @@
                           >
                             <div class="card-top">
                               <div>
-                                <strong>{task.title}</strong>
+                                <strong><bdi>{task.title}</bdi></strong>
                                 <p>
-                                  {task.description ?? "No description yet."}
+                                  {task.description ??
+                                    taskText("emptyCardDescription")}
                                 </p>
                               </div>
                               <div class="card-top-actions">
@@ -4725,7 +4975,7 @@
                                   class="secondary-button"
                                   on:click={() => (selectedTaskId = task.id)}
                                 >
-                                  Select
+                                  {taskText("select")}
                                 </button>
                                 <button
                                   class="secondary-button drag-handle"
@@ -4733,44 +4983,82 @@
                                   on:pointerdown={(event) =>
                                     startBoardPointerDrag(task.id, event)}
                                 >
-                                  Drag
+                                  {taskText("drag")}
                                 </button>
                               </div>
                             </div>
                             <div class="task-meta">
-                              <span class="task-chip">{task.priority}</span>
-                              <span>{assigneeLabel(task.assignee_id)}</span>
+                              <span class="task-chip"
+                                >{enumLabel(
+                                  currentLocale,
+                                  "priority",
+                                  task.priority,
+                                )}</span
+                              >
                               <span
-                                >{task.due_date
-                                  ? `Due ${task.due_date}`
-                                  : "No due date"}</span
+                                >{assigneeLabel(
+                                  currentLocale,
+                                  task.assignee_id,
+                                )}</span
+                              >
+                              <span
+                                >{formatDueDate(
+                                  task.due_date,
+                                  currentLocale,
+                                )}</span
                               >
                             </div>
                             <div class="row-actions board-actions">
                               <button
                                 disabled={!canMoveTask(task, "up")}
+                                aria-label={taskText("moveUp", {
+                                  task: task.title,
+                                })}
                                 on:click={() => handleTaskMove(task.id, "up")}
                               >
-                                Up
+                                {taskText("up")}
                               </button>
                               <button
                                 disabled={!canMoveTask(task, "down")}
+                                aria-label={taskText("moveDown", {
+                                  task: task.title,
+                                })}
                                 on:click={() => handleTaskMove(task.id, "down")}
                               >
-                                Down
+                                {taskText("down")}
                               </button>
                               <button
-                                disabled={!canMoveTask(task, "left")}
+                                disabled={!previousStatus}
+                                aria-label={previousStatus
+                                  ? taskText("moveTaskToStatus", {
+                                      task: task.title,
+                                      status: previousStatus,
+                                    })
+                                  : undefined}
                                 on:click={() => handleTaskMove(task.id, "left")}
                               >
-                                Left
+                                {previousStatus
+                                  ? taskText("moveToStatus", {
+                                      status: previousStatus,
+                                    })
+                                  : taskText("previousStatus")}
                               </button>
                               <button
-                                disabled={!canMoveTask(task, "right")}
+                                disabled={!nextStatus}
+                                aria-label={nextStatus
+                                  ? taskText("moveTaskToStatus", {
+                                      task: task.title,
+                                      status: nextStatus,
+                                    })
+                                  : undefined}
                                 on:click={() =>
                                   handleTaskMove(task.id, "right")}
                               >
-                                Right
+                                {nextStatus
+                                  ? taskText("moveToStatus", {
+                                      status: nextStatus,
+                                    })
+                                  : taskText("nextStatus")}
                               </button>
                             </div>
                           </article>
@@ -4786,21 +5074,22 @@
 
         <div class="stack">
           <article class="panel">
-            <p class="eyebrow">Create task</p>
+            <p class="eyebrow">{taskText("createTask")}</p>
             <label>
-              Title
+              {taskText("title")}
               <input
+                dir="auto"
                 bind:value={taskTitle}
-                placeholder="Draft donor reporting backlog"
+                placeholder={taskText("taskTitleExample")}
               />
             </label>
             <label>
-              Description
-              <textarea bind:value={taskDescription}></textarea>
+              {taskText("description")}
+              <textarea dir="auto" bind:value={taskDescription}></textarea>
             </label>
             <div class="two-up">
               <label>
-                Status
+                {taskText("status")}
                 <select bind:value={taskStatus}>
                   {#each taskStatusOptions as option}
                     <option value={option.value}>{option.label}</option>
@@ -4808,28 +5097,34 @@
                 </select>
               </label>
               <label>
-                Priority
+                {taskText("priority")}
                 <select bind:value={taskPriority}>
-                  <option value="low">Low</option>
-                  <option value="medium">Medium</option>
-                  <option value="high">High</option>
+                  <option value="low"
+                    >{enumLabel(currentLocale, "priority", "low")}</option
+                  >
+                  <option value="medium"
+                    >{enumLabel(currentLocale, "priority", "medium")}</option
+                  >
+                  <option value="high"
+                    >{enumLabel(currentLocale, "priority", "high")}</option
+                  >
                 </select>
               </label>
             </div>
             <div class="two-up">
               <label>
-                Parent task
+                {taskText("parentTask")}
                 <select bind:value={taskParentId}>
-                  <option value="">None</option>
+                  <option value="">{taskText("none")}</option>
                   {#each tasks as task}
                     <option value={task.id}>{task.title}</option>
                   {/each}
                 </select>
               </label>
               <label>
-                Assignee
+                {taskText("assignee")}
                 <select bind:value={taskAssigneeId}>
-                  <option value="">Unassigned</option>
+                  <option value="">{taskText("unassigned")}</option>
                   {#each teamMembers as member}
                     <option value={member.id}>{member.name}</option>
                   {/each}
@@ -4838,26 +5133,26 @@
             </div>
             <div class="two-up">
               <label>
-                Start date
+                {taskText("startDate")}
                 <input bind:value={taskStartDate} type="date" />
               </label>
               <label>
-                Due date
+                {taskText("dueDate")}
                 <input bind:value={taskDueDate} type="date" />
               </label>
               <label>
-                Estimated minutes
+                {taskText("estimatedMinutes")}
                 <input bind:value={taskEstimatedMinutes} inputmode="numeric" />
               </label>
             </div>
             <button
               disabled={loading || !selectedProjectId}
-              on:click={handleCreateTask}>Add task</button
+              on:click={handleCreateTask}>{taskText("addTask")}</button
             >
           </article>
 
           <article class="panel">
-            <p class="eyebrow">Timer</p>
+            <p class="eyebrow">{taskText("timer")}</p>
             {#if workspaceTimer}
               <div
                 class="timer-banner"
@@ -4865,19 +5160,21 @@
               >
                 <strong>{workspaceTimer.task_title}</strong>
                 <small>
-                  {workspaceTimer.state === "paused" ? "Paused" : "Running"} ·
-                  {formatDuration(workspaceTimer.accumulated_ms)}
+                  {workspaceTimer.state === "paused"
+                    ? taskText("paused")
+                    : taskText("running")} ·
+                  {formatDuration(workspaceTimer.accumulated_ms, currentLocale)}
                 </small>
               </div>
             {/if}
             {#if selectedTask}
-              <h3>{selectedTask.title}</h3>
+              <h3><bdi>{selectedTask.title}</bdi></h3>
               <p class="panel-note">
-                {selectedTask.description ?? "No description provided yet."}
+                {selectedTask.description ?? taskText("noTaskDescription")}
               </p>
               <div class="detail-grid">
                 <div>
-                  <span>Status</span>
+                  <span>{taskText("status")}</span>
                   <strong
                     >{getTaskStatusLabel(
                       selectedTask.status,
@@ -4886,77 +5183,93 @@
                   >
                 </div>
                 <div>
-                  <span>Priority</span>
-                  <strong>{selectedTask.priority}</strong>
+                  <span>{taskText("priority")}</span>
+                  <strong
+                    >{enumLabel(
+                      currentLocale,
+                      "priority",
+                      selectedTask.priority,
+                    )}</strong
+                  >
                 </div>
                 <div>
-                  <span>Assignee</span>
-                  <strong>{assigneeLabel(selectedTask.assignee_id)}</strong>
+                  <span>{taskText("assignee")}</span>
+                  <strong
+                    >{assigneeLabel(
+                      currentLocale,
+                      selectedTask.assignee_id,
+                    )}</strong
+                  >
                 </div>
                 <div>
-                  <span>Estimate</span>
+                  <span>{taskText("estimate")}</span>
                   <strong>
                     {selectedTask.estimated_minutes !== null
-                      ? `${formatLocalizedNumber(selectedTask.estimated_minutes)} min`
-                      : "Not estimated"}
+                      ? formatUnit(
+                          selectedTask.estimated_minutes,
+                          "minute",
+                          currentLocale,
+                        )
+                      : taskText("notEstimated")}
                   </strong>
                 </div>
               </div>
               <label>
-                Time entry note
+                {taskText("timeEntryNote")}
                 <input
+                  dir="auto"
                   bind:value={timerDescription}
-                  placeholder="Pairing, field visit, donor prep"
+                  placeholder={taskText("timerNoteExample")}
                 />
               </label>
               <div class="row-actions">
                 <button
                   disabled={loading || !!workspaceTimer}
-                  on:click={handleStartTimer}>Start</button
+                  on:click={handleStartTimer}>{taskText("startTimer")}</button
                 >
                 <button
                   disabled={loading || workspaceTimer?.state !== "running"}
                   on:click={handlePauseTimer}
                 >
-                  Pause
+                  {taskText("pauseTimer")}
                 </button>
                 <button
                   disabled={loading || workspaceTimer?.state !== "paused"}
                   on:click={handleResumeTimer}
                 >
-                  Resume
+                  {taskText("resumeTimer")}
                 </button>
                 <button
                   disabled={loading || !workspaceTimer}
-                  on:click={handleStopTimer}>Stop</button
+                  on:click={handleStopTimer}>{taskText("stopTimer")}</button
                 >
               </div>
             {:else}
-              <p class="empty">Select a task from the list or the board.</p>
+              <p class="empty">{taskText("selectTaskHint")}</p>
             {/if}
           </article>
 
           <article class="panel">
             <p class="eyebrow">
               {taskViewMode === "gantt"
-                ? "Dependencies"
-                : "Recent time entries"}
+                ? taskText("dependencies")
+                : taskText("recentTimeEntries")}
             </p>
             {#if taskViewMode === "gantt"}
               <div class="two-up">
                 <label>
-                  Predecessor
+                  {taskText("predecessor")}
                   <select bind:value={dependencyPredecessorId}>
-                    <option value="">Select task</option>
+                    <option value="">{taskText("selectTask")}</option>
                     {#each dependencyFormTasks as task}
                       <option value={task.id}>{task.title}</option>
                     {/each}
                   </select>
                 </label>
                 <label>
-                  Successor
+                  {taskText("successor")}
                   <select bind:value={dependencySuccessorId}>
-                    <option value="">Select task</option>
+                    <option value="">{taskText("selectTask")}</option>
                     {#each dependencyFormTasks as task}
                       <option value={task.id}>{task.title}</option>
                     {/each}
@@ -4964,23 +5277,43 @@
                 </label>
               </div>
               <label>
-                Type
+                {taskText("type")}
                 <select bind:value={dependencyType}>
-                  <option value="finish_to_start">Finish to start</option>
-                  <option value="start_to_start">Start to start</option>
-                  <option value="finish_to_finish">Finish to finish</option>
-                  <option value="start_to_finish">Start to finish</option>
+                  <option value="finish_to_start"
+                    >{formatDependencyType(
+                      "finish_to_start",
+                      currentLocale,
+                    )}</option
+                  >
+                  <option value="start_to_start"
+                    >{formatDependencyType(
+                      "start_to_start",
+                      currentLocale,
+                    )}</option
+                  >
+                  <option value="finish_to_finish"
+                    >{formatDependencyType(
+                      "finish_to_finish",
+                      currentLocale,
+                    )}</option
+                  >
+                  <option value="start_to_finish"
+                    >{formatDependencyType(
+                      "start_to_finish",
+                      currentLocale,
+                    )}</option
+                  >
                 </select>
               </label>
               <label>
-                Lag minutes
+                {taskText("lagMinutes")}
                 <input bind:value={dependencyLagMinutes} inputmode="numeric" />
               </label>
               <button
                 disabled={loading || !selectedProjectId}
                 on:click={handleCreateDependency}
               >
-                Add dependency
+                {taskText("addDependency")}
               </button>
               {#if selectedDependency}
                 {@const selectedVisibleDependency =
@@ -4989,24 +5322,30 @@
                   )}
                 <div class="selection-audit">
                   <strong
-                    >{selectedDependency.predecessor_title} -> {selectedDependency.successor_title}</strong
+                    ><bdi>{selectedDependency.predecessor_title}</bdi>
+                    {taskText("dependencyArrow")}
+                    <bdi>{selectedDependency.successor_title}</bdi></strong
                   >
                   <p>
                     {selectedVisibleDependency?.dependencyTypeLabel ??
-                      formatDependencyTypeLabel(
+                      formatDependencyType(
                         selectedDependency.dependency_type,
+                        currentLocale,
                       )} ·
                     {selectedVisibleDependency?.lagLabel ??
-                      formatDependencyLagLabel(selectedDependency.lag_minutes)}
+                      formatLagLabel(
+                        selectedDependency.lag_minutes,
+                        currentLocale,
+                      )}
                     {#if selectedVisibleDependency?.isCritical}
-                      · Critical path
+                      · {taskText("criticalPath")}
                     {/if}
                   </p>
                 </div>
               {/if}
               {#if taskDependencies.length === 0}
                 <p class="empty">
-                  Dependencies appear here after the first linked task pair.
+                  {taskText("noDependencies")}
                 </p>
               {:else}
                 <div class="task-list compact">
@@ -5017,13 +5356,19 @@
                     >
                       <div>
                         <strong
-                          >{dependency.predecessor_title} -> {dependency.successor_title}</strong
+                          ><bdi>{dependency.predecessor_title}</bdi>
+                          {taskText("dependencyArrow")}
+                          <bdi>{dependency.successor_title}</bdi></strong
                         >
                         <p>
-                          {formatDependencyTypeLabel(
+                          {formatDependencyType(
                             dependency.dependency_type,
+                            currentLocale,
                           )} ·
-                          {formatDependencyLagLabel(dependency.lag_minutes)}
+                          {formatLagLabel(
+                            dependency.lag_minutes,
+                            currentLocale,
+                          )}
                         </p>
                       </div>
                       <div class="row-actions">
@@ -5032,12 +5377,12 @@
                           on:click={() => handleSelectDependency(dependency.id)}
                         >
                           {selectedDependencyId === dependency.id
-                            ? "Selected"
-                            : "Select"}
+                            ? taskText("selected")
+                            : taskText("select")}
                         </button>
                         <button
                           on:click={() => handleDeleteDependency(dependency.id)}
-                          >Delete</button
+                          >{taskText("delete")}</button
                         >
                       </div>
                     </div>
@@ -5046,7 +5391,7 @@
               {/if}
             {:else if recentTimeEntries.length === 0}
               <p class="empty">
-                Tracked time appears here after the first completed timer.
+                {taskText("noTimeEntries")}
               </p>
             {:else}
               <div class="task-list compact">
@@ -5055,12 +5400,12 @@
                     <div>
                       <strong>{entry.task_title}</strong>
                       <p>
-                        {formatDuration(entry.duration_ms)} · {entry.member_name ??
-                          "Unassigned"}
+                        {formatDuration(entry.duration_ms, currentLocale)} · {entry.member_name ??
+                          taskText("unassigned")}
                       </p>
                       <p>{formatLocalizedDateTime(entry.started_at)}</p>
                     </div>
-                    <small>{entry.description ?? "No note"}</small>
+                    <small>{entry.description ?? taskText("noTimeNote")}</small>
                   </div>
                 {/each}
               </div>
@@ -5071,44 +5416,77 @@
 
       <section class="workspace-panel">
         <article class="panel">
-          <p class="eyebrow">Budgets</p>
+          <p class="eyebrow">{planText("budgets")}</p>
           {#if !selectedProject}
             <p class="empty">
-              Select a project to manage its budget categories and donor
-              allocations.
+              {planText("selectBudgetProject")}
             </p>
           {:else}
             <div class="two-up">
               <label>
-                Total budget
+                {planText("totalBudget")}
                 <input
-                  bind:value={projectBudgetEditAmount}
-                  inputmode="numeric"
+                  dir="ltr"
+                  inputmode="decimal"
+                  value={moneyFieldValue(
+                    projectBudgetEditAmount,
+                    projectBudgetEditCurrency,
+                    currentLocale,
+                    selectedProject.budget_amount,
+                  )}
+                  on:input={(event) =>
+                    (projectBudgetEditAmount = {
+                      text: event.currentTarget.value,
+                      locale: currentLocale,
+                      currency:
+                        selectedProject.budget_amount != null ||
+                        hasBudgetEntries
+                          ? projectBudgetEditCurrency
+                          : undefined,
+                    })}
                 />
+                <small
+                  >{moneyInputHint(
+                    projectBudgetEditCurrency,
+                    currentLocale,
+                  )}</small
+                >
               </label>
               <label>
-                Currency
-                <input bind:value={projectBudgetEditCurrency} />
+                {planText("currency")}
+                <input
+                  dir="ltr"
+                  bind:value={projectBudgetEditCurrency}
+                  on:input={() => (currencyConfirmed = false)}
+                />
               </label>
             </div>
-            <button disabled={loading} on:click={handleSaveProjectBudget}
-              >Save project budget</button
+            {#if confirmCurrencyChange}
+              <label class="checkbox">
+                <input type="checkbox" bind:checked={currencyConfirmed} />
+                {CURRENCY_CONFIRMATION[currentLocale]}
+              </label>
+            {/if}
+            <button
+              disabled={loading ||
+                (confirmCurrencyChange && !currencyConfirmed)}
+              on:click={handleSaveProjectBudget}
+              >{planText("saveProjectBudget")}</button
             >
             <div class="metric-grid">
               <div class="metric-tile">
-                <span>Planned</span>
+                <span>{planText("planned")}</span>
                 <strong>
-                  {projectBudgetSummary?.budget_amount != null &&
-                  selectedProject.budget_currency
+                  {projectBudgetSummary?.budget_amount != null
                     ? formatBudgetMinor(
                         projectBudgetSummary.budget_amount,
                         selectedProject.budget_currency,
                       )
-                    : "Not set"}
+                    : planText("notSet")}
                 </strong>
               </div>
               <div class="metric-tile">
-                <span>Categorized</span>
+                <span>{planText("categorized")}</span>
                 <strong>
                   {formatBudgetMinor(
                     projectBudgetSummary?.category_total_minor ?? 0,
@@ -5118,7 +5496,7 @@
                 </strong>
               </div>
               <div class="metric-tile">
-                <span>Donor funded</span>
+                <span>{planText("donorFunded")}</span>
                 <strong>
                   {formatBudgetMinor(
                     projectBudgetSummary?.allocation_total_minor ?? 0,
@@ -5128,7 +5506,7 @@
                 </strong>
               </div>
               <div class="metric-tile">
-                <span>Actual spent</span>
+                <span>{planText("actualSpent")}</span>
                 <strong>
                   {formatBudgetMinor(
                     projectBudgetSummary?.actual_total_minor ?? 0,
@@ -5138,7 +5516,7 @@
                 </strong>
               </div>
               <div class="metric-tile">
-                <span>Unassigned</span>
+                <span>{planText("budgetUnassigned")}</span>
                 <strong>
                   {projectBudgetSummary?.unassigned_minor != null
                     ? formatBudgetMinor(
@@ -5146,11 +5524,11 @@
                         projectBudgetSummary?.budget_currency ??
                           selectedProject.budget_currency,
                       )
-                    : "Not set"}
+                    : planText("notSet")}
                 </strong>
               </div>
               <div class="metric-tile">
-                <span>Budget variance</span>
+                <span>{planText("budgetVariance")}</span>
                 <strong>
                   {projectBudgetSummary?.budget_variance_minor != null
                     ? formatBudgetMinor(
@@ -5158,11 +5536,11 @@
                         projectBudgetSummary?.budget_currency ??
                           selectedProject.budget_currency,
                       )
-                    : "Not set"}
+                    : planText("notSet")}
                 </strong>
               </div>
               <div class="metric-tile">
-                <span>Funding variance</span>
+                <span>{planText("fundingVariance")}</span>
                 <strong>
                   {formatBudgetMinor(
                     projectBudgetSummary?.funding_variance_minor ?? 0,
@@ -5174,79 +5552,98 @@
             </div>
             <div class="two-up">
               <label>
-                Category name
+                {planText("categoryName")}
                 <input
+                  dir="auto"
                   bind:value={budgetCategoryName}
-                  placeholder="Field delivery"
+                  placeholder={planText("categoryNameExample")}
                 />
               </label>
               <label>
-                Category amount
+                {planText("categoryAmount")}
                 <input
-                  bind:value={budgetCategoryAmount}
-                  inputmode="numeric"
-                  placeholder="25000"
+                  dir="ltr"
+                  inputmode="decimal"
+                  value={moneyFieldValue(
+                    budgetCategoryAmount,
+                    budgetCurrency,
+                    currentLocale,
+                  )}
+                  on:input={(event) =>
+                    (budgetCategoryAmount = {
+                      text: event.currentTarget.value,
+                      locale: currentLocale,
+                      currency: budgetCurrency,
+                    })}
                 />
+                <small>{moneyInputHint(budgetCurrency, currentLocale)}</small>
               </label>
             </div>
             <label>
-              Category notes
+              {planText("categoryNotes")}
               <input
+                dir="auto"
                 bind:value={budgetCategoryNotes}
-                placeholder="Vehicles, fuel, and local logistics"
+                placeholder={planText("categoryNotesExample")}
               />
             </label>
             <button
               disabled={loading || !selectedProjectId}
               on:click={handleCreateBudgetCategory}
             >
-              Add category
+              {planText("addCategory")}
             </button>
             {#if !projectBudgetSummary || projectBudgetSummary.categories.length === 0}
               <p class="empty">
-                Budget categories appear here after the first planned line item.
+                {planText("noCategories")}
               </p>
             {:else}
               <div class="task-list compact">
                 {#each projectBudgetSummary.categories as category}
                   <div class="task-row">
                     <div>
-                      <strong>{category.name}</strong>
+                      <strong><bdi>{category.name}</bdi></strong>
                       <p>
-                        {formatBudgetMinor(
-                          category.amount_minor,
-                          projectBudgetSummary?.budget_currency ??
-                            selectedProject.budget_currency,
-                        )} planned ·
-                        {formatBudgetMinor(
-                          category.allocated_minor,
-                          projectBudgetSummary?.budget_currency ??
-                            selectedProject.budget_currency,
-                        )} funded ·
-                        {formatBudgetMinor(
-                          category.actual_minor,
-                          projectBudgetSummary?.budget_currency ??
-                            selectedProject.budget_currency,
-                        )} spent ·
-                        {formatBudgetMinor(
-                          category.variance_minor,
-                          projectBudgetSummary?.budget_currency ??
-                            selectedProject.budget_currency,
-                        )} variance
+                        {planText("categoryTotals", {
+                          planned: formatBudgetMinor(
+                            category.amount_minor,
+                            projectBudgetSummary?.budget_currency ??
+                              selectedProject.budget_currency,
+                          ),
+                          funded: formatBudgetMinor(
+                            category.allocated_minor,
+                            projectBudgetSummary?.budget_currency ??
+                              selectedProject.budget_currency,
+                          ),
+                          spent: formatBudgetMinor(
+                            category.actual_minor,
+                            projectBudgetSummary?.budget_currency ??
+                              selectedProject.budget_currency,
+                          ),
+                          variance: formatBudgetMinor(
+                            category.variance_minor,
+                            projectBudgetSummary?.budget_currency ??
+                              selectedProject.budget_currency,
+                          ),
+                        })}
                       </p>
                       <p>
-                        {formatLocalizedNumber(category.expense_count)} expense entries
-                        · {formatBudgetMinor(
-                          category.remaining_minor,
-                          projectBudgetSummary?.budget_currency ??
-                            selectedProject.budget_currency,
-                        )} still unfunded within plan
+                        {planText("categoryExpenses", {
+                          entries: formatLocalizedNumber(
+                            category.expense_count,
+                          ),
+                          unfunded: formatBudgetMinor(
+                            category.remaining_minor,
+                            projectBudgetSummary?.budget_currency ??
+                              selectedProject.budget_currency,
+                          ),
+                        })}
                       </p>
-                      <p>{category.notes ?? "No category notes"}</p>
+                      <p>{category.notes ?? planText("noCategoryNotes")}</p>
                     </div>
                     <button
                       on:click={() => handleDeleteBudgetCategory(category.id)}
-                      >Delete</button
+                      >{planText("delete")}</button
                     >
                   </div>
                 {/each}
@@ -5254,16 +5651,17 @@
             {/if}
             <div class="two-up">
               <label>
-                Donor
+                {planText("donor")}
                 <input
+                  dir="auto"
                   bind:value={budgetAllocationDonorName}
-                  placeholder="Acme Foundation"
+                  placeholder={planText("donorExample")}
                 />
               </label>
               <label>
-                Category
+                {planText("category")}
                 <select bind:value={budgetAllocationCategoryId}>
-                  <option value="">Select category</option>
+                  <option value="">{planText("selectCategory")}</option>
                   {#each projectBudgetSummary?.categories ?? [] as category}
                     <option value={category.id}>{category.name}</option>
                   {/each}
@@ -5272,18 +5670,30 @@
             </div>
             <div class="two-up">
               <label>
-                Donor amount
+                {planText("donorAmount")}
                 <input
-                  bind:value={budgetAllocationAmount}
-                  inputmode="numeric"
-                  placeholder="10000"
+                  dir="ltr"
+                  inputmode="decimal"
+                  value={moneyFieldValue(
+                    budgetAllocationAmount,
+                    budgetCurrency,
+                    currentLocale,
+                  )}
+                  on:input={(event) =>
+                    (budgetAllocationAmount = {
+                      text: event.currentTarget.value,
+                      locale: currentLocale,
+                      currency: budgetCurrency,
+                    })}
                 />
+                <small>{moneyInputHint(budgetCurrency, currentLocale)}</small>
               </label>
               <label>
-                Allocation notes
+                {planText("allocationNotes")}
                 <input
+                  dir="auto"
                   bind:value={budgetAllocationNotes}
-                  placeholder="Restricted to reporting and audits"
+                  placeholder={planText("allocationNotesExample")}
                 />
               </label>
             </div>
@@ -5293,32 +5703,40 @@
                 !budgetAllocationCategoryId}
               on:click={handleCreateBudgetAllocation}
             >
-              Add donor allocation
+              {planText("addDonorAllocation")}
             </button>
             {#if donorBudgetSummaries.length > 0}
               <div class="task-list compact">
                 {#each donorBudgetSummaries as donor}
                   <div class="task-row">
                     <div>
-                      <strong>{donor.donor_name}</strong>
+                      <strong><bdi>{donor.donor_name}</bdi></strong>
                       <p>
-                        {formatBudgetMinor(
-                          donor.amount_minor,
-                          projectBudgetSummary?.budget_currency ??
-                            selectedProject.budget_currency,
-                        )} committed · {formatBudgetMinor(
-                          donor.actual_minor,
-                          projectBudgetSummary?.budget_currency ??
-                            selectedProject.budget_currency,
-                        )} spent · {formatBudgetMinor(
-                          donor.variance_minor,
-                          projectBudgetSummary?.budget_currency ??
-                            selectedProject.budget_currency,
-                        )} open
+                        {planText("donorTotals", {
+                          committed: formatBudgetMinor(
+                            donor.amount_minor,
+                            projectBudgetSummary?.budget_currency ??
+                              selectedProject.budget_currency,
+                          ),
+                          spent: formatBudgetMinor(
+                            donor.actual_minor,
+                            projectBudgetSummary?.budget_currency ??
+                              selectedProject.budget_currency,
+                          ),
+                          remaining: formatBudgetMinor(
+                            donor.variance_minor,
+                            projectBudgetSummary?.budget_currency ??
+                              selectedProject.budget_currency,
+                          ),
+                        })}
                       </p>
                       <p>
-                        {formatLocalizedNumber(donor.allocation_count)} allocations
-                        · {formatLocalizedNumber(donor.expense_count)} expense entries
+                        {planText("donorEntries", {
+                          allocations: formatLocalizedNumber(
+                            donor.allocation_count,
+                          ),
+                          entries: formatLocalizedNumber(donor.expense_count),
+                        })}
                       </p>
                     </div>
                   </div>
@@ -5330,22 +5748,26 @@
                 {#each projectBudgetSummary.allocations as allocation}
                   <div class="task-row">
                     <div>
-                      <strong
-                        >{allocation.donor_name} -> {allocation.category_name}</strong
-                      >
+                      <strong>
+                        <bdi>{allocation.donor_name}</bdi>
+                        {planText("allocationDirection")}
+                        <bdi>{allocation.category_name}</bdi>
+                      </strong>
                       <p>
-                        {formatBudgetMinor(
-                          allocation.amount_minor,
-                          projectBudgetSummary?.budget_currency ??
-                            selectedProject.budget_currency,
-                        )} committed
+                        {planText("committedAmount", {
+                          amount: formatBudgetMinor(
+                            allocation.amount_minor,
+                            projectBudgetSummary?.budget_currency ??
+                              selectedProject.budget_currency,
+                          ),
+                        })}
                       </p>
-                      <p>{allocation.notes ?? "No allocation notes"}</p>
+                      <p>{allocation.notes ?? planText("noAllocationNotes")}</p>
                     </div>
                     <button
                       on:click={() =>
                         handleDeleteBudgetAllocation(allocation.id)}
-                      >Delete</button
+                      >{planText("delete")}</button
                     >
                   </div>
                 {/each}
@@ -5353,16 +5775,17 @@
             {/if}
             <div class="two-up">
               <label>
-                Expense description
+                {planText("expenseDescription")}
                 <input
+                  dir="auto"
                   bind:value={budgetExpenseDescription}
-                  placeholder="Fuel for site visits"
+                  placeholder={planText("expenseDescriptionExample")}
                 />
               </label>
               <label>
-                Category
+                {planText("category")}
                 <select bind:value={budgetExpenseCategoryId}>
-                  <option value="">Select category</option>
+                  <option value="">{planText("selectCategory")}</option>
                   {#each projectBudgetSummary?.categories ?? [] as category}
                     <option value={category.id}>{category.name}</option>
                   {/each}
@@ -5371,15 +5794,26 @@
             </div>
             <div class="two-up">
               <label>
-                Expense amount
+                {planText("expenseAmount")}
                 <input
-                  bind:value={budgetExpenseAmount}
-                  inputmode="numeric"
-                  placeholder="8500"
+                  dir="ltr"
+                  inputmode="decimal"
+                  value={moneyFieldValue(
+                    budgetExpenseAmount,
+                    budgetCurrency,
+                    currentLocale,
+                  )}
+                  on:input={(event) =>
+                    (budgetExpenseAmount = {
+                      text: event.currentTarget.value,
+                      locale: currentLocale,
+                      currency: budgetCurrency,
+                    })}
                 />
+                <small>{moneyInputHint(budgetCurrency, currentLocale)}</small>
               </label>
               <label>
-                Spent on
+                {planText("expenseDate")}
                 <input
                   bind:value={budgetExpenseSpentOn}
                   placeholder="2026-07-03"
@@ -5389,17 +5823,19 @@
             </div>
             <div class="two-up">
               <label>
-                Donor link (optional)
+                {planText("expenseDonorOptional")}
                 <input
+                  dir="auto"
                   bind:value={budgetExpenseDonorName}
-                  placeholder="Acme Foundation"
+                  placeholder={planText("donorExample")}
                 />
               </label>
               <label>
-                Expense notes
+                {planText("expenseNotes")}
                 <input
+                  dir="auto"
                   bind:value={budgetExpenseNotes}
-                  placeholder="Approved by field coordinator"
+                  placeholder={planText("expenseNotesExample")}
                 />
               </label>
             </div>
@@ -5409,21 +5845,25 @@
                 !budgetExpenseCategoryId}
               on:click={handleCreateBudgetExpenseEntry}
             >
-              Add expense entry
+              {planText("addExpenseEntry")}
             </button>
             {#if !projectBudgetSummary?.expenses.length}
               <p class="empty">
-                Expense entries appear here after the first logged actual.
+                {planText("noExpenses")}
               </p>
             {:else}
               <div class="task-list compact">
                 {#each projectBudgetSummary.expenses as expense}
                   <div class="task-row">
                     <div>
-                      <strong>{expense.description}</strong>
+                      <strong><bdi>{expense.description}</bdi></strong>
                       <p>
-                        {formatLocalizedDate(expense.spent_on)} · {expense.category_name}
-                        · {expense.donor_name ?? "Unlinked actual"}
+                        <bdi>{formatLocalizedDate(expense.spent_on)}</bdi> ·
+                        <bdi>{expense.category_name}</bdi> ·
+                        <bdi
+                          >{expense.donor_name ??
+                            planText("expenseWithoutDonor")}</bdi
+                        >
                       </p>
                       <p>
                         {formatBudgetMinor(
@@ -5432,12 +5872,12 @@
                             selectedProject.budget_currency,
                         )}
                       </p>
-                      <p>{expense.notes ?? "No expense notes"}</p>
+                      <p>{expense.notes ?? planText("noExpenseNotes")}</p>
                     </div>
                     <button
                       on:click={() =>
                         handleDeleteBudgetExpenseEntry(expense.id)}
-                      >Delete</button
+                      >{planText("delete")}</button
                     >
                   </div>
                 {/each}
@@ -5447,25 +5887,25 @@
         </article>
 
         <article class="panel">
-          <p class="eyebrow">Work calendar</p>
+          <p class="eyebrow">{planText("workCalendar")}</p>
           {#if !selectedProjectId || !currentProjectSchedule}
             <p class="empty">
-              Select a project to model working days, holidays, and capacity
-              overrides.
+              {planText("selectScheduleProject")}
             </p>
           {:else}
             <div class="metric-grid">
               <div class="metric-tile">
-                <span>Capacity basis</span>
+                <span>{planText("capacityBasis")}</span>
                 <strong
-                  >{formatCapacityMinutes(
+                  >{formatDailyCapacity(
                     currentProjectSchedule.work_calendar
                       .default_daily_capacity_minutes,
-                  )}/day</strong
+                    currentLocale,
+                  )}</strong
                 >
               </div>
               <div class="metric-tile">
-                <span>Working days in window</span>
+                <span>{planText("workingDaysInWindow")}</span>
                 <strong
                   >{formatLocalizedNumber(
                     currentProjectSchedule.working_day_count,
@@ -5473,7 +5913,7 @@
                 >
               </div>
               <div class="metric-tile">
-                <span>Window holidays</span>
+                <span>{planText("holidaysInWindow")}</span>
                 <strong
                   >{formatLocalizedNumber(
                     currentProjectSchedule.window_holiday_dates.length,
@@ -5481,24 +5921,29 @@
                 >
               </div>
               <div class="metric-tile">
-                <span>Weekday rule</span>
+                <span>{planText("weekdayRule")}</span>
                 <strong
                   >{formatWorkingWeekdayLabels(
                     currentProjectSchedule.work_calendar.working_weekdays,
+                    currentLocale,
                   )}</strong
                 >
               </div>
             </div>
             <label>
-              Calendar name
+              {planText("calendarName")}
               <input
-                bind:value={projectWorkCalendarName}
-                placeholder="Field delivery calendar"
+                dir="auto"
+                value={projectWorkCalendarName}
+                on:input={(event) =>
+                  (calendarNameEdit = event.currentTarget.value)}
+                placeholder={planText("calendarNameExample")}
               />
             </label>
             <div class="weekday-toggle-grid">
               {#each calendarWeekdayLabels as label, weekday}
                 <button
+                  aria-pressed={projectWorkCalendarWeekdays.includes(weekday)}
                   class:selected={projectWorkCalendarWeekdays.includes(weekday)}
                   class="secondary-button weekday-toggle"
                   disabled={loading}
@@ -5511,59 +5956,68 @@
             </div>
             <div class="two-up">
               <label>
-                Default daily capacity (minutes)
+                {planText("defaultDailyCapacityMinutes")}
                 <input
                   bind:value={projectWorkCalendarCapacityMinutes}
                   inputmode="numeric"
-                  placeholder="480"
+                  placeholder={formatLocalizedNumber(480)}
                 />
               </label>
               <label>
-                Utilization window
+                {planText("utilizationWindow")}
                 <input
                   disabled
-                  value={`${currentProjectSchedule.utilization_window_start} -> ${currentProjectSchedule.utilization_window_end}`}
+                  value={planText("utilizationDateRange", {
+                    start: formatLocalizedDate(
+                      currentProjectSchedule.utilization_window_start,
+                    ),
+                    end: formatLocalizedDate(
+                      currentProjectSchedule.utilization_window_end,
+                    ),
+                  })}
                 />
               </label>
             </div>
             <label>
-              Holiday dates
+              {planText("holidayDates")}
               <textarea
+                dir="ltr"
                 bind:value={projectWorkCalendarHolidayText}
                 placeholder="2026-07-10&#10;2026-07-28"
               ></textarea>
             </label>
             <button disabled={loading} on:click={handleSaveProjectWorkCalendar}
-              >Save work calendar</button
+              >{planText("saveWorkCalendar")}</button
             >
             <p class="panel-note">
-              Reports and the month calendar now use this local schedule instead
-              of the old fixed Monday-Friday, eight-hour assumption.
+              {planText("calendarNote")}
             </p>
 
             <div class="task-list compact">
               {#if teamMembers.length === 0}
                 <p class="empty">
-                  Add team members before saving member-specific capacity
-                  overrides.
+                  {planText("capacityRequiresTeam")}
                 </p>
               {:else}
                 {#each teamMembers as member}
                   <div class="task-row stack">
                     <div>
-                      <strong>{member.name}</strong>
+                      <strong><bdi>{member.name}</bdi></strong>
                       <p>
                         {projectCapacityProfileFor(member.id)
-                          ? "Custom override active"
-                          : `Using default ${formatCapacityMinutes(
-                              currentProjectSchedule.work_calendar
-                                .default_daily_capacity_minutes,
-                            )}/day`}
+                          ? planText("customCapacityActive")
+                          : planText("usingDefaultCapacity", {
+                              capacity: formatDailyCapacity(
+                                currentProjectSchedule.work_calendar
+                                  .default_daily_capacity_minutes,
+                                currentLocale,
+                              ),
+                            })}
                       </p>
                     </div>
                     <div class="two-up">
                       <label>
-                        Capacity minutes
+                        {planText("capacityMinutes")}
                         <input
                           inputmode="numeric"
                           placeholder={String(
@@ -5580,9 +6034,10 @@
                         />
                       </label>
                       <label>
-                        Notes
+                        {planText("notes")}
                         <input
-                          placeholder="Part-time or field-only allocation"
+                          dir="auto"
+                          placeholder={planText("capacityNotesExample")}
                           value={projectCapacityNotesByMember[member.id] ?? ""}
                           on:input={(event) =>
                             setProjectCapacityNotes(
@@ -5598,7 +6053,7 @@
                         on:click={() =>
                           handleSaveProjectCapacityProfile(member.id)}
                       >
-                        Save override
+                        {planText("saveCapacityOverride")}
                       </button>
                       <button
                         class="secondary-button"
@@ -5607,7 +6062,7 @@
                         on:click={() =>
                           handleDeleteProjectCapacityOverride(member.id)}
                       >
-                        Remove override
+                        {planText("removeCapacityOverride")}
                       </button>
                     </div>
                   </div>
@@ -5618,37 +6073,39 @@
         </article>
 
         <article class="panel">
-          <p class="eyebrow">Recurring tasks</p>
+          <p class="eyebrow">{planText("recurringTasks")}</p>
           {#if !selectedProjectId}
             <p class="empty">
-              Select a project to define recurring task rules.
+              {planText("selectRecurrenceProject")}
             </p>
           {:else}
             <label>
-              Title
+              {planText("title")}
               <input
+                dir="auto"
                 bind:value={recurrenceTitle}
-                placeholder="Monthly donor narrative"
+                placeholder={planText("recurringTitleExample")}
               />
             </label>
             <label>
-              Description
+              {planText("description")}
               <textarea
+                dir="auto"
                 bind:value={recurrenceDescription}
-                placeholder="Prepare the monthly evidence pack and draft."
+                placeholder={planText("recurringDescriptionExample")}
               ></textarea>
             </label>
             <div class="two-up">
               <label>
-                Frequency
+                {planText("frequency")}
                 <select bind:value={recurrenceFrequency}>
-                  <option value="daily">Daily</option>
-                  <option value="weekly">Weekly</option>
-                  <option value="monthly">Monthly</option>
+                  <option value="daily">{planText("daily")}</option>
+                  <option value="weekly">{planText("weekly")}</option>
+                  <option value="monthly">{planText("monthly")}</option>
                 </select>
               </label>
               <label>
-                Interval
+                {planText("interval")}
                 <input
                   bind:value={recurrenceIntervalCount}
                   inputmode="numeric"
@@ -5657,13 +6114,13 @@
             </div>
             <div class="two-up">
               <label>
-                Next run date
+                {planText("nextRunDate")}
                 <input bind:value={recurrenceNextRunDate} type="date" />
               </label>
               <label>
-                Assignee
+                {planText("assignee")}
                 <select bind:value={recurrenceAssigneeId}>
-                  <option value="">Unassigned</option>
+                  <option value="">{assigneeLabel(currentLocale, null)}</option>
                   {#each teamMembers as member}
                     <option value={member.id}>{member.name}</option>
                   {/each}
@@ -5672,7 +6129,7 @@
             </div>
             <div class="two-up">
               <label>
-                Status
+                {planText("status")}
                 <select bind:value={recurrenceStatus}>
                   {#each taskStatusOptions as option}
                     <option value={option.value}>{option.label}</option>
@@ -5680,68 +6137,74 @@
                 </select>
               </label>
               <label>
-                Priority
+                {planText("priority")}
                 <select bind:value={recurrencePriority}>
-                  <option value="low">low</option>
-                  <option value="medium">medium</option>
-                  <option value="high">high</option>
+                  <option value="low"
+                    >{enumLabel(currentLocale, "priority", "low")}</option
+                  >
+                  <option value="medium"
+                    >{enumLabel(currentLocale, "priority", "medium")}</option
+                  >
+                  <option value="high"
+                    >{enumLabel(currentLocale, "priority", "high")}</option
+                  >
                 </select>
               </label>
             </div>
             <div class="two-up">
               <label>
-                Start offset days
+                {planText("startOffsetDays")}
                 <input
                   bind:value={recurrenceStartOffsetDays}
                   inputmode="numeric"
                 />
               </label>
               <label>
-                Due offset days
+                {planText("dueOffsetDays")}
                 <input
                   bind:value={recurrenceDueOffsetDays}
                   inputmode="numeric"
-                  placeholder="optional"
+                  placeholder={planText("optional")}
                 />
               </label>
             </div>
             <label>
-              Estimated minutes
+              {planText("estimatedMinutes")}
               <input
                 bind:value={recurrenceEstimatedMinutes}
                 inputmode="numeric"
-                placeholder="90"
+                placeholder={formatLocalizedNumber(90)}
               />
             </label>
             <button
               disabled={loading || !selectedProjectId}
               on:click={handleCreateRecurringRule}
             >
-              Add recurring rule
+              {planText("addRecurringRule")}
             </button>
             <p class="panel-note">
-              Rules create due tasks on workspace open and catch up overdue runs
-              without duplicates.
+              {planText("recurrenceNote")}
             </p>
             {#if recurringTaskRules.length === 0}
               <p class="empty">
-                Recurring rules appear here after the first saved cadence.
+                {planText("noRecurringRules")}
               </p>
             {:else}
               <div class="task-list compact">
                 {#each recurringTaskRules as rule}
                   <div class="task-row">
                     <div>
-                      <strong>{rule.title}</strong>
-                      <p>{describeRecurringRule(rule)}</p>
+                      <strong><bdi>{rule.title}</bdi></strong>
+                      <p>{describeRecurringRule(rule, currentLocale)}</p>
                       <p>
-                        Next {formatLocalizedDate(rule.next_run_date)} · Last {formatLocalizedDate(
-                          rule.last_run_date,
-                        )}
+                        {planText("recurrenceDates", {
+                          next: formatLocalizedDate(rule.next_run_date),
+                          last: formatLocalizedDate(rule.last_run_date),
+                        })}
                       </p>
                     </div>
                     <button on:click={() => handleDeleteRecurringRule(rule.id)}
-                      >Delete</button
+                      >{planText("delete")}</button
                     >
                   </div>
                 {/each}
@@ -5753,41 +6216,41 @@
 
       <section class="workspace-panel">
         <article class="panel">
-          <p class="eyebrow">Reports</p>
+          <p class="eyebrow">{reportText("title")}</p>
           {#if !selectedProjectId || !projectReportSummary}
             <p class="empty">
-              Select a project to review burndown, burnup, velocity, and
-              utilization.
+              {reportText("selectProject")}
             </p>
           {:else}
             <div class="metric-grid">
               <div class="metric-tile">
-                <span>Peak velocity</span>
-                <strong
-                  >{formatLocalizedNumber(
-                    peakVelocity(projectReportSummary.velocity),
-                  )} tasks/week</strong
-                >
+                <span>{reportText("peakVelocity")}</span>
+                <strong>
+                  {reportText("tasksPerWeek", {
+                    tasks: taskCount(
+                      currentLocale,
+                      peakVelocity(projectReportSummary.velocity),
+                    ),
+                  })}
+                </strong>
               </div>
               <div class="metric-tile">
-                <span>Upcoming dated items</span>
+                <span>{reportText("upcomingDatedItems")}</span>
                 <strong
                   >{formatLocalizedNumber(upcomingReportEvents.length)}</strong
                 >
               </div>
               <div class="metric-tile">
-                <span>Funded budget</span>
+                <span>{reportText("fundedBudget")}</span>
                 <strong>
-                  {projectReportSummary.budget_currency
-                    ? formatBudgetMinor(
-                        projectReportSummary.funded_minor,
-                        projectReportSummary.budget_currency,
-                      )
-                    : formatLocalizedNumber(projectReportSummary.funded_minor)}
+                  {formatBudgetMinor(
+                    projectReportSummary.funded_minor,
+                    projectReportSummary.budget_currency,
+                  )}
                 </strong>
               </div>
               <div class="metric-tile">
-                <span>Actual spent</span>
+                <span>{reportText("actualSpent")}</span>
                 <strong>
                   {formatBudgetMinor(
                     projectReportSummary.actual_minor,
@@ -5796,18 +6259,18 @@
                 </strong>
               </div>
               <div class="metric-tile">
-                <span>Budget variance</span>
+                <span>{reportText("budgetVariance")}</span>
                 <strong>
                   {projectReportSummary.budget_variance_minor != null
                     ? formatBudgetMinor(
                         projectReportSummary.budget_variance_minor,
                         projectReportSummary.budget_currency,
                       )
-                    : "Not set"}
+                    : reportText("notSet")}
                 </strong>
               </div>
               <div class="metric-tile">
-                <span>Funding variance</span>
+                <span>{reportText("fundingVariance")}</span>
                 <strong>
                   {formatBudgetMinor(
                     projectReportSummary.funding_variance_minor,
@@ -5817,36 +6280,47 @@
               </div>
             </div>
             <p class="panel-note">
-              Utilization uses {formatLocalizedNumber(
-                projectReportSummary.schedule.working_day_count,
-              )} working days from {formatWorkingWeekdayLabels(
-                projectReportSummary.schedule.work_calendar.working_weekdays,
-              )} with a default capacity of {formatCapacityMinutes(
-                projectReportSummary.schedule.work_calendar
-                  .default_daily_capacity_minutes,
-              )}
-              /day. Budget actuals currently include {formatLocalizedNumber(
-                projectReportSummary.budget.expenses.length,
-              )} expense entries, with {formatBudgetMinor(
-                projectReportSummary.budget.donor_linked_actual_total_minor,
-                projectReportSummary.budget_currency,
-              )} donor-linked and {formatBudgetMinor(
-                projectReportSummary.budget.unlinked_actual_total_minor,
-                projectReportSummary.budget_currency,
-              )} unlinked.
+              {reportText("calculationBasis", {
+                days: formatLocalizedNumber(
+                  projectReportSummary.schedule.working_day_count,
+                ),
+                weekdays: formatWorkingWeekdayLabels(
+                  projectReportSummary.schedule.work_calendar.working_weekdays,
+                  currentLocale,
+                ),
+                capacity: formatDailyCapacity(
+                  projectReportSummary.schedule.work_calendar
+                    .default_daily_capacity_minutes,
+                  currentLocale,
+                ),
+                expenses: formatLocalizedNumber(
+                  projectReportSummary.budget.expenses.length,
+                ),
+                linked: formatBudgetMinor(
+                  projectReportSummary.budget.donor_linked_actual_total_minor,
+                  projectReportSummary.budget_currency,
+                ),
+                unlinked: formatBudgetMinor(
+                  projectReportSummary.budget.unlinked_actual_total_minor,
+                  projectReportSummary.budget_currency,
+                ),
+              })}
             </p>
 
             <div class="report-grid">
               <article class="report-card">
                 <div class="report-card-header">
-                  <strong>Burndown</strong>
-                  <small
-                    >{formatLocalizedNumber(latestBurndownRemaining)} remaining</small
-                  >
+                  <strong>{reportText("burndown")}</strong>
+                  <small>
+                    {reportText("burndownRemaining", {
+                      count: formatLocalizedNumber(latestBurndownRemaining),
+                    })}
+                  </small>
                 </div>
                 {#if burndownPath}
                   <svg
-                    aria-label="Burndown chart"
+                    aria-label={reportText("burndownChart")}
+                    role="img"
                     class="report-chart"
                     viewBox="0 0 220 72"
                   >
@@ -5854,22 +6328,25 @@
                   </svg>
                 {:else}
                   <p class="empty">
-                    Burndown appears after task history is recorded.
+                    {reportText("burndownEmpty")}
                   </p>
                 {/if}
               </article>
 
               <article class="report-card">
                 <div class="report-card-header">
-                  <strong>Burnup</strong>
+                  <strong>{reportText("burnup")}</strong>
                   <small>
-                    {formatLocalizedNumber(latestBurnupCompleted)} of
-                    {formatLocalizedNumber(latestBurnupScope)} completed
+                    {reportText("burnupCompleted", {
+                      completed: formatLocalizedNumber(latestBurnupCompleted),
+                      total: formatLocalizedNumber(latestBurnupScope),
+                    })}
                   </small>
                 </div>
                 {#if burnupCompletedPath && burnupScopePath}
                   <svg
-                    aria-label="Burnup chart"
+                    aria-label={reportText("burnupChart")}
+                    role="img"
                     class="report-chart"
                     viewBox="0 0 220 72"
                   >
@@ -5878,7 +6355,7 @@
                   </svg>
                 {:else}
                   <p class="empty">
-                    Burnup appears after task history is recorded.
+                    {reportText("burnupEmpty")}
                   </p>
                 {/if}
               </article>
@@ -5889,17 +6366,22 @@
                 {#each projectReportSummary.velocity as bucket}
                   <div class="task-row">
                     <div>
-                      <strong
-                        >{formatLocalizedDate(bucket.week_start)} to {formatLocalizedDate(
-                          bucket.week_end,
-                        )}</strong
-                      >
+                      <strong>
+                        {reportText("dateRange", {
+                          start: formatLocalizedDate(bucket.week_start),
+                          end: formatLocalizedDate(bucket.week_end),
+                        })}
+                      </strong>
                       <p>
-                        {formatLocalizedNumber(bucket.completed_task_count)} tasks
-                        ·
-                        {formatLocalizedNumber(
-                          bucket.completed_estimated_minutes,
-                        )} estimated minutes
+                        {reportText("velocityDetails", {
+                          tasks: taskCount(
+                            currentLocale,
+                            bucket.completed_task_count,
+                          ),
+                          minutes: formatLocalizedNumber(
+                            bucket.completed_estimated_minutes,
+                          ),
+                        })}
                       </p>
                     </div>
                   </div>
@@ -5909,18 +6391,28 @@
               <div class="task-list compact">
                 {#if projectReportSummary.utilization.length === 0}
                   <p class="empty">
-                    Utilization populates after completed time entries exist.
+                    {reportText("utilizationEmpty")}
                   </p>
                 {:else}
                   {#each projectReportSummary.utilization as summary}
                     <div class="task-row">
                       <div class="utilization-block">
-                        <strong>{summary.member_name}</strong>
+                        <strong>
+                          <bdi
+                            >{summary.member_id === null
+                              ? assigneeLabel(currentLocale, null)
+                              : summary.member_name}</bdi
+                          >
+                        </strong>
                         <p>
-                          {formatLocalizedNumber(summary.tracked_minutes)} tracked
-                          /
-                          {formatLocalizedNumber(summary.available_minutes)} available
-                          minutes
+                          {reportText("utilizationMinutes", {
+                            tracked: formatLocalizedNumber(
+                              summary.tracked_minutes,
+                            ),
+                            available: formatLocalizedNumber(
+                              summary.available_minutes,
+                            ),
+                          })}
                         </p>
                         <div class="utilization-bar">
                           <span
@@ -5931,6 +6423,7 @@
                       <strong
                         >{formatUtilizationPercent(
                           summary.utilization_ratio,
+                          currentLocale,
                         )}</strong
                       >
                     </div>
@@ -5942,19 +6435,19 @@
         </article>
 
         <article class="panel">
-          <p class="eyebrow">Calendar share</p>
+          <p class="eyebrow">{reportText("calendarShare")}</p>
           {#if !selectedProjectId || !projectReportSummary}
             <p class="empty">
-              Select a project to prepare calendar-based exports and WhatsApp
-              updates.
+              {reportText("calendarShareEmpty")}
             </p>
           {:else}
             <label>
               {t("exports.reportCsvPath")}
               <div class="path-picker">
                 <input
+                  dir="ltr"
                   bind:value={reportCsvOutputPath}
-                  placeholder="/path/to/project-report.csv"
+                  placeholder={reportText("reportCsvPlaceholder")}
                 />
                 <button
                   class="secondary-button"
@@ -5975,20 +6468,31 @@
             <div class="task-list compact">
               {#if upcomingReportEvents.length === 0}
                 <p class="empty">
-                  No dated task or milestone events fall in the next 14 days.
+                  {reportText("upcomingEmpty")}
                 </p>
               {:else}
                 {#each upcomingReportEvents as event}
                   <div class="task-row">
                     <div>
-                      <strong>{event.title}</strong>
+                      <strong><bdi>{event.title}</bdi></strong>
                       <p>
                         {formatLocalizedDate(event.date)} · {calendarEventLabel(
                           event.source_type,
                         )}
                       </p>
                       <p>
-                        {event.assignee_name ?? "No assignee"} · {event.status}
+                        <bdi
+                          >{event.assignee_name ??
+                            reportText("noAssignee")}</bdi
+                        >
+                        ·
+                        {event.source_type === "milestone"
+                          ? enumLabel(
+                              currentLocale,
+                              "milestoneStatus",
+                              event.status,
+                            )
+                          : getTaskStatusLabel(event.status, currentLocale)}
                       </p>
                     </div>
                   </div>
@@ -5996,10 +6500,19 @@
               {/if}
             </div>
             <label>
-              WhatsApp share preview
-              <textarea readonly
-                >{projectReportSummary.whatsapp_share_text}</textarea
-              >
+              {reportText("sharePreview")}
+              {#await sharePreview}
+                <textarea readonly placeholder={t("common.loading")}></textarea>
+              {:then text}
+                <textarea
+                  readonly
+                  dir={localeDirection(currentLocale)}
+                  value={text}
+                ></textarea>
+              {:catch cause}
+                <textarea readonly disabled></textarea>
+                <span role="alert">{displayError(cause, currentLocale)}</span>
+              {/await}
             </label>
           {/if}
         </article>
@@ -6021,24 +6534,28 @@
         <article class="panel">
           <p class="eyebrow">{t("settings.title")}</p>
           <div class="two-up">
-            <label>
-              {t("settings.language")}
-              <select bind:value={currentLocale}>
-                {#each LOCALE_OPTIONS as option}
-                  <option value={option.value}>{option.label}</option>
-                {/each}
-              </select>
-            </label>
+            {#if status?.is_open}
+              <label>
+                {t("settings.language")}
+                <select id="interface-language" bind:value={currentLocale}>
+                  {#each LOCALE_OPTIONS as option}
+                    <option value={option.value}>{option.label}</option>
+                  {/each}
+                </select>
+              </label>
+            {/if}
             <label class="checkbox">
               <input bind:checked={appLockEnabled} type="checkbox" />
               {t("settings.workspaceLock")}
             </label>
           </div>
-          <p class="panel-note">{t("settings.languageHelp")}</p>
-          <button
-            disabled={loading || !status?.is_open}
-            on:click={handleSaveLocale}>{t("common.save")}</button
-          >
+          {#if status?.is_open}
+            <p class="panel-note">{t("settings.languageHelp")}</p>
+            <button
+              disabled={loading || !status?.is_open}
+              on:click={handleSaveLocale}>{t("common.save")}</button
+            >
+          {/if}
           <p class="panel-note">{t("settings.workspaceLockHelp")}</p>
           {#if appLockStatus.enabled}
             <p class="panel-note">{t("lock.enabled")}</p>
@@ -6070,8 +6587,19 @@
             {#each appSettings.filter((entry) => entry.key !== LAST_BACKUP && entry.key !== BACKUP_INTERVAL) as setting}
               <div class="task-row">
                 <div>
-                  <strong>{setting.key}</strong>
-                  <p>{setting.value}</p>
+                  {#if setting.key === "locale"}
+                    <strong>{reportText("savedLanguage")}</strong>
+                    <p>
+                      <bdi
+                        >{LOCALE_OPTIONS.find(
+                          (option) => option.value === setting.value,
+                        )?.label ?? setting.value}</bdi
+                      >
+                    </p>
+                  {:else}
+                    <strong><bdi>{setting.key}</bdi></strong>
+                    <p><bdi>{setting.value}</bdi></p>
+                  {/if}
                 </div>
               </div>
             {/each}
@@ -6084,6 +6612,7 @@
             {t("exports.outputPath")}
             <div class="path-picker">
               <input
+                dir="ltr"
                 bind:value={pdfOutputPath}
                 placeholder={t("exports.pdfPlaceholder")}
               />
@@ -6129,9 +6658,10 @@
             <div class="path-picker">
               <input
                 bind:this={backupInput}
+                dir="ltr"
                 bind:value={backupOutputPath}
                 on:input={clearBackupReceipt}
-                placeholder="/path/to/workspace.backup.sqlite"
+                placeholder={reportText("backupPlaceholder")}
               />
               <button
                 class="secondary-button"
@@ -6150,22 +6680,29 @@
           </button>
           {#if backupReceiptBytes !== null}
             <p class="panel-note" role="status">
-              {t("transfer.backupReceipt")}: {formatLocalizedNumber(backupReceiptBytes)}.
+              {reportText("backupReceipt", {
+                bytes: formatLocalizedNumber(backupReceiptBytes),
+              })}
               {t("transfer.backupReceiptNote")}
               {#if backupRecordingFailed}{reminderText.unrecorded}{/if}
             </p>
             <button
               class="secondary-button"
               disabled={loading}
-              on:click={() => recoveryPanel.showBackup(backupOutputPath.trim(), !!status?.encrypted)}
-            >{reminderText.verify}</button>
+              on:click={() =>
+                recoveryPanel.showBackup(
+                  backupOutputPath.trim(),
+                  !!status?.encrypted,
+                )}>{reminderText.verify}</button
+            >
           {/if}
           <label>
             {t("transfer.supportBundlePath")}
             <div class="path-picker">
               <input
+                dir="ltr"
                 bind:value={supportBundleOutputPath}
-                placeholder="/path/to/workspace.support-bundle.json"
+                placeholder={reportText("supportBundlePlaceholder")}
               />
               <button
                 class="secondary-button"
@@ -6187,7 +6724,7 @@
             disabled={loading || !status?.is_open}
             on:click={handleRunWorkspaceIntegrityAudit}
           >
-            Run integrity audit
+            {reportText("audit")}
           </button>
           {#if canRepairOrphanAttachmentBlobs(workspaceIntegrityReport)}
             <button
@@ -6195,21 +6732,23 @@
               disabled={loading || !status?.is_open}
               on:click={handleRepairOrphanAttachmentBlobs}
             >
-              Prune orphan attachment blobs
+              {reportText("pruneOrphanAttachmentBlobs")}
             </button>
           {/if}
           {#if workspaceIntegrityReport}
             <div class="metric-grid">
               <div class="metric-tile">
-                <span>Integrity status</span>
-                <strong
-                  >{workspaceIntegrityReport.healthy
-                    ? "Healthy"
-                    : "Issues found"}</strong
-                >
+                <span>{reportText("integrityStatus")}</span>
+                <strong>
+                  {reportText(
+                    workspaceIntegrityReport.healthy
+                      ? "integrityHealthy"
+                      : "integrityIssues",
+                  )}
+                </strong>
               </div>
               <div class="metric-tile">
-                <span>Blocking findings</span>
+                <span>{reportText("blockingFindings")}</span>
                 <strong
                   >{formatLocalizedNumber(
                     workspaceIntegrityReport.blocking_finding_count,
@@ -6217,7 +6756,7 @@
                 >
               </div>
               <div class="metric-tile">
-                <span>Repairable findings</span>
+                <span>{reportText("repairableFindings")}</span>
                 <strong
                   >{formatLocalizedNumber(
                     workspaceIntegrityReport.repairable_finding_count,
@@ -6226,51 +6765,101 @@
               </div>
             </div>
             <p class="panel-note">
-              Generated {formatLocalizedDateTime(
-                workspaceIntegrityReport.generated_at,
-              )}. This audit is read-only; only deterministic orphan-blob
-              cleanup is surfaced as an explicit repair action.
+              {reportText("auditNote", {
+                date: formatLocalizedDateTime(
+                  workspaceIntegrityReport.generated_at,
+                ),
+              })}
             </p>
             {#if lastWorkspaceIntegrityRepair}
+              {@const actionKey = integrityRepairActionKey(
+                lastWorkspaceIntegrityRepair.action,
+              )}
               <p class="panel-note">
-                Last repair ran `{lastWorkspaceIntegrityRepair.action}` and
-                changed {formatLocalizedNumber(
-                  lastWorkspaceIntegrityRepair.repaired_count,
-                )} blob(s).
+                {reportText("repairReceipt", {
+                  action: actionKey
+                    ? reportText(actionKey)
+                    : lastWorkspaceIntegrityRepair.action,
+                  count: formatLocalizedNumber(
+                    lastWorkspaceIntegrityRepair.repaired_count,
+                  ),
+                })}
               </p>
             {/if}
             <div class="task-list compact">
               {#if workspaceIntegrityReport.findings.length === 0}
-                <p class="empty">No integrity findings were detected.</p>
+                <p class="empty">{reportText("noFindings")}</p>
               {:else}
                 {#each workspaceIntegrityReport.findings as finding}
+                  {@const copy = integrityFindingCopy(finding.code)}
+                  {@const actionKey = integrityRepairActionKey(
+                    finding.repair_action,
+                  )}
                   <div class="task-row">
                     <div>
-                      <strong>{formatIntegrityFindingCode(finding.code)}</strong
-                      >
-                      <p>{finding.message}</p>
+                      {#if copy}
+                        <strong>{reportText(copy[0])}</strong>
+                        <p>{reportText(copy[1])}</p>
+                      {:else}
+                        <strong><bdi>{finding.code}</bdi></strong>
+                        <details>
+                          <summary>{reportText("integrityDiagnostic")}</summary>
+                          <p><bdi>{finding.message}</bdi></p>
+                        </details>
+                      {/if}
                       <p>
-                        {finding.level} · {finding.blocking
-                          ? "blocking"
-                          : "advisory"} · {formatIntegrityRepairAction(
-                          finding.repair_action,
-                        )}
+                        {finding.level === "error"
+                          ? reportText("integrityError")
+                          : finding.level === "warning"
+                            ? reportText("integrityWarning")
+                            : finding.level} ·
+                        {reportText(
+                          finding.blocking
+                            ? "integrityBlocking"
+                            : "integrityAdvisory",
+                        )} ·
+                        {actionKey
+                          ? reportText(actionKey)
+                          : finding.repair_action}
                       </p>
                       <p>
-                        {formatLocalizedNumber(finding.evidence.length)} reference
-                        {finding.evidence.length === 1 ? "" : "s"}
+                        {reportText("references", {
+                          count: formatLocalizedNumber(finding.evidence.length),
+                        })}
                       </p>
                       {#each summarizeIntegrityEvidence(finding) as evidence}
+                        {@const subjectKey = integrityEvidenceSubjectKey(
+                          evidence.subject_type,
+                        )}
+                        {@const detail = integrityEvidenceCopy(
+                          finding.code,
+                          evidence.detail,
+                        )}
                         <p>
-                          {evidence.subject_type}
-                          {evidence.subject_id}: {evidence.detail}
+                          {subjectKey
+                            ? reportText(subjectKey)
+                            : evidence.subject_type}
+                          <bdi>{evidence.subject_id}</bdi>
                         </p>
+                        {#if detail.key}
+                          <p>{reportText(detail.key, detail.values)}</p>
+                        {/if}
+                        {#if detail.diagnostic}
+                          <details>
+                            <summary
+                              >{reportText("integrityDiagnostic")}</summary
+                            >
+                            <p><bdi>{detail.diagnostic}</bdi></p>
+                          </details>
+                        {/if}
                       {/each}
                       {#if finding.evidence.length > 3}
                         <p>
-                          Plus {formatLocalizedNumber(
-                            finding.evidence.length - 3,
-                          )} more references.
+                          {reportText("moreReferences", {
+                            count: formatLocalizedNumber(
+                              finding.evidence.length - 3,
+                            ),
+                          })}
                         </p>
                       {/if}
                     </div>
@@ -6283,8 +6872,9 @@
             {t("transfer.bundleExportPath")}
             <div class="path-picker">
               <input
+                dir="ltr"
                 bind:value={bundleOutputPath}
-                placeholder="/path/to/project.900proj"
+                placeholder={reportText("bundlePlaceholder")}
               />
               <button
                 class="secondary-button"
@@ -6305,9 +6895,11 @@
             {t("transfer.bundleImportPath")}
             <div class="path-picker">
               <input
+                dir="ltr"
                 value={bundleInputPath}
-                on:input={(event) => setBundleInputPath(event.currentTarget.value)}
-                placeholder="/path/to/project.900proj"
+                on:input={(event) =>
+                  setBundleInputPath(event.currentTarget.value)}
+                placeholder={reportText("bundlePlaceholder")}
               />
               <button
                 class="secondary-button"
@@ -6341,8 +6933,9 @@
             {t("attachments.sourcePath")}
             <div class="path-picker">
               <input
+                dir="ltr"
                 bind:value={attachmentSourcePath}
-                placeholder="/path/to/source/file.pdf"
+                placeholder={reportText("attachmentPathPlaceholder")}
               />
               <button
                 class="secondary-button"
@@ -6356,8 +6949,9 @@
           <label>
             {t("attachments.fileName")}
             <input
+              dir="auto"
               bind:value={attachmentFileName}
-              placeholder="optional-visible-name.pdf"
+              placeholder={reportText("attachmentNamePlaceholder")}
             />
           </label>
           <label>
@@ -6383,9 +6977,10 @@
                 <div class="attachment-item">
                   <div class="task-row">
                     <div>
-                      <strong>{attachment.file_name}</strong>
+                      <strong><bdi>{attachment.file_name}</bdi></strong>
                       <p>
-                        {attachmentScopeLabel(attachment)} · {formatBytes(
+                        {attachmentScopeLabel(currentLocale, attachment)} · {formatBytes(
+                          currentLocale,
                           attachment.byte_size,
                         )}
                       </p>
@@ -6397,7 +6992,7 @@
                       </p>
                       <p>
                         {t("attachments.storagePath")}
-                        {attachment.storage_path}
+                        <bdi dir="ltr">{attachment.storage_path}</bdi>
                       </p>
                       {#if attachmentNeedsTaskReassignment(attachment)}
                         <p class="panel-note warning-note">
@@ -6462,7 +7057,7 @@
                         class="secondary-button"
                         on:click={() => handleDeleteAttachment(attachment.id)}
                       >
-                        Delete
+                        {reportText("deleteAttachment")}
                       </button>
                     </div>
                   </div>
@@ -6479,6 +7074,7 @@
                             >
                             <p>
                               {formatBytes(
+                                currentLocale,
                                 attachmentPreviewById[attachment.id].byte_size,
                               )} ·
                               {attachmentPreviewById[attachment.id]
@@ -6486,7 +7082,7 @@
                             </p>
                           </div>
                         </div>
-                        {#if attachmentPreviewReasonLabel(attachmentPreviewById[attachment.id])}
+                        {#if attachmentPreviewReasonLabel(currentLocale, attachmentPreviewById[attachment.id])}
                           <p
                             class="panel-note"
                             class:warning-note={attachmentPreviewById[
@@ -6494,6 +7090,7 @@
                             ].reason === "binary_text"}
                           >
                             {attachmentPreviewReasonLabel(
+                              currentLocale,
                               attachmentPreviewById[attachment.id],
                             )}
                           </p>
@@ -6548,8 +7145,10 @@
                     )}</strong
                   >
                   <p>
-                    {templateSectorLabel(template) ?? "general"} ·
-                    {templateDescription(template) ?? "No description"}
+                    {templateSectorLabel(currentLocale, template) ??
+                      reportText("generalSector")} ·
+                    {templateDescription(currentLocale, template) ??
+                      reportText("noTemplateDescription")}
                   </p>
                 </div>
               </div>
@@ -6640,6 +7239,7 @@
                   <label>
                     {t("transfer.handoffOutputPath")}
                     <input
+                      dir="ltr"
                       bind:value={importReviewHandoffOutputPath}
                       placeholder={suggestedImportReviewHandoffOutputPath}
                     />
@@ -6659,7 +7259,8 @@
                 {/if}
                 {#if lastImportReviewHandoffExport}
                   <p class="panel-note">
-                    {lastImportReviewHandoffExport.path} · {formatBytes(
+                    <bdi dir="ltr">{lastImportReviewHandoffExport.path}</bdi> · {formatBytes(
+                      currentLocale,
                       lastImportReviewHandoffExport.bytes_written,
                     )}
                   </p>
@@ -6685,10 +7286,12 @@
               <div class="resolution-toolbar">
                 <div>
                   <strong>
-                    {formatLocalizedNumber(resolvedImportConflictCount)} / {formatLocalizedNumber(
-                      lastImportResult.conflicts.length,
-                    )}
-                    {t("transfer.resolutionProgress")}
+                    {sharedText("selected", {
+                      count: formatLocalizedNumber(resolvedImportConflictCount),
+                      total: formatLocalizedNumber(
+                        lastImportResult.conflicts.length,
+                      ),
+                    })}
                   </strong>
                   <p class="panel-note">
                     {#if resolvedImportConflictCount === lastImportResult.conflicts.length}
@@ -6779,7 +7382,10 @@
                     {#each selectedImportResolutionStrategies as summary (summary.strategy)}
                       <span class="task-chip">
                         {formatLocalizedNumber(summary.count)}
-                        {formatImportResolutionStrategyLabel(summary.strategy)}
+                        {formatImportResolutionStrategyLabel(
+                          currentLocale,
+                          summary.strategy,
+                        )}
                       </span>
                     {/each}
                   </div>
@@ -6802,7 +7408,7 @@
                     <button
                       class="secondary-button"
                       type="button"
-                      disabled={!hasImportConflictFocusFilters()}
+                      disabled={!hasImportConflictFocusFilters}
                       on:click={handleResetImportFocusFilters}
                     >
                       {t("transfer.resetFocusFilters")}
@@ -6818,9 +7424,10 @@
                     >
                       {#each importConflictEntityTypeOptions as option (option.value)}
                         <option value={option.value}>
-                          {importConflictEntityTypeFilterLabel(option.value)} ({formatLocalizedNumber(
-                            option.count,
-                          )})
+                          {importConflictEntityTypeFilterLabel(
+                            currentLocale,
+                            option.value,
+                          )} ({formatLocalizedNumber(option.count)})
                         </option>
                       {/each}
                     </select>
@@ -6833,6 +7440,7 @@
                       {#each importConflictAttachmentCapabilityOptions as option (option.value)}
                         <option value={option.value}>
                           {importConflictAttachmentCapabilityFilterLabel(
+                            currentLocale,
                             option.value,
                           )} ({formatLocalizedNumber(option.count)})
                         </option>
@@ -6935,19 +7543,21 @@
                             )}
                           </p>
                           <p class="panel-note">
-                            {formatLocalizedNumber(
-                              hasImportConflictFocusFilters()
-                                ? focusScopedUnresolvedGroupCount(group)
-                                : group.unresolvedCount,
-                            )}
-                            {t("transfer.unresolvedInGroup")}
-                            {#if (hasImportConflictFocusFilters() ? focusScopedResolvedGroupCount(group) : group.resolvedCount) > 0}
-                              · {formatLocalizedNumber(
-                                hasImportConflictFocusFilters()
-                                  ? focusScopedResolvedGroupCount(group)
-                                  : group.resolvedCount,
-                              )}
-                              {t("transfer.selectedInGroup")}
+                            {sharedText("unresolved", {
+                              count: formatLocalizedNumber(
+                                hasImportConflictFocusFilters
+                                  ? focusScopedUnresolvedGroupCount(group)
+                                  : group.unresolvedCount,
+                              ),
+                            })}
+                            {#if (hasImportConflictFocusFilters ? focusScopedResolvedGroupCount(group) : group.resolvedCount) > 0}
+                              · {sharedText("inGroup", {
+                                count: formatLocalizedNumber(
+                                  hasImportConflictFocusFilters
+                                    ? focusScopedResolvedGroupCount(group)
+                                    : group.resolvedCount,
+                                ),
+                              })}
                             {/if}
                           </p>
                           {#if group.hybridAttachmentCount > 0 && importConflictVisibilityMode !== "selected"}
@@ -6976,7 +7586,7 @@
                           <button
                             class="secondary-button"
                             type="button"
-                            disabled={(hasImportConflictFocusFilters()
+                            disabled={(hasImportConflictFocusFilters
                               ? focusScopedResolvedGroupCount(group)
                               : group.resolvedCount) === 0 || loading}
                             on:click={() => handleClearResolutionGroup(group)}
@@ -7041,7 +7651,10 @@
                             <div class="task-row">
                               <div class="task-primary">
                                 <strong>
-                                  {importConflictDisplayName(conflict)}
+                                  {importConflictDisplayName(
+                                    currentLocale,
+                                    conflict,
+                                  )}
                                 </strong>
                                 <p class="task-meta">
                                   {translateImportConflictEntityType(
@@ -7049,11 +7662,17 @@
                                     conflict.entity_type,
                                   )} · {conflict.entity_id}
                                 </p>
-                                <p>{formatImportConflictVersions(conflict)}</p>
+                                <p>
+                                  {formatImportConflictVersions(
+                                    currentLocale,
+                                    conflict,
+                                  )}
+                                </p>
                                 {#if selectedStrategy}
                                   <p class="task-meta">
                                     <span class="task-chip">
                                       {formatImportResolutionStrategyLabel(
+                                        currentLocale,
                                         selectedStrategy,
                                       )}
                                     </span>
@@ -7064,6 +7683,7 @@
                                 class="segmented conflict-actions"
                                 role="group"
                                 aria-label={`${importConflictAccessibleLabel(
+                                  currentLocale,
                                   conflict,
                                 )} ${t("transfer.conflictActionsLabel")}`}
                               >
@@ -7076,6 +7696,7 @@
                                     "keep_local"}
                                   type="button"
                                   aria-label={`${t("transfer.keepLocal")}: ${importConflictAccessibleLabel(
+                                    currentLocale,
                                     conflict,
                                   )}`}
                                   on:click={() =>
@@ -7095,6 +7716,7 @@
                                       "keep_local_file"}
                                     type="button"
                                     aria-label={`${t("transfer.keepLocalFile")}: ${importConflictAccessibleLabel(
+                                      currentLocale,
                                       conflict,
                                     )}`}
                                     on:click={() =>
@@ -7113,6 +7735,7 @@
                                       "use_incoming_file"}
                                     type="button"
                                     aria-label={`${t("transfer.useIncomingFile")}: ${importConflictAccessibleLabel(
+                                      currentLocale,
                                       conflict,
                                     )}`}
                                     on:click={() =>
@@ -7132,6 +7755,7 @@
                                     "use_incoming"}
                                   type="button"
                                   aria-label={`${t("transfer.useIncoming")}: ${importConflictAccessibleLabel(
+                                    currentLocale,
                                     conflict,
                                   )}`}
                                   on:click={() =>
@@ -7149,6 +7773,7 @@
                                     type="button"
                                     disabled={loading}
                                     aria-label={`${t("transfer.clearSelection")}: ${importConflictAccessibleLabel(
+                                      currentLocale,
                                       conflict,
                                     )}`}
                                     on:click={() =>
@@ -7166,6 +7791,7 @@
                               >
                                 <summary
                                   aria-label={`${t("transfer.viewDetails")}: ${importConflictAccessibleLabel(
+                                    currentLocale,
                                     conflict,
                                   )}`}
                                 >
@@ -7180,13 +7806,19 @@
                                     {#each conflict.field_diffs as diff}
                                       <div class="conflict-diff-row">
                                         <strong class="conflict-diff-field">
-                                          {formatImportConflictFieldLabel(diff)}
+                                          {formatImportConflictFieldLabel(
+                                            currentLocale,
+                                            diff,
+                                          )}
                                         </strong>
                                         <div class="conflict-diff-side">
                                           <span>{t("transfer.localValue")}</span
                                           >
                                           <p>
                                             {formatImportConflictFieldValue(
+                                              currentLocale,
+                                              diff.field,
+                                              conflict.entity_type,
                                               diff.local_value,
                                               conflict.local_operation,
                                             )}
@@ -7198,6 +7830,9 @@
                                           >
                                           <p>
                                             {formatImportConflictFieldValue(
+                                              currentLocale,
+                                              diff.field,
+                                              conflict.entity_type,
                                               diff.incoming_value,
                                               conflict.incoming_operation,
                                             )}
@@ -7212,6 +7847,7 @@
                                     class="conflict-details-actions"
                                     role="group"
                                     aria-label={`${importConflictAccessibleLabel(
+                                      currentLocale,
                                       conflict,
                                     )} ${t("transfer.detailsActionsLabel")}`}
                                   >
@@ -7221,6 +7857,7 @@
                                         type="button"
                                         disabled={loading}
                                         aria-label={`${t("transfer.focusRecord")}: ${importConflictAccessibleLabel(
+                                          currentLocale,
                                           conflict,
                                         )}`}
                                         on:click={() =>
@@ -7247,6 +7884,7 @@
                                           conflictIncomingPreviewLoadingId ===
                                             conflict.entity_id}
                                         aria-label={`${t("transfer.compareVersions")}: ${importConflictAccessibleLabel(
+                                          currentLocale,
                                           conflict,
                                         )}`}
                                         on:click={() =>
@@ -7275,6 +7913,7 @@
                                         aria-label={`${t("attachments.preview")} (${t(
                                           "transfer.localVersion",
                                         )}): ${importConflictAccessibleLabel(
+                                          currentLocale,
                                           conflict,
                                         )}`}
                                         on:click={() =>
@@ -7293,6 +7932,7 @@
                                         aria-label={`${t("attachments.open")} (${t(
                                           "transfer.localVersion",
                                         )}): ${importConflictAccessibleLabel(
+                                          currentLocale,
                                           conflict,
                                         )}`}
                                         on:click={() =>
@@ -7311,6 +7951,7 @@
                                         aria-label={`${t("attachments.showInFolder")} (${t(
                                           "transfer.localVersion",
                                         )}): ${importConflictAccessibleLabel(
+                                          currentLocale,
                                           conflict,
                                         )}`}
                                         on:click={() =>
@@ -7341,6 +7982,7 @@
                                         aria-label={`${t("attachments.preview")} (${t(
                                           "transfer.incomingVersion",
                                         )}): ${importConflictAccessibleLabel(
+                                          currentLocale,
                                           conflict,
                                         )}`}
                                         on:click={() =>
@@ -7359,6 +8001,7 @@
                                         aria-label={`${t("attachments.open")} (${t(
                                           "transfer.incomingVersion",
                                         )}): ${importConflictAccessibleLabel(
+                                          currentLocale,
                                           conflict,
                                         )}`}
                                         on:click={() =>
@@ -7377,6 +8020,7 @@
                                         aria-label={`${t("attachments.showSourceBundle")} (${t(
                                           "transfer.incomingVersion",
                                         )}): ${importConflictAccessibleLabel(
+                                          currentLocale,
                                           conflict,
                                         )}`}
                                         on:click={() =>
@@ -7415,6 +8059,7 @@
                                         {#each conflict.field_diffs as diff}
                                           <span class="task-chip">
                                             {formatImportConflictFieldLabel(
+                                              currentLocale,
                                               diff,
                                             )}
                                           </span>
@@ -7445,6 +8090,7 @@
                                               <p>
                                                 {t("transfer.localVersion")} ·
                                                 {formatBytes(
+                                                  currentLocale,
                                                   conflictLocalPreviewById[
                                                     conflict.entity_id
                                                   ].byte_size,
@@ -7456,7 +8102,7 @@
                                               </p>
                                             </div>
                                           </div>
-                                          {#if attachmentPreviewReasonLabel(conflictLocalPreviewById[conflict.entity_id])}
+                                          {#if attachmentPreviewReasonLabel(currentLocale, conflictLocalPreviewById[conflict.entity_id])}
                                             <p
                                               class="panel-note"
                                               class:warning-note={conflictLocalPreviewById[
@@ -7464,6 +8110,7 @@
                                               ].reason === "binary_text"}
                                             >
                                               {attachmentPreviewReasonLabel(
+                                                currentLocale,
                                                 conflictLocalPreviewById[
                                                   conflict.entity_id
                                                 ],
@@ -7529,6 +8176,7 @@
                                               <p>
                                                 {t("transfer.incomingVersion")} ·
                                                 {formatBytes(
+                                                  currentLocale,
                                                   conflictIncomingPreviewById[
                                                     conflict.entity_id
                                                   ].byte_size,
@@ -7540,7 +8188,7 @@
                                               </p>
                                             </div>
                                           </div>
-                                          {#if attachmentPreviewReasonLabel(conflictIncomingPreviewById[conflict.entity_id])}
+                                          {#if attachmentPreviewReasonLabel(currentLocale, conflictIncomingPreviewById[conflict.entity_id])}
                                             <p
                                               class="panel-note"
                                               class:warning-note={conflictIncomingPreviewById[
@@ -7548,6 +8196,7 @@
                                               ].reason === "binary_text"}
                                             >
                                               {attachmentPreviewReasonLabel(
+                                                currentLocale,
                                                 conflictIncomingPreviewById[
                                                   conflict.entity_id
                                                 ],
@@ -7615,6 +8264,7 @@
                                             <p>
                                               {t("transfer.localVersion")} ·
                                               {formatBytes(
+                                                currentLocale,
                                                 conflictLocalPreviewById[
                                                   conflict.entity_id
                                                 ].byte_size,
@@ -7626,7 +8276,7 @@
                                             </p>
                                           </div>
                                         </div>
-                                        {#if attachmentPreviewReasonLabel(conflictLocalPreviewById[conflict.entity_id])}
+                                        {#if attachmentPreviewReasonLabel(currentLocale, conflictLocalPreviewById[conflict.entity_id])}
                                           <p
                                             class="panel-note"
                                             class:warning-note={conflictLocalPreviewById[
@@ -7634,6 +8284,7 @@
                                             ].reason === "binary_text"}
                                           >
                                             {attachmentPreviewReasonLabel(
+                                              currentLocale,
                                               conflictLocalPreviewById[
                                                 conflict.entity_id
                                               ],
@@ -7699,6 +8350,7 @@
                                             <p>
                                               {t("transfer.incomingVersion")} ·
                                               {formatBytes(
+                                                currentLocale,
                                                 conflictIncomingPreviewById[
                                                   conflict.entity_id
                                                 ].byte_size,
@@ -7710,7 +8362,7 @@
                                             </p>
                                           </div>
                                         </div>
-                                        {#if attachmentPreviewReasonLabel(conflictIncomingPreviewById[conflict.entity_id])}
+                                        {#if attachmentPreviewReasonLabel(currentLocale, conflictIncomingPreviewById[conflict.entity_id])}
                                           <p
                                             class="panel-note"
                                             class:warning-note={conflictIncomingPreviewById[
@@ -7718,6 +8370,7 @@
                                             ].reason === "binary_text"}
                                           >
                                             {attachmentPreviewReasonLabel(
+                                              currentLocale,
                                               conflictIncomingPreviewById[
                                                 conflict.entity_id
                                               ],
@@ -7780,44 +8433,55 @@
 
       <section class="workspace-panel">
         <article class="panel">
-          <p class="eyebrow">Team members</p>
+          <p class="eyebrow">{projectText("teamMembers")}</p>
           <div class="two-up">
             <label>
-              Name
-              <input bind:value={teamMemberName} />
+              {projectText("name")}
+              <input dir="auto" bind:value={teamMemberName} />
             </label>
             <label>
-              Email
+              {projectText("email")}
               <input bind:value={teamMemberEmail} />
             </label>
           </div>
           <div class="two-up">
             <label>
-              Role
+              {projectText("role")}
               <select bind:value={teamMemberRole}>
-                <option value="member">Member</option>
-                <option value="manager">Manager</option>
-                <option value="viewer">Viewer</option>
-                <option value="admin">Admin</option>
+                <option value="member"
+                  >{enumLabel(currentLocale, "role", "member")}</option
+                >
+                <option value="manager"
+                  >{enumLabel(currentLocale, "role", "manager")}</option
+                >
+                <option value="viewer"
+                  >{enumLabel(currentLocale, "role", "viewer")}</option
+                >
+                <option value="admin"
+                  >{enumLabel(currentLocale, "role", "admin")}</option
+                >
               </select>
             </label>
             <label>
-              Color
+              {projectText("color")}
               <input bind:value={teamMemberColor} type="color" />
             </label>
           </div>
           <button disabled={loading} on:click={handleCreateTeamMember}
-            >Add member</button
+            >{projectText("addMember")}</button
           >
           <div class="task-list compact">
             {#each teamMembers as member}
               <div class="task-row">
                 <div>
-                  <strong>{member.name}</strong>
-                  <p>{member.role} · {member.email ?? "No email"}</p>
+                  <strong><bdi>{member.name}</bdi></strong>
+                  <p>
+                    {enumLabel(currentLocale, "role", member.role)} ·
+                    <bdi>{member.email ?? projectText("noEmail")}</bdi>
+                  </p>
                 </div>
                 <button on:click={() => handleDeleteTeamMember(member.id)}
-                  >Delete</button
+                  >{projectText("delete")}</button
                 >
               </div>
             {/each}
@@ -7825,32 +8489,34 @@
         </article>
 
         <article class="panel">
-          <p class="eyebrow">Labels</p>
+          <p class="eyebrow">{projectText("labels")}</p>
           <div class="two-up">
             <label>
-              Name
-              <input bind:value={labelName} />
+              {projectText("name")}
+              <input dir="auto" bind:value={labelName} />
             </label>
             <label>
-              Color
+              {projectText("color")}
               <input bind:value={labelColor} type="color" />
             </label>
           </div>
           <button disabled={loading} on:click={handleCreateLabel}
-            >Add label</button
+            >{projectText("addLabel")}</button
           >
           <div class="task-list compact">
             {#each visibleLabels as label}
               <div class="task-row">
                 <div>
-                  <strong>{label.name}</strong>
+                  <strong><bdi>{label.name}</bdi></strong>
                   <p>
-                    {label.color}
-                    {label.project_id ? "· project-scoped" : "· workspace"}
+                    <bdi>{label.color}</bdi>
+                    · {projectText(
+                      label.project_id ? "projectScope" : "workspaceScope",
+                    )}
                   </p>
                 </div>
                 <button on:click={() => handleDeleteLabel(label.id)}
-                  >Delete</button
+                  >{projectText("delete")}</button
                 >
               </div>
             {/each}
@@ -7858,21 +8524,29 @@
         </article>
 
         <article class="panel">
-          <p class="eyebrow">Milestones</p>
+          <p class="eyebrow">{projectText("milestones")}</p>
           <label>
-            Title
-            <input bind:value={milestoneTitle} />
+            {projectText("title")}
+            <input dir="auto" bind:value={milestoneTitle} />
           </label>
           <div class="two-up">
             <label>
-              Due date
+              {projectText("dueDate")}
               <input bind:value={milestoneDueDate} type="date" />
             </label>
             <label>
-              Status
+              {projectText("status")}
               <select bind:value={milestoneStatus}>
-                <option value="pending">Pending</option>
-                <option value="done">Done</option>
+                <option value="pending"
+                  >{enumLabel(
+                    currentLocale,
+                    "milestoneStatus",
+                    "pending",
+                  )}</option
+                >
+                <option value="done"
+                  >{enumLabel(currentLocale, "milestoneStatus", "done")}</option
+                >
               </select>
             </label>
           </div>
@@ -7880,19 +8554,23 @@
             disabled={loading || !selectedProjectId}
             on:click={handleCreateMilestone}
           >
-            Add milestone
+            {projectText("addMilestone")}
           </button>
           <div class="task-list compact">
             {#each visibleMilestones as milestone}
               <div class="task-row">
                 <div>
-                  <strong>{milestone.title}</strong>
+                  <strong><bdi>{milestone.title}</bdi></strong>
                   <p>
-                    {milestone.status} · {milestone.due_date ?? "No due date"}
+                    {enumLabel(
+                      currentLocale,
+                      "milestoneStatus",
+                      milestone.status,
+                    )} · {formatDueDate(milestone.due_date, currentLocale)}
                   </p>
                 </div>
                 <button on:click={() => handleDeleteMilestone(milestone.id)}
-                  >Delete</button
+                  >{projectText("delete")}</button
                 >
               </div>
             {/each}

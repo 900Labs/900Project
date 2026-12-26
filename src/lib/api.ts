@@ -162,8 +162,9 @@ export async function listProjects(): Promise<ProjectSummary[]> {
 
 export async function createProject(
   request: ProjectCreateRequest,
+  previewLocale?: string,
 ): Promise<ProjectSummary> {
-  return invoke("project_create", { request });
+  return invoke("project_create", { request, previewLocale });
 }
 
 export async function updateProject(
@@ -190,8 +191,9 @@ export async function projectDashboard(
 
 export async function projectReportSnapshot(
   projectId: string,
+  previewLocale?: string,
 ): Promise<ProjectReportSnapshot> {
-  return invoke("report_project_snapshot", { projectId });
+  return invoke("report_project_snapshot", { projectId, previewLocale });
 }
 
 export async function projectBudgetSnapshot(

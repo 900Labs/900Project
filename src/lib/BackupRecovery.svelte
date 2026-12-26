@@ -4,9 +4,9 @@
   import {
     pickOpenPath,
     pickSavePath,
-    WORKSPACE_DIALOG_FILTERS,
+    dialogFilters,
   } from "./file-dialog";
-  import { formatNumber } from "./format";
+  import { formatNumber, regionalLocale } from "./format";
   import type { SupportedLocale } from "./i18n";
   import {
     RECOVERY_COPY,
@@ -102,12 +102,12 @@
         ? await pickSavePath({
             title: copy.browseDestination,
             defaultPath: outputPath || "900project-restored.sqlite",
-            filters: WORKSPACE_DIALOG_FILTERS,
+            filters: dialogFilters("workspace", currentLocale),
           })
         : await pickOpenPath({
             title: copy.browseSource,
             defaultPath: sourcePath || undefined,
-            filters: WORKSPACE_DIALOG_FILTERS,
+            filters: dialogFilters("workspace", currentLocale),
           });
 
       if (!path) {
@@ -279,7 +279,7 @@
               <div>
                 <dt>{copy.attachmentSize}</dt>
                 <dd>
-                  {new Intl.NumberFormat(currentLocale, {
+                  {new Intl.NumberFormat(regionalLocale(currentLocale), {
                     style: "unit",
                     unit: "byte",
                   }).format(verification.attachment_bytes)}

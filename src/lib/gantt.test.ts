@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { applyTaskDateDelta, buildGanttModel, chooseZoomToFit } from "./gantt";
+import { applyTaskDateDelta, buildGanttModel, chooseZoomToFit, formatDependencyType, formatLagLabel } from "./gantt";
 import type { MilestoneSummary, TaskDependencySummary, TaskSummary } from "./types";
 
 const filters = {
@@ -107,6 +107,46 @@ describe("buildGanttModel", () => {
     expect(monthModel.rows[0].width).toBeGreaterThan(0);
   });
 
+  it.each([
+    ["en", "Week of", "Jul 4, 2026"],
+    ["fr", "Semaine du", "4 juil. 2026"],
+    ["es", "Semana del", "4 jul 2026"],
+    ["ar", "أسبوع", "٠٤\u200f/٠٧\u200f/٢٠٢٦"],
+    ["sw", "Wiki ya", "4 Jul 2026"],
+    ["hi", "सप्ताह शुरू", "4 जुल॰ 2026"],
+  ])("localizes weekly headers and dates without moving the week grid for %s", (locale, prefix, date) => {
+    const task = makeTask({
+      id: "task-1",
+      title: "Rollout",
+      status: "in_progress",
+      start_date: "2026-07-04",
+      due_date: "2026-07-06"
+    });
+    const milestone = makeMilestone({
+      id: "milestone-1",
+      project_id: "project-1",
+      title: "Kickoff",
+      due_date: "2026-07-04"
+    });
+    const original = buildGanttModel([task], [milestone], [], filters, "week");
+    const localized = buildGanttModel([task], [milestone], [], filters, "week", locale);
+
+    expect(localized.headers[0]).toMatchObject({
+      key: "week-2026-06-22-0",
+      lines: [prefix, expect.any(String)],
+      label: localized.headers[0].lines.join(" ")
+    });
+    const daily = buildGanttModel([task], [], [], filters, "day", locale);
+    expect(daily.headers[0].lines).toHaveLength(2);
+    for (const part of daily.headers[0].lines) expect(daily.headers[0].label).toContain(part);
+    expect(localized.rows[0]).toMatchObject({
+      startLabel: date,
+      x: original.rows[0].x,
+      width: original.rows[0].width
+    });
+    expect(localized.milestones[0].dateLabel).toBe(date);
+  });
+
   it("renders milestones when they have due dates", () => {
     const model = buildGanttModel(
       [],
@@ -209,6 +249,27 @@ describe("buildGanttModel", () => {
       dependencyTypeLabel: "Start to start",
       lagMinutes: 2880,
       lagLabel: "Lag 2d",
+      strokeDasharray: "8 4"
+    });
+
+    const localized = buildGanttModel(
+      [
+        makeTask({ id: "task-1", title: "Start", status: "todo", start_date: "2026-03-01" }),
+        makeTask({ id: "task-2", title: "Follow", status: "todo", start_date: "2026-03-02" })
+      ],
+      [],
+      [makeDependency({ id: "dep-1", predecessor_id: "task-1", successor_id: "task-2", dependency_type: "start_to_start", lag_minutes: -2880 })],
+      filters,
+      "day",
+      "ar"
+    );
+
+    expect(localized.dependencies[0]).toMatchObject({
+      dependencyType: "start_to_start",
+      dependencyTypeCode: "SS",
+      dependencyTypeLabel: "من البداية إلى البداية",
+      lagMinutes: -2880,
+      lagLabel: "تقديم ٢ ي",
       strokeDasharray: "8 4"
     });
   });
@@ -604,5 +665,14 @@ describe("buildGanttModel", () => {
         })
       ])
     ).toBe("month");
+  });
+});
+
+describe("dependency labels", () => {
+  it("localizes dependency types and lag, including minutes and zero lag", () => {
+    expect(formatDependencyType("finish_to_finish", "fr")).toBe("Fin à fin");
+    expect(formatLagLabel(0, "es")).toBe("Sin desfase");
+    expect(formatLagLabel(45, "ar")).toBe("تأخير ٤٥ د");
+    expect(formatLagLabel(-120, "sw")).toBe("Utangulizi saa 2");
   });
 });

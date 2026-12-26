@@ -6,29 +6,22 @@ import {
   type SaveDialogOptions
 } from "@tauri-apps/plugin-dialog";
 
-export const WORKSPACE_DIALOG_FILTERS: DialogFilter[] = [
-  { name: "900Project workspace", extensions: ["sqlite", "sqlite3", "db"] }
-];
+import { SHARED } from "./i18n/shared";
+import { bindCatalog } from "./i18n/ui";
+import type { SupportedLocale } from "./i18n";
 
-export const PDF_DIALOG_FILTERS: DialogFilter[] = [
-  { name: "PDF document", extensions: ["pdf"] }
-];
+const EXTENSIONS = {
+  workspace: ["sqlite", "sqlite3", "db"],
+  pdf: ["pdf"],
+  csv: ["csv"],
+  bundle: ["900proj"],
+  review: ["json"],
+  support: ["json"]
+};
 
-export const REPORT_CSV_DIALOG_FILTERS: DialogFilter[] = [
-  { name: "CSV report", extensions: ["csv"] }
-];
-
-export const BUNDLE_DIALOG_FILTERS: DialogFilter[] = [
-  { name: "900Project bundle", extensions: ["900proj"] }
-];
-
-export const IMPORT_REVIEW_HANDOFF_DIALOG_FILTERS: DialogFilter[] = [
-  { name: "Import review handoff", extensions: ["json"] }
-];
-
-export const SUPPORT_BUNDLE_DIALOG_FILTERS: DialogFilter[] = [
-  { name: "Support bundle", extensions: ["json"] }
-];
+export function dialogFilters(kind: keyof typeof EXTENSIONS, locale: SupportedLocale): DialogFilter[] {
+  return [{ name: bindCatalog(SHARED, locale)(kind), extensions: [...EXTENSIONS[kind]] }];
+}
 
 export async function pickOpenPath(options: OpenDialogOptions = {}): Promise<string | null> {
   const selection = await open({ multiple: false, ...options });

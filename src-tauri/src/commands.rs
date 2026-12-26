@@ -290,8 +290,8 @@ pub async fn updater_check(
         .map_err(ErrorPayload::from)?
         .check()
         .await
-        .map_err(|cause| ErrorPayload {
-            message: cause.to_string(),
+        .map_err(|_| ErrorPayload {
+            message: "update_check_failed".into(),
         })?;
     let summary = update.as_ref().map(summarize_available_update);
     state
@@ -313,12 +313,13 @@ pub async fn updater_install(
 
     match install_result {
         Ok(()) => Ok(()),
-        Err(cause) => {
-            let message = cause.to_string();
+        Err(_) => {
             state
                 .replace_pending_update(Some(update))
                 .map_err(ErrorPayload::from)?;
-            Err(ErrorPayload { message })
+            Err(ErrorPayload {
+                message: "update_install_failed".into(),
+            })
         }
     }
 }
@@ -339,10 +340,13 @@ pub fn project_list(state: State<'_, AppState>) -> Result<Vec<ProjectSummary>, E
 pub fn project_create(
     state: State<'_, AppState>,
     request: ProjectCreateRequest,
+    preview_locale: Option<String>,
 ) -> Result<ProjectSummary, ErrorPayload> {
     let device_id = state.device_id.clone();
     state
-        .with_workspace(|db| db.create_project(request, &device_id))
+        .with_workspace(|db| {
+            db.create_project_with_locale(request, &device_id, preview_locale.as_deref())
+        })
         .map_err(ErrorPayload::from)
 }
 
@@ -390,9 +394,10 @@ pub fn project_dashboard(
 pub fn report_project_snapshot(
     state: State<'_, AppState>,
     project_id: String,
+    preview_locale: Option<String>,
 ) -> Result<ProjectReportSnapshot, ErrorPayload> {
     state
-        .with_workspace(|db| db.project_report_snapshot(&project_id))
+        .with_workspace(|db| db.project_report_preview(&project_id, preview_locale.as_deref()))
         .map_err(ErrorPayload::from)
 }
 
