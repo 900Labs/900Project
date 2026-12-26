@@ -1,13 +1,13 @@
+import { buildShortWeekdayLabels, formatHoursAndMinutes, regionalLocale } from "./format";
+import type { SupportedLocale } from "./i18n";
 import type { ProjectWorkCalendarSummary } from "./types";
 
 export const DEFAULT_WORK_CALENDAR_WEEKDAYS = [0, 1, 2, 3, 4];
 
-const WEEKDAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
-export function formatWorkingWeekdayLabels(weekdays: number[]): string {
-  return normalizeWorkingWeekdays(weekdays)
-    .map((day) => WEEKDAY_LABELS[day] ?? `Day ${day}`)
-    .join(", ");
+export function formatWorkingWeekdayLabels(weekdays: number[], locale = "en"): string {
+  const weekdayLabels = buildShortWeekdayLabels(locale);
+  const labels = normalizeWorkingWeekdays(weekdays).map((day) => weekdayLabels[day]);
+  return new Intl.ListFormat(regionalLocale(locale), { style: "short", type: "unit" }).format(labels);
 }
 
 export function normalizeWorkingWeekdays(weekdays: number[]): number[] {
@@ -74,10 +74,27 @@ export function isHolidayForCalendar(
   return (workCalendar?.holiday_dates ?? []).includes(dateIso);
 }
 
-export function formatCapacityMinutes(minutes: number): string {
+const PER_DAY = {
+  en: "/day",
+  fr: " par jour",
+  es: " al día",
+  ar: " يوميًا",
+  sw: " kwa siku",
+  hi: " प्रतिदिन",
+};
+
+export function formatDailyCapacity(minutes: number, locale: SupportedLocale): string {
+  return formatCapacityMinutes(minutes, locale) + PER_DAY[locale];
+}
+
+export function formatCapacityMinutes(minutes: number, locale?: string): string {
   const safeMinutes = Number.isFinite(minutes) ? Math.max(0, Math.trunc(minutes)) : 0;
   const hours = Math.floor(safeMinutes / 60);
   const remainder = safeMinutes % 60;
+  if (locale) {
+    return formatHoursAndMinutes(hours, remainder, locale);
+  }
+
   if (hours === 0) {
     return `${remainder}m`;
   }

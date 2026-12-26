@@ -1,3 +1,4 @@
+import { regionalLocale } from "./format";
 import type { BurndownPoint, BurnupPoint, CalendarEventSummary, VelocityBucket } from "./types";
 
 export function buildTrendPath(values: number[], width: number, height: number): string {
@@ -30,8 +31,11 @@ export function burnupScopeValues(points: BurnupPoint[]): number[] {
   return points.map((point) => point.scope_total);
 }
 
-export function formatUtilizationPercent(ratio: number): string {
-  return `${Math.round(ratio * 100)}%`;
+export function formatUtilizationPercent(ratio: number, locale = "en"): string {
+  return new Intl.NumberFormat(regionalLocale(locale), {
+    style: "percent",
+    maximumFractionDigits: 0
+  }).format(ratio);
 }
 
 export function upcomingCalendarEvents(

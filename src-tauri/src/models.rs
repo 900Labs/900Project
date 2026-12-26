@@ -192,6 +192,10 @@ pub struct VelocityBucket {
 pub struct UtilizationSummary {
     pub member_id: Option<String>,
     pub member_name: String,
+    // Preserve the original CSV value, but translate generated fallback names
+    // without confusing them with a member literally named "Unassigned".
+    #[serde(skip)]
+    pub(crate) member_name_missing: bool,
     pub tracked_minutes: i64,
     pub available_minutes: i64,
     pub utilization_ratio: f64,

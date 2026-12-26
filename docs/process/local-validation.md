@@ -18,6 +18,41 @@ pnpm run test:e2e
 
 Playwright starts and stops Vite through `webServer`; no separately running dev server is required. The smoke deliberately asserts that native Tauri IPC is absent, so it proves only the limited browser shell. Native workspace, asset-protocol, CSP enforcement, and PDF-preview behavior require a desktop smoke.
 
+## Six-language regression checks
+
+The frontend tests check the English, French, Spanish, Arabic, Swahili and
+Hindi catalogs, including keys, placeholders, duplicates and blank strings.
+The Svelte source check covers visible literals and accessible labels.
+Keep exceptions in `src/lib/i18n/catalog.test.ts` specific to the element
+and purpose. Review the meaning of new copy in each language, especially
+for recovery, data deletion, unencrypted exports and budget changes.
+
+The [desktop localization jobs](../../.github/workflows/ci.yml) build an
+unbundled app with the production frontend on Windows and Linux. They check
+the two workspace forms, direction and keyboard navigation. For each
+language they open the native workspace picker, match its title, dismiss it
+with Escape and verify that the path stays unchanged and the form responds.
+The operating system supplies the other picker controls. The Windows test
+uses a fresh GitHub-hosted desktop profile. Linux runs under Xvfb with D-Bus
+and WebKitWebDriver. Published installer and upgrade checks run separately.
+
+To inspect both PDF modes and both WhatsApp examples per language, install
+Poppler, NumPy and Pillow. Run these commands from the repository root in a
+POSIX shell. The output folder must contain only these synthetic files.
+
+```sh
+reports=$(mktemp -d)
+PROJECT_REPORT_TEST_OUTPUT="$reports" cargo test --locked --manifest-path src-tauri/Cargo.toml --lib saved_report_locale_reaches_both_pdf_exports_and_whatsapp
+python3 -B scripts/installer-check/verify_localized_pdfs.py "$reports"
+```
+
+The verifier checks localized headings, dates, currency pairs, task order,
+embedded fonts and text clearance. Inspect mixed-script text on the rendered
+covers, continuation pages and two-line cells when changing copy or fonts.
+Keep native output checks separate from browser tests with simulated commands.
+
+## Local environment notes
+
 When the host disk is near capacity, fresh Rust target directories under `/var/folders/.../T` can fail with `No space left on device` even when the repo itself is healthy. If a rerun fails that way after frontend or docs-only changes, inspect `df -h`, clean stale verifier target dirs, and prefer reusing a previously successful `CARGO_TARGET_DIR` before treating the failure as a product regression.
 
 Use `npm run maintainer:temp-hygiene` before ad hoc shell cleanup when the likely problem is stale `900project-*` verifier or sprint artifacts under the temp roots. That command reports and can remove only repo-prefixed temp artifacts; it is the reviewed repo-owned path for this class of disk-pressure triage.

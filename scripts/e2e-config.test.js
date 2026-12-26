@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { resolveConfig } from "vite";
+import { parseWorkflowYaml } from "./release/workflow-yaml.js";
 
 const playwrightConfig = fs.readFileSync("playwright.config.ts", "utf8");
 const viteConfig = fs.readFileSync("vite.config.ts", "utf8");
@@ -40,4 +41,25 @@ test("browser smoke explicitly proves native IPC is absent", () => {
   assert.match(smokeSpec, /limited browser shell without native IPC/);
   assert.match(smokeSpec, /"__TAURI_INTERNALS__" in window/);
   assert.match(smokeSpec, /toBe\(false\)/);
+});
+
+test("CI runs desktop localization and inspects native reports on both supported systems", () => {
+  const { jobs, permissions } = parseWorkflowYaml(ciWorkflow);
+  const job = jobs.localization;
+  assert.equal(permissions.contents, "read");
+  assert.equal(job["runs-on"], "${{ matrix.os }}");
+  assert.deepEqual(job.strategy.matrix.os.map((os) => os.split("-")[0]).sort(), ["ubuntu", "windows"]);
+  assert.equal(job.strategy["fail-fast"], false);
+  assert.ok(!job["continue-on-error"]);
+  const fixture = job.steps.find((step) => step.env?.PROJECT_REPORT_TEST_OUTPUT);
+  assert.match(fixture.run, /cargo test .*report_locale_tests/);
+  for (const platform of ["Windows", "Linux"]) {
+    const steps = job.steps.filter((step) => step.if?.includes(`runner.os == '${platform}'`));
+    assert.ok(steps.some((step) => step.run.includes("locale-desktop.mjs")));
+    assert.ok(steps.some((step) => step.run.includes("verify_localized_pdfs.py")));
+  }
+  for (const step of job.steps) {
+    assert.ok(!step["continue-on-error"]);
+    assert.doesNotMatch(step.uses ?? "", /upload-artifact/);
+  }
 });

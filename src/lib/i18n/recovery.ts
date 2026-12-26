@@ -14,7 +14,7 @@ const en = {
   passphrase: "Backup passphrase",
   pin: "Workspace PIN",
   pinHint:
-    "Enter the PIN if this backup was made with a workspace lock enabled.",
+    "If the workspace lock was enabled when the backup was made, enter the PIN that was in use at that time.",
   verify: "Verify backup",
   verifying: "Checking the database and attachments…",
   verified: "Backup verified",
@@ -39,13 +39,13 @@ const en = {
   openPinHint:
     "If the workspace uses a PIN, enter it on the unlock screen after opening.",
   errorOpen:
-    "The copy was restored but could not be opened. Check the passphrase and try again, or open the restored path from Open workspace.",
+    "The copy was restored. It could not be opened. If it is encrypted, check the passphrase and try again. You can also select the restored file in the form for opening a workspace.",
   recovery_source:
     "The backup database could not be read. Choose the backup file again and check that its local drive is connected and readable.",
   recovery_credentials:
     "The backup could not be unlocked. Check whether it is encrypted and enter the original backup passphrase if required.",
   recovery_pin:
-    "This backup requires its original workspace PIN. Enter it and try again.",
+    "Enter the workspace PIN that was in use when this backup was made, then try again.",
   recovery_attachments:
     "Some attachments are missing or could not be verified. Find the matching .attachments folder and place it next to the backup database, or choose another complete backup.",
   recovery_database:
@@ -78,7 +78,7 @@ export const RECOVERY_COPY: Record<SupportedLocale, typeof en> = {
     passphrase: "Phrase secrète de la sauvegarde",
     pin: "Code PIN de l’espace de travail",
     pinHint:
-      "Saisissez le code PIN si le verrouillage de l’espace de travail était activé lors de la sauvegarde.",
+      "Si le verrouillage par code PIN était activé lors de la sauvegarde, saisissez le code utilisé à ce moment-là.",
     verify: "Vérifier la sauvegarde",
     verifying: "Vérification de la base de données et des pièces jointes…",
     verified: "Sauvegarde vérifiée",
@@ -103,13 +103,13 @@ export const RECOVERY_COPY: Record<SupportedLocale, typeof en> = {
     openPinHint:
       "Si l’espace de travail utilise un code PIN, saisissez-le sur l’écran de déverrouillage après l’ouverture.",
     errorOpen:
-      "La copie a été restaurée, mais son ouverture a échoué. Vérifiez la phrase secrète et réessayez, ou ouvrez le chemin restauré depuis la rubrique d’ouverture d’un espace de travail.",
+      "La copie a été restaurée. L’ouverture a échoué. Si la copie est chiffrée, vérifiez la phrase secrète et réessayez. Vous pouvez aussi sélectionner le fichier restauré dans le formulaire d’ouverture d’un espace de travail.",
     recovery_source:
       "Impossible de lire la base de données de sauvegarde. Sélectionnez de nouveau le fichier de sauvegarde et vérifiez que son disque local est connecté et lisible.",
     recovery_credentials:
       "Impossible de déverrouiller la sauvegarde. Vérifiez si elle est chiffrée et saisissez sa phrase secrète d’origine si nécessaire.",
     recovery_pin:
-      "Cette sauvegarde nécessite le code PIN d’origine de son espace de travail. Saisissez-le et réessayez.",
+      "Saisissez le code PIN utilisé par l’espace de travail au moment de la sauvegarde, puis réessayez.",
     recovery_attachments:
       "Certaines pièces jointes manquent ou n’ont pas pu être vérifiées. Placez le dossier .attachments correspondant à côté de la base de données de sauvegarde ou choisissez une autre sauvegarde complète.",
     recovery_database:
@@ -123,7 +123,7 @@ export const RECOVERY_COPY: Record<SupportedLocale, typeof en> = {
     recovery_sync:
       "La copie a été créée, mais le disque n’a pas pu confirmer l’enregistrement. Conservez la sauvegarde et vérifiez la copie. Si vous réessayez, choisissez un autre nom.",
     recovery_io:
-      "L’opération a échoué. Vérifiez que le disque local est connecté, lisible et dispose d’espace libre, puis réessayez.",
+      "L’opération a échoué. Vérifiez que le disque local est connecté, que vous pouvez accéder à ses fichiers et qu’il reste assez d’espace libre. Réessayez ensuite.",
   },
   es: {
     title: "Restaurar una copia de seguridad",
@@ -136,10 +136,10 @@ export const RECOVERY_COPY: Record<SupportedLocale, typeof en> = {
     browseSource: "Buscar una copia de seguridad",
     encrypted: "Copia de seguridad cifrada",
     unencrypted: "Copia de seguridad sin cifrar",
-    passphrase: "Frase de contraseña de la copia de seguridad",
+    passphrase: "Contraseña de la copia de seguridad",
     pin: "PIN del espacio de trabajo",
     pinHint:
-      "Introduce el PIN si el espacio de trabajo tenía activado el bloqueo cuando se creó la copia de seguridad.",
+      "Si el bloqueo del espacio de trabajo estaba activado cuando se creó la copia de seguridad, introduce el PIN que se usaba en ese momento.",
     verify: "Verificar la copia de seguridad",
     verifying: "Verificando la base de datos y los archivos adjuntos…",
     verified: "Copia de seguridad verificada",
@@ -158,19 +158,19 @@ export const RECOVERY_COPY: Record<SupportedLocale, typeof en> = {
     restoredPath: "Espacio de trabajo restaurado",
     opening: "Abriendo el espacio de trabajo restaurado…",
     open: "Abrir el espacio de trabajo restaurado",
-    openPassphrase: "Frase de contraseña del espacio restaurado",
+    openPassphrase: "Contraseña del espacio de trabajo restaurado",
     openPassphraseHint:
-      "Vuelve a introducir la frase de contraseña de la copia de seguridad para abrir la copia restaurada.",
+      "Vuelve a introducir la contraseña de la copia de seguridad para abrir la copia restaurada.",
     openPinHint:
       "Si el espacio de trabajo usa un PIN, introdúcelo en la pantalla de desbloqueo después de abrirlo.",
     errorOpen:
-      "Se restauró la copia, pero no se pudo abrir. Comprueba la frase de contraseña y vuelve a intentarlo, o usa la ruta de la copia en el panel para abrir un espacio de trabajo.",
+      "La copia se restauró. No se pudo abrir. Si está cifrada, comprueba la contraseña y vuelve a intentarlo. También puedes seleccionar el archivo restaurado en el formulario para abrir un espacio de trabajo.",
     recovery_source:
       "No se pudo leer la base de datos de la copia de seguridad. Vuelve a seleccionar el archivo y comprueba que la unidad local esté conectada y se pueda leer.",
     recovery_credentials:
-      "No se pudo desbloquear la copia de seguridad. Comprueba si está cifrada e introduce su frase de contraseña original si es necesario.",
+      "No se pudo desbloquear la copia de seguridad. Comprueba si está cifrada e introduce su contraseña original si es necesario.",
     recovery_pin:
-      "Esta copia de seguridad requiere el PIN original del espacio de trabajo. Introdúcelo y vuelve a intentarlo.",
+      "Introduce el PIN del espacio de trabajo que se usaba cuando se creó esta copia de seguridad y vuelve a intentarlo.",
     recovery_attachments:
       "Faltan archivos adjuntos o no se pudieron verificar. Coloca la carpeta .attachments correspondiente junto a la base de datos de la copia de seguridad o elige otra copia completa.",
     recovery_database:
@@ -200,7 +200,7 @@ export const RECOVERY_COPY: Record<SupportedLocale, typeof en> = {
     passphrase: "عبارة مرور النسخة الاحتياطية",
     pin: "رمز PIN لمساحة العمل",
     pinHint:
-      "أدخل رمز PIN إذا كان قفل مساحة العمل مفعّلًا عند إنشاء النسخة الاحتياطية.",
+      "إذا كان قفل مساحة العمل مفعّلًا عند إنشاء النسخة الاحتياطية، فأدخل رمز PIN الذي كان مستخدمًا حينها.",
     verify: "التحقّق من النسخة الاحتياطية",
     verifying: "جارٍ التحقّق من قاعدة البيانات والمرفقات…",
     verified: "تم التحقّق من النسخة الاحتياطية",
@@ -225,13 +225,13 @@ export const RECOVERY_COPY: Record<SupportedLocale, typeof en> = {
     openPinHint:
       "إذا كانت مساحة العمل تستخدم رمز PIN، فأدخله في شاشة إلغاء القفل بعد الفتح.",
     errorOpen:
-      "تمت استعادة النسخة لكن تعذّر فتحها. تحقّق من عبارة المرور وأعد المحاولة، أو استخدم مسار النسخة في لوحة فتح مساحة العمل.",
+      "تمت استعادة النسخة. تعذّر فتحها. إذا كانت مشفّرة، فتحقّق من عبارة المرور وأعد المحاولة. يمكنك أيضًا اختيار الملف المستعاد في نموذج فتح مساحة العمل.",
     recovery_source:
       "تعذّرت قراءة قاعدة بيانات النسخة الاحتياطية. اختر ملف النسخة مرة أخرى وتحقّق من اتصال القرص المحلي وإمكانية القراءة منه.",
     recovery_credentials:
       "تعذّر إلغاء قفل النسخة الاحتياطية. تحقّق مما إذا كانت مشفّرة وأدخل عبارة مرورها الأصلية عند الحاجة.",
     recovery_pin:
-      "تتطلب هذه النسخة الاحتياطية رمز PIN الأصلي لمساحة العمل. أدخله وأعد المحاولة.",
+      "أدخل رمز PIN الذي كانت مساحة العمل تستخدمه عند إنشاء هذه النسخة الاحتياطية، ثم أعد المحاولة.",
     recovery_attachments:
       "بعض المرفقات مفقودة أو تعذّر التحقّق منها. ضع مجلد المرفقات المطابق ‎.attachments‎ بجوار قاعدة بيانات النسخة الاحتياطية أو اختر نسخة كاملة أخرى.",
     recovery_database:
@@ -261,7 +261,7 @@ export const RECOVERY_COPY: Record<SupportedLocale, typeof en> = {
     passphrase: "Kaulisiri ya nakala rudufu",
     pin: "PIN ya eneo la kazi",
     pinHint:
-      "Weka PIN ikiwa kufuli la eneo la kazi lilikuwa limewashwa wakati nakala rudufu ilipoundwa.",
+      "Ikiwa kufuli la eneo la kazi lilikuwa limewashwa wakati nakala rudufu ilipoundwa, weka PIN iliyotumika wakati huo.",
     verify: "Hakiki nakala rudufu",
     verifying: "Inahakiki hifadhidata na viambatisho…",
     verified: "Nakala rudufu imehakikiwa",
@@ -286,13 +286,13 @@ export const RECOVERY_COPY: Record<SupportedLocale, typeof en> = {
     openPinHint:
       "Ikiwa eneo la kazi linatumia PIN, iweke kwenye skrini ya kufungua kufuli baada ya kulifungua.",
     errorOpen:
-      "Nakala imerejeshwa lakini haikuweza kufunguliwa. Hakikisha kaulisiri ni sahihi kisha ujaribu tena, au utumie njia ya nakala kwenye paneli ya kufungua eneo la kazi.",
+      "Nakala imerejeshwa. Haikuweza kufunguliwa. Ikiwa imesimbwa kwa njia fiche, hakiki kaulisiri na ujaribu tena. Unaweza pia kuchagua faili iliyorejeshwa kwenye fomu ya kufungua eneo la kazi.",
     recovery_source:
       "Hifadhidata ya nakala rudufu haikuweza kusomwa. Chagua faili ya nakala tena na uhakikishe diski yake ya ndani imeunganishwa na inaweza kusomwa.",
     recovery_credentials:
       "Nakala rudufu haikuweza kufunguliwa. Angalia ikiwa imesimbwa kwa njia fiche na uweke kaulisiri yake ya awali ikihitajika.",
     recovery_pin:
-      "Nakala hii inahitaji PIN ya awali ya eneo la kazi. Iweke na ujaribu tena.",
+      "Weka PIN ya eneo la kazi iliyotumika wakati nakala hii rudufu ilipoundwa, kisha ujaribu tena.",
     recovery_attachments:
       "Baadhi ya viambatisho havipo au havikuweza kuhakikiwa. Weka folda ya .attachments inayolingana kando ya hifadhidata ya nakala rudufu, au chagua nakala nyingine kamili.",
     recovery_database:
@@ -304,7 +304,7 @@ export const RECOVERY_COPY: Record<SupportedLocale, typeof en> = {
     recovery_changed:
       "Nakala rudufu imebadilika tangu ilipohakikiwa. Weka hifadhidata na folda yake ya .attachments pamoja, kisha uhakiki nakala tena.",
     recovery_sync:
-      "Nakala imeundwa lakini hifadhi haikuweza kuthibitisha kuwa imehifadhiwa. Weka nakala yako rudufu na ukague nakala mpya. Ukijaribu tena, chagua jina lingine.",
+      "Nakala imeundwa, lakini diski haikuweza kuthibitisha kuwa imehifadhiwa. Weka nakala yako rudufu na ukague nakala mpya. Ukijaribu tena, chagua jina lingine.",
     recovery_io:
       "Hatua hii haikuweza kukamilika. Hakikisha diski ya ndani imeunganishwa, inaweza kusomwa na ina nafasi ya kutosha, kisha ujaribu tena.",
   },
@@ -320,45 +320,46 @@ export const RECOVERY_COPY: Record<SupportedLocale, typeof en> = {
     encrypted: "एन्क्रिप्ट किया हुआ बैकअप",
     unencrypted: "बिना एन्क्रिप्शन वाला बैकअप",
     passphrase: "बैकअप का पासफ़्रेज़",
-    pin: "वर्कस्पेस का पिन",
-    pinHint: "बैकअप बनाते समय वर्कस्पेस लॉक चालू था, तो उसका पिन डालें।",
+    pin: "कार्यक्षेत्र का पिन",
+    pinHint:
+      "अगर बैकअप बनाते समय कार्यक्षेत्र लॉक चालू था, तो उस समय इस्तेमाल होने वाला पिन डालें।",
     verify: "बैकअप की जाँच करें",
     verifying: "डेटाबेस और अटैचमेंट की जाँच हो रही है…",
-    verified: "बैकअप की जाँच पूरी हुई",
+    verified: "बैकअप की जाँच सफल रही",
     projects: "प्रोजेक्ट",
     tasks: "कार्य",
     attachments: "अटैचमेंट",
     attachmentSize: "अटैचमेंट का आकार",
     destinationHeading: "एक कॉपी बहाल करें",
     destinationHint:
-      "स्थानीय ड्राइव पर नई फ़ाइल चुनें। बहाली से कोई मौजूदा वर्कस्पेस नहीं बदलेगा। पुराने डेटा का प्रारूप बदलना ज़रूरी हुआ, तो बदलाव कॉपी पर होगा।",
-    destinationPath: "नए वर्कस्पेस का पथ",
+      "स्थानीय ड्राइव पर नई फ़ाइल चुनें। बहाली से कोई मौजूदा कार्यक्षेत्र नहीं बदलेगा। पुराने डेटा का प्रारूप बदलना ज़रूरी हुआ, तो बदलाव कॉपी पर होगा।",
+    destinationPath: "नए कार्यक्षेत्र का पथ",
     browseDestination: "बहाली की जगह चुनें",
     restore: "नई जगह पर बहाल करें",
     restoring: "डेटाबेस और अटैचमेंट बहाल हो रहे हैं…",
     restored: "बैकअप बहाल हो गया",
-    restoredPath: "बहाल किया गया वर्कस्पेस",
-    opening: "बहाल किया गया वर्कस्पेस खुल रहा है…",
-    open: "बहाल किया गया वर्कस्पेस खोलें",
-    openPassphrase: "बहाल किए गए वर्कस्पेस का पासफ़्रेज़",
+    restoredPath: "बहाल किया गया कार्यक्षेत्र",
+    opening: "बहाल किया गया कार्यक्षेत्र खुल रहा है…",
+    open: "बहाल किया गया कार्यक्षेत्र खोलें",
+    openPassphrase: "बहाल किए गए कार्यक्षेत्र का पासफ़्रेज़",
     openPassphraseHint:
       "बहाल की गई कॉपी खोलने के लिए बैकअप का पासफ़्रेज़ फिर से डालें।",
     openPinHint:
-      "अगर वर्कस्पेस के लिए पिन ज़रूरी है, तो खोलने के बाद अनलॉक स्क्रीन पर डालें।",
+      "अगर कार्यक्षेत्र के लिए पिन ज़रूरी है, तो खोलने के बाद अनलॉक स्क्रीन पर डालें।",
     errorOpen:
-      "कॉपी बहाल हो गई, लेकिन खुल नहीं सकी। पासफ़्रेज़ की जाँच करके फिर कोशिश करें या वर्कस्पेस खोलने वाले पैनल में कॉपी का पथ डालें।",
+      "कॉपी बहाल हो गई। उसे खोला नहीं जा सका। अगर कॉपी एन्क्रिप्ट की गई है, तो पासफ़्रेज़ की जाँच करके फिर कोशिश करें। आप कार्यक्षेत्र खोलने वाले फ़ॉर्म में बहाल की गई फ़ाइल भी चुन सकते हैं।",
     recovery_source:
       "बैकअप डेटाबेस पढ़ा नहीं जा सका। बैकअप फ़ाइल फिर से चुनें और जाँचें कि स्थानीय ड्राइव जुड़ी हुई है और उसे पढ़ा जा सकता है।",
     recovery_credentials:
       "बैकअप अनलॉक नहीं हो सका। जाँचें कि वह एन्क्रिप्ट किया हुआ है या नहीं और ज़रूरत होने पर उसका मूल पासफ़्रेज़ डालें।",
     recovery_pin:
-      "इस बैकअप के लिए वर्कस्पेस का मूल पिन चाहिए। पिन डालकर फिर से कोशिश करें।",
+      "इस बैकअप को बनाते समय कार्यक्षेत्र का जो पिन इस्तेमाल होता था, वह डालकर फिर से कोशिश करें।",
     recovery_attachments:
       "कुछ अटैचमेंट गायब हैं या उनकी जाँच नहीं हो सकी। सही .attachments फ़ोल्डर बैकअप डेटाबेस के साथ रखें या कोई दूसरा पूरा बैकअप चुनें।",
     recovery_database:
       "बैकअप डेटाबेस जाँच में सफल नहीं हुआ। किसी दूसरे बैकअप और उसके .attachments फ़ोल्डर के साथ कोशिश करें।",
     recovery_in_use:
-      "बैकअप या बहाली की जगह पहले से इस्तेमाल हो रही है। 900Project की सभी खुली विंडो में वर्कस्पेस बंद करके फिर कोशिश करें।",
+      "बैकअप या बहाली की जगह पहले से इस्तेमाल हो रही है। 900Project की सभी खुली विंडो में कार्यक्षेत्र बंद करके फिर कोशिश करें।",
     recovery_destination:
       "इस जगह पर बैकअप बहाल नहीं किया जा सकता। किसी ऐसे स्थानीय फ़ोल्डर में फ़ाइल का नया नाम चुनें जिसमें लिखने की अनुमति और डेटाबेस व अटैचमेंट के लिए पर्याप्त जगह हो।",
     recovery_changed:

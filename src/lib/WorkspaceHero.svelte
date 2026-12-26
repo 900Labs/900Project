@@ -8,15 +8,12 @@
   export let appLockStatus: AppLockStatus = { enabled: false, locked: false };
   export let currentLocale: SupportedLocale = "en";
 
-  function t(key: Parameters<typeof translate>[1]) {
-    return translate(currentLocale, key);
-  }
 </script>
 
 <section class="hero">
   <div>
     <p class="eyebrow">v{version}</p>
-    <h2>{t("overview.workspace")}</h2>
+    <h2>{translate(currentLocale, "overview.workspace")}</h2>
   </div>
   <div
     class:locked={appLockStatus.locked}
@@ -24,9 +21,9 @@
     class="status-pill"
   >
     {#if appLockStatus.locked}
-      {t("common.locked")}
+      {translate(currentLocale, "common.locked")}
     {:else}
-      {status?.is_open ? t("status.open") : t("status.closed")}
+      {status?.is_open ? translate(currentLocale, "status.open") : translate(currentLocale, "status.closed")}
     {/if}
   </div>
 </section>

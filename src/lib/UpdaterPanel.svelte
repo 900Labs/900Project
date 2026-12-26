@@ -28,67 +28,59 @@
     restart: void;
   }>();
 
-  function t(key: Parameters<typeof translate>[1]) {
-    return translate(currentLocale, key);
-  }
-
-  function formatLocalizedDateTime(value: number | null) {
-    return formatDateTime(value, currentLocale);
-  }
-
   $: canCheck = updaterCanCheck(updaterStatusSummary);
   $: disabledReasonKey = updaterDisabledReasonKey(
     updaterStatusSummary?.disabled_reason,
   );
-  $: publishedAt = formatLocalizedDateTime(
-    updaterPublishedAtTimestamp(availableUpdate),
+  $: publishedAt = formatDateTime(
+    updaterPublishedAtTimestamp(availableUpdate), currentLocale,
   );
 </script>
 
 <article class="panel">
-  <p class="eyebrow">{t("updater.title")}</p>
+  <p class="eyebrow">{translate(currentLocale, "updater.title")}</p>
   <div class="detail-grid">
     <div>
-      <span>{t("updater.currentVersion")}</span>
-      <strong>{updaterStatusSummary?.current_version ?? t("common.loading")}</strong>
+      <span>{translate(currentLocale, "updater.currentVersion")}</span>
+      <strong><bdi>{updaterStatusSummary?.current_version ?? translate(currentLocale, "common.loading")}</bdi></strong>
     </div>
     <div>
-      <span>{t("updater.platform")}</span>
-      <strong>{updaterStatusSummary?.platform ?? t("common.loading")}</strong>
+      <span>{translate(currentLocale, "updater.platform")}</span>
+      <strong><bdi>{updaterStatusSummary?.platform ?? translate(currentLocale, "common.loading")}</bdi></strong>
     </div>
   </div>
-  <p class="panel-note">{t("updater.note")}</p>
+  <p class="panel-note">{translate(currentLocale, "updater.note")}</p>
   {#if disabledReasonKey}
-    <p class="panel-note warning-note">{t(disabledReasonKey)}</p>
+    <p class="panel-note warning-note">{translate(currentLocale, disabledReasonKey)}</p>
   {/if}
 
   {#if availableUpdate}
     <div class="detail-grid">
       <div>
-        <span>{t("updater.availableVersion")}</span>
-        <strong>{availableUpdate.version}</strong>
+        <span>{translate(currentLocale, "updater.availableVersion")}</span>
+        <strong><bdi dir="ltr">{availableUpdate.version}</bdi></strong>
       </div>
       <div>
-        <span>{t("updater.publishedAt")}</span>
+        <span>{translate(currentLocale, "updater.publishedAt")}</span>
         <strong>{publishedAt}</strong>
       </div>
     </div>
     {#if availableUpdate.notes}
       <label>
-        {t("updater.notes")}
-        <textarea readonly>{availableUpdate.notes}</textarea>
+        {translate(currentLocale, "updater.notes")}
+        <textarea readonly dir="auto">{availableUpdate.notes}</textarea>
       </label>
     {/if}
   {:else if updaterChecked && canCheck && updaterPhase !== "installed"}
-    <p class="panel-note">{t("updater.noUpdate")}</p>
+    <p class="panel-note">{translate(currentLocale, "updater.noUpdate")}</p>
   {/if}
 
   {#if updaterPhase === "checking" || updaterPhase === "installing"}
-    <p class="panel-note">{t("common.loading")}</p>
+    <p class="panel-note">{translate(currentLocale, "common.loading")}</p>
   {:else if updaterPhase === "install_ready" && availableUpdate}
-    <p class="panel-note">{t("updater.ready")}</p>
+    <p class="panel-note">{translate(currentLocale, "updater.ready")}</p>
   {:else if updaterPhase === "installed"}
-    <p class="panel-note">{t("updater.installed")}</p>
+    <p class="panel-note">{translate(currentLocale, "updater.installed")}</p>
   {/if}
 
   <div class="row-actions">
@@ -97,20 +89,20 @@
       disabled={loading || !canCheck}
       on:click={() => dispatch("check")}
     >
-      {t("updater.check")}
+      {translate(currentLocale, "updater.check")}
     </button>
     <button
       disabled={loading || updaterPhase !== "install_ready" || !availableUpdate}
       on:click={() => dispatch("install")}
     >
-      {t("updater.install")}
+      {translate(currentLocale, "updater.install")}
     </button>
     <button
       class="secondary-button"
       disabled={loading || updaterPhase !== "installed"}
       on:click={() => dispatch("restart")}
     >
-      {t("updater.restart")}
+      {translate(currentLocale, "updater.restart")}
     </button>
   </div>
 </article>

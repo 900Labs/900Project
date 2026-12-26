@@ -8,31 +8,24 @@
   export let overview: AppOverview | null = null;
   export let currentLocale: SupportedLocale = "en";
 
-  function t(key: Parameters<typeof translate>[1]) {
-    return translate(currentLocale, key);
-  }
-
-  function formatLocalizedNumber(value: number) {
-    return formatNumber(value, currentLocale);
-  }
 </script>
 
 <section class="grid overview">
   <article class="card">
-    <h3>{t("overview.deviceId")}</h3>
-    <p>{status?.device_id ?? t("common.loading")}</p>
+    <h3>{translate(currentLocale, "overview.deviceId")}</h3>
+    <p><bdi>{status?.device_id ?? translate(currentLocale, "common.loading")}</bdi></p>
   </article>
   <article class="card">
-    <h3>{t("overview.workspace")}</h3>
-    <p>{status?.workspace_name ?? t("overview.notOpen")}</p>
-    <small>{status?.workspace_path ?? t("overview.emptyHint")}</small>
+    <h3>{translate(currentLocale, "overview.workspace")}</h3>
+    <p><bdi>{status?.workspace_name ?? translate(currentLocale, "overview.notOpen")}</bdi></p>
+    <small>{#if status?.workspace_path}<bdi dir="ltr">{status.workspace_path}</bdi>{:else}{translate(currentLocale, "overview.emptyHint")}{/if}</small>
   </article>
   <article class="card">
-    <h3>{t("overview.projects")}</h3>
-    <p>{overview ? formatLocalizedNumber(overview.total_projects) : "0"}</p>
+    <h3>{translate(currentLocale, "overview.projects")}</h3>
+    <p>{formatNumber(overview?.total_projects ?? 0, currentLocale)}</p>
   </article>
   <article class="card">
-    <h3>{t("overview.tasks")}</h3>
-    <p>{overview ? formatLocalizedNumber(overview.total_tasks) : "0"}</p>
+    <h3>{translate(currentLocale, "overview.tasks")}</h3>
+    <p>{formatNumber(overview?.total_tasks ?? 0, currentLocale)}</p>
   </article>
 </section>

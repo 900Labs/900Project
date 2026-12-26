@@ -37,18 +37,30 @@ describe("file-dialog helpers", () => {
     expect(saveMock).toHaveBeenCalledWith({ defaultPath: "report.pdf" });
   });
 
-  it("exposes the handoff json save filter", async () => {
-    const { IMPORT_REVIEW_HANDOFF_DIALOG_FILTERS } = await import("./file-dialog");
+  it("translates all six filter names without changing file extensions", async () => {
+    const { dialogFilters } = await import("./file-dialog");
+    for (const kind of ["workspace", "pdf", "csv", "bundle", "support", "review"] as const) {
+      const [english] = dialogFilters(kind, "en");
+      for (const locale of ["ar", "es", "fr", "hi", "sw"] as const) {
+        const [filter] = dialogFilters(kind, locale);
+        expect(filter.name).not.toBe(english.name);
+        expect(filter.extensions).toEqual(english.extensions);
+      }
+    }
+  });
 
-    expect(IMPORT_REVIEW_HANDOFF_DIALOG_FILTERS).toEqual([
+  it("exposes the handoff json save filter", async () => {
+    const { dialogFilters } = await import("./file-dialog");
+
+    expect(dialogFilters("review", "en")).toEqual([
       { name: "Import review handoff", extensions: ["json"] }
     ]);
   });
 
   it("exposes the support bundle save filter", async () => {
-    const { SUPPORT_BUNDLE_DIALOG_FILTERS } = await import("./file-dialog");
+    const { dialogFilters } = await import("./file-dialog");
 
-    expect(SUPPORT_BUNDLE_DIALOG_FILTERS).toEqual([
+    expect(dialogFilters("support", "en")).toEqual([
       { name: "Support bundle", extensions: ["json"] }
     ]);
   });

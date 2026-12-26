@@ -29,7 +29,8 @@ test("renders workspace creation and open forms", async ({ page }) => {
   ).toBeVisible();
 
   await expect(sidebar.getByLabel("SQLite path")).toHaveCount(2);
-  await expect(sidebar.getByLabel("Encrypt with SQLCipher")).toHaveCount(2);
+  await expect(sidebar.getByLabel("Encrypt with SQLCipher")).toHaveCount(1);
+  await expect(sidebar.getByLabel("This workspace is encrypted")).toHaveCount(1);
 
   const createPanel = sidebar
     .locator("section.panel")
@@ -40,7 +41,9 @@ test("renders workspace creation and open forms", async ({ page }) => {
   const openPanel = sidebar
     .locator("section.panel")
     .filter({ hasText: "Open workspace" });
-  await openPanel.getByLabel("Encrypt with SQLCipher").check();
+  await openPanel.getByLabel("This workspace is encrypted").check();
+  await expect(openPanel.getByRole("note")).toContainText(".attachments");
+  await expect(openPanel.getByRole("note")).toContainText("v0.1.2");
   await expect(openPanel.getByLabel("Passphrase")).toBeVisible();
 });
 

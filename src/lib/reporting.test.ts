@@ -18,6 +18,17 @@ describe("reporting helpers", () => {
     expect(formatUtilizationPercent(0.734)).toBe("73%");
   });
 
+  it.each([
+    ["en", "73%"],
+    ["fr", "73\u00a0%"],
+    ["es", "73\u00a0%"],
+    ["ar", "٧٣٪\u061c"],
+    ["sw", "73%"],
+    ["hi", "73%"],
+  ])("formats rounded utilization for %s", (locale, expected) => {
+    expect(formatUtilizationPercent(0.734, locale)).toBe(expected);
+  });
+
   it("filters upcoming calendar events inside the requested horizon", () => {
     const events = upcomingCalendarEvents(
       [

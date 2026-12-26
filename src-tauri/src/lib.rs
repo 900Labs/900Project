@@ -8,6 +8,7 @@ mod models;
 mod pdf;
 pub mod performance_harness;
 pub mod recovery_drill;
+mod report_format;
 mod state;
 mod updater;
 

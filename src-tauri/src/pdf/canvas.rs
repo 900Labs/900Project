@@ -56,12 +56,14 @@ pub(super) struct PdfPage<'a> {
 }
 
 struct TextLayout {
+    rtl: bool,
     fonts: FontContext,
     layout: LayoutContext<()>,
     pdf_fonts: HashMap<u64, Font>,
 }
 
 pub(super) struct PdfText {
+    right_edge: Option<f32>,
     text: String,
     layout: Layout<()>,
 }
@@ -106,7 +108,7 @@ impl PdfWrappedText {
 }
 
 impl PdfDocument {
-    pub fn new() -> Result<Self, AppError> {
+    pub fn new(rtl: bool) -> Result<Self, AppError> {
         let mut fonts = FontContext::new();
         let mut pdf_fonts = HashMap::new();
         for &bytes in FONTS {
@@ -124,6 +126,7 @@ impl PdfDocument {
         Ok(Self {
             document: Document::new(),
             text: TextLayout {
+                rtl,
                 fonts,
                 layout: LayoutContext::new(),
                 pdf_fonts,
@@ -150,6 +153,15 @@ impl PdfDocument {
 
 impl TextLayout {
     fn shape(&mut self, text: String, font: PdfFont, size: f32, width: Option<f32>) -> PdfText {
+        // Composed Arabic lines can begin with an isolated time, number
+        // or name. Keep those lines RTL while letting standalone user text
+        // pick its own paragraph direction (including where the ellipsis goes).
+        let composed = text.contains(['\u{2066}', '\u{2067}', '\u{2068}']);
+        let text = if self.rtl && composed && !text.starts_with('\u{200f}') {
+            format!("\u{200f}{text}")
+        } else {
+            text
+        };
         let mut builder = self
             .layout
             .ranged_builder(&mut self.fonts, &text, 1.0, false);
@@ -167,7 +179,11 @@ impl TextLayout {
         )));
         let mut layout = builder.build(&text);
         layout.break_all_lines(width);
-        PdfText { text, layout }
+        PdfText {
+            text,
+            layout,
+            right_edge: width.filter(|_| self.rtl),
+        }
     }
 }
 
@@ -238,20 +254,30 @@ impl PdfPage<'_> {
         }
     }
 
-    pub fn draw_text(
+    /// Fit a single heading inside its column. Long free-form values use
+    /// the same cluster-safe truncation as table and board cells.
+    pub fn draw_label(
         &mut self,
         x: f32,
         top: f32,
+        width: f32,
         font: PdfFont,
         size: f32,
         color: PdfColor,
         text: &str,
     ) {
-        let text = self.text.shape(normalize_text(text), font, size, None);
-        for line in 0..text.lines() {
-            let line_top = text.layout.get(line).unwrap().metrics().min_coord;
-            self.draw_text_line(x, top + line_top, color, &text, line);
+        let value = normalize_text(text).replace('\n', " ");
+        let mut label = self.text.shape(value.clone(), font, size, None);
+        if label.layout.width() > width {
+            let fitted = (size * width / label.layout.width()).max(size.min(7.5));
+            label = self.text.shape(value.clone(), font, fitted, None);
+            if label.layout.width() > width + 0.01 {
+                self.draw_wrapped_text(x, top, width, font, fitted, color, &value, 1);
+                return;
+            }
         }
+        label.right_edge = self.text.rtl.then_some(width);
+        self.draw_text_line(x, top, color, &label, 0);
     }
 
     pub fn layout_text(&mut self, text: &str, width: f32, font: PdfFont, size: f32) -> PdfText {
@@ -290,8 +316,11 @@ impl PdfPage<'_> {
         let text = self.layout_text(text, width, font, size);
         let visible_lines = text.lines().min(max_lines);
         let truncated = visible_lines > 0 && visible_lines < text.lines();
-        let ellipsis =
-            truncated.then(|| self.with_ellipsis(&text, visible_lines - 1, width, font, size));
+        let ellipsis = truncated.then(|| {
+            let mut last_line = self.with_ellipsis(&text, visible_lines - 1, width, font, size);
+            last_line.right_edge = text.right_edge;
+            last_line
+        });
         PdfWrappedText {
             text,
             full_lines: visible_lines - usize::from(truncated),
@@ -348,6 +377,11 @@ impl PdfPage<'_> {
     ) {
         let line = text.layout.get(index).expect("laid out PDF text line");
         let metrics = line.metrics();
+        // Anchor each visual line independently. Parley already orders its
+        // runs, so flipping the canvas would also reverse glyphs and dates.
+        if let Some(width) = text.right_edge {
+            x += (width - metrics.advance).max(0.0);
+        }
         let y = top + metrics.baseline - metrics.min_coord;
         self.set_fill(Some(color));
         self.surface.set_stroke(None);
@@ -360,7 +394,14 @@ impl PdfPage<'_> {
             let origin = x;
             let mut glyphs = Vec::new();
             for (cluster, range) in glyph_clusters(&run) {
-                if cluster.is_hard_line_break() {
+                // Directional marks have already done their work in Parley.
+                // Emitting their zero-width glyphs can give a shared space glyph
+                // the wrong Unicode mapping in readers that ignore ActualText.
+                if cluster.is_hard_line_break()
+                    || text.text[range.clone()]
+                        .chars()
+                        .all(|c| matches!(c, '\u{200e}' | '\u{200f}' | '\u{2066}'..='\u{2069}'))
+                {
                     continue;
                 }
                 for glyph in cluster.glyphs() {
@@ -434,9 +475,50 @@ mod tests {
     use super::{glyph_clusters, PdfDocument, PdfFont};
 
     #[test]
+    fn rtl_paragraphs_and_truncated_labels_keep_their_column_width() {
+        let mut document = PdfDocument::new(true).unwrap();
+        document.add_page(320.0, 420.0, |page| {
+            let heading = page.layout_text(
+                "\u{2068}900Project\u{2069} | تقرير",
+                200.0,
+                PdfFont::Bold,
+                13.0,
+            );
+            assert!(heading.layout.is_rtl());
+            assert_eq!(heading.right_edge, Some(200.0));
+            let wrapped = page.layout_wrapped_text(
+                "تجربة طباعة النص المختلط ١٢٣ · 900Project · हिन्दी परीक्षण",
+                100.0,
+                PdfFont::Regular,
+                12.0,
+                1,
+            );
+            let last = wrapped.ellipsis.expect("long Arabic label must truncate");
+            assert!(last.layout.is_rtl());
+            assert_eq!(last.right_edge, Some(100.0));
+            assert!(last.layout.width() <= 100.0);
+
+            let label = page.layout_wrapped_text(
+                "FX-00 progress review for the next field visit",
+                94.0,
+                PdfFont::Bold,
+                10.0,
+                1,
+            );
+            let last = label.ellipsis.unwrap();
+            assert!(
+                !last.layout.is_rtl(),
+                "Latin task titles must end with the ellipsis"
+            );
+            assert!(last.text.starts_with("FX-00") && last.text.ends_with('…'));
+            assert_eq!(last.right_edge, Some(94.0));
+        });
+    }
+
+    #[test]
     fn shaped_arabic_and_devanagari_clusters_keep_their_source_text() {
-        let mut document = PdfDocument::new().unwrap();
-        for sample in ["خُطَّة الإطلاق", "हिन्दी परीक्षण — क्षितिज १२३"]
+        let mut document = PdfDocument::new(false).unwrap();
+        for sample in ["خُطَّة الإطلاق", "हिन्दी परीक्षण — क्षितिज १२३", "1 घं॰ 2 मि॰"]
         {
             let shaped = document
                 .text

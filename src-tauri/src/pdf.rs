@@ -10,12 +10,15 @@ use crate::error::AppError;
 use crate::models::{
     MilestoneSummary, ProjectReportSnapshot, TaskDependencySummary, TaskSummary, TeamMemberSummary,
 };
+use crate::report_format::ReportLocale;
 
 const PORTRAIT_WIDTH: f32 = 612.0;
 const PORTRAIT_HEIGHT: f32 = 842.0;
 const LANDSCAPE_WIDTH: f32 = 842.0;
 const LANDSCAPE_HEIGHT: f32 = 595.0;
 const MARGIN: f32 = 32.0;
+const PORTRAIT_BODY: f32 = PORTRAIT_WIDTH - MARGIN * 2.0;
+const LANDSCAPE_BODY: f32 = LANDSCAPE_WIDTH - MARGIN * 2.0;
 
 const TASK_STATUS_ORDER: &[&str] = &["backlog", "todo", "in_progress", "review", "done"];
 
@@ -27,6 +30,7 @@ pub(crate) enum ProjectPdfMode {
 
 pub(crate) struct ProjectPdfRenderData<'a> {
     pub snapshot: &'a ProjectReportSnapshot,
+    pub locale: ReportLocale,
     pub report_lines: &'a [String],
     pub tasks: &'a [TaskSummary],
     pub dependencies: &'a [TaskDependencySummary],
@@ -49,7 +53,7 @@ pub(crate) fn render_project_pdf(
     mode: ProjectPdfMode,
     data: ProjectPdfRenderData<'_>,
 ) -> Result<Vec<u8>, AppError> {
-    let mut document = PdfDocument::new()?;
+    let mut document = PdfDocument::new(data.locale.is_rtl())?;
 
     render_cover_page(&mut document, mode, &data);
     render_report_pages(&mut document, &data);
@@ -62,12 +66,21 @@ pub(crate) fn render_project_pdf(
     document.into_bytes()
 }
 
+fn mirrored_x(locale: ReportLocale, page_width: f32, x: f32, width: f32) -> f32 {
+    if locale.is_rtl() {
+        page_width - x - width
+    } else {
+        x
+    }
+}
+
 fn render_cover_page(
     document: &mut PdfDocument,
     mode: ProjectPdfMode,
     data: &ProjectPdfRenderData<'_>,
 ) {
     document.add_page(PORTRAIT_WIDTH, PORTRAIT_HEIGHT, |page| {
+        let locale = data.locale;
         let ink = PdfColor(0.09, 0.11, 0.14);
         let accent = PdfColor(0.08, 0.42, 0.56);
         let muted = PdfColor(0.43, 0.48, 0.53);
@@ -81,14 +94,9 @@ fn render_cover_page(
         let max_banner_height = 160.0;
         let max_title_height =
             max_banner_height - title_top - subtitle_gap - status_offset - status_space;
+        let project_name = &data.snapshot.project_name;
         let layout_title = |page: &mut PdfPage<'_>, size| {
-            page.layout_wrapped_text(
-                &data.snapshot.project_name,
-                PORTRAIT_WIDTH - MARGIN * 2.0,
-                PdfFont::Bold,
-                size,
-                2,
-            )
+            page.layout_wrapped_text(project_name, PORTRAIT_BODY, PdfFont::Bold, size, 2)
         };
         let mut title = layout_title(page, 24.0);
         // Two lines using the tallest bundled font need a smaller size to fit the banner.
@@ -117,58 +125,116 @@ fn render_cover_page(
             &title,
             title_gap,
         );
-        page.draw_text(
+        page.draw_label(
             MARGIN,
             subtitle_top,
+            PORTRAIT_BODY,
             PdfFont::Regular,
             13.0,
             PdfColor(1.0, 1.0, 1.0),
             if mode == ProjectPdfMode::ProjectPack {
-                "Print-ready project PDF pack"
+                locale.text([
+                    "Print-ready project PDF pack",
+                    "Dossier de projet PDF prêt à imprimer",
+                    "Paquete del proyecto en PDF listo para imprimir",
+                    "حزمة المشروع بصيغة PDF جاهزة للطباعة",
+                    "Kifurushi cha PDF cha mradi, tayari kuchapishwa",
+                    "प्रिंट के लिए तैयार प्रोजेक्ट PDF पैक",
+                ])
             } else {
-                "Project report PDF"
+                locale.text([
+                    "Project report PDF",
+                    "Rapport de projet en PDF",
+                    "Informe del proyecto en PDF",
+                    "تقرير المشروع بصيغة PDF",
+                    "Ripoti ya mradi katika PDF",
+                    "प्रोजेक्ट रिपोर्ट PDF",
+                ])
             },
         );
-        page.draw_text(
+        page.draw_label(
             MARGIN,
             subtitle_top + status_offset,
+            PORTRAIT_BODY,
             PdfFont::Regular,
             11.0,
             PdfColor(0.89, 0.95, 0.98),
-            &format!(
-                "Generated {} | Status {}",
-                format_report_timestamp(data.snapshot.generated_at),
-                status_label(&data.snapshot.project_status)
+            &locale.phrase(
+                [
+                    "Generated {generated} | Status {status}",
+                    "Généré le {generated} | Statut : {status}",
+                    "Generado el {generated} | Estado: {status}",
+                    "أُنشئ في {generated} | الحالة: {status}",
+                    "Imetolewa {generated} | Hali: {status}",
+                    "{generated} को बनाया गया | स्थिति: {status}",
+                ],
+                &[
+                    ("generated", locale.user(&locale.timestamp(data.snapshot.generated_at))),
+                    ("status", locale.project_status(&data.snapshot.project_status).to_owned()),
+                ],
             ),
         );
 
         let card_top = 144.0 + banner_growth;
-        let card_width = (PORTRAIT_WIDTH - MARGIN * 2.0 - 18.0) / 2.0;
+        let card_width = (PORTRAIT_BODY - 18.0) / 2.0;
         let card_height = 78.0;
         let cards = [
             (
-                "Total tasks",
-                data.snapshot.dashboard.total_tasks.to_string(),
-                "Across the full local project model.",
+                locale.text(["Total tasks", "Total des tâches", "Total de tareas", "إجمالي المهام", "Jumla ya kazi", "कुल कार्य"]),
+                locale.number(data.snapshot.dashboard.total_tasks),
+                locale.text([
+                    "All tasks in this project.",
+                    "Toutes les tâches du projet.",
+                    "Todas las tareas del proyecto.",
+                    "جميع مهام المشروع.",
+                    "Kazi zote za mradi.",
+                    "प्रोजेक्ट के सभी कार्य।",
+                ]),
             ),
             (
-                "Completed",
-                data.snapshot.dashboard.completed_tasks.to_string(),
-                "Done tasks from the current report snapshot.",
+                locale.text(["Completed", "Terminées", "Completadas", "مكتملة", "Zilizokamilika", "पूरे हुए"]),
+                locale.number(data.snapshot.dashboard.completed_tasks),
+                locale.text([
+                    "Tasks completed in this report.",
+                    "Tâches terminées dans ce rapport.",
+                    "Tareas completadas en este informe.",
+                    "المهام المكتملة في هذا التقرير.",
+                    "Kazi zilizomalizika katika ripoti hii.",
+                    "इस रिपोर्ट में पूरे हुए कार्य।",
+                ]),
             ),
             (
-                "In progress",
-                data.snapshot.dashboard.in_progress_tasks.to_string(),
-                "Active execution work right now.",
+                locale.text(["In progress", "En cours", "En curso", "قيد التنفيذ", "Zinazoendelea", "प्रगति में"]),
+                locale.number(data.snapshot.dashboard.in_progress_tasks),
+                locale.text([
+                    "Tasks currently underway.",
+                    "Tâches en cours de réalisation.",
+                    "Tareas que se están realizando.",
+                    "المهام الجاري العمل عليها.",
+                    "Kazi zinazofanywa sasa.",
+                    "कार्य जिन पर अभी काम चल रहा है।",
+                ]),
             ),
             (
-                "Overdue",
-                data.snapshot.dashboard.overdue_tasks.to_string(),
-                "Tasks with past due dates still open.",
+                locale.text(["Overdue", "En retard", "Vencidas", "متأخرة", "Zilizochelewa", "समय सीमा पार"]),
+                locale.number(data.snapshot.dashboard.overdue_tasks),
+                locale.text([
+                    "Open tasks past their due date.",
+                    "Tâches ouvertes après leur échéance.",
+                    "Tareas abiertas fuera de plazo.",
+                    "مهام مفتوحة تجاوزت موعدها.",
+                    "Kazi ambazo muda wake umepita.",
+                    "अधूरे कार्य जिनकी समय सीमा बीत गई।",
+                ]),
             ),
         ];
         for (index, (title, value, note)) in cards.iter().enumerate() {
-            let x = MARGIN + (index % 2) as f32 * (card_width + 18.0);
+            let x = mirrored_x(
+                locale,
+                PORTRAIT_WIDTH,
+                MARGIN + (index % 2) as f32 * (card_width + 18.0),
+                card_width,
+            );
             let y = card_top + (index / 2) as f32 * (card_height + 16.0);
             page.draw_rect(
                 x,
@@ -179,51 +245,43 @@ fn render_cover_page(
                 Some(PdfColor(0.84, 0.89, 0.92)),
                 0.8,
             );
-            page.draw_text(x + 16.0, y + 14.0, PdfFont::Regular, 10.0, muted, title);
-            page.draw_text(x + 16.0, y + 30.0, PdfFont::Bold, 24.0, ink, value);
-            page.draw_wrapped_text(
+            let text_width = card_width - 32.0;
+            page.draw_label(x + 16.0, y + 14.0, text_width, PdfFont::Regular, 10.0, muted, title);
+            let value_top = if locale.is_rtl() { 25.0 } else { 27.0 };
+            page.draw_label(x + 16.0, y + value_top, text_width, PdfFont::Bold, 24.0, ink, value);
+            page.draw_label(
                 x + 16.0,
-                y + 56.0,
-                card_width - 32.0,
+                y + 58.0,
+                text_width,
                 PdfFont::Regular,
                 9.0,
                 muted,
                 note,
-                2,
             );
         }
 
         let summary_top = 336.0 + banner_growth;
-        page.draw_text(
+        page.draw_label(
             MARGIN,
             summary_top,
+            PORTRAIT_BODY,
             PdfFont::Bold,
             16.0,
             ink,
-            "Pack contents",
+            locale.text(["PDF contents", "Contenu du PDF", "Contenido del PDF", "محتويات الملف", "Yaliyomo kwenye PDF", "PDF की सामग्री"]),
         );
-        let contents = if mode == ProjectPdfMode::ProjectPack {
-            vec![
-                "Report summary pages from the stable local report snapshot.",
-                "Ordered task list pages derived from persisted task state.",
-                "Kanban board pages grouped by the live task status model.",
-                "Timeline pages using scheduled tasks, milestones, and dependencies.",
-            ]
-        } else {
-            vec![
-                "Report summary pages from the stable local report snapshot.",
-                "Budget, schedule, utilization, and upcoming work evidence.",
-                "Offline Rust rendering with no browser print pipeline.",
-            ]
-        };
+        let contents = cover_contents(mode);
         for (index, line) in contents.iter().enumerate() {
-            page.draw_text(
-                MARGIN + 12.0,
+            let text = format!("- {}", locale.text(*line));
+            let x = mirrored_x(locale, PORTRAIT_WIDTH, MARGIN + 12.0, PORTRAIT_BODY - 12.0);
+            page.draw_label(
+                x,
                 summary_top + 28.0 + index as f32 * 18.0,
+                PORTRAIT_BODY - 12.0,
                 PdfFont::Regular,
                 11.0,
                 ink,
-                &format!("- {line}"),
+                &text,
             );
         }
 
@@ -231,102 +289,221 @@ fn render_cover_page(
         page.draw_rect(
             MARGIN,
             budget_card_top,
-            PORTRAIT_WIDTH - MARGIN * 2.0,
-            132.0 - banner_growth,
+            PORTRAIT_BODY,
+            140.0 - banner_growth,
             Some(PdfColor(0.98, 0.99, 1.0)),
             Some(PdfColor(0.84, 0.89, 0.92)),
             0.8,
         );
-        page.draw_text(
+        page.draw_label(
             MARGIN + 18.0,
             budget_card_top + 16.0,
+            PORTRAIT_BODY - 36.0,
             PdfFont::Bold,
             14.0,
             ink,
-            "Budget and schedule",
+            locale.text(["Budget and schedule", "Budget et calendrier", "Presupuesto y calendario", "الميزانية والجدول الزمني", "Bajeti na ratiba", "बजट और समय-सारणी"]),
         );
-        let budget_line = if let (Some(amount), Some(currency)) = (
-            data.snapshot.budget_amount,
-            data.snapshot.budget_currency.as_deref(),
-        ) {
-            format!(
-                "{amount} {currency} planned | {} funded | {} spent",
-                data.snapshot.funded_minor, data.snapshot.actual_minor
-            )
-        } else {
-            format!(
-                "{} funded | {} spent",
-                data.snapshot.funded_minor, data.snapshot.actual_minor
-            )
-        };
-        page.draw_wrapped_text(
+        let budget_line = cover_budget_line(data);
+        let budget_height = page.draw_wrapped_text(
             MARGIN + 18.0,
-            budget_card_top + 42.0,
-            PORTRAIT_WIDTH - MARGIN * 2.0 - 36.0,
+            budget_card_top + 38.0,
+            PORTRAIT_BODY - 36.0,
             PdfFont::Regular,
             11.0,
             ink,
             &budget_line,
-            2,
+            3,
         );
         page.draw_wrapped_text(
             MARGIN + 18.0,
-            budget_card_top + 70.0,
-            PORTRAIT_WIDTH - MARGIN * 2.0 - 36.0,
+            budget_card_top + (38.0 + budget_height + 4.0).max(64.0),
+            PORTRAIT_BODY - 36.0,
             PdfFont::Regular,
             10.0,
             muted,
-            &format!(
-                "{} working days | {} default minutes/day | {} holiday overrides",
-                data.snapshot.schedule.working_day_count,
-                data.snapshot
-                    .schedule
-                    .work_calendar
-                    .default_daily_capacity_minutes,
-                data.snapshot.schedule.window_holiday_dates.len()
+            &locale.phrase(
+                [
+                    "{days} working days | {minutes} default minutes/day | {holidays} holiday overrides",
+                    "Jours ouvrés : {days} | Min/jour par défaut : {minutes} | Jours fériés dérogatoires : {holidays}",
+                    "Días laborables: {days} | Min/día por defecto: {minutes} | Excepciones por festivos: {holidays}",
+                    "أيام العمل: {days} | الدقائق اليومية الافتراضية: {minutes} | استثناءات العطلات: {holidays}",
+                    "Siku za kazi: {days} | Dakika za kawaida kwa siku: {minutes} | Tofauti za sikukuu: {holidays}",
+                    "कार्य दिवस: {days} | डिफ़ॉल्ट मिनट प्रति दिन: {minutes} | छुट्टी के अपवाद: {holidays}",
+                ],
+                &[
+                    ("days", locale.number(data.snapshot.schedule.working_day_count)),
+                    ("minutes", locale.number(data.snapshot.schedule.work_calendar.default_daily_capacity_minutes)),
+                    ("holidays", locale.number(data.snapshot.schedule.window_holiday_dates.len())),
+                ],
             ),
             2,
         );
 
-        page.draw_text(MARGIN, 606.0, PdfFont::Bold, 16.0, ink, "Upcoming");
-        let upcoming = data
-            .snapshot
-            .calendar_events
-            .iter()
-            .take(5)
-            .collect::<Vec<_>>();
-        if upcoming.is_empty() {
-            page.draw_text(
+        page.draw_label(
+            MARGIN,
+            606.0,
+            PORTRAIT_BODY,
+            PdfFont::Bold,
+            16.0,
+            ink,
+            locale.calendar_heading().trim_end_matches(':').trim_end(),
+        );
+        let events = &data.snapshot.calendar_events;
+        let events_top = 634.0;
+        let max_events = 5;
+        if events.is_empty() {
+            page.draw_wrapped_text(
                 MARGIN,
-                634.0,
+                events_top,
+                PORTRAIT_BODY,
                 PdfFont::Regular,
                 11.0,
                 muted,
-                "No dated tasks or milestones in the current snapshot window.",
+                locale.text([
+                    "No dated tasks or milestones in this reporting period.",
+                    "Aucune tâche ni aucun jalon daté dans la période du rapport.",
+                    "No hay tareas ni hitos con fecha en el período del informe.",
+                    "لا توجد مهام أو مراحل رئيسية مؤرخة في فترة التقرير.",
+                    "Hakuna kazi au hatua muhimu zenye tarehe katika kipindi hiki cha ripoti.",
+                    "इस रिपोर्ट की अवधि में कोई कार्य या मुख्य पड़ाव तारीख के साथ दर्ज नहीं है।",
+                ]),
+                2,
             );
         } else {
-            for (index, event) in upcoming.iter().enumerate() {
-                page.draw_wrapped_text(
+            let row_height = (PORTRAIT_HEIGHT - MARGIN - events_top) / max_events as f32;
+            let line_gap = 1.0;
+            let max_text_height = row_height - 3.0;
+            for (index, event) in events.iter().take(max_events).enumerate() {
+                let caption = format!(
+                    "{} | {} ({})",
+                    locale.user(&locale.date_text(&event.date)),
+                    locale.user(&event.title),
+                    locale.event(&event.source_type),
+                );
+                let layout = |page: &mut PdfPage<'_>, size, max_lines| {
+                    page.layout_wrapped_text(
+                        &caption, PORTRAIT_BODY, PdfFont::Regular, size, max_lines,
+                    )
+                };
+                let size = 11.0;
+                let mut text = layout(page, size, 2);
+                let height = text.height(line_gap);
+                if height > max_text_height {
+                    let fitted = (size * (max_text_height - line_gap) / height).max(7.5);
+                    text = layout(page, fitted, 2);
+                }
+                if text.height(line_gap) > max_text_height {
+                    text = layout(page, size, 1);
+                }
+                page.draw_measured_text(
                     MARGIN,
-                    634.0 + index as f32 * 33.0,
-                    PORTRAIT_WIDTH - MARGIN * 2.0,
-                    PdfFont::Regular,
-                    11.0,
+                    events_top + index as f32 * row_height,
                     ink,
-                    &format!(
-                        "{} | \u{2068}{}\u{2069} ({})",
-                        event.date,
-                        event.title,
-                        calendar_event_label(event.source_type.as_str())
-                    ),
-                    2,
+                    &text,
+                    line_gap,
                 );
             }
         }
     });
 }
 
+fn cover_contents(mode: ProjectPdfMode) -> &'static [[&'static str; 6]] {
+    const REPORT_SUMMARY: [&str; 6] = [
+        "Summary based on the project data stored on this device.",
+        "Synthèse d’après les données locales du rapport.",
+        "Resumen a partir de los datos locales del informe.",
+        "ملخص يستند إلى بيانات التقرير المحلية.",
+        "Muhtasari kutoka kwenye data ya ripoti iliyohifadhiwa kwenye kifaa.",
+        "स्थानीय रिपोर्ट के डेटा पर आधारित सारांश।",
+    ];
+    match mode {
+        ProjectPdfMode::ProjectPack => &[
+            REPORT_SUMMARY,
+            [
+                "Task list in saved order.",
+                "Liste des tâches dans l’ordre enregistré.",
+                "Lista de tareas en el orden guardado.",
+                "قائمة المهام وفق ترتيبها المحفوظ.",
+                "Orodha ya kazi kwa mpangilio uliohifadhiwa.",
+                "सहेजे गए क्रम में कार्यों की सूची।",
+            ],
+            [
+                "Kanban board with tasks grouped by status.",
+                "Tableau Kanban regroupé par statut des tâches.",
+                "Tablero Kanban con tareas agrupadas por estado.",
+                "لوحة كانبان تُجمّع المهام حسب حالتها.",
+                "Ubao wa Kanban wenye kazi zilizopangwa kulingana na hali.",
+                "कानबन बोर्ड में स्थिति के अनुसार समूहबद्ध कार्य।",
+            ],
+            [
+                "Timeline of scheduled tasks, milestones and dependencies.",
+                "Chronologie des tâches planifiées, jalons et dépendances.",
+                "Cronograma de tareas programadas, hitos y dependencias.",
+                "جدول زمني للمهام المجدولة والمراحل الرئيسية والتبعيات.",
+                "Ratiba ya kazi zilizopangwa, hatua muhimu na utegemezi.",
+                "निर्धारित कार्यों, मुख्य पड़ावों और निर्भरताओं की समयरेखा।",
+            ],
+        ],
+        ProjectPdfMode::ReportOnly => &[
+            REPORT_SUMMARY,
+            [
+                "Budget, schedule, time utilization and calendar events.",
+                "Budget, planning, taux d’utilisation et événements du calendrier.",
+                "Presupuesto, planificación, uso del tiempo y eventos del calendario.",
+                "الميزانية والجدول الزمني ونسبة الاستفادة من الوقت وأحداث التقويم.",
+                "Bajeti, ratiba, matumizi ya muda na matukio ya kalenda.",
+                "बजट, समय-सारणी, समय का उपयोग और कैलेंडर के इवेंट।",
+            ],
+            [
+                "This PDF was generated offline.",
+                "Ce PDF a été créé hors ligne.",
+                "Este PDF se generó sin conexión.",
+                "أُنشئ ملف PDF هذا دون اتصال بالإنترنت.",
+                "PDF hii iliundwa bila muunganisho wa intaneti.",
+                "यह PDF ऑफ़लाइन बनाई गई है।",
+            ],
+        ],
+    }
+}
+
+fn cover_budget_line(data: &ProjectPdfRenderData<'_>) -> String {
+    let locale = data.locale;
+    let money =
+        |amount| locale.user(&locale.money(amount, data.snapshot.budget_currency.as_deref()));
+    let funding = locale.phrase(
+        [
+            "{funded} funded | {spent} spent",
+            "Financé : {funded} | Dépensé : {spent}",
+            "Financiado: {funded} | Gastado: {spent}",
+            "التزامات المانحين: {funded} | الإنفاق: {spent}",
+            "Ufadhili: {funded} | Matumizi: {spent}",
+            "दानदाताओं की प्रतिबद्ध राशि: {funded} | खर्च: {spent}",
+        ],
+        &[
+            ("funded", money(data.snapshot.funded_minor)),
+            ("spent", money(data.snapshot.actual_minor)),
+        ],
+    );
+    if let Some(amount) = data.snapshot.budget_amount {
+        locale.phrase(
+            [
+                "{planned} planned | {funding}",
+                "Prévu : {planned} | {funding}",
+                "Previsto: {planned} | {funding}",
+                "المخطط: {planned} | {funding}",
+                "Iliyopangwa: {planned} | {funding}",
+                "नियोजित: {planned} | {funding}",
+            ],
+            &[("planned", money(amount)), ("funding", funding)],
+        )
+    } else {
+        funding
+    }
+}
+
 fn render_report_pages(document: &mut PdfDocument, data: &ProjectPdfRenderData<'_>) {
+    let locale = data.locale;
     let mut next_row = data.report_lines.iter();
     let mut pending_row = None;
     let mut first_page = true;
@@ -335,26 +512,42 @@ fn render_report_pages(document: &mut PdfDocument, data: &ProjectPdfRenderData<'
             let ink = PdfColor(0.09, 0.11, 0.14);
             let muted = PdfColor(0.43, 0.48, 0.53);
             let border = PdfColor(0.84, 0.89, 0.92);
-            page.draw_text(
+            page.draw_label(
                 MARGIN,
-                34.0,
+                if locale.is_rtl() { 31.0 } else { 34.0 },
+                PORTRAIT_BODY,
                 PdfFont::Bold,
                 20.0,
                 ink,
                 if first_page {
-                    "Report summary"
+                    locale.text(["Report summary", "Synthèse du rapport", "Resumen del informe", "ملخص التقرير", "Muhtasari wa ripoti", "रिपोर्ट का सारांश"])
                 } else {
-                    "Report summary (continued)"
+                    locale.text([
+                        "Report summary (continued)",
+                        "Synthèse du rapport (suite)",
+                        "Resumen del informe (continuación)",
+                        "ملخص التقرير (تابع)",
+                        "Muhtasari wa ripoti (inaendelea)",
+                        "रिपोर्ट का सारांश (जारी)",
+                    ])
                 },
             );
-            page.draw_text(
+            page.draw_wrapped_text(
                 MARGIN,
-                62.0,
+                if locale.is_rtl() { 64.0 } else { 62.0 },
+                PORTRAIT_BODY,
                 PdfFont::Regular,
                 10.0,
                 muted,
-                "Generated from the local report snapshot used for CSV, WhatsApp share, \
-                 and offline PDF export.",
+                locale.text([
+                    "CSV exports, WhatsApp summaries and offline PDFs use the same project data.",
+                    "Les exports CSV et PDF hors ligne et le partage sur WhatsApp utilisent les mêmes données locales.",
+                    "Las exportaciones CSV, los resúmenes para WhatsApp y los PDF sin conexión usan los mismos datos del proyecto.",
+                    "تُستخدم بيانات التقرير المحلية نفسها لتصدير CSV وPDF دون اتصال والمشاركة عبر WhatsApp.",
+                    "Data hii ya kwenye kifaa hutumiwa pia kwa CSV, kushiriki kwenye WhatsApp na kuhamisha PDF bila intaneti.",
+                    "CSV, WhatsApp पर साझा करने और ऑफ़लाइन PDF निर्यात में इसी स्थानीय रिपोर्ट का डेटा उपयोग होता है।",
+                ]),
+                2,
             );
 
             let mut top = 94.0;
@@ -366,7 +559,7 @@ fn render_report_pages(document: &mut PdfDocument, data: &ProjectPdfRenderData<'
                     } else {
                         PdfFont::Regular
                     };
-                    let text = page.layout_text(row, PORTRAIT_WIDTH - MARGIN * 2.0, font, 10.5);
+                    let text = page.layout_text(row, PORTRAIT_BODY, font, 10.5);
                     pending_row = Some((text, 0));
                 }
                 let (text, line) = pending_row.as_mut().unwrap();
@@ -398,6 +591,7 @@ fn render_report_pages(document: &mut PdfDocument, data: &ProjectPdfRenderData<'
 }
 
 fn render_task_list_pages(document: &mut PdfDocument, data: &ProjectPdfRenderData<'_>) {
+    let locale = data.locale;
     let mut tasks = data.tasks.iter().collect::<Vec<_>>();
     tasks.sort_by(|left, right| {
         left.position
@@ -416,38 +610,102 @@ fn render_task_list_pages(document: &mut PdfDocument, data: &ProjectPdfRenderDat
             let header_fill = PdfColor(0.08, 0.42, 0.56);
             let row_border = PdfColor(0.87, 0.9, 0.93);
 
-            page.draw_text(
+            page.draw_label(
                 MARGIN,
-                34.0,
+                if locale.is_rtl() { 31.0 } else { 34.0 },
+                PORTRAIT_BODY,
                 PdfFont::Bold,
                 20.0,
                 ink,
                 if page_index == 0 {
-                    "Task list"
+                    locale.text([
+                        "Task list",
+                        "Liste des tâches",
+                        "Lista de tareas",
+                        "قائمة المهام",
+                        "Orodha ya kazi",
+                        "कार्य सूची",
+                    ])
                 } else {
-                    "Task list (continued)"
+                    locale.text([
+                        "Task list (continued)",
+                        "Liste des tâches (suite)",
+                        "Lista de tareas (continuación)",
+                        "قائمة المهام (تابع)",
+                        "Orodha ya kazi (inaendelea)",
+                        "कार्य सूची (जारी)",
+                    ])
                 },
             );
-            page.draw_text(
+            page.draw_wrapped_text(
                 MARGIN,
-                62.0,
+                if locale.is_rtl() { 64.0 } else { 62.0 },
+                PORTRAIT_BODY,
                 PdfFont::Regular,
                 10.0,
                 muted,
-                "Ordered from the persisted task position model used by list and board views.",
+                locale.text([
+                    "Tasks follow the saved order from the list and board.",
+                    "Suit l’ordre enregistré pour la liste et le tableau.",
+                    "Sigue el orden guardado para la lista y el tablero.",
+                    "وفق الترتيب المحفوظ لعرضَي القائمة واللوحة.",
+                    "Hufuata mpangilio uliohifadhiwa wa orodha na ubao.",
+                    "सूची और बोर्ड के लिए सहेजे गए क्रम में।",
+                ]),
+                2,
             );
 
             let column_top = 94.0;
             let columns = [
-                ("Task", 182.0),
-                ("Status", 72.0),
-                ("Assignee", 92.0),
-                ("Start", 70.0),
-                ("Due", 70.0),
-                ("Estimate", 62.0),
+                (
+                    locale.text(["Task", "Tâche", "Tarea", "المهمة", "Kazi", "कार्य"]),
+                    182.0,
+                ),
+                (
+                    locale.text(["Status", "Statut", "Estado", "الحالة", "Hali", "स्थिति"]),
+                    72.0,
+                ),
+                (
+                    locale.text([
+                        "Assignee",
+                        "Responsable",
+                        "Responsable",
+                        "المسند إليه",
+                        "Mhusika",
+                        "ज़िम्मेदार",
+                    ]),
+                    92.0,
+                ),
+                (
+                    locale.text(["Start", "Début", "Inicio", "البداية", "Mwanzo", "शुरुआत"]),
+                    70.0,
+                ),
+                (
+                    locale.text([
+                        "Due",
+                        "Échéance",
+                        "Vence",
+                        "الاستحقاق",
+                        "Makataa",
+                        "समय सीमा",
+                    ]),
+                    70.0,
+                ),
+                (
+                    locale.text([
+                        "Estimate",
+                        "Estim.",
+                        "Estim.",
+                        "التقدير",
+                        "Makadirio",
+                        "अनुमान",
+                    ]),
+                    62.0,
+                ),
             ];
-            let mut x = MARGIN;
+            let mut left = MARGIN;
             for (label, width) in columns {
+                let x = mirrored_x(locale, PORTRAIT_WIDTH, left, width);
                 page.draw_rect(
                     x,
                     column_top,
@@ -457,15 +715,16 @@ fn render_task_list_pages(document: &mut PdfDocument, data: &ProjectPdfRenderDat
                     Some(header_fill),
                     0.5,
                 );
-                page.draw_text(
+                page.draw_label(
                     x + 8.0,
                     column_top + 4.0,
+                    width - 16.0,
                     PdfFont::Bold,
                     10.0,
                     PdfColor(1.0, 1.0, 1.0),
                     label,
                 );
-                x += width;
+                left += width;
             }
 
             let mut row_top = column_top + 22.0;
@@ -473,12 +732,18 @@ fn render_task_list_pages(document: &mut PdfDocument, data: &ProjectPdfRenderDat
             while let Some(task) = tasks.peek() {
                 let values = [
                     task.title.clone(),
-                    status_label(&task.status),
-                    assignee_name(task.assignee_id.as_deref(), &member_lookup),
-                    task.start_date.clone().unwrap_or_else(|| "-".into()),
-                    task.due_date.clone().unwrap_or_else(|| "-".into()),
+                    locale.task_status(&task.status).to_owned(),
+                    assignee_name(task.assignee_id.as_deref(), &member_lookup, locale),
+                    task.start_date
+                        .as_deref()
+                        .map(|date| locale.date_text(date))
+                        .unwrap_or_else(|| "-".into()),
+                    task.due_date
+                        .as_deref()
+                        .map(|date| locale.date_text(date))
+                        .unwrap_or_else(|| "-".into()),
                     task.estimated_minutes
-                        .map(format_compact_minutes)
+                        .map(|minutes| locale.compact_minutes(minutes))
                         .unwrap_or_else(|| "-".into()),
                 ];
                 let cells = std::array::from_fn::<_, 6, _>(|index| {
@@ -501,23 +766,25 @@ fn render_task_list_pages(document: &mut PdfDocument, data: &ProjectPdfRenderDat
                 page.draw_rect(
                     MARGIN,
                     row_top,
-                    PORTRAIT_WIDTH - MARGIN * 2.0,
+                    PORTRAIT_BODY,
                     row_height,
                     None,
                     Some(row_border),
                     0.4,
                 );
-                let mut cell_x = MARGIN;
+                let mut left = MARGIN;
                 for (index, text) in cells.iter().enumerate() {
+                    let width = columns[index].1;
+                    let x = mirrored_x(locale, PORTRAIT_WIDTH, left, width);
                     let color = if index == 0 { ink } else { muted };
                     page.draw_measured_text(
-                        cell_x + 8.0,
+                        x + 8.0,
                         row_top + (row_height - text.height(cell_gap)) / 2.0,
                         color,
                         text,
                         cell_gap,
                     );
-                    cell_x += columns[index].1;
+                    left += width;
                 }
                 row_top += row_height;
                 tasks.next();
@@ -528,12 +795,18 @@ fn render_task_list_pages(document: &mut PdfDocument, data: &ProjectPdfRenderDat
 }
 
 fn render_board_pages(document: &mut PdfDocument, data: &ProjectPdfRenderData<'_>) {
+    let locale = data.locale;
     let columns = build_board_columns(data.tasks);
     if columns.is_empty() {
         return;
     }
 
-    let cards_per_page = 8usize;
+    let (cards_per_page, card_height) =
+        if matches!(locale, ReportLocale::Arabic | ReportLocale::Hindi) {
+            (7, 57.0)
+        } else {
+            (8, 50.0)
+        };
     let max_pages = columns
         .iter()
         .map(|column| column.tasks.len().div_ceil(cards_per_page))
@@ -543,99 +816,139 @@ fn render_board_pages(document: &mut PdfDocument, data: &ProjectPdfRenderData<'_
 
     for page_index in 0..max_pages {
         document.add_page(LANDSCAPE_WIDTH, LANDSCAPE_HEIGHT, |page| {
-        let ink = PdfColor(0.09, 0.11, 0.14);
-        let muted = PdfColor(0.43, 0.48, 0.53);
-        let border = PdfColor(0.82, 0.86, 0.9);
-        let lane_fill = PdfColor(0.97, 0.98, 0.99);
+            let ink = PdfColor(0.09, 0.11, 0.14);
+            let muted = PdfColor(0.43, 0.48, 0.53);
+            let border = PdfColor(0.82, 0.86, 0.9);
+            let lane_fill = PdfColor(0.97, 0.98, 0.99);
 
-        page.draw_text(
-            MARGIN,
-            28.0,
-            PdfFont::Bold,
-            20.0,
-            ink,
-            if page_index == 0 {
-                "Board view"
-            } else {
-                "Board view (continued)"
-            },
-        );
-        page.draw_text(
-            MARGIN,
-            54.0,
-            PdfFont::Regular,
-            10.0,
-            muted,
-            "Grouped from the same persisted status and position model used by the interactive Kanban board.",
-        );
-
-        let gap = 12.0;
-        let lane_width = (LANDSCAPE_WIDTH - MARGIN * 2.0 - gap * (columns.len() as f32 - 1.0))
-            / columns.len() as f32;
-        let lane_top = 82.0;
-            let card_height = 50.0;
-
-        for (column_index, column) in columns.iter().enumerate() {
-            let lane_x = MARGIN + column_index as f32 * (lane_width + gap);
-            page.draw_rect(
-                lane_x,
-                lane_top,
-                lane_width,
-                LANDSCAPE_HEIGHT - lane_top - MARGIN,
-                Some(lane_fill),
-                Some(border),
-                0.6,
-            );
-            page.draw_text(
-                lane_x + 12.0,
-                lane_top + 12.0,
+            page.draw_label(
+                MARGIN,
+                if locale.is_rtl() { 25.0 } else { 28.0 },
+                LANDSCAPE_BODY,
                 PdfFont::Bold,
-                12.0,
+                20.0,
                 ink,
-                &format!("{} ({})", status_label(column.status), column.tasks.len()),
+                if page_index == 0 {
+                    locale.text(["Board view", "Vue tableau", "Vista de tablero", "عرض اللوحة", "Mwonekano wa ubao", "बोर्ड दृश्य"])
+                } else {
+                    locale.text([
+                        "Board view (continued)",
+                        "Vue tableau (suite)",
+                        "Vista de tablero (continuación)",
+                        "عرض اللوحة (تابع)",
+                        "Mwonekano wa ubao (unaendelea)",
+                        "बोर्ड दृश्य (जारी)",
+                    ])
+                },
+            );
+            page.draw_wrapped_text(
+                MARGIN,
+                if locale.is_rtl() { 57.0 } else { 54.0 },
+                LANDSCAPE_BODY,
+                PdfFont::Regular,
+                10.0,
+                muted,
+                locale.text([
+                    "Tasks are grouped by status in the same order as on the Kanban board.",
+                    "Tâches regroupées par statut et dans l’ordre du tableau Kanban interactif.",
+                    "Tareas agrupadas por estado y ordenadas como en el tablero Kanban interactivo.",
+                    "المهام مجمّعة حسب الحالة ومرتبة كما في لوحة كانبان التفاعلية.",
+                    "Kazi zimepangwa kwa hali na kwa mpangilio wa ubao shirikishi wa Kanban.",
+                    "कार्य इंटरैक्टिव कानबन बोर्ड की स्थिति और क्रम के अनुसार समूहबद्ध हैं।",
+                ]),
+                2,
             );
 
-            let start = (page_index * cards_per_page).min(column.tasks.len());
-            let end = (start + cards_per_page).min(column.tasks.len());
-            let mut card_top = lane_top + 40.0;
-            for task in &column.tasks[start..end] {
+            let gap = 12.0;
+            let lane_width = (LANDSCAPE_BODY - gap * (columns.len() as f32 - 1.0))
+                / columns.len() as f32;
+            let lane_top = 82.0;
+
+            for (column_index, column) in columns.iter().enumerate() {
+                let lane_x = mirrored_x(
+                    locale,
+                    LANDSCAPE_WIDTH,
+                    MARGIN + column_index as f32 * (lane_width + gap),
+                    lane_width,
+                );
                 page.draw_rect(
-                    lane_x + 10.0,
-                    card_top,
-                    lane_width - 20.0,
-                    card_height,
-                    Some(PdfColor(1.0, 1.0, 1.0)),
+                    lane_x,
+                    lane_top,
+                    lane_width,
+                    LANDSCAPE_HEIGHT - lane_top - MARGIN,
+                    Some(lane_fill),
                     Some(border),
-                    0.5,
+                    0.6,
                 );
-                page.draw_wrapped_text(
-                    lane_x + 18.0,
-                    card_top + 3.0,
-                    lane_width - 36.0,
+                page.draw_label(
+                    lane_x + 12.0,
+                    lane_top + 12.0,
+                    lane_width - 24.0,
                     PdfFont::Bold,
-                    10.0,
+                    12.0,
                     ink,
-                    &task.title,
-                    2,
+                    &format!("{} ({})", locale.task_status(column.status), locale.number(column.tasks.len())),
                 );
-                page.draw_wrapped_text(
-                    lane_x + 18.0,
-                        card_top + 30.0,
-                    lane_width - 36.0,
-                    PdfFont::Regular,
-                    8.8,
-                    muted,
-                    &board_card_meta(task),
-                    2,
-                );
-                card_top += card_height + 6.0;
+
+                let start = (page_index * cards_per_page).min(column.tasks.len());
+                let end = (start + cards_per_page).min(column.tasks.len());
+                let mut card_top = lane_top + 40.0;
+                for task in &column.tasks[start..end] {
+                    page.draw_rect(
+                        lane_x + 10.0,
+                        card_top,
+                        lane_width - 20.0,
+                        card_height,
+                        Some(PdfColor(1.0, 1.0, 1.0)),
+                        Some(border),
+                        0.5,
+                    );
+                    let text_width = lane_width - 36.0;
+                    let meta = page.layout_wrapped_text(
+                        &board_card_meta(task, locale),
+                        text_width,
+                        PdfFont::Regular,
+                        8.2,
+                        2,
+                    );
+                    let meta_bottom = card_top + card_height - 2.0;
+                    let meta_top = meta_bottom - meta.height(0.0);
+                    let title_top = card_top + 3.0;
+                    let title_space = meta_top - title_top - 2.0;
+                    let mut title =
+                        page.layout_wrapped_text(&task.title, text_width, PdfFont::Bold, 10.0, 2);
+                    if title.height(0.0) > title_space {
+                        title = page.layout_wrapped_text(
+                            &task.title, text_width, PdfFont::Bold, 9.0, 2,
+                        );
+                    }
+                    if title.height(0.0) > title_space {
+                        title = page.layout_wrapped_text(
+                            &task.title, text_width, PdfFont::Bold, 9.0, 1,
+                        );
+                    }
+                    page.draw_measured_text(lane_x + 18.0, title_top, ink, &title, 0.0);
+                    let meta_top = (title_top + title.height(0.0) + 2.0)
+                        .max(card_top + 28.0)
+                        .min(meta_top);
+                    page.draw_measured_text(lane_x + 18.0, meta_top, muted, &meta, 0.0);
+                    card_top += card_height + 6.0;
+                }
             }
-        }
         });
     }
 }
 
 fn render_timeline_pages(document: &mut PdfDocument, data: &ProjectPdfRenderData<'_>) {
+    let locale = data.locale;
+    let timeline_title = locale.text([
+        "Timeline",
+        "Chronologie",
+        "Cronograma",
+        "الجدول الزمني",
+        "Ratiba",
+        "समयरेखा",
+    ]);
     let mut scheduled = data
         .tasks
         .iter()
@@ -661,21 +974,31 @@ fn render_timeline_pages(document: &mut PdfDocument, data: &ProjectPdfRenderData
         .collect::<Vec<_>>();
     if scheduled.is_empty() && milestones.is_empty() {
         document.add_page(LANDSCAPE_WIDTH, LANDSCAPE_HEIGHT, |page| {
-            page.draw_text(
+            page.draw_label(
                 MARGIN,
                 34.0,
+                LANDSCAPE_BODY,
                 PdfFont::Bold,
                 20.0,
                 PdfColor(0.09, 0.11, 0.14),
-                "Timeline",
+                timeline_title,
             );
-            page.draw_text(
+            page.draw_wrapped_text(
                 MARGIN,
                 70.0,
+                LANDSCAPE_BODY,
                 PdfFont::Regular,
                 11.0,
                 PdfColor(0.43, 0.48, 0.53),
-                "No scheduled tasks or milestones are available for timeline rendering yet.",
+                locale.text([
+                    "No scheduled tasks or milestones are available for timeline rendering yet.",
+                    "Aucune tâche planifiée ni aucun jalon daté à afficher.",
+                    "No hay tareas programadas ni hitos con fecha que mostrar.",
+                    "لا توجد مهام مجدولة أو مراحل رئيسية مؤرخة لعرضها.",
+                    "Hakuna kazi zilizopangwa au hatua muhimu zenye tarehe za kuonyesha.",
+                    "दिखाने के लिए किसी कार्य या मुख्य पड़ाव की तारीख तय नहीं है।",
+                ]),
+                2,
             );
         });
         return;
@@ -698,7 +1021,7 @@ fn render_timeline_pages(document: &mut PdfDocument, data: &ProjectPdfRenderData
     let unscheduled_count = data.tasks.len().saturating_sub(scheduled.len());
     let milestone_rows_per_page = 8usize;
     let milestone_row_height = 16.0;
-    let row_height = 26.0;
+    let row_height = 32.0;
     let mut page_index = 0usize;
     let mut scheduled_cursor = 0usize;
     let mut milestone_cursor = 0usize;
@@ -715,8 +1038,10 @@ fn render_timeline_pages(document: &mut PdfDocument, data: &ProjectPdfRenderData
             let grid = PdfColor(0.89, 0.91, 0.94);
             let axis = PdfColor(0.7, 0.74, 0.79);
             let label_width = 196.0;
-            let timeline_left = MARGIN + label_width + 12.0;
-            let timeline_width = LANDSCAPE_WIDTH - timeline_left - MARGIN;
+            let label_left = mirrored_x(locale, LANDSCAPE_WIDTH, MARGIN, label_width);
+            let timeline_left = if locale.is_rtl() { MARGIN } else { MARGIN + label_width + 12.0 };
+            let timeline_width = LANDSCAPE_BODY - label_width - 12.0;
+            let timeline_right = timeline_left + timeline_width;
             let header_top = 30.0;
             let milestone_band_top = 93.0;
             let milestone_end = (milestone_cursor + milestone_rows_per_page).min(milestones.len());
@@ -732,29 +1057,47 @@ fn render_timeline_pages(document: &mut PdfDocument, data: &ProjectPdfRenderData
             let scheduled_end = (scheduled_cursor + rows_per_page).min(scheduled.len());
             let chunk = &scheduled[scheduled_cursor..scheduled_end];
 
-            page.draw_text(
+            page.draw_label(
                 MARGIN,
-                header_top,
+                if locale.is_rtl() { header_top - 3.0 } else { header_top },
+                LANDSCAPE_BODY,
                 PdfFont::Bold,
                 20.0,
                 ink,
                 if page_index == 0 {
-                    "Timeline"
+                    timeline_title
                 } else {
-                    "Timeline (continued)"
+                    locale.text([
+                        "Timeline (continued)",
+                        "Chronologie (suite)",
+                        "Cronograma (continuación)",
+                        "الجدول الزمني (تابع)",
+                        "Ratiba (inaendelea)",
+                        "समयरेखा (जारी)",
+                    ])
                 },
             );
-            page.draw_text(
+            page.draw_label(
                 MARGIN,
                 header_top + 28.0,
+                LANDSCAPE_BODY,
                 PdfFont::Regular,
                 10.0,
                 muted,
-                &format!(
-                    "{} scheduled tasks | {} unscheduled | {} milestones",
-                    scheduled.len(),
-                    unscheduled_count,
-                    milestones.len()
+                &locale.phrase(
+                    [
+                        "{scheduled} scheduled tasks | {unscheduled} unscheduled | {milestones} milestones",
+                        "Tâches planifiées : {scheduled} | Non planifiées : {unscheduled} | Jalons : {milestones}",
+                        "Tareas programadas: {scheduled} | Sin programar: {unscheduled} | Hitos: {milestones}",
+                        "المهام المجدولة: {scheduled} | غير المجدولة: {unscheduled} | المراحل الرئيسية: {milestones}",
+                        "Kazi zilizopangwa: {scheduled} | Zisizopangwa: {unscheduled} | Hatua muhimu: {milestones}",
+                        "निर्धारित कार्य: {scheduled} | बिना तारीख के: {unscheduled} | मुख्य पड़ाव: {milestones}",
+                    ],
+                    &[
+                        ("scheduled", locale.number(scheduled.len())),
+                        ("unscheduled", locale.number(unscheduled_count)),
+                        ("milestones", locale.number(milestones.len())),
+                    ],
                 ),
             );
 
@@ -774,19 +1117,23 @@ fn render_timeline_pages(document: &mut PdfDocument, data: &ProjectPdfRenderData
                     0.4,
                     None,
                 );
-                page.draw_text(
-                    (tick_x - 22.0).clamp(timeline_left, LANDSCAPE_WIDTH - MARGIN - 46.0),
+                let tick_width = 52.0;
+                let tick_left =
+                    (tick_x - tick_width / 2.0).clamp(timeline_left, timeline_right - tick_width);
+                page.draw_label(
+                    tick_left,
                     header_top + 44.0,
+                    tick_width,
                     PdfFont::Regular,
                     8.8,
                     muted,
-                    &format_iso_date(tick_date),
+                    &locale.date(tick_date),
                 );
             }
             page.draw_line(
                 timeline_left,
                 milestone_band_top + milestone_band_height,
-                timeline_left + timeline_width,
+                timeline_right,
                 milestone_band_top + milestone_band_height,
                 axis,
                 0.6,
@@ -797,7 +1144,9 @@ fn render_timeline_pages(document: &mut PdfDocument, data: &ProjectPdfRenderData
                 let x = timeline_left + timeline_width * day_ratio(earliest, latest, *date);
                 let row_y = milestone_band_top + 12.0 + index as f32 * milestone_row_height;
                 page.draw_diamond(x, row_y, 5.0, PdfColor(0.08, 0.42, 0.56));
-                let label_x = if x + 100.0 > LANDSCAPE_WIDTH - MARGIN {
+                let label_x = if x + 100.0 > timeline_right
+                    || (locale.is_rtl() && x - 100.0 >= timeline_left)
+                {
                     x - 100.0
                 } else {
                     x + 8.0
@@ -819,21 +1168,18 @@ fn render_timeline_pages(document: &mut PdfDocument, data: &ProjectPdfRenderData
                 .enumerate()
                 .map(|(index, entry)| {
                     let y = row_top + index as f32 * row_height;
-                    let start_x =
-                        timeline_left + timeline_width * day_ratio(earliest, latest, entry.start);
-                    let end_x =
-                        timeline_left + timeline_width * day_ratio(earliest, latest, entry.end);
-                    (
-                        entry.task.id.as_str(),
-                        (start_x, end_x.max(start_x + 8.0), y),
-                    )
+                    let start = timeline_left + timeline_width * day_ratio(earliest, latest, entry.start);
+                    let end = timeline_left + timeline_width * day_ratio(earliest, latest, entry.end);
+                    let start_x = start.min(timeline_right - 8.0);
+                    let end_x = end.max(start_x + 8.0).min(timeline_right);
+                    (entry.task.id.as_str(), (start_x, end_x, y))
                 })
                 .collect::<HashMap<_, _>>();
 
             for (index, entry) in chunk.iter().enumerate() {
                 let top = row_top + index as f32 * row_height;
                 page.draw_wrapped_text(
-                    MARGIN,
+                    label_left,
                     top + 2.0,
                     label_width,
                     PdfFont::Regular,
@@ -842,16 +1188,17 @@ fn render_timeline_pages(document: &mut PdfDocument, data: &ProjectPdfRenderData
                     &entry.task.title,
                     1,
                 );
-                page.draw_text(
-                    MARGIN,
-                    top + 14.0,
+                page.draw_label(
+                    label_left,
+                    top + 18.0,
+                    label_width,
                     PdfFont::Regular,
                     8.4,
                     muted,
                     &format!(
                         "{} | {}",
-                        status_label(&entry.task.status),
-                        date_span_label(entry.task)
+                        locale.task_status(&entry.task.status),
+                        date_span_label(entry.task, locale)
                     ),
                 );
 
@@ -944,21 +1291,24 @@ fn team_member_lookup(team_members: &[TeamMemberSummary]) -> HashMap<&str, &str>
         .collect()
 }
 
-fn assignee_name(assignee_id: Option<&str>, member_lookup: &HashMap<&str, &str>) -> String {
+fn assignee_name(
+    assignee_id: Option<&str>,
+    member_lookup: &HashMap<&str, &str>,
+    locale: ReportLocale,
+) -> String {
     assignee_id
-        .and_then(|id| member_lookup.get(id).copied())
-        .unwrap_or("Unassigned")
-        .to_string()
+        .and_then(|id| member_lookup.get(id))
+        .map_or_else(|| locale.unassigned().to_owned(), |name| (*name).to_owned())
 }
 
-fn board_card_meta(task: &TaskSummary) -> String {
-    let mut parts = vec![status_label(&task.status)];
+fn board_card_meta(task: &TaskSummary, locale: ReportLocale) -> String {
+    let mut parts = vec![locale.task_status(&task.status).to_owned()];
     if let Some(start_date) = task.start_date.as_deref() {
-        parts.push(start_date.into());
+        parts.push(locale.user(&locale.date_text(start_date)));
     }
     if let Some(due_date) = task.due_date.as_deref() {
         if task.start_date.as_deref() != Some(due_date) {
-            parts.push(due_date.into());
+            parts.push(locale.user(&locale.date_text(due_date)));
         }
     }
     parts.join(" | ")
@@ -1074,64 +1424,53 @@ fn today_utc_date() -> NaiveDate {
     Utc::now().date_naive()
 }
 
-fn format_report_timestamp(timestamp: i64) -> String {
-    chrono::DateTime::<Utc>::from_timestamp_millis(timestamp)
-        .map(|value| value.format("%Y-%m-%d %H:%M UTC").to_string())
-        .unwrap_or_else(|| timestamp.to_string())
-}
-
-fn format_iso_date(date: NaiveDate) -> String {
-    date.format("%Y-%m-%d").to_string()
-}
-
-fn status_label(status: &str) -> String {
-    match status {
-        "todo" => "To do".into(),
-        "in_progress" => "In progress".into(),
-        "done" => "Done".into(),
-        _ => status
-            .split('_')
-            .map(|segment| {
-                let mut chars = segment.chars();
-                match chars.next() {
-                    Some(first) => {
-                        format!("{}{}", first.to_uppercase(), chars.collect::<String>())
-                    }
-                    None => String::new(),
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(" "),
-    }
-}
-
-fn format_compact_minutes(total_minutes: i64) -> String {
-    let total_minutes = total_minutes.max(0);
-    let hours = total_minutes / 60;
-    let minutes = total_minutes % 60;
-    if hours > 0 {
-        format!("{hours}h {minutes}m")
-    } else {
-        format!("{minutes}m")
-    }
-}
-
-fn date_span_label(task: &TaskSummary) -> String {
+fn date_span_label(task: &TaskSummary, locale: ReportLocale) -> String {
+    let date = |value| locale.user(&locale.date_text(value));
     match (task.start_date.as_deref(), task.due_date.as_deref()) {
-        (Some(start), Some(end)) if start != end => format!("{start} to {end}"),
-        (Some(start), Some(_)) => start.into(),
-        (Some(start), None) => format!("Starts {start}"),
-        (None, Some(end)) => format!("Due {end}"),
-        (None, None) => "No dates".into(),
-    }
-}
-
-fn calendar_event_label(source_type: &str) -> &'static str {
-    match source_type {
-        "task_start" => "Task start",
-        "task_due" => "Task due",
-        "milestone" => "Milestone",
-        _ => "Calendar event",
+        (Some(start), Some(end)) if start != end => locale.phrase(
+            [
+                "{start} to {end}",
+                "Du {start} au {end}",
+                "Del {start} al {end}",
+                "من {start} إلى {end}",
+                "{start} hadi {end}",
+                "{start} से {end} तक",
+            ],
+            &[("start", date(start)), ("end", date(end))],
+        ),
+        (Some(start), Some(_)) => date(start),
+        (Some(start), None) => locale.phrase(
+            [
+                "Starts {date}",
+                "Début le {date}",
+                "Comienza el {date}",
+                "يبدأ في {date}",
+                "Inaanza {date}",
+                "{date} से शुरू",
+            ],
+            &[("date", date(start))],
+        ),
+        (None, Some(end)) => locale.phrase(
+            [
+                "Due {date}",
+                "Échéance le {date}",
+                "Vence el {date}",
+                "يستحق في {date}",
+                "Makataa {date}",
+                "{date} तक",
+            ],
+            &[("date", date(end))],
+        ),
+        (None, None) => locale
+            .text([
+                "No dates",
+                "Sans date",
+                "Sin fechas",
+                "بلا تواريخ",
+                "Hakuna tarehe",
+                "कोई तारीख नहीं",
+            ])
+            .into(),
     }
 }
 
@@ -1193,6 +1532,7 @@ mod tests {
                     mode,
                     ProjectPdfRenderData {
                         snapshot: &snapshot,
+                        locale: Default::default(),
                         report_lines: &[],
                         tasks: &[],
                         dependencies: &[],
@@ -1260,11 +1600,12 @@ mod tests {
                 }
             })
             .collect::<Vec<_>>();
-        let mut document = PdfDocument::new().unwrap();
+        let mut document = PdfDocument::new(false).unwrap();
         render_task_list_pages(
             &mut document,
             &ProjectPdfRenderData {
                 snapshot: &snapshot,
+                locale: Default::default(),
                 report_lines: &[],
                 tasks: &tasks,
                 dependencies: &[],
@@ -1410,6 +1751,7 @@ mod tests {
             ProjectPdfMode::ReportOnly,
             ProjectPdfRenderData {
                 snapshot: &snapshot,
+                locale: Default::default(),
                 report_lines: &[format!("{} Résumé final", "É".repeat(5400))],
                 tasks: &[],
                 dependencies: &[],
@@ -1443,7 +1785,7 @@ mod tests {
                 "test",
             )
             .unwrap();
-        let due_date = super::format_iso_date(
+        let due_date = super::ReportLocale::English.date(
             super::today_utc_date()
                 .checked_add_days(super::Days::new(2))
                 .unwrap(),

@@ -1,3 +1,4 @@
+import { regionalLocale } from "./format";
 import { matchesTaskFilters, type TaskFilters } from "./task-board";
 import { isHolidayForCalendar, isWorkingDayForCalendar } from "./schedule";
 import type {
@@ -7,6 +8,8 @@ import type {
   TaskSummary,
   TeamMemberSummary
 } from "./types";
+
+export { buildShortWeekdayLabels as buildCalendarWeekdayLabels } from "./format";
 
 export interface CalendarDayCell {
   date: string;
@@ -59,7 +62,8 @@ export function buildCalendarMonth(
 
   return {
     anchorMonth,
-    monthLabel: new Intl.DateTimeFormat(locale, {
+    monthLabel: new Intl.DateTimeFormat(regionalLocale(locale), {
+      calendar: "gregory",
       month: "long",
       year: "numeric",
       timeZone: "UTC"
@@ -77,17 +81,6 @@ export function shiftCalendarMonth(anchorMonth: string, deltaMonths: number): st
 export function currentCalendarMonthAnchor(): string {
   const today = new Date();
   return `${today.getUTCFullYear()}-${String(today.getUTCMonth() + 1).padStart(2, "0")}`;
-}
-
-export function buildCalendarWeekdayLabels(locale?: string): string[] {
-  const formatter = new Intl.DateTimeFormat(locale, {
-    weekday: "short",
-    timeZone: "UTC"
-  });
-
-  return Array.from({ length: 7 }, (_, index) =>
-    formatter.format(new Date(Date.UTC(2024, 0, 1 + index)))
-  );
 }
 
 function buildCalendarEventMap(

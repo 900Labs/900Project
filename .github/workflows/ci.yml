@@ -125,3 +125,72 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build app shell
         run: pnpm run tauri:build
+
+  localization:
+    name: Desktop localization (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
+        with:
+          version: 10.6.2
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
+      - name: Install Linux desktop and report test dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libglib2.0-dev libxdo-dev \
+            libssl-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev \
+            webkit2gtk-driver xdotool xvfb dbus-x11 xauth fonts-noto-core \
+            poppler-utils python3-numpy python3-pil
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - name: Build an unbundled desktop app with the production frontend
+        id: desktop
+        run: cargo build --locked --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol --bin nine-hundred-project
+      - name: Verify WebKitGTK language switching, keyboard access and file picker
+        if: runner.os == 'Linux'
+        timeout-minutes: 4
+        run: |
+          xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- \
+            node scripts/installer-check/locale-desktop.mjs src-tauri/target/debug/nine-hundred-project
+      - name: Verify WebView2 language switching, keyboard access and file picker
+        if: runner.os == 'Windows'
+        timeout-minutes: 4
+        run: node scripts/installer-check/locale-desktop.mjs src-tauri/target/debug/nine-hundred-project.exe
+      - name: Generate the six-language reports from a temporary workspace
+        if: ${{ !cancelled() && steps.desktop.outcome == 'success' }}
+        env:
+          PROJECT_REPORT_TEST_OUTPUT: ${{ runner.temp }}/localized-reports
+        run: >-
+          cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
+          --features tauri/custom-protocol -- report_locale_tests report_format::
+          db::report_text pdf:: exports_workspace_money_format_without_changing_machine_values starter_copy
+        id: reports
+      - name: Check PDF pages and share text on Linux
+        if: ${{ !cancelled() && steps.reports.outcome == 'success' && runner.os == 'Linux' }}
+        run: /usr/bin/python3 -B scripts/installer-check/verify_localized_pdfs.py "$RUNNER_TEMP/localized-reports"
+      - name: Check PDF pages and share text on Windows
+        if: ${{ !cancelled() && steps.reports.outcome == 'success' && runner.os == 'Windows' }}
+        shell: pwsh
+        run: |
+          $conda = Join-Path $env:CONDA 'Scripts/conda.exe'
+          $prefix = Join-Path $env:RUNNER_TEMP 'pdf-tools'
+          & $conda create --quiet --yes --prefix $prefix --override-channels --channel conda-forge python=3.12 numpy pillow poppler
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install the PDF inspection tools.' }
+          & $conda run --no-capture-output --prefix $prefix python -B scripts/installer-check/verify_localized_pdfs.py (Join-Path $env:RUNNER_TEMP 'localized-reports')
+          if ($LASTEXITCODE -ne 0) { throw 'Localized report verification failed.' }

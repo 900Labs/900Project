@@ -5,14 +5,24 @@ import {
   buildImportReviewHandoffOutputPath,
   buildSupportBundleOutputPath,
   canRepairOrphanAttachmentBlobs,
-  formatIntegrityFindingCode,
-  formatIntegrityRepairAction,
   summarizeIntegrityEvidence,
-  validateSupportBundleOutputPath
+  validateSupportBundleOutputPath,
 } from "./maintainer-panel";
-import type { WorkspaceIntegrityAuditReport, WorkspaceIntegrityFinding } from "./types";
+import {
+  REPORTS,
+  integrityFindingCopy,
+  integrityRepairActionKey,
+  integrityEvidenceCopy,
+} from "./i18n/reports";
+import { bindCatalog } from "./i18n/ui";
+import type {
+  WorkspaceIntegrityAuditReport,
+  WorkspaceIntegrityFinding,
+} from "./types";
 
-function buildFinding(overrides: Partial<WorkspaceIntegrityFinding> = {}): WorkspaceIntegrityFinding {
+function buildFinding(
+  overrides: Partial<WorkspaceIntegrityFinding> = {},
+): WorkspaceIntegrityFinding {
   return {
     code: "attachment_blob_checksum_mismatch",
     level: "warning",
@@ -24,67 +34,94 @@ function buildFinding(overrides: Partial<WorkspaceIntegrityFinding> = {}): Works
       { subject_type: "attachment", subject_id: "a-1", detail: "One" },
       { subject_type: "attachment", subject_id: "a-2", detail: "Two" },
       { subject_type: "attachment", subject_id: "a-3", detail: "Three" },
-      { subject_type: "attachment", subject_id: "a-4", detail: "Four" }
+      { subject_type: "attachment", subject_id: "a-4", detail: "Four" },
     ],
-    ...overrides
+    ...overrides,
   };
 }
 
-function buildReport(findings: WorkspaceIntegrityFinding[]): WorkspaceIntegrityAuditReport {
+function buildReport(
+  findings: WorkspaceIntegrityFinding[],
+): WorkspaceIntegrityAuditReport {
   return {
     format_version: 1,
     generated_at: 123,
     healthy: findings.length === 0,
     total_findings: findings.length,
-    blocking_finding_count: findings.filter((finding) => finding.blocking).length,
-    repairable_finding_count: findings.filter((finding) => finding.repairable).length,
-    findings
+    blocking_finding_count: findings.filter((finding) => finding.blocking)
+      .length,
+    repairable_finding_count: findings.filter((finding) => finding.repairable)
+      .length,
+    findings,
   };
 }
 
 describe("maintainer panel helpers", () => {
   it("builds the support bundle output path from the workspace path", () => {
-    expect(buildSupportBundleOutputPath("/tmp/workspace.sqlite")).toBe(
-      "/tmp/workspace.sqlite.support-bundle.json"
+    expect(buildSupportBundleOutputPath("sample/workspace.sqlite")).toBe(
+      "sample/workspace.sqlite.support-bundle.json",
     );
+  });
+
+  it("keeps multilingual titles inside a single suggested filename segment", () => {
+    expect(
+      buildImportReviewHandoffOutputPath(
+        "plan.sqlite",
+        "Cafe\u0301 / خطة .. परियोजना",
+      ),
+    ).toBe("plan.sqlite.café-خطة-परियोजना.import-review-handoff.json");
   });
 
   it("builds a slugged import review handoff output path", () => {
-    expect(buildImportReviewHandoffOutputPath("/tmp/workspace.sqlite", "Roadmap Review 2026")).toBe(
-      "/tmp/workspace.sqlite.roadmap-review-2026.import-review-handoff.json"
+    expect(
+      buildImportReviewHandoffOutputPath(
+        "sample/workspace.sqlite",
+        "Roadmap Review 2026",
+      ),
+    ).toBe(
+      "sample/workspace.sqlite.roadmap-review-2026.import-review-handoff.json",
     );
-    expect(buildImportReviewHandoffOutputPath("/tmp/workspace.sqlite", "   ")).toBe(
-      "/tmp/workspace.sqlite.project.import-review-handoff.json"
-    );
+    expect(
+      buildImportReviewHandoffOutputPath("sample/workspace.sqlite", "   "),
+    ).toBe("sample/workspace.sqlite.project.import-review-handoff.json");
   });
 
   it("updates suggested paths only when the current value is empty or still on the old suggestion", () => {
-    expect(applySuggestedPath("", "", "/tmp/next.json")).toBe("/tmp/next.json");
-    expect(applySuggestedPath("/tmp/old.json", "/tmp/old.json", "/tmp/next.json")).toBe(
-      "/tmp/next.json"
-    );
-    expect(applySuggestedPath("/tmp/manual.json", "/tmp/old.json", "/tmp/next.json")).toBe(
-      "/tmp/manual.json"
-    );
+    expect(applySuggestedPath("", "", "sample/next.json")).toBe("sample/next.json");
+    expect(
+      applySuggestedPath("sample/old.json", "sample/old.json", "sample/next.json"),
+    ).toBe("sample/next.json");
+    expect(
+      applySuggestedPath("sample/manual.json", "sample/old.json", "sample/next.json"),
+    ).toBe("sample/manual.json");
   });
 
   it("requires a support bundle output path before export", () => {
-    expect(validateSupportBundleOutputPath("")).toBe("Support bundle output path is required.");
-    expect(validateSupportBundleOutputPath("   ")).toBe(
-      "Support bundle output path is required."
-    );
-    expect(validateSupportBundleOutputPath("/tmp/support-bundle.json")).toBeNull();
+    expect(validateSupportBundleOutputPath("")).toBe("supportPathRequired");
+    expect(validateSupportBundleOutputPath("   ")).toBe("supportPathRequired");
+    expect(
+      validateSupportBundleOutputPath("sample/support-bundle.json"),
+    ).toBeNull();
   });
 
-  it("formats integrity finding codes and repair actions for the panel", () => {
-    expect(formatIntegrityFindingCode("attachment_blob_checksum_mismatch")).toBe(
-      "Attachment Blob Checksum Mismatch"
+  it("localizes findings and keeps raw I/O errors out of the guidance", () => {
+    const en = bindCatalog(REPORTS, "en");
+    const fr = bindCatalog(REPORTS, "fr");
+    const code = "attachment_blob_checksum_mismatch";
+    const [title] = integrityFindingCopy(code)!;
+    expect(en(title)).toBe("Attachment Blob Checksum Mismatch");
+    expect(fr(title)).toContain("Somme de contrôle");
+    const evidence = integrityEvidenceCopy(
+      code,
+      `blob verification failed for data.txt (${"a".repeat(64)}): read failed`,
     );
-    expect(formatIntegrityRepairAction("prune_orphan_attachment_blobs")).toBe(
-      "Prune orphan attachment blobs"
+    expect(evidence.diagnostic).toBe("read failed");
+    expect(fr(evidence.key!, evidence.values)).not.toContain("read failed");
+    expect(en(integrityRepairActionKey("prune_orphan_attachment_blobs")!)).toBe(
+      "Remove attachment files without active records",
     );
-    expect(formatIntegrityRepairAction(null)).toBe("Report only");
-    expect(formatIntegrityRepairAction("repair_task_parent")).toBe("repair task parent");
+    expect(fr(integrityRepairActionKey(null)!)).toBe("Signalement uniquement");
+    expect(integrityRepairActionKey("repair_task_parent")).toBeUndefined();
   });
 
   it("detects when deterministic orphan-blob repair is available", () => {
@@ -95,17 +132,21 @@ describe("maintainer panel helpers", () => {
           buildFinding(),
           buildFinding({
             repairable: true,
-            repair_action: "prune_orphan_attachment_blobs"
-          })
-        ])
-      )
+            repair_action: "prune_orphan_attachment_blobs",
+          }),
+        ]),
+      ),
     ).toBe(true);
   });
 
   it("limits the displayed integrity evidence rows", () => {
     const finding = buildFinding();
 
-    expect(summarizeIntegrityEvidence(finding)).toEqual(finding.evidence.slice(0, 3));
-    expect(summarizeIntegrityEvidence(finding, 2)).toEqual(finding.evidence.slice(0, 2));
+    expect(summarizeIntegrityEvidence(finding)).toEqual(
+      finding.evidence.slice(0, 3),
+    );
+    expect(summarizeIntegrityEvidence(finding, 2)).toEqual(
+      finding.evidence.slice(0, 2),
+    );
   });
 });

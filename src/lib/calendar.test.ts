@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildCalendarMonth, shiftCalendarMonth } from "./calendar";
+import { buildCalendarMonth, buildCalendarWeekdayLabels, shiftCalendarMonth } from "./calendar";
 import type {
   MilestoneSummary,
   ProjectWorkCalendarSummary,
@@ -102,5 +102,22 @@ describe("calendar helpers", () => {
   it("shifts month anchors across year boundaries", () => {
     expect(shiftCalendarMonth("2026-01", -1)).toBe("2025-12");
     expect(shiftCalendarMonth("2026-12", 1)).toBe("2027-01");
+  });
+
+  it.each([
+    ["en", "July 2026", "Mon"],
+    ["fr", "juillet 2026", "lun."],
+    ["es", "julio de 2026", "lun"],
+    ["ar", "يوليو ٢٠٢٦", "الاثنين"],
+    ["sw", "Julai 2026", "Jumatatu"],
+    ["hi", "जुलाई 2026", "सोम"],
+  ])("formats the Gregorian month and retains Monday-first dates for %s", (locale, month, monday) => {
+    const model = buildCalendarMonth([], [], members, filters, "2026-07", workCalendar, locale);
+
+    expect(model.anchorMonth).toBe("2026-07");
+    expect(model.monthLabel).toBe(month);
+    expect(buildCalendarWeekdayLabels(locale)[0]).toBe(monday);
+    expect(model.weeks[0][0]).toMatchObject({ date: "2026-06-29", dayNumber: 29, isWorkingDay: true });
+    expect(model.weeks[0][6]).toMatchObject({ date: "2026-07-05", isWorkingDay: false });
   });
 });
