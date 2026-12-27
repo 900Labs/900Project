@@ -27,6 +27,9 @@ MILESTONE = "Pilot checkpoint · نقطة المراجعة · समीक्ष
 FIRST_TASK = "FX-00 · Prepare the materials and review the delivery record · العربية · हिन्दी"
 THIRD_TASK = "FX-02 · Revisión del año y preparación del registro de entrega · العربية · हिन्दी"
 TASK_COUNT = 35
+DONE_COUNT = 7
+IN_PROGRESS_COUNT = 7
+OVERDUE_COUNT = 1
 ARABIC_DIGITS = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
 DIRECTION = re.compile(r"[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 PDF_IGNORABLE = re.compile(r"[\s\u064b-\u065f\u0670()]")
@@ -57,6 +60,8 @@ class PdfCopy:
     timeline: str
     continued: str
     calendar: str
+    in_progress: str
+    overdue: str
 
 
 @dataclass(frozen=True)
@@ -79,31 +84,34 @@ class ShareCopy:
 
 PDF_COPY = {
     "en": PdfCopy("Project report PDF", "Print-ready project PDF pack", "Report summary", "Task list",
-                  "Task", "Board view", "Timeline", "continued", "Calendar events"),
+                  "Task", "Board view", "Timeline", "continued", "Calendar events", "In progress", "Overdue"),
     "fr": PdfCopy("Rapport de projet en PDF", "Dossier de projet PDF prêt à imprimer", "Synthèse du rapport",
-                  "Liste des tâches", "Tâche", "Vue tableau", "Chronologie", "suite", "Événements du calendrier"),
+                  "Liste des tâches", "Tâche", "Vue tableau", "Chronologie", "suite", "Événements du calendrier",
+                  "En cours", "En retard"),
     "es": PdfCopy("Informe del proyecto en PDF", "Paquete del proyecto en PDF listo para imprimir", "Resumen del informe",
-                  "Lista de tareas", "Tarea", "Vista de tablero", "Cronograma", "continuación", "Eventos del calendario"),
+                  "Lista de tareas", "Tarea", "Vista de tablero", "Cronograma", "continuación", "Eventos del calendario",
+                  "En progreso", "Vencidas"),
     "ar": PdfCopy("تقرير المشروع بصيغة PDF", "حزمة المشروع بصيغة PDF جاهزة للطباعة", "ملخص التقرير", "قائمة المهام",
-                  "المهمة", "عرض اللوحة", "الجدول الزمني", "تابع", "أحداث التقويم"),
+                  "المهمة", "عرض اللوحة", "الجدول الزمني", "تابع", "أحداث التقويم", "قيد التنفيذ", "متأخرة"),
     "sw": PdfCopy("Ripoti ya mradi katika PDF", "Kifurushi cha PDF cha mradi, tayari kuchapishwa", "Muhtasari wa ripoti",
-                  "Orodha ya kazi", "Kazi", "Mwonekano wa ubao", "Ratiba", "inaendelea", "Matukio ya kalenda"),
+                  "Orodha ya kazi", "Kazi", "Mwonekano wa ubao", "Ratiba", "inaendelea", "Matukio ya kalenda",
+                  "Inaendelea", "Zilizochelewa"),
     "hi": PdfCopy("प्रोजेक्ट रिपोर्ट PDF", "प्रिंट के लिए तैयार प्रोजेक्ट PDF पैक", "रिपोर्ट का सारांश", "कार्य सूची",
-                  "कार्य", "बोर्ड दृश्य", "समयरेखा", "जारी", "कैलेंडर के इवेंट"),
+                  "कार्य", "बोर्ड दृश्य", "समयरेखा", "जारी", "कैलेंडर के इवेंट", "प्रगति में", "समय सीमा पार"),
 }
 
 SHARE_COPY = {
     "en": ShareCopy(
         "900Project update: {project}", "Status: Active", "Progress:",
         "Tracked time (last 28d):", "Budget:", "Variance:", "Actual mix:", "Most time tracked:", "Upcoming:",
-        "no dated tasks or milestones in the next 14 days.", ("Task start", "Milestone", "Task due"),
+        "no unfinished tasks or milestones have dates in the next 14 days.", ("Task start", "Milestone", "Task due"),
         ("123,456.78", "90,000.00", "4,690.78"), ("118,766.00", "85,309.22"), ("3,456.78", "1,234.00"),
     ),
     "fr": ShareCopy(
         "Point sur le projet {project} dans 900Project", "Statut : Actif",
         "Tâches terminées",
         "Temps enregistré (28 derniers jours) :", "Budget :", "Écarts :", "Répartition des dépenses :",
-        "Temps enregistré le plus élevé :", "À venir :", "aucune tâche ni aucun jalon daté dans les 14 prochains jours.",
+        "Temps enregistré le plus élevé :", "À venir :", "aucune tâche ni aucun jalon en attente dans les 14 prochains jours.",
         ("Début de la tâche", "Jalon", "Échéance de la tâche"),
         ("123\u202f456,78", "90\u202f000,00", "4\u202f690,78"), ("118\u202f766,00", "85\u202f309,22"), ("3\u202f456,78", "1\u202f234,00"),
     ),
@@ -111,7 +119,7 @@ SHARE_COPY = {
         "Actualización de 900Project: {project}", "Estado: Activo",
         "Tareas completadas",
         "Tiempo registrado (últimos 28 días):", "Presupuesto:", "Desviaciones:", "Distribución del gasto:",
-        "Mayor tiempo registrado:", "Próximamente:", "no hay tareas ni hitos con fecha en los próximos 14 días.",
+        "Mayor tiempo registrado:", "Próximamente:", "no hay tareas ni hitos pendientes con fecha en los próximos 14 días.",
         ("Inicio de tarea", "Hito", "Vencimiento de tarea"),
         ("123.456,78", "90.000,00", "4690,78"), ("118.766,00", "85.309,22"), ("3456,78", "1234,00"),
     ),
@@ -119,7 +127,7 @@ SHARE_COPY = {
         "تحديث المشروع في 900Project: {project}", "الحالة: نشط",
         "تقدّم المهام",
         "الوقت المسجّل (آخر ٢٨ يومًا):", "الميزانية:", "الفروق:", "توزيع الإنفاق الفعلي:",
-        "أطول وقت مسجّل:", "القادم:", "لا توجد مهام أو معالم بتاريخ محدد خلال الأيام الـ١٤ القادمة.",
+        "أطول وقت مسجّل:", "القادم:", "لا توجد مهام أو معالم غير مكتملة لها مواعيد خلال الأيام الـ١٤ القادمة.",
         ("بداية المهمة", "معلم", "استحقاق المهمة"),
         ("١٢٣٬٤٥٦٫٧٨", "٩٠٬٠٠٠٫٠٠", "٤٬٦٩٠٫٧٨"), ("١١٨٬٧٦٦٫٠٠", "٨٥٬٣٠٩٫٢٢"), ("٣٬٤٥٦٫٧٨", "١٬٢٣٤٫٠٠"),
     ),
@@ -127,7 +135,7 @@ SHARE_COPY = {
         "Taarifa ya mradi katika 900Project: {project}", "Hali: Inaendelea",
         "Maendeleo",
         "Muda uliorekodiwa (siku 28 zilizopita):", "Bajeti:", "Tofauti:", "Mgawanyo wa matumizi halisi:",
-        "Muda mwingi zaidi uliorekodiwa:", "Matukio yajayo:", "hakuna kazi au hatua muhimu zenye tarehe katika siku 14 zijazo.",
+        "Muda mwingi zaidi uliorekodiwa:", "Matukio yajayo:", "hakuna kazi au hatua muhimu ambazo hazijakamilika zenye tarehe katika siku 14 zijazo.",
         ("Mwanzo wa kazi", "Hatua muhimu", "Tarehe ya mwisho ya kazi"),
         ("123,456.78", "90,000.00", "4,690.78"), ("118,766.00", "85,309.22"), ("3,456.78", "1,234.00"),
     ),
@@ -135,7 +143,7 @@ SHARE_COPY = {
         "900Project में प्रोजेक्ट की जानकारी: {project}", "स्थिति: सक्रिय",
         "प्रगति:",
         "दर्ज समय (पिछले 28 दिन):", "बजट:", "अंतर:", "वास्तविक खर्च का बँटवारा:",
-        "सबसे ज़्यादा दर्ज समय:", "आगामी:", "अगले 14 दिनों में किसी कार्य या मुख्य पड़ाव की तारीख नहीं है।",
+        "सबसे ज़्यादा दर्ज समय:", "आगामी:", "अगले 14 दिनों में किसी भी अधूरे कार्य या लंबित मुख्य पड़ाव की तारीख नहीं है।",
         ("कार्य आरंभ", "मुख्य पड़ाव", "कार्य की नियत तिथि"),
         ("1,23,456.78", "90,000.00", "4,690.78"), ("1,18,766.00", "85,309.22"), ("3,456.78", "1,234.00"),
     ),
@@ -226,8 +234,8 @@ def verify_share(path, code, today, empty):
     require(lines[0] == copy.title.format(project=project) and lines[1] == copy.status,
             "share title or project status differs")
     # Hindi puts total before completed. The other shares put completed first.
-    completed_and_total = ("35", "7") if code == "hi" else ("7", "35")
-    counts = ["0"] * 4 if empty else [*completed_and_total, "21", "1"]
+    completed_and_total = (TASK_COUNT, DONE_COUNT) if code == "hi" else (DONE_COUNT, TASK_COUNT)
+    counts = ["0"] * 4 if empty else list(map(str, (*completed_and_total, IN_PROGRESS_COUNT, OVERDUE_COUNT)))
     if code == "ar":
         counts = [number.translate(ARABIC_DIGITS) for number in counts]
     require(lines[2].startswith(copy.progress) and re.findall(r"[+\-−]?\d+", lines[2]) == counts,
@@ -371,6 +379,19 @@ def check_cover_amounts(text, code):
         require(amounts == expected, "cover amount and currency pairs differ")
 
 
+def check_cover_progress(text, copy, code):
+    # Poppler's layout extraction orders the two cards from left to right.
+    labels = (copy.in_progress, copy.overdue)
+    counts = (str(IN_PROGRESS_COUNT), str(OVERDUE_COUNT))
+    if code == "ar":
+        labels = labels[::-1]
+        counts = tuple(number.translate(ARABIC_DIGITS) for number in reversed(counts))
+    lines = [line for line in DIRECTION.sub("", text).splitlines() if line.strip()]
+    heading = fold_pdf("".join(labels))
+    rows = [tuple(values.split()) for label, values in zip(lines, lines[1:]) if fold_pdf(label) == heading]
+    require(rows == [counts], "cover In progress or Overdue count differs")
+
+
 def verify_pdf(pdf, code, mode, today):
     copy = PDF_COPY[code]
     page_count = check_metadata(pdf, mode)
@@ -387,6 +408,7 @@ def verify_pdf(pdf, code, mode, today):
     markers = (title, copy.calendar, "Site Readiness", "Échéance à Noël", "हिन्दी परीक्षण", "Revisión", "Mradi")
     require(all(fold_pdf(marker) in cover for marker in markers), "cover title, calendar heading or fixture text differs")
     check_cover_amounts(pages[0], code)
+    check_cover_progress(pages[0], copy, code)
     summary = fold_pdf("".join(page for page, section in zip(pages, sections) if section == "summary"))
     for marker in (copy.calendar, "Facility printing", "Field materials", "Example pilot fund", local_date(today, code)):
         require(fold_pdf(marker) in summary, "summary calendar, expense, donor or date differs")

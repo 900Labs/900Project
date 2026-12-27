@@ -70,7 +70,9 @@ export function matchesTaskFilters(task: TaskSummary, filters: TaskFilters): boo
     return false;
   }
 
-  if (filters.status !== "all" && task.status !== filters.status) {
+  if (filters.status === "unfinished") {
+    if (task.status === "done") return false;
+  } else if (filters.status !== "all" && task.status !== filters.status) {
     return false;
   }
 

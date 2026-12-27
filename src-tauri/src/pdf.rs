@@ -204,15 +204,15 @@ fn render_cover_page(
                 ]),
             ),
             (
-                locale.text(["In progress", "En cours", "En curso", "قيد التنفيذ", "Zinazoendelea", "प्रगति में"]),
+                locale.task_status("in_progress"),
                 locale.number(data.snapshot.dashboard.in_progress_tasks),
                 locale.text([
-                    "Tasks currently underway.",
-                    "Tâches en cours de réalisation.",
-                    "Tareas que se están realizando.",
-                    "المهام الجاري العمل عليها.",
-                    "Kazi zinazofanywa sasa.",
-                    "कार्य जिन पर अभी काम चल रहा है।",
+                    "Tasks in the In progress lane.",
+                    "Tâches au statut « En cours ».",
+                    "Tareas con estado «En progreso».",
+                    "المهام بحالة قيد التنفيذ.",
+                    "Kazi zenye hali ya “Inaendelea”.",
+                    "‘प्रगति में’ स्थिति वाले कार्य।",
                 ]),
             ),
             (

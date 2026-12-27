@@ -173,12 +173,9 @@ and the [six-language checks](../process/local-validation.md#six-language-regres
   - macOS: `open` / `open -R`
   - Windows: `explorer`
   - Linux: `xdg-open`
-- Blob garbage collection is now active in two places:
-  - immediately after attachment deletion
-  - on workspace create/open as a light consistency sweep
-- Cleanup is hash-aware rather than row-aware:
-  - a blob is removed only when no live attachment row still references its SHA-256
-  - deduplicated blobs shared by multiple attachments survive until the final live reference is deleted
+- In the v0.1.6 development build, opening a workspace preserves unlinked files for recovery.
+- Confirmed project, task and attachment deletions only consider files associated with the deleted records. A shared file survives until the final live reference is deleted.
+- To remove unrelated unlinked files, run the integrity audit and explicitly confirm cleanup. Keep a verified backup before removing files.
 - Empty attachment-store prefix directories are pruned opportunistically after blob deletion.
 
 ## Sprint 17 Extension: Integrity Guards

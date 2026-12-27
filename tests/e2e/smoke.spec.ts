@@ -47,36 +47,28 @@ test("renders workspace creation and open forms", async ({ page }) => {
   await expect(openPanel.getByLabel("Passphrase")).toBeVisible();
 });
 
-test("blocks empty project creation", async ({ page }) => {
+test("keeps project actions out of the way until a workspace opens", async ({ page }) => {
   await page.goto("/");
-
-  const projectNameInput = page.getByLabel("Project name");
-  await expect(projectNameInput).toBeVisible();
-  await expect(projectNameInput).toHaveValue("");
-
-  await page.getByRole("button", { name: "Add project" }).click();
-
-  await expect(page.getByText("Project name is required.")).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Last error" })
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Start with a workspace" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Restore a backup" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add project" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add task" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Kanban" })).toHaveCount(0);
 });
 
-test("exposes task view tabs", async ({ page }) => {
+test("identifies an empty workspace path and an omitted passphrase", async ({ page }) => {
   await page.goto("/");
-
-  await expect(
-    page.getByRole("button", { name: "Kanban", exact: true })
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "List", exact: true })
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Gantt", exact: true })
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Calendar", exact: true })
-  ).toBeVisible();
+  const open = page.locator(".sidebar .panel").filter({ hasText: "Open workspace" });
+  const path = open.getByLabel("SQLite path");
+  await open.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(path).toBeFocused();
+  await expect(path).toHaveAccessibleDescription("Choose a workspace file.");
+  await path.fill("sample.sqlite");
+  await open.getByLabel("This workspace is encrypted").check();
+  await path.press("Enter");
+  await expect(open.getByLabel("Passphrase")).toBeFocused();
+  await expect(open.getByRole("alert")).toBeInViewport();
+  await expect(open.getByRole("alert")).toHaveText("Enter the passphrase for the encrypted workspace.");
 });
 
 test("defaults to LTR layout and English locale", async ({ page }) => {

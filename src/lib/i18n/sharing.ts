@@ -1,0 +1,60 @@
+import type { Catalog } from "./ui";
+
+export const SHARING = {
+  copySummary: [
+    "Copy summary",
+    "Copier le résumé",
+    "Copiar resumen",
+    "نسخ الملخص",
+    "Nakili muhtasari",
+    "सारांश कॉपी करें",
+  ],
+  summaryCopied: [
+    "Summary copied to the clipboard.",
+    "Le résumé a été copié dans le presse-papiers.",
+    "Se copió el resumen en el portapapeles.",
+    "تم نسخ الملخص إلى الحافظة.",
+    "Muhtasari umenakiliwa kwenye ubao wa kunakili.",
+    "सारांश क्लिपबोर्ड पर कॉपी हो गया।",
+  ],
+  summaryCopyFailed: [
+    "Couldn’t copy the summary. Select and copy the preview manually.",
+    "Impossible de copier le résumé. Sélectionnez le texte de l’aperçu et copiez-le manuellement.",
+    "No se pudo copiar el resumen. Selecciona el texto de la vista previa y cópialo manualmente.",
+    "تعذّر نسخ الملخص. حدّد نص المعاينة وانسخه يدويًا.",
+    "Imeshindikana kunakili muhtasari. Teua maandishi ya hakikisho kisha uyanakili mwenyewe.",
+    "सारांश कॉपी नहीं हो सका। पूर्वावलोकन का टेक्स्ट चुनें और उसे खुद कॉपी करें।",
+  ],
+  projectImported: [
+    "Project imported.",
+    "Projet importé.",
+    "Proyecto importado.",
+    "تم استيراد المشروع.",
+    "Mradi umeingizwa.",
+    "प्रोजेक्ट आयात हो गया।",
+  ],
+  openImportedProject: [
+    "Open imported project",
+    "Ouvrir le projet importé",
+    "Abrir el proyecto importado",
+    "فتح المشروع المستورد",
+    "Fungua mradi ulioingizwa",
+    "आयात किया गया प्रोजेक्ट खोलें",
+  ],
+  importRefreshFailed: [
+    "The import was saved. The workspace couldn’t refresh.",
+    "L’import a été enregistré. Impossible d’actualiser l’espace de travail.",
+    "Se guardó la importación. No se pudo actualizar el espacio de trabajo.",
+    "تم حفظ الاستيراد. تعذّر تحديث مساحة العمل.",
+    "Data iliyoingizwa imehifadhiwa. Eneo la kazi halikuweza kusasishwa.",
+    "आयात सहेज दिया गया। कार्यक्षेत्र रीफ़्रेश नहीं हो सका।",
+  ],
+  refreshWorkspace: [
+    "Refresh workspace",
+    "Actualiser l’espace de travail",
+    "Actualizar el espacio de trabajo",
+    "تحديث مساحة العمل",
+    "Sasisha eneo la kazi",
+    "कार्यक्षेत्र रीफ़्रेश करें",
+  ],
+} as const satisfies Catalog;

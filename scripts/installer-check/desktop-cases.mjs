@@ -393,11 +393,20 @@ export async function runCases(version, invoke) {
       const backupDir = path.join(caseRoot, "backup");
       fs.mkdirSync(backupDir);
       const backup = path.join(backupDir, "backup.sqlite");
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const artifact = await request("workspace_backup", { output_path: backup });
-        assertArtifact(artifact, backup);
-        assertDatabaseFormat(backup, encrypted);
-        assertSidecar(backup, encrypted);
+      for (const output of [backup, path.join(backupDir, "backup-second.sqlite")]) {
+        const artifact = await request("workspace_backup", { output_path: output });
+        assertArtifact(artifact, output);
+        assertDatabaseFormat(output, encrypted);
+        assertSidecar(output, encrypted);
+      }
+      if (versionOrder(version, "0.1.6") >= 0) {
+        phase = `${kind}-backup-collision`;
+        const before = treeDigest(backupDir);
+        await assert.rejects(
+          request("workspace_backup", { output_path: backup }),
+          matchesNativeError(/^file_exists$/),
+        );
+        assert.equal(treeDigest(backupDir), before);
       }
 
       phase = `${kind}-standalone-backup`;

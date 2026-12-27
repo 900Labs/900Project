@@ -17,9 +17,18 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 - The workspace runs in WAL mode, so a naive file copy of only the main database file is not a safe backup strategy.
 - The current backup flow uses SQLite's online backup API and preserves the workspace's encryption mode.
 - Keep the backup database and its sibling `.attachments` directory together. v0.1.1 stores attachments in plaintext. In v0.1.2 encrypted backups include the encrypted files and the key protected by the database passphrase. Plain workspaces keep their existing storage format.
-- Close an existing destination before replacing it. The backend verifies attachment content, copies it before replacing the database, checkpoints the destination's write-ahead log and closes the database before measuring it. The transfer confirmation reports the final database size in bytes, excluding the attachment folder.
-- The backup destination must be different from the open workspace path. The backend rejects exact matches and same-file aliases so a backup cannot overwrite the database it is currently reading.
-- Choose a fresh destination for the first encrypted backup after upgrading. Reuse a destination only for the same upgraded workspace. Keep older plaintext attachment folders separate.
+- Choose an unused filename for every backup. Keep the previous verified copy until you have checked the new one. Keep older plaintext attachment folders separate.
+
+## File safety in the v0.1.6 development build
+
+The published v0.1.5 build can overwrite a closed file. Use a fresh name even if a save dialog offers to replace an existing file.
+
+- **Create and Open.** Create reserves a new file. Open checks the database schema before changing its journal settings or running migrations. If a transaction journal contains data, this check can require temporary space for the database and journal. Open the actual database file so its name matches its attachment directory.
+- **Destinations.** Typed paths and picker results go through the same native checks. Use an ordinary local folder outside managed attachment directories. Avoid links, parent traversal and network shares. An existing file or folder, SQLite sidecar or matching attachment folder blocks the write.
+- **Backups.** The app stages a verified attachment copy and a database snapshot on the destination drive. It checkpoints and closes the database before measuring it, then publishes the attachment folder before the database. The reported byte count excludes attachments. **Check this backup** targets the completed copy even after a new filename is suggested.
+- **Exports.** PDF, CSV, project bundles, support bundles and review handoffs finish writing a temporary file before publishing to an unused name. Each successful save advances the suggested filename. A manually entered path stays under user control. An existing file is never silently replaced.
+- **Receipts.** The app announces the native destination next to each PDF, CSV or project bundle export. A successful import offers a shortcut to the imported project when another project is active. The shortcut respects unsaved drafts. If the workspace refresh fails after a successful import, **Refresh workspace** retries just the read. Conflicts still require review.
+- **Changes and deletion.** When changing workspaces or projects would discard a draft, choose **Keep editing** to stay. Deletion prompts identify the target and describe linked records. Cancel has initial focus and Escape cancels. A confirmed task deletion also removes its subtasks, related time entries, dependencies and linked attachments.
 
 ## Guided recovery
 
@@ -151,6 +160,7 @@ The archive entry set must exactly match the manifest. Only `payload.json` and c
 - If any conflicts are detected, the current import returns a conflict report and does not commit partial writes.
 - If no conflicts are detected, import upserts the bundle records and inserts any missing `change_log` entries.
 - Before commit, import validates that the resulting task parent graph is acyclic and that the resulting task dependency graph is a project-local DAG.
+- In the v0.1.6 development build, merging into a live project also checks the combined status before publishing attachments. If the result would be a completed project with unfinished tasks, pending milestones or a running or paused timer, the entire merge rolls back. Reopen the completed copy before sharing again, or finish the remaining work and stop its timer before retrying. A first import into a new workspace still permits recovery of a legacy project.
 - When live attachments are present, import stages their deduplicated content-addressed blobs and coordinates publication/rollback with the database commit.
 - This gives Sprint 6 a safe transfer path and a reviewable merge report without pretending manual resolution is finished.
 

@@ -485,6 +485,9 @@ export interface ProjectTemplateSummary {
   sector: string | null;
   columns_json: string;
   default_labels_json: string | null;
+  starter_task_count?: number;
+  starter_milestone_count?: number;
+  starter_label_count?: number;
 }
 
 export interface AppSettingEntry {
@@ -534,10 +537,12 @@ export interface AppLockUnlockRequest {
 export interface TimerStateSummary {
   task_id: string;
   task_title: string;
+  project_id: string;
   member_id: string | null;
   state: string;
   started_at: number;
   paused_at: number | null;
+  running_since: number | null;
   accumulated_ms: number;
 }
 

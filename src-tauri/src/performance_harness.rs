@@ -667,7 +667,6 @@ fn run_workspace_scale_gate(
     let (db, open_ms) = measure(|| {
         let db = WorkspaceDatabase::open(&workspace_path, false, None)?;
         db.materialize_recurring_tasks(DEFAULT_DEVICE_ID)?;
-        db.prune_orphan_attachment_blobs()?;
         Ok(db)
     })?;
     let (overview, overview_ms) = measure(|| db.overview())?;

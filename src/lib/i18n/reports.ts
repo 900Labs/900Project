@@ -1,6 +1,14 @@
 import type { Catalog } from "./ui";
 
 export const REPORTS = {
+  fileSaved: [
+    "File saved",
+    "Fichier enregistré",
+    "Archivo guardado",
+    "تم حفظ الملف",
+    "Faili imehifadhiwa",
+    "फ़ाइल सहेजी गई",
+  ],
   title: ["Reports", "Rapports", "Informes", "التقارير", "Ripoti", "रिपोर्ट"],
   selectProject: [
     "Select a project to review burndown, burnup, velocity, and utilization.",
@@ -195,12 +203,12 @@ export const REPORTS = {
     "CSV रिपोर्ट निर्यात करने और WhatsApp के लिए सारांश का पूर्वावलोकन देखने के लिए कोई प्रोजेक्ट चुनें।",
   ],
   upcomingEmpty: [
-    "No dated task or milestone events fall in the next 14 days.",
-    "Aucune date de tâche ou de jalon dans les 14 prochains jours.",
-    "No hay fechas de tareas ni hitos en los próximos 14 días.",
-    "لا توجد مهام أو مراحل رئيسية بتاريخ محدد خلال الأيام الـ١٤ القادمة.",
-    "Hakuna tarehe za kazi au hatua muhimu katika siku 14 zijazo.",
-    "अगले 14 दिनों में किसी कार्य या मुख्य पड़ाव की तारीख नहीं है।",
+    "No unfinished tasks or milestones have dates in the next 14 days.",
+    "Aucune tâche ni aucun jalon à terminer n’a de date dans les 14 prochains jours.",
+    "No hay tareas ni hitos sin terminar con fecha en los próximos 14 días.",
+    "لا توجد مهام أو مراحل رئيسية غير مكتملة بتاريخ محدد خلال الأيام الـ١٤ القادمة.",
+    "Katika siku 14 zijazo, hakuna tarehe za kazi au hatua muhimu ambazo hazijakamilika.",
+    "अगले 14 दिनों में किसी अधूरे कार्य या मुख्य पड़ाव की तारीख नहीं है।",
   ],
   noAssignee: [
     "No assignee",

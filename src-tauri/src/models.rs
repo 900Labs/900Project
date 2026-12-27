@@ -558,6 +558,9 @@ pub struct ProjectTemplateSummary {
     pub sector: Option<String>,
     pub columns_json: String,
     pub default_labels_json: Option<String>,
+    pub starter_task_count: usize,
+    pub starter_milestone_count: usize,
+    pub starter_label_count: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -618,10 +621,12 @@ pub struct AppLockUnlockRequest {
 pub struct TimerStateSummary {
     pub task_id: String,
     pub task_title: String,
+    pub project_id: String,
     pub member_id: Option<String>,
     pub state: String,
     pub started_at: i64,
     pub paused_at: Option<i64>,
+    pub running_since: Option<i64>,
     pub accumulated_ms: i64,
 }
 

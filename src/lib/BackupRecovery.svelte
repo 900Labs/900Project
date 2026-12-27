@@ -18,6 +18,7 @@
   export let currentLocale: SupportedLocale;
   export let loading: boolean;
   export let onBusy: (value: boolean) => void;
+  export let confirmOpen: () => Promise<boolean>;
   export let onOpen: (
     path: string,
     encrypted: boolean,
@@ -187,6 +188,7 @@
 
   async function openRestored() {
     if (busy || !restored || (restored.encrypted && !passphrase)) return;
+    if (!(await confirmOpen())) return;
     const workspacePassphrase = restored.encrypted ? passphrase : null;
     clearCredentials();
     pending = "open";

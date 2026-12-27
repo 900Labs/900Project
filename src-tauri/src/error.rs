@@ -145,6 +145,9 @@ fn state_code(detail: &str) -> &'static str {
 fn invalid_input_code(detail: &str) -> &'static str {
     match detail {
         "workspace path is required" => "workspace_path_required",
+        "not a 900Project workspace" => "workspace_foreign",
+        "reserved workspace destination" => "file_destination",
+        "destination already exists; choose a new file" => "file_exists",
         "workspace schema 1 contains placeholder recurring_task_rules rows that cannot be migrated automatically" => {
             "workspace_migration_blocked"
         }
@@ -217,6 +220,16 @@ fn invalid_input_code(detail: &str) -> &'static str {
         "work calendar must include at least one working weekday"
         | "working weekdays must use Monday-based values from 0 to 6" => "working_days_required",
         "budget expense date must use YYYY-MM-DD" => "invalid_date",
+        "due date must not be earlier than the start date" => "date_order",
+        "reopen this project before making changes" => "project_completed",
+        "finish all tasks before completing this project" => "project_unfinished_tasks",
+        "finish all milestones before completing this project" => "project_pending_milestones",
+        "stop the active timer before completing this project" => "project_timer_active",
+        "only active or on-hold projects can be completed"
+        | "only completed projects can be reopened"
+        | "use the project completion command to complete this project" => "project_transition",
+        "milestone must belong to the selected project" => "milestone_project",
+        "bundle would leave unfinished work in a completed project" => "project_import_unfinished",
         "due-date offset must not be earlier than the start-date offset" => "dates_out_of_order",
         "recurrence interval must be greater than zero" => "invalid_recurrence",
         "weekly recurrence interval is too large" | "monthly recurrence interval is too large" => {

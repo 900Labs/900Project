@@ -11,11 +11,11 @@ Both views are fed from the same persisted task dataset and the same filter stat
 
 ## Shared View Model
 
-The frontend uses the Sprint 2 contracts directly:
+The v0.1.6 development build loads the following data.
 
 - `listTasks(projectId)` for the canonical project task records
 - `taskTree(projectId)` for ordered hierarchy rows with `depth` and `path`
-- `searchTasks({ query, project_id })` for project-scoped FTS search
+- `searchTaskIds(projectId, query)` for every matching live task ID in the project. The ranked `searchTasks` command still returns at most 50 records.
 
 The helper module in `src/lib/task-board.ts` derives the view state that both list and Kanban consume:
 
@@ -24,6 +24,8 @@ The helper module in `src/lib/task-board.ts` derives the view state that both li
 - board columns in the canonical status order
 - persisted move plans for lane and status transitions
 - pointer-drop plans that still compute from the full project task order
+
+The four task views share one applied search, status and assignee. Text matches and the final intersection have separate counts. List labels extra ancestor rows and excludes them from both counts unless they qualify. Switching projects clears all filters. Reset also invalidates pending search responses. The roster’s **Unfinished tasks** shortcut opens List with only Done excluded.
 
 ## Persisted Ordering
 

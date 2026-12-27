@@ -176,6 +176,7 @@ async function windowsDesktop(binary, scratch, port) {
   });
   await page.bringToFront();
   return {
+    page,
     evaluate: (fn, input) => page.evaluate(fn, input),
     key: key => page.keyboard.press(key),
     async dismissDialog(title, locale) {
@@ -300,13 +301,14 @@ async function linuxDesktop(binary, scratch, port) {
 }
 
 try {
-  if (process.argv.length !== 3 || (!linux && (
+  const installed = process.platform === "win32" && process.argv.length === 4 && process.argv[3] === "--installed";
+  if ((!installed && process.argv.length !== 3) || (!linux && (
     process.platform !== "win32" ||
     process.env.GITHUB_ACTIONS !== "true" || process.env.RUNNER_ENVIRONMENT !== "github-hosted"
   )) || (linux && (!process.env.DISPLAY || !process.env.DBUS_SESSION_BUS_ADDRESS))) {
     throw new Error("Unsupported locale smoke configuration");
   }
-  phase = "unbundled app executable";
+  phase = "desktop app executable";
   const binary = await realpath(process.argv[2]);
   if (!(await stat(binary)).isFile()) throw new Error("Missing executable");
   phase = "isolated smoke profile";
@@ -356,8 +358,16 @@ try {
     await waitFor(() => check("cancelled"));
     if ((await readdir(directory)).length !== 0) throw new Error("Picker directory changed");
   }
-} catch {
-  console.error(`FAIL: desktop locale smoke at ${phase}`);
+  if (installed) {
+    phase = "installed Windows version and catalogs";
+    const { installedJourney } = await import("./installed-journey.mjs");
+    await installedJourney(desktop.page, scratch, locales, (name) => { phase = name; });
+  }
+} catch (error) {
+  // A raw assertion can contain workspace paths and file contents. Report only
+  // a fixed test phase and the source line of the failing check.
+  const source = error?.stack?.match(/installed-(?:journey|tasks|sharing)\.mjs:\d+/)?.[0];
+  console.error(`FAIL: desktop locale smoke at ${phase}${source ? " in " + source : ""}`);
   process.exitCode = 1;
 } finally {
   for (const stop of cleanup.reverse()) {

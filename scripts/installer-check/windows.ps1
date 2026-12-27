@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [AllowEmptyString()] [string] $OldPath,
-    [Parameter(Mandatory)] [string] $NewPath
+    [Parameter(Mandatory)] [string] $NewPath,
+    [switch] $CheckJourney
 )
 
 $ErrorActionPreference = 'Stop'
@@ -146,6 +147,35 @@ function Test-EmbeddedWebView2([System.IO.FileInfo] $Installer) {
         Stop-Check 'The bundled WebView2 runtime installer does not have a valid Microsoft signature.'
     }
     Write-Host "PASS: Bundled WebView2 runtime has a valid Microsoft signature and SHA-256 $((Get-FileHash -LiteralPath $embedded[0].FullName).Hash)."
+}
+
+function Test-InstalledJourney([System.IO.FileInfo] $Exe) {
+    $node = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
+    $journey = Join-Path $PSScriptRoot 'locale-desktop.mjs'
+    $stdout = Join-Path $scratch 'journey.stdout'
+    $stderr = Join-Path $scratch 'journey.stderr'
+    $child = Start-Process -FilePath $node -PassThru `
+        -ArgumentList ('"{0}" "{1}" --installed' -f $journey, $Exe.FullName) `
+        -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+    try {
+        if (-not $child.WaitForExit(600000)) { Stop-Check 'Installed Windows journey timed out.' }
+        $child.WaitForExit()
+        Get-Content -LiteralPath $stderr | Where-Object {
+            $_ -cmatch '^FAIL: desktop locale smoke [a-zA-Z0-9 .:()-]+$'
+        } | ForEach-Object { Write-Host $_ }
+        $output = @(Get-Content -LiteralPath $stdout)
+        foreach ($language in 'en', 'fr', 'es', 'ar', 'sw', 'hi') {
+            $pass = "PASS: installed Windows journey $language"
+            if ($output -cnotcontains $pass) { Stop-Check "Missing installed Windows journey for $language." }
+            Write-Host $pass
+        }
+        $picker = 'PASS: WebView2 verified workspace forms, keyboard focus, and native picker titles in all six languages.'
+        if ($child.ExitCode -ne 0 -or $output -cnotcontains $picker) { Stop-Check 'The installed Windows journey failed.' }
+        Write-Host $picker
+    } finally {
+        if (-not $child.HasExited) { $child.Kill($true) }
+        $child.Dispose()
+    }
 }
 
 function Test-ProjectLaunch([System.IO.FileInfo] $Exe, [string] $Version) {
@@ -336,6 +366,12 @@ try {
     Write-Host "Installed candidate executable SHA-256: $newHash."
     Test-InstalledLicenses -Exe $newExe
     Show-WebView2Runtime -Phase 'After candidate installation'
+    if ($CheckJourney) {
+        $stage = 'checking the installed user interface'
+        if ($hasBaseline) { Stop-Check 'The journey requires a clean profile.' }
+        Write-Host "Candidate installer SHA-256: $((Get-FileHash -LiteralPath $newInstaller.FullName).Hash)."
+        Test-InstalledJourney -Exe $newExe
+    }
     Test-ProjectLaunch -Exe $newExe -Version $newVersion
     if ($legacy) {
         Write-Host "PASS: Windows $oldVersion to $newVersion in-place replacement and candidate workspace verification."

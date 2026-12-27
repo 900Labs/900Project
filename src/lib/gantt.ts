@@ -1,6 +1,7 @@
 import { formatUnit, regionalLocale } from "./format";
 import { normalizeLocale } from "./i18n";
 import { matchesTaskFilters, sortTasksByPosition, type TaskFilters } from "./task-board";
+import { dateIssue } from "./task-dates";
 import type { MilestoneSummary, TaskDependencySummary, TaskSummary } from "./types";
 
 export const GANTT_ZOOM_LEVELS = ["day", "week", "month"] as const;
@@ -10,6 +11,11 @@ const HEADER_HEIGHT = 56;
 const ROW_HEIGHT = 44;
 const MILESTONE_ROW_HEIGHT = 28;
 const LEFT_PADDING = 12;
+const RIGHT_PADDING = 24;
+const MILESTONE_LABEL_SPACE = 240;
+const MAX_TIMELINE_COLUMNS = 120;
+const FIRST_SCHEDULE_DATE = new Date("0001-01-01T00:00:00Z");
+const LAST_SCHEDULE_DATE = new Date("9999-12-31T00:00:00Z");
 
 const GANTT_LABELS = {
   en: {
@@ -132,6 +138,7 @@ export interface GanttModel {
   headerHeight: number;
   milestoneHeight: number;
   unitWidth: number;
+  isCompressed: boolean;
   headers: GanttHeaderCell[];
   rows: GanttTaskBar[];
   milestones: GanttMilestoneMarker[];
@@ -191,12 +198,10 @@ export function buildGanttModel(
     const scheduled = toScheduledTask(task);
     return scheduled ? [scheduled] : [];
   });
-  const scheduledMilestones = milestones.flatMap((milestone) => {
-    const date = milestone.due_date ? parseIsoDate(milestone.due_date) : null;
-    return date ? [{ milestone, date }] : [];
-  });
+  const scheduledMilestones = toScheduledMilestones(milestones);
+  const range = scheduledDateRange(scheduledTasks, scheduledMilestones);
 
-  if (scheduledTasks.length === 0 && scheduledMilestones.length === 0) {
+  if (!range) {
     return {
       width: 0,
       height: 0,
@@ -204,6 +209,7 @@ export function buildGanttModel(
       headerHeight: HEADER_HEIGHT,
       milestoneHeight: 0,
       unitWidth: unitWidthForZoom(zoom),
+      isCompressed: false,
       headers: [],
       rows: [],
       milestones: [],
@@ -212,17 +218,13 @@ export function buildGanttModel(
     };
   }
 
-  const earliestDate = minDate([
-    ...scheduledTasks.map((entry) => entry.start),
-    ...scheduledMilestones.map((entry) => entry.date)
-  ]);
-  const latestDate = maxDate([
-    ...scheduledTasks.map((entry) => entry.end),
-    ...scheduledMilestones.map((entry) => entry.date)
-  ]);
-  const rangeStart = clampRangeStart(earliestDate, zoom);
-  const rangeEnd = clampRangeEnd(latestDate, zoom);
-  const headers = buildHeaders(rangeStart, rangeEnd, zoom, locale ?? "en");
+  const rangeStart = clampRangeStart(range.start, zoom);
+  const rangeEnd = clampRangeEnd(range.end, zoom);
+  const unitsPerColumn = Math.ceil(spanUnits(rangeStart, rangeEnd, zoom) / MAX_TIMELINE_COLUMNS);
+  const isCompressed = unitsPerColumn > 1;
+  const columnWidth = isCompressed ? Math.max(88, unitWidthForZoom(zoom)) : unitWidthForZoom(zoom);
+  const unitWidth = columnWidth / unitsPerColumn;
+  const headers = buildHeaders(rangeStart, rangeEnd, zoom, locale ?? "en", unitsPerColumn, columnWidth);
   const formatDateLabel = locale
     ? new Intl.DateTimeFormat(regionalLocale(locale), {
       calendar: "gregory",
@@ -233,7 +235,6 @@ export function buildGanttModel(
   const milestoneHeight =
     scheduledMilestones.length > 0 ? scheduledMilestones.length * MILESTONE_ROW_HEIGHT : 0;
   const criticalPath = computeCriticalPath(scheduledTasks, dependencies);
-  const unitWidth = unitWidthForZoom(zoom);
   const rows = scheduledTasks.map((entry, index) => ({
     id: entry.task.id,
     title: entry.task.title,
@@ -287,12 +288,16 @@ export function buildGanttModel(
   });
 
   return {
-    width: headers.length * unitWidth + LEFT_PADDING * 2,
+    width: milestonesForRender.reduce(
+      (width, marker) => Math.max(width, marker.x + MILESTONE_LABEL_SPACE),
+      headers.length * columnWidth + LEFT_PADDING + RIGHT_PADDING
+    ),
     height: HEADER_HEIGHT + milestoneHeight + rows.length * ROW_HEIGHT + 20,
     rowHeight: ROW_HEIGHT,
     headerHeight: HEADER_HEIGHT,
     milestoneHeight,
     unitWidth,
+    isCompressed,
     headers,
     rows,
     milestones: milestonesForRender,
@@ -313,25 +318,24 @@ export function unitWidthForZoom(zoom: GanttZoom): number {
   return 110;
 }
 
-export function chooseZoomToFit(tasks: TaskSummary[]): GanttZoom {
+export function chooseZoomToFit(tasks: TaskSummary[], milestones: MilestoneSummary[] = []): GanttZoom {
   const scheduledTasks = tasks.flatMap((task) => {
     const scheduled = toScheduledTask(task);
     return scheduled ? [scheduled] : [];
   });
 
-  if (scheduledTasks.length === 0) {
+  const range = scheduledDateRange(scheduledTasks, toScheduledMilestones(milestones));
+  if (!range) {
     return "week";
   }
 
-  const earliestDate = minDate(scheduledTasks.map((entry) => entry.start));
-  const latestDate = maxDate(scheduledTasks.map((entry) => entry.end));
-  const spanDays = Math.max(1, Math.round((latestDate.getTime() - earliestDate.getTime()) / DAY_MS));
+  const duration = spanDays(range.start, range.end);
 
-  if (spanDays > 120) {
+  if (duration > 121) {
     return "month";
   }
 
-  if (spanDays > 35) {
+  if (duration > 36) {
     return "week";
   }
 
@@ -344,19 +348,16 @@ export function applyTaskDateDelta(
   deltaUnits: number,
   zoom: GanttZoom
 ): TaskSummary {
-  if (deltaUnits === 0 || (!task.start_date && !task.due_date)) {
+  if (deltaUnits === 0) {
     return task;
   }
 
-  const baseStart = task.start_date ?? task.due_date;
-  const baseEnd = task.due_date ?? task.start_date;
+  let start = parseIsoDate(task.start_date ?? task.due_date);
+  let end = parseIsoDate(task.due_date ?? task.start_date);
 
-  if (!baseStart || !baseEnd) {
+  if (!start || !end) {
     return task;
   }
-
-  let start = parseIsoDate(baseStart);
-  let end = parseIsoDate(baseEnd);
 
   if (mode === "move") {
     start = shiftDateByUnits(start, deltaUnits, zoom);
@@ -371,6 +372,11 @@ export function applyTaskDateDelta(
     if (end < start) {
       end = start;
     }
+  }
+
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) ||
+      start < FIRST_SCHEDULE_DATE || end > LAST_SCHEDULE_DATE) {
+    return task;
   }
 
   return {
@@ -515,7 +521,9 @@ function buildHeaders(
   start: Date,
   end: Date,
   zoom: GanttZoom,
-  locale: string
+  locale: string,
+  unitsPerColumn: number,
+  columnWidth: number
 ): GanttHeaderCell[] {
   const formatter = new Intl.DateTimeFormat(regionalLocale(locale), {
     calendar: "gregory",
@@ -524,27 +532,33 @@ function buildHeaders(
     year: zoom === "month" ? "numeric" : undefined,
     timeZone: "UTC"
   });
-  const weekPrefix = zoom === "week" ? GANTT_LABELS[normalizeLocale(locale)].weekOf : null;
+  const showYearSeparately = unitsPerColumn > 1 && zoom !== "month";
+  const yearFormatter = showYearSeparately
+    ? new Intl.DateTimeFormat(regionalLocale(locale), { calendar: "gregory", year: "numeric", timeZone: "UTC" })
+    : null;
+  const weekPrefix = zoom === "week" && !showYearSeparately ? GANTT_LABELS[normalizeLocale(locale)].weekOf : null;
   const cells: GanttHeaderCell[] = [];
   let cursor = start;
   let index = 0;
 
   while (cursor <= end) {
     const dateLabel = formatter.format(cursor);
+    const yearLabel = yearFormatter?.format(cursor);
+    const lines = yearLabel ? [dateLabel, yearLabel] : weekPrefix
+      ? [weekPrefix, dateLabel]
+      : zoom === "day"
+        ? formatter.formatToParts(cursor)
+            .filter((part) => part.type === "month" || part.type === "day")
+            .map((part) => part.value)
+        : [dateLabel];
     cells.push({
       key: `${zoom}-${toIsoDate(cursor)}-${index}`,
-      label: weekPrefix ? `${weekPrefix} ${dateLabel}` : dateLabel,
-      lines: weekPrefix
-        ? [weekPrefix, dateLabel]
-        : zoom === "day"
-          ? formatter.formatToParts(cursor)
-              .filter((part) => part.type === "month" || part.type === "day")
-              .map((part) => part.value)
-          : [dateLabel],
-      x: LEFT_PADDING + index * unitWidthForZoom(zoom),
-      width: unitWidthForZoom(zoom)
+      label: yearLabel ? `${dateLabel} ${yearLabel}` : weekPrefix ? `${weekPrefix} ${dateLabel}` : dateLabel,
+      lines,
+      x: LEFT_PADDING + index * columnWidth,
+      width: columnWidth
     });
-    cursor = shiftDateByUnits(cursor, 1, zoom);
+    cursor = shiftDateByUnits(cursor, unitsPerColumn, zoom);
     index += 1;
   }
 
@@ -552,15 +566,15 @@ function buildHeaders(
 }
 
 function toScheduledTask(task: TaskSummary): ScheduledTask | null {
-  const start = task.start_date ? parseIsoDate(task.start_date) : null;
-  const end = task.due_date ? parseIsoDate(task.due_date) : null;
+  const start = parseIsoDate(task.start_date);
+  const end = parseIsoDate(task.due_date);
+  const normalizedStart = start ?? end;
 
-  if (!start && !end) {
+  if (!normalizedStart) {
     return null;
   }
 
-  const normalizedStart = start ?? end ?? parseIsoDate("1970-01-01");
-  const normalizedEnd = end ?? start ?? normalizedStart;
+  const normalizedEnd = end ?? normalizedStart;
 
   return {
     task,
@@ -571,12 +585,14 @@ function toScheduledTask(task: TaskSummary): ScheduledTask | null {
 
 function clampRangeStart(date: Date, zoom: GanttZoom): Date {
   const anchored = anchorDate(date, zoom);
-  return shiftDateByUnits(anchored, -1, zoom);
+  const padded = shiftDateByUnits(anchored, -1, zoom);
+  return padded < FIRST_SCHEDULE_DATE ? anchored : padded;
 }
 
 function clampRangeEnd(date: Date, zoom: GanttZoom): Date {
   const anchored = anchorDate(date, zoom);
-  return shiftDateByUnits(anchored, 1, zoom);
+  const padded = shiftDateByUnits(anchored, 1, zoom);
+  return padded > LAST_SCHEDULE_DATE ? anchored : padded;
 }
 
 function spanUnits(start: Date, end: Date, zoom: GanttZoom): number {
@@ -608,37 +624,32 @@ function unitOffset(start: Date, end: Date, zoom: GanttZoom): number {
 }
 
 function anchorDate(date: Date, zoom: GanttZoom): Date {
+  const anchored = new Date(date);
   if (zoom === "week") {
-    const anchored = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
     const day = anchored.getUTCDay() || 7;
     anchored.setUTCDate(anchored.getUTCDate() - day + 1);
-    return anchored;
+  } else if (zoom === "month") {
+    anchored.setUTCDate(1);
   }
-
-  if (zoom === "month") {
-    return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
-  }
-
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  return anchored;
 }
 
 function shiftDateByUnits(date: Date, amount: number, zoom: GanttZoom): Date {
   if (zoom === "month") {
-    const target = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + amount, 1));
-    const lastDayOfMonth = new Date(
-      Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)
-    ).getUTCDate();
-    return new Date(
-      Date.UTC(target.getUTCFullYear(), target.getUTCMonth(), Math.min(date.getUTCDate(), lastDayOfMonth))
-    );
+    const target = new Date(date);
+    target.setUTCMonth(date.getUTCMonth() + amount, 1);
+    const endOfMonth = new Date(target);
+    endOfMonth.setUTCMonth(target.getUTCMonth() + 1, 0);
+    target.setUTCDate(Math.min(date.getUTCDate(), endOfMonth.getUTCDate()));
+    return target;
   }
 
   const delta = zoom === "week" ? amount * 7 : amount;
   return new Date(date.getTime() + delta * DAY_MS);
 }
 
-function parseIsoDate(value: string): Date {
-  return new Date(`${value}T00:00:00Z`);
+function parseIsoDate(value: string | null): Date | null {
+  return value && !dateIssue(value, "") ? new Date(`${value}T00:00:00Z`) : null;
 }
 
 function buildDependencyVisualMetadata(
@@ -711,10 +722,29 @@ function toIsoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-function minDate(values: Date[]): Date {
-  return new Date(Math.min(...values.map((value) => value.getTime())));
+function toScheduledMilestones(milestones: MilestoneSummary[]) {
+  return milestones.flatMap((milestone) => {
+    const date = parseIsoDate(milestone.due_date);
+    return date ? [{ milestone, date }] : [];
+  });
 }
 
-function maxDate(values: Date[]): Date {
-  return new Date(Math.max(...values.map((value) => value.getTime())));
+function scheduledDateRange(
+  tasks: ScheduledTask[],
+  milestones: ReturnType<typeof toScheduledMilestones>
+) {
+  const firstDate = tasks[0]?.start ?? milestones[0]?.date;
+  if (!firstDate) return null;
+
+  let start = firstDate;
+  let end = firstDate;
+  for (const task of tasks) {
+    if (task.start < start) start = task.start;
+    if (task.end > end) end = task.end;
+  }
+  for (const milestone of milestones) {
+    if (milestone.date < start) start = milestone.date;
+    if (milestone.date > end) end = milestone.date;
+  }
+  return { start, end };
 }

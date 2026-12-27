@@ -26,6 +26,6 @@
   </article>
   <article class="card">
     <h3>{translate(currentLocale, "overview.tasks")}</h3>
-    <p>{formatNumber(overview?.total_tasks ?? 0, currentLocale)}</p>
+    <p>{formatNumber(status?.task_count ?? overview?.total_tasks ?? 0, currentLocale)}</p>
   </article>
 </section>

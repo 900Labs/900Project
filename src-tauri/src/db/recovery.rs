@@ -31,6 +31,7 @@ use super::{
 use crate::{
     error::AppError,
     models::{BackupRecoveryRequest, BackupVerification},
+    safe_output::{check_component, known_platform_alias},
 };
 
 const SOURCE: &str = "recovery_source";
@@ -44,11 +45,41 @@ const CHANGED: &str = "recovery_changed";
 const IO: &str = "recovery_io";
 const STAGED_DB: &str = "workspace.sqlite3";
 const STAGED_ATTACHMENTS: &str = "workspace.sqlite3.attachments";
+const BACKUP_COLLISION: &str = "destination already exists; choose a new file";
 const V010_SCHEMA_VERSION: i64 = 5;
 const SQLITE_HEADER: &[u8] = b"SQLite format 3\0";
 
 fn failure(code: &str) -> AppError {
     AppError::InvalidInput(code.into())
+}
+
+pub(super) fn write_backup(
+    path: &Path,
+    fill_stage: impl FnOnce(&Path) -> Result<(), AppError>,
+) -> Result<usize, AppError> {
+    crate::safe_output::check_new_destination(path)?;
+    let path = std::path::absolute(path)?;
+    let location =
+        WorkspaceLocation::open_with_parents(&path, "reserved workspace destination", true)?;
+    check_vacant_location(&location, BACKUP_COLLISION)?;
+
+    let output = OutputStage::create(&location.parent, "backup")?;
+    let directory = output.directory();
+    let database = create_staged_database(directory)?;
+    let path = location.path.with_file_name(&output.name).join(STAGED_DB);
+    location.recheck_parent("reserved workspace destination")?;
+    fill_stage(&path)?;
+    database.sync_all()?;
+    let bytes = database.metadata()?.len() as usize;
+    drop(database);
+    sync_directory(directory)?;
+
+    check_vacant_location(&location, BACKUP_COLLISION)?;
+    publish_new_workspace(directory, &location).map_err(|error| match error {
+        PublishError::Collision => failure(BACKUP_COLLISION),
+        PublishError::Io(error) | PublishError::Sync(error) => error.into(),
+    })?;
+    Ok(bytes)
 }
 
 pub(crate) fn recover_backup(
@@ -142,6 +173,10 @@ struct WorkspaceLocation {
 
 impl WorkspaceLocation {
     fn open(path: &Path, code: &str) -> Result<Self, AppError> {
+        Self::open_with_parents(path, code, false)
+    }
+
+    fn open_with_parents(path: &Path, code: &str, create_parents: bool) -> Result<Self, AppError> {
         let path = known_platform_alias(path);
         if !path.is_absolute()
             || path
@@ -168,7 +203,8 @@ impl WorkspaceLocation {
         }) {
             return Err(failure(code));
         }
-        let (parent, parent_ids) = open_parents(parent_path).map_err(|_| failure(code))?;
+        let (parent, parent_ids) =
+            open_parents(parent_path, create_parents).map_err(|_| failure(code))?;
         Ok(Self {
             name: name.to_owned(),
             store_name: format!("{name}.attachments"),
@@ -179,7 +215,7 @@ impl WorkspaceLocation {
     }
 
     fn recheck_parent(&self, code: &str) -> Result<(), AppError> {
-        let (_, parents) = open_parents(self.path.parent().ok_or_else(|| failure(code))?)
+        let (_, parents) = open_parents(self.path.parent().ok_or_else(|| failure(code))?, false)
             .map_err(|_| failure(code))?;
         if self.parent_ids == parents {
             Ok(())
@@ -195,22 +231,7 @@ impl WorkspaceLocation {
     }
 }
 
-fn known_platform_alias(path: &Path) -> PathBuf {
-    #[cfg(target_os = "macos")]
-    for name in ["var", "tmp"] {
-        let root = Path::new(std::path::MAIN_SEPARATOR_STR);
-        let alias = root.join(name);
-        let target = root.join("private").join(name);
-        if let Ok(remainder) = path.strip_prefix(&alias) {
-            if fs::canonicalize(&alias).is_ok_and(|actual| actual == target) {
-                return target.join(remainder);
-            }
-        }
-    }
-    path.to_owned()
-}
-
-fn open_parents(path: &Path) -> io::Result<(Dir, Vec<(u64, u64)>)> {
+fn open_parents(path: &Path, create: bool) -> io::Result<(Dir, Vec<(u64, u64)>)> {
     let invalid = || io::Error::new(ErrorKind::InvalidInput, "invalid recovery path");
     let mut components = path.components();
     let mut root = PathBuf::new();
@@ -237,50 +258,12 @@ fn open_parents(path: &Path) -> io::Result<(Dir, Vec<(u64, u64)>)> {
             return Err(invalid());
         };
         check_component(name)?;
-        dir = open_directory(&dir, name, false)?
+        dir = open_directory(&dir, name, create)?
             .ok_or_else(|| io::Error::from(ErrorKind::NotFound))?;
         parents.push(identity(&dir.dir_metadata()?));
     }
     require_local_directory(&dir)?;
     Ok((dir, parents))
-}
-
-fn check_component(name: &std::ffi::OsStr) -> io::Result<()> {
-    #[cfg(windows)]
-    {
-        let name = name
-            .to_str()
-            .ok_or_else(|| io::Error::from(ErrorKind::InvalidInput))?;
-        // Reject Win32 alternate data streams, trimmed aliases and device names.
-        if name.ends_with(['.', ' '])
-            || name.contains([':', '*', '?', '"', '<', '>', '|'])
-            || name.chars().any(|character| character.is_ascii_control())
-        {
-            return Err(io::Error::from(ErrorKind::InvalidInput));
-        }
-        let base = name
-            .split('.')
-            .next()
-            .unwrap_or_default()
-            .trim_end()
-            .to_ascii_uppercase();
-        if matches!(
-            base.as_str(),
-            "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
-        ) || ["COM", "LPT"].into_iter().any(|prefix| {
-            base.strip_prefix(prefix).is_some_and(|suffix| {
-                matches!(
-                    suffix,
-                    "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
-                )
-            })
-        }) {
-            return Err(io::Error::from(ErrorKind::InvalidInput));
-        }
-    }
-    #[cfg(not(windows))]
-    let _ = name;
-    Ok(())
 }
 
 fn identity(metadata: &Metadata) -> (u64, u64) {
@@ -301,14 +284,18 @@ fn reject_sidecars(location: &WorkspaceLocation, code: &str) -> Result<(), AppEr
     Ok(())
 }
 
+fn check_vacant_location(location: &WorkspaceLocation, code: &str) -> Result<(), AppError> {
+    location.recheck_parent(code)?;
+    ensure_absent(&location.parent, &location.name, code)?;
+    ensure_absent(&location.parent, &location.store_name, code)?;
+    reject_sidecars(location, code)
+}
+
 fn check_destination(
     source: &WorkspaceLocation,
     destination: &WorkspaceLocation,
 ) -> Result<(), AppError> {
-    destination.recheck_parent(DESTINATION)?;
-    ensure_absent(&destination.parent, &destination.name, DESTINATION)?;
-    ensure_absent(&destination.parent, &destination.store_name, DESTINATION)?;
-    reject_sidecars(destination, DESTINATION)?;
+    check_vacant_location(destination, DESTINATION)?;
 
     let source_store = open_directory(&source.parent, &source.store_name, false)
         .map_err(|_| failure(ATTACHMENTS))?;
@@ -609,22 +596,10 @@ fn prepare_output(
     store: Option<&EncryptedAttachmentStore>,
 ) -> Result<OutputStage, AppError> {
     destination.recheck_parent(DESTINATION)?;
-    let output = OutputStage::create(&destination.parent).map_err(|_| failure(IO))?;
+    let output = OutputStage::create(&destination.parent, "restore").map_err(|_| failure(IO))?;
     let dir = output.directory();
     let mut source = open_regular_file(staging, STAGED_DB).map_err(|_| failure(IO))?;
-    let mut options = OpenOptions::new();
-    options
-        .write(true)
-        .create_new(true)
-        .follow(FollowSymlinks::No);
-    #[cfg(unix)]
-    {
-        use cap_std::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut target = dir
-        .open_with(STAGED_DB, &options)
-        .map_err(|_| failure(IO))?;
+    let mut target = create_staged_database(dir).map_err(|_| failure(IO))?;
     io::copy(&mut source, &mut target)
         .and_then(|_| target.sync_all())
         .map_err(|_| failure(IO))?;
@@ -649,6 +624,20 @@ fn prepare_output(
     Ok(output)
 }
 
+fn create_staged_database(directory: &Dir) -> io::Result<cap_std::fs::File> {
+    let mut options = OpenOptions::new();
+    options
+        .write(true)
+        .create_new(true)
+        .follow(FollowSymlinks::No);
+    #[cfg(unix)]
+    {
+        use cap_std::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    directory.open_with(STAGED_DB, &options)
+}
+
 fn create_private_directory(parent: &Dir, name: &str) -> io::Result<()> {
     let mut builder = DirBuilder::new();
     #[cfg(unix)]
@@ -661,40 +650,62 @@ fn create_private_directory(parent: &Dir, name: &str) -> io::Result<()> {
     parent.create_dir_with(name, &builder)
 }
 
-struct OutputStage(Option<Dir>);
+struct OutputStage {
+    directory: Option<Dir>,
+    name: String,
+}
 
 impl OutputStage {
-    fn create(parent: &Dir) -> io::Result<Self> {
-        let name = format!(".900project-restore-{}", Uuid::new_v4());
+    fn create(parent: &Dir, operation: &str) -> io::Result<Self> {
+        let name = format!(".900project-{operation}-{}", Uuid::new_v4());
         create_private_directory(parent, &name)?;
         let dir = open_directory(parent, &name, false)?
             .ok_or_else(|| io::Error::from(ErrorKind::NotFound))?;
-        Ok(Self(Some(dir)))
+        Ok(Self {
+            directory: Some(dir),
+            name,
+        })
     }
 
     fn directory(&self) -> &Dir {
-        self.0
+        self.directory
             .as_ref()
-            .expect("restore staging remains open during publication")
+            .expect("workspace staging remains open during publication")
     }
 }
 
 impl Drop for OutputStage {
     fn drop(&mut self) {
-        if let Some(directory) = self.0.take() {
+        if let Some(directory) = self.directory.take() {
             let _ = directory.remove_open_dir_all();
         }
     }
 }
 
 fn publish_output(from: &Dir, destination: &WorkspaceLocation) -> Result<(), AppError> {
+    publish_new_workspace(from, destination).map_err(|error| {
+        failure(match error {
+            PublishError::Collision => DESTINATION,
+            PublishError::Io(_) => IO,
+            PublishError::Sync(_) => "recovery_sync",
+        })
+    })
+}
+
+enum PublishError {
+    Collision,
+    Io(io::Error),
+    Sync(io::Error),
+}
+
+fn publish_new_workspace(from: &Dir, destination: &WorkspaceLocation) -> Result<(), PublishError> {
     let attachment_root =
-        open_directory(from, STAGED_ATTACHMENTS, false).map_err(|_| failure(IO))?;
+        open_directory(from, STAGED_ATTACHMENTS, false).map_err(PublishError::Io)?;
     let attachment_id = attachment_root
         .as_ref()
         .map(|root| root.dir_metadata().map(|metadata| identity(&metadata)))
         .transpose()
-        .map_err(|_| failure(IO))?;
+        .map_err(PublishError::Io)?;
     drop(attachment_root);
     if attachment_id.is_some() {
         rename_new(
@@ -708,19 +719,20 @@ fn publish_output(from: &Dir, destination: &WorkspaceLocation) -> Result<(), App
     // Publish the usable workspace only after its complete attachment store.
     let publish_db = || {
         // Flush the attachment rename before the database can become visible.
-        sync_directory(&destination.parent).map_err(|_| failure(IO))?;
-        reject_sidecars(destination, DESTINATION)?;
+        sync_directory(&destination.parent).map_err(PublishError::Io)?;
+        reject_sidecars(destination, DESTINATION).map_err(|_| PublishError::Collision)?;
         match attachment_id {
             Some(id) => {
                 let metadata = destination
                     .parent
                     .symlink_metadata(&destination.store_name)
-                    .map_err(|_| failure(DESTINATION))?;
+                    .map_err(|_| PublishError::Collision)?;
                 if !metadata.is_dir() || is_link(&metadata) || identity(&metadata) != id {
-                    return Err(failure(DESTINATION));
+                    return Err(PublishError::Collision);
                 }
             }
-            None => ensure_absent(&destination.parent, &destination.store_name, DESTINATION)?,
+            None => ensure_absent(&destination.parent, &destination.store_name, DESTINATION)
+                .map_err(|_| PublishError::Collision)?,
         }
         rename_new(from, STAGED_DB, &destination.parent, &destination.name)
             .map_err(publication_error)
@@ -745,15 +757,15 @@ fn publish_output(from: &Dir, destination: &WorkspaceLocation) -> Result<(), App
     }
     // At this commit point the complete copy is already visible. A sync error
     // leaves it in place because another process may already be using it.
-    sync_directory(&destination.parent).map_err(|_| failure("recovery_sync"))?;
+    sync_directory(&destination.parent).map_err(PublishError::Sync)?;
     Ok(())
 }
 
-fn publication_error(error: io::Error) -> AppError {
+fn publication_error(error: io::Error) -> PublishError {
     if error.kind() == ErrorKind::AlreadyExists {
-        failure(DESTINATION)
+        PublishError::Collision
     } else {
-        failure(IO)
+        PublishError::Io(error)
     }
 }
 

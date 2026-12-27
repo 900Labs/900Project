@@ -60,12 +60,30 @@ The [release index](https://github.com/900Labs/900Project/releases/download/v0.1
 
 ## First steps
 
+**Protect your files in v0.1.5.** Open only databases created by 900Project. Use a new filename for each backup and export, even when the app suggests one. An existing workspace or earlier copy can be overwritten. Make and verify a backup before deleting projects or tasks.
+
 Choose a language in the sidebar before you open a workspace. In an open workspace, save your choice in **Settings** to use it for future sessions and PDF exports. The WhatsApp preview follows the language on screen. Names and descriptions stay as you entered them.
 
-1. Under **Create workspace**, select **Browse** and choose where to save your database. For an encrypted workspace, select **Encrypt with SQLCipher** and enter a passphrase. Select **Create**.
-2. Under **Create project**, enter a name such as *Clinic renovation*, choose a template and select **Add project**.
-3. Under **Create task**, enter *Order paint*, set a due date and select **Add task**. Repeat for *Paint the waiting room* with a later due date. Switch to **Gantt** to see both tasks on the schedule.
+1. Under **Create workspace**, select **Browse** and choose a new file in a local folder. For encryption, select **Encrypt with SQLCipher** and enter a passphrase. Select **Create**. The passphrase opens the file. An optional workspace PIN locks the app separately.
+2. Under **Create project**, enter *Clinic renovation*, choose **Blank** and select **Add project**. Blank starts with no sample tasks or milestones.
+3. Under **Create task**, enter *Order paint*, set a due date and select **Add task**. In the v0.1.6 development build, dates and assignments are under **More options**. Repeat for *Paint the waiting room* with a later due date. Switch to **Gantt** to see both tasks on the schedule.
 4. Select **Export project PDF pack** to share a report. To keep a restorable copy of your work, use **Back up workspace** and keep the database and its matching `.attachments` folder together.
+
+In the v0.1.6 development build, **Show in folder** locates the open workspace. Use **View tasks** to return to the board or **Project tools** to jump to settings, reports and backups. Expand **Workspace files** to open or create another workspace.
+
+### Find and share work in the v0.1.6 development build
+
+- Search for *paint* and press Enter. Add a status or assignee to narrow the results. **Search matches** counts text matches, while **Matching tasks** counts tasks that meet every filter. Remove one filter or choose **Reset all**.
+- Switch between **Kanban**, **List**, **Gantt** and **Calendar** without losing the filters. Dated milestones stay visible. In an empty month, jump to the previous or next month with scheduled work.
+- Select a task and choose **Start**. The **Timer** shortcut takes you back to the original task’s clock, even in another project. Choose **Stop** to save the time and note.
+- Check the saved location after exporting a PDF, CSV or project bundle. Use **Copy summary** to put the WhatsApp preview on the clipboard, then paste it where you want to share it. After importing another project, choose **Open imported project** to switch to it.
+
+### Finish a project in the v0.1.6 development build
+
+1. In **List** or **Kanban**, select **Edit task**. Change the details or set **Status** directly to **Done**, then select **Save changes**. Either date can be blank. A due date can match the start date or come later.
+2. Go to **Project tools** → **Milestones** and select **Complete milestone** for each finished item. Stop any running or paused timer for this project.
+3. Go to **Project tools** → **Project roster**. Separate progress bars show completed tasks and milestones. Choose **Unfinished tasks** to reveal the remaining work, even if a filter hid it. Select **Complete project** and confirm the project name. **Archive** is a separate action.
+4. Choose **Reopen project** to resume work. Finished tasks and milestones stay done until you change them. Recurring tasks pause while the project is complete. Reopening can add missed occurrences. To stop a rule first, use **Project tools** → **Recurring tasks**.
 
 ## Data and privacy
 

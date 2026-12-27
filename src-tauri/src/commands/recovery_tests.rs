@@ -131,3 +131,29 @@ fn active_workspace_and_locked_sessions_refuse_recovery() {
     assert!(state.app_lock_status().unwrap().locked);
     assert!(!target.exists());
 }
+
+#[test]
+fn opening_a_plain_workspace_preserves_unlinked_files_until_explicit_repair() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("clinic.sqlite");
+    drop(WorkspaceDatabase::create(&path, false, None).unwrap());
+    let bytes = b"recoverable note";
+    let hash = format!("{:x}", Sha256::digest(bytes));
+    let blob = dir
+        .path()
+        .join("clinic.sqlite.attachments/blobs")
+        .join(&hash[..2])
+        .join(&hash);
+    fs::create_dir_all(blob.parent().unwrap()).unwrap();
+    fs::write(&blob, bytes).unwrap();
+
+    let state = AppState::new("test".into(), UpdaterRuntimeConfig::from_build_env());
+    let db = WorkspaceDatabase::open(&path, false, None).unwrap();
+    activate_workspace(&state, db).unwrap();
+    assert_eq!(fs::read(&blob).unwrap(), bytes);
+    let count = state
+        .with_workspace(|db| db.prune_orphan_attachment_blobs_with_count())
+        .unwrap();
+    assert_eq!(count, 1);
+    assert!(!blob.exists());
+}

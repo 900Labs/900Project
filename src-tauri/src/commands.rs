@@ -44,8 +44,12 @@ use crate::{
 
 #[tauri::command]
 pub fn workspace_status(state: State<'_, AppState>) -> Result<WorkspaceStatus, ErrorPayload> {
+    current_workspace_status(&state).map_err(ErrorPayload::from)
+}
+
+fn current_workspace_status(state: &AppState) -> Result<WorkspaceStatus, AppError> {
     let counts = state.with_workspace_any(|db| db.counts());
-    let workspace_path = state.workspace_path().map_err(ErrorPayload::from)?;
+    let workspace_path = state.workspace_path()?;
     let (project_count, task_count) = counts.unwrap_or((0, 0));
 
     Ok(WorkspaceStatus {
@@ -65,6 +69,31 @@ pub fn workspace_status(state: State<'_, AppState>) -> Result<WorkspaceStatus, E
 }
 
 #[tauri::command]
+pub fn workspace_reveal(state: State<'_, AppState>) -> Result<(), ErrorPayload> {
+    reveal_active_workspace(&state, reveal_path_in_file_manager).map_err(ErrorPayload::from)
+}
+
+fn reveal_active_workspace(
+    state: &AppState,
+    reveal: impl FnOnce(&Path) -> Result<(), AppError>,
+) -> Result<(), AppError> {
+    state.with_unlocked_session(|| {
+        let path = state.workspace_path()?.ok_or(AppError::WorkspaceNotOpen)?;
+        if !fs::metadata(&path)?.is_file() {
+            return Err(std::io::Error::other("workspace path does not point to a file").into());
+        }
+        reveal(&path).map_err(|error| std::io::Error::other(error).into())
+    })
+}
+
+fn activate_workspace(state: &AppState, database: WorkspaceDatabase) -> Result<(), AppError> {
+    // An unreferenced file may still be recoverable. Only explicit integrity
+    // repair may sweep the whole attachment store.
+    database.materialize_recurring_tasks(&state.device_id)?;
+    state.replace_workspace(WorkspaceContext { database })
+}
+
+#[tauri::command]
 pub fn workspace_create(
     state: State<'_, AppState>,
     request: WorkspaceCreateRequest,
@@ -72,15 +101,7 @@ pub fn workspace_create(
     let path = normalize_workspace_path(&request.workspace_path)?;
     let database = WorkspaceDatabase::create(&path, request.encrypted, request.passphrase)
         .map_err(ErrorPayload::from)?;
-    database
-        .materialize_recurring_tasks(&state.device_id)
-        .map_err(ErrorPayload::from)?;
-    database
-        .prune_orphan_attachment_blobs()
-        .map_err(ErrorPayload::from)?;
-    state
-        .replace_workspace(WorkspaceContext { database })
-        .map_err(ErrorPayload::from)?;
+    activate_workspace(&state, database)?;
     workspace_status(state)
 }
 
@@ -92,15 +113,7 @@ pub fn workspace_open(
     let path = normalize_workspace_path(&request.workspace_path)?;
     let database = WorkspaceDatabase::open(&path, request.encrypted, request.passphrase)
         .map_err(ErrorPayload::from)?;
-    database
-        .materialize_recurring_tasks(&state.device_id)
-        .map_err(ErrorPayload::from)?;
-    database
-        .prune_orphan_attachment_blobs()
-        .map_err(ErrorPayload::from)?;
-    state
-        .replace_workspace(WorkspaceContext { database })
-        .map_err(ErrorPayload::from)?;
+    activate_workspace(&state, database)?;
     workspace_status(state)
 }
 
@@ -362,6 +375,18 @@ pub fn project_update(
 }
 
 #[tauri::command]
+pub fn project_set_completed(
+    state: State<'_, AppState>,
+    project_id: String,
+    completed: bool,
+) -> Result<ProjectSummary, ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| db.set_project_completed(&project_id, completed, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
 pub fn project_archive(
     state: State<'_, AppState>,
     project_id: String,
@@ -551,6 +576,17 @@ pub fn task_search(
 }
 
 #[tauri::command]
+pub fn task_search_ids(
+    state: State<'_, AppState>,
+    project_id: String,
+    query: String,
+) -> Result<Vec<String>, ErrorPayload> {
+    state
+        .with_workspace(|db| db.search_task_ids(&project_id, &query))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
 pub fn task_create(
     state: State<'_, AppState>,
     request: TaskCreateRequest,
@@ -716,6 +752,21 @@ pub fn milestone_create(
     let device_id = state.device_id.clone();
     state
         .with_workspace(|db| db.create_milestone(request, &device_id))
+        .map_err(ErrorPayload::from)
+}
+
+#[tauri::command]
+pub fn milestone_set_completed(
+    state: State<'_, AppState>,
+    project_id: String,
+    milestone_id: String,
+    completed: bool,
+) -> Result<MilestoneSummary, ErrorPayload> {
+    let device_id = state.device_id.clone();
+    state
+        .with_workspace(|db| {
+            db.set_milestone_completed(&project_id, &milestone_id, completed, &device_id)
+        })
         .map_err(ErrorPayload::from)
 }
 
@@ -1370,15 +1421,9 @@ fn write_support_bundle(
     }
 
     let output_path = PathBuf::from(&request.output_path);
-    if let Some(parent) = output_path.parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent)?;
-        }
-    }
-
     let bytes = serde_json::to_vec_pretty(artifact)
         .map_err(|cause| AppError::State(format!("serialize support bundle: {cause}")))?;
-    fs::write(&output_path, &bytes)?;
+    crate::safe_output::write_new(&output_path, &bytes)?;
 
     Ok(ExportArtifact {
         path: output_path.display().to_string(),
@@ -1396,15 +1441,9 @@ fn write_import_review_handoff(
     }
 
     let output_path = PathBuf::from(&request.output_path);
-    if let Some(parent) = output_path.parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent)?;
-        }
-    }
-
     let bytes = serde_json::to_vec_pretty(&request.artifact)
         .map_err(|cause| AppError::State(format!("serialize handoff artifact: {cause}")))?;
-    fs::write(&output_path, &bytes)?;
+    crate::safe_output::write_new(&output_path, &bytes)?;
 
     Ok(ExportArtifact {
         path: output_path.display().to_string(),
@@ -1415,17 +1454,95 @@ fn write_import_review_handoff(
 #[cfg(test)]
 mod tests {
     use super::{
-        build_support_bundle, write_import_review_handoff, write_support_bundle,
-        SupportBundleSource,
+        activate_workspace, build_support_bundle, current_workspace_status,
+        normalize_workspace_path, reveal_active_workspace, write_import_review_handoff,
+        write_support_bundle, AppError, AppState, ErrorPayload, Path, SupportBundleSource,
+        WorkspaceDatabase,
     };
     use crate::models::{
-        AppLockStatus, AppOverview, AppSettingEntry, ExportImportReviewHandoffRequest,
-        ExportSupportBundleRequest, ImportConflictResolutionStrategy, ImportReviewHandoffArtifact,
+        AppLockConfigureRequest, AppLockStatus, AppOverview, AppSettingEntry,
+        ExportImportReviewHandoffRequest, ExportSupportBundleRequest,
+        ImportConflictResolutionStrategy, ImportReviewHandoffArtifact,
         ImportReviewHandoffResolution, ImportReviewHandoffStrategySummary,
         ImportReviewHandoffSummary, SupportBundleArtifact, UpdaterStatusSummary,
     };
+    use crate::updater::UpdaterRuntimeConfig;
     use std::fs;
-    use tempfile::tempdir;
+    use tempfile::{tempdir, tempdir_in};
+
+    #[test]
+    fn relative_workspace_create_and_open_report_the_full_path() {
+        let current_dir = std::env::current_dir().unwrap();
+        let dir = tempdir_in(&current_dir).unwrap();
+        let full_path = dir.path().join("workspace.sqlite");
+        let typed = full_path.strip_prefix(current_dir).unwrap();
+        let path = normalize_workspace_path(typed.to_str().unwrap()).unwrap();
+        assert!(path.is_relative());
+
+        for operation in [WorkspaceDatabase::create, WorkspaceDatabase::open] {
+            let state = AppState::new("test".into(), UpdaterRuntimeConfig::from_build_env());
+            activate_workspace(&state, operation(&path, false, None).unwrap()).unwrap();
+
+            let status = current_workspace_status(&state).unwrap();
+            assert!(status.is_open);
+            assert_eq!(status.workspace_name.as_deref(), Some("workspace.sqlite"));
+            assert_eq!(status.workspace_path.unwrap(), full_path.to_str().unwrap());
+        }
+    }
+
+    #[test]
+    fn workspace_creation_still_rejects_parent_directory_components() {
+        let dir = tempdir().unwrap();
+        let path = dir
+            .path()
+            .join("missing")
+            .join("..")
+            .join("workspace.sqlite");
+
+        let Err(error) = WorkspaceDatabase::create(&path, false, None) else {
+            panic!("workspace creation accepted a reserved path");
+        };
+        assert_eq!(ErrorPayload::from(error).message, "file_destination");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn workspace_reveal_only_hands_off_the_active_unlocked_workspace() {
+        let state = AppState::new("test".into(), UpdaterRuntimeConfig::from_build_env());
+        let unexpected = |_: &Path| panic!("file manager should not launch");
+        assert!(matches!(
+            reveal_active_workspace(&state, unexpected),
+            Err(AppError::WorkspaceNotOpen)
+        ));
+
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("workspace.sqlite");
+        let db = WorkspaceDatabase::create(&path, false, None).unwrap();
+        activate_workspace(&state, db).unwrap();
+        reveal_active_workspace(&state, |revealed| {
+            assert_eq!(revealed, path);
+            Ok(())
+        })
+        .unwrap();
+
+        let error = reveal_active_workspace(&state, |_| {
+            Err(AppError::State("synthetic launcher error".into()))
+        })
+        .unwrap_err();
+        assert_eq!(ErrorPayload::from(error).message, "file_error");
+
+        state
+            .configure_app_lock(AppLockConfigureRequest {
+                enabled: true,
+                pin: Some("246810".into()),
+                current_pin: None,
+            })
+            .unwrap();
+        assert!(matches!(
+            reveal_active_workspace(&state, unexpected),
+            Err(AppError::WorkspaceLocked)
+        ));
+    }
 
     fn write_json(path: &std::path::Path, value: &str) {
         if let Some(parent) = path.parent() {
@@ -1470,12 +1587,16 @@ mod tests {
             },
         };
 
-        let artifact = write_import_review_handoff(request).expect("write handoff");
+        let artifact = write_import_review_handoff(request.clone()).expect("write handoff");
+        let mut changed = request;
+        changed.artifact.project_name = "Different project".into();
+        assert!(write_import_review_handoff(changed).is_err());
         let written = std::fs::read_to_string(&output_path).expect("read handoff");
 
         assert_eq!(artifact.path, output_path.display().to_string());
         assert_eq!(artifact.bytes_written, written.as_bytes().len());
         assert!(written.contains("\n  \"project_id\": \"project-1\""));
+        assert!(written.contains("Release Ops"));
         assert!(written.contains("\"selected_resolution_count\": 2"));
     }
 
@@ -1603,6 +1724,16 @@ mod tests {
         )
         .expect("write support bundle");
         let written = fs::read_to_string(&output_path).expect("read support bundle");
+        let existing = output_path.with_extension("sqlite");
+        fs::write(&existing, b"preserve").unwrap();
+        assert!(write_support_bundle(
+            ExportSupportBundleRequest {
+                output_path: existing.display().to_string(),
+            },
+            &first,
+        )
+        .is_err());
+        assert_eq!(fs::read(&existing).unwrap(), b"preserve");
         let parsed: SupportBundleArtifact =
             serde_json::from_str(&written).expect("parse written support bundle");
 

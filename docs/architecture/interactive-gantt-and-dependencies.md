@@ -9,7 +9,7 @@ Sprint 8 extends the read-only Gantt foundation into an editable scheduling surf
 - Render task dependency lines from `task_dependencies`.
 - Author and delete dependencies through explicit Tauri commands.
 - Highlight a computed critical path across scheduled tasks.
-- Support zoom-to-fit based on the current filtered task set.
+- Fit the timeline to the matching tasks and all dated project milestones.
 
 ## Data Contracts
 
@@ -26,6 +26,8 @@ The backend surface now includes:
 - `dependency_delete(dependency_id)`
 
 ## Scheduling Interaction Model
+
+In the v0.1.6 development build, dated milestones can form a timeline by themselves. Row labels stay beside the bars as the time axis scrolls. A scale requiring more than 120 columns groups consecutive units. Grouped views disable drag and resize to prevent ambiguous date changes. Select a row and use **Edit task** to enter precise dates.
 
 - If only one task date exists, the Gantt treats the task as a one-day bar until the user resizes it.
 - Dragging the bar body shifts both `start_date` and `due_date`.
@@ -78,5 +80,5 @@ The Svelte layer remains responsible for:
 ## Known Limits
 
 - Dependency authoring is form-based; there is no direct line-drawing interaction yet.
-- Dependency cue labels are still shell-local English copy. The visual semantics now differ by dependency type and lag, but localized cue text remains follow-on work.
+- Dependency cues use localized labels for type and lag. The stored dependency codes remain unchanged.
 - Critical-path analysis is intentionally local to the visible schedule and does not yet account for milestones or budget/resource constraints.
