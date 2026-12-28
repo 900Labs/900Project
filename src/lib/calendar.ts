@@ -1,6 +1,7 @@
 import { regionalLocale } from "./format";
 import { matchesTaskFilters, type TaskFilters } from "./task-board";
 import { isHolidayForCalendar, isWorkingDayForCalendar } from "./schedule";
+import { dateIssue } from "./task-dates";
 import type {
   CalendarEventSummary,
   MilestoneSummary,
@@ -24,6 +25,9 @@ export interface CalendarDayCell {
 export interface CalendarMonthModel {
   anchorMonth: string;
   monthLabel: string;
+  hasEventsInMonth: boolean;
+  previousScheduledMonth: string | null;
+  nextScheduledMonth: string | null;
   weeks: CalendarDayCell[][];
 }
 
@@ -34,17 +38,34 @@ export function buildCalendarMonth(
   filters: TaskFilters,
   anchorMonth: string,
   workCalendar?: ProjectWorkCalendarSummary | null,
-  locale?: string
+  locale?: string,
+  todayIso = currentCalendarDate()
 ): CalendarMonthModel {
   const monthStart = parseMonthAnchor(anchorMonth);
-  const monthEnd = new Date(Date.UTC(monthStart.getUTCFullYear(), monthStart.getUTCMonth() + 1, 0));
+  const month = toIsoDate(monthStart).slice(0, 7);
+  const monthEnd = new Date(monthStart);
+  monthEnd.setUTCMonth(monthStart.getUTCMonth() + 1, 0);
   const gridStart = new Date(monthStart);
   gridStart.setUTCDate(monthStart.getUTCDate() - mondayOffset(monthStart));
   const gridEnd = new Date(monthEnd);
   gridEnd.setUTCDate(monthEnd.getUTCDate() + (6 - mondayOffset(monthEnd)));
-  const todayIso = toIsoDate(new Date());
   const memberLookup = new Map(teamMembers.map((member) => [member.id, member.name]));
   const eventsByDate = buildCalendarEventMap(tasks, milestones, memberLookup, filters);
+  let hasEventsInMonth = false;
+  let previousScheduledMonth: string | null = null;
+  let nextScheduledMonth: string | null = null;
+  for (const date of eventsByDate.keys()) {
+    const eventMonth = date.slice(0, 7);
+    if (eventMonth === month) {
+      hasEventsInMonth = true;
+    } else if (eventMonth < month) {
+      if (!previousScheduledMonth || eventMonth > previousScheduledMonth) {
+        previousScheduledMonth = eventMonth;
+      }
+    } else if (!nextScheduledMonth || eventMonth < nextScheduledMonth) {
+      nextScheduledMonth = eventMonth;
+    }
+  }
 
   const days: CalendarDayCell[] = [];
   for (let cursor = new Date(gridStart); cursor <= gridEnd; cursor = addUtcDays(cursor, 1)) {
@@ -61,26 +82,37 @@ export function buildCalendarMonth(
   }
 
   return {
-    anchorMonth,
+    anchorMonth: month,
     monthLabel: new Intl.DateTimeFormat(regionalLocale(locale), {
       calendar: "gregory",
       month: "long",
       year: "numeric",
       timeZone: "UTC"
     }).format(monthStart),
+    hasEventsInMonth,
+    previousScheduledMonth,
+    nextScheduledMonth,
     weeks: chunk(days, 7)
   };
 }
 
 export function shiftCalendarMonth(anchorMonth: string, deltaMonths: number): string {
-  const monthStart = parseMonthAnchor(anchorMonth);
-  const next = new Date(Date.UTC(monthStart.getUTCFullYear(), monthStart.getUTCMonth() + deltaMonths, 1));
-  return `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}`;
+  const next = parseMonthAnchor(anchorMonth);
+  next.setUTCMonth(next.getUTCMonth() + deltaMonths);
+  if (next.getUTCFullYear() < 1) return "0001-01";
+  if (next.getUTCFullYear() > 9999) return "9999-12";
+  return toIsoDate(next).slice(0, 7);
 }
 
 export function currentCalendarMonthAnchor(): string {
-  const today = new Date();
-  return `${today.getUTCFullYear()}-${String(today.getUTCMonth() + 1).padStart(2, "0")}`;
+  return currentCalendarDate().slice(0, 7);
+}
+
+export function currentCalendarDate(today = new Date()): string {
+  const year = String(today.getFullYear()).padStart(4, "0");
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
 function buildCalendarEventMap(
@@ -94,7 +126,7 @@ function buildCalendarEventMap(
 
   for (const task of visibleTasks) {
     const assigneeName = task.assignee_id ? memberLookup.get(task.assignee_id) ?? null : null;
-    if (task.start_date) {
+    if (task.start_date && !dateIssue(task.start_date, "")) {
       appendEvent(eventsByDate, {
         id: `${task.id}:start`,
         source_type: "task_start",
@@ -106,7 +138,7 @@ function buildCalendarEventMap(
         priority: task.priority
       });
     }
-    if (task.due_date) {
+    if (task.due_date && !dateIssue(task.due_date, "")) {
       appendEvent(eventsByDate, {
         id: `${task.id}:due`,
         source_type: "task_due",
@@ -121,7 +153,7 @@ function buildCalendarEventMap(
   }
 
   for (const milestone of milestones) {
-    if (!milestone.due_date) {
+    if (!milestone.due_date || dateIssue(milestone.due_date, "")) {
       continue;
     }
     appendEvent(eventsByDate, {
@@ -155,12 +187,8 @@ function appendEvent(
 }
 
 function parseMonthAnchor(anchorMonth: string): Date {
-  const match = /^(\d{4})-(\d{2})$/.exec(anchorMonth);
-  if (!match) {
-    return new Date(Date.UTC(2000, 0, 1));
-  }
-  const [, year, month] = match;
-  return new Date(Date.UTC(Number(year), Number(month) - 1, 1));
+  const date = `${anchorMonth}-01`;
+  return new Date(`${dateIssue(date, "") ? "2000-01-01" : date}T00:00:00Z`);
 }
 
 function mondayOffset(date: Date): number {
@@ -174,7 +202,7 @@ function addUtcDays(date: Date, days: number): Date {
 }
 
 function toIsoDate(date: Date): string {
-  return date.toISOString().slice(0, 10);
+  return date.toISOString().split("T")[0];
 }
 
 function chunk<T>(items: T[], size: number): T[][] {

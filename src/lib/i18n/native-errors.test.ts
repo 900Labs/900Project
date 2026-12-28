@@ -29,8 +29,9 @@ describe("displayError", () => {
       hi: "नई फ़ाइल",
     };
     for (const { value: locale } of LOCALE_OPTIONS) {
-      expect(displayError({ message: "workspace_unreadable" }, locale))
-        .toContain(newFile[locale]);
+      expect(
+        displayError({ message: "workspace_unreadable" }, locale),
+      ).toContain(newFile[locale]);
     }
   });
 
@@ -77,11 +78,21 @@ describe("displayError", () => {
     "recurrence_interval_too_large",
     "recurrence_date_range",
     "dates_out_of_order",
+    "date_order",
+    "project_completed",
+    "project_unfinished_tasks",
+    "project_pending_milestones",
+    "project_timer_active",
+    "project_transition",
+    "milestone_project",
     "required_field",
     "attachment_preview_unavailable",
     "bundle_invalid",
     "import_changed",
     "backup_destination",
+    "file_destination",
+    "file_exists",
+    "workspace_foreign",
     "file_permission",
     "storage_full",
     "update_check_failed",

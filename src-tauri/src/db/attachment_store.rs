@@ -69,10 +69,6 @@ impl EncryptedAttachmentStore {
     pub(super) fn same_generation(&self, other: &Self) -> bool {
         self.directory == other.directory
     }
-
-    pub(super) fn matches_id(&self, id: &str) -> bool {
-        self.directory.strip_prefix("encrypted-blobs-") == Some(id)
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -537,17 +533,23 @@ impl<'a> AttachmentBackup<'a> {
         {
             let source_blobs = require_present(self.source_blobs.as_ref())?;
             let source_directory = require_present(open_directory(source_blobs, &prefix, false)?)?;
+            let destination = require_present(self.destination.open_directory(true)?)?;
+            let destination_blobs = require_present(destination.blobs.as_ref())?;
+            let destination_directory =
+                require_present(open_directory(destination_blobs, &prefix, true)?)?;
+            sync_directory(&destination.root)?;
+            sync_directory(destination_blobs)?;
             for sha256 in hashes {
                 let mut file = open_regular_file(&source_directory, &sha256)?;
-                let directory = self.destination.open_prefix_for_write(&sha256)?;
                 let encrypted = self.source.encrypted.is_some();
-                let mut staged = StagedFile::write(directory, encrypted, |output| {
-                    if encrypted {
-                        io::copy(&mut file, output).map(|_| ())
-                    } else {
-                        copy_verified_blob(&mut file, output, &sha256)
-                    }
-                })?;
+                let mut staged =
+                    StagedFile::write(destination_directory.try_clone()?, true, |output| {
+                        if encrypted {
+                            io::copy(&mut file, output).map(|_| ())
+                        } else {
+                            copy_verified_blob(&mut file, output, &sha256)
+                        }
+                    })?;
                 if encrypted {
                     self.source.verify_file(
                         &sha256,

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import { DRAFT_SAFETY_COPY } from "./lib/i18n/draft-safety";
   import { version } from "../package.json";
 
   import UpdaterPanel from "./lib/UpdaterPanel.svelte";
@@ -7,6 +8,22 @@
   import PdfPreviewFrame from "./lib/PdfPreviewFrame.svelte";
   import WorkspaceHero from "./lib/WorkspaceHero.svelte";
   import BackupRecovery from "./lib/BackupRecovery.svelte";
+  import OutputReceipt from "./lib/OutputReceipt.svelte";
+  import ShareSummary from "./lib/ShareSummary.svelte";
+  import { SHARING } from "./lib/i18n/sharing";
+  import { datedOutputPath, freshOutputStamps, nextOutputStamp } from "./lib/output-names";
+  import ConfirmAction from "./lib/ConfirmAction.svelte";
+  import TaskFilterBar from "./lib/TaskFilterBar.svelte";
+  import { FILTERS } from "./lib/i18n/filters";
+  import ProjectCompletion from "./lib/ProjectCompletion.svelte";
+  import TaskEditor from "./lib/TaskEditor.svelte";
+  import ActiveTimer from "./lib/ActiveTimer.svelte";
+  import { formatTimerClock } from "./lib/timer";
+  import { dateIssue } from "./lib/task-dates";
+  import { COMPLETION } from "./lib/i18n/completion";
+  import { ONBOARDING } from "./lib/i18n/onboarding";
+  import { DELETION } from "./lib/i18n/deletion";
+  import { TIMER } from "./lib/i18n/timer";
   import {
     BACKUP_INTERVAL,
     LAST_BACKUP,
@@ -71,11 +88,15 @@
     projectDashboard,
     projectReportSnapshot,
     repairWorkspaceIntegrity,
+    revealWorkspace,
+    suggestedWorkspacePath,
     revealAttachment,
     revealImportConflictAttachment,
     restartForUpdate,
     resumeTimer,
-    searchTasks,
+    searchTaskIds,
+    setMilestoneCompleted,
+    setProjectCompleted,
     startTimer,
     stopTimer,
     taskTree,
@@ -109,6 +130,7 @@
   import {
     buildCalendarMonth,
     buildCalendarWeekdayLabels,
+    currentCalendarDate,
     currentCalendarMonthAnchor,
     shiftCalendarMonth,
   } from "./lib/calendar";
@@ -126,6 +148,7 @@
   import { validation } from "./lib/i18n/validation";
   import { PROJECTS } from "./lib/i18n/projects";
   import { TASKS } from "./lib/i18n/tasks";
+  import { SCHEDULING } from "./lib/i18n/scheduling";
   import { formatImportConflictFieldValue } from "./lib/i18n/conflict-values";
   import { PLANNING } from "./lib/i18n/planning";
   import {
@@ -249,6 +272,9 @@
     AvailableUpdateSummary,
     AttachmentPreview,
     AttachmentSummary,
+    BudgetAllocationSummary,
+    BudgetCategorySummary,
+    BudgetExpenseEntrySummary,
     CalendarEventSummary,
     AppSettingEntry,
     ConflictSummary,
@@ -268,6 +294,7 @@
     RecurringTaskRuleSummary,
     TaskDependencySummary,
     TaskSummary,
+    TaskUpdateRequest,
     TaskTreeNode,
     TeamMemberSummary,
     TimerStateSummary,
@@ -300,7 +327,9 @@
   let tasks: TaskSummary[] = [];
   let taskDependencies: TaskDependencySummary[] = [];
   let taskTreeRows: TaskTreeNode[] = [];
-  let searchResults: TaskSummary[] = [];
+  let searchIds = new Set<string>();
+  let searchGeneration = 0;
+  let searchFailed = false;
   let teamMembers: TeamMemberSummary[] = [];
   let labels: LabelSummary[] = [];
   let milestones: MilestoneSummary[] = [];
@@ -310,6 +339,14 @@
   let projectBudgetSummary: ProjectBudgetSnapshot | null = null;
   let recurringTaskRules: RecurringTaskRuleSummary[] = [];
   let workspaceTimer: TimerStateSummary | null = null;
+  let timerRevision = 0;
+  let timerReceipt: {
+    projectId: string;
+    projectName?: string;
+    taskTitle: string;
+    elapsedSeconds: number;
+    reportRefreshFailed: boolean;
+  } | null = null;
   let recentTimeEntries: TimeEntrySummary[] = [];
   type LocalMessage = (locale: SupportedLocale) => string;
   class InputError extends Error {
@@ -329,8 +366,49 @@
   let recoveryBusy = false;
   let pendingActions = 0;
   let workspaceTransitionPending = false;
+  type DraftEditor =
+    | "task"
+    | "dependency"
+    | "budget"
+    | "calendar"
+    | "recurrence"
+    | "team"
+    | "label"
+    | "milestone"
+    | "attachment";
+  let savingDraft: DraftEditor | null = null;
+  let projectGeneration = 0;
+  let editingTask: { task: TaskSummary; trigger: HTMLElement } | null = null;
+  let progressReceipt: {
+    kind: "projectDone" | "projectReopened" | "milestoneDone" | "milestoneReopened" | "taskSaved";
+    name: string;
+  } | null = null;
+  let draftConfirmation: {
+    scope: "project" | "workspace";
+    resolve: (confirmed: boolean) => void;
+  } | null = null;
   // Async results can outlive the workspace, attachment list, or review that requested them.
   let workspaceGeneration = 0;
+  type DeletionRequest = {
+    title: "project" | "task" | "attachment" | "record" | "capacity" | "orphanFiles";
+    impact?:
+      | "projectImpact"
+      | "taskImpact"
+      | "attachmentImpact"
+      | "categoryImpact"
+      | "recurrenceImpact"
+      | "orphanFilesImpact";
+    target?: string;
+    detail?: string;
+    discardsProjectDrafts?: boolean;
+    execute: () => Promise<void>;
+  };
+  type PendingDeletion = DeletionRequest & {
+    trigger?: HTMLElement;
+    generation: number;
+    projectId: string;
+  };
+  let pendingDeletion: PendingDeletion | null = null;
   let attachmentPreviewGeneration = 0;
   let importReviewGeneration = 0;
   let updaterStatusSummary: UpdaterStatusSummary | null = null;
@@ -338,6 +416,33 @@
   let updaterPhase: UpdaterPhase = "idle";
   let updaterChecked = false;
 
+  type SetupField =
+    | "create-path"
+    | "open-path"
+    | "create-passphrase"
+    | "open-passphrase"
+    | "unlock-pin"
+    | "project-name"
+    | "project-budget"
+    | "task-title"
+    | "task-start"
+    | "task-due"
+    | "milestone-due"
+    | "task-estimate";
+  type SetupIssue = { field: SetupField; message: LocalMessage };
+  let setupIssue: SetupIssue | null = null;
+  let setupReceipt: {
+    kind: "projectCreated" | "taskCreated";
+    name: string;
+  } | null = null;
+  let locationError: LocalMessage | null = null;
+  let workspaceReady = false;
+  let setupRefresh: {
+    message: "workspaceLoadFailed" | "refreshFailed";
+    projectId: string;
+  } | null = null;
+  let filesExpanded = true;
+  let choosingCreatePath = false;
   let createPath = "";
   let createEncrypted = false;
   let createPassphrase = "";
@@ -367,7 +472,8 @@
   let budgetExpenseDonorName = "";
   let budgetExpenseDescription = "";
   let budgetExpenseAmount: MoneyDraft = null;
-  let budgetExpenseSpentOn = currentLocalIsoDate();
+  let budgetExpenseDefaultDate = currentCalendarDate();
+  let budgetExpenseSpentOn = budgetExpenseDefaultDate;
   let budgetExpenseNotes = "";
   let calendarNameEdit: string | null = null;
   let projectWorkCalendarCapacityMinutes = "480";
@@ -406,6 +512,7 @@
   let milestoneStatus = "pending";
   let dependencyPredecessorId = "";
   let dependencySuccessorId = "";
+  let suggestedDependencySuccessorId = "";
   let dependencyType = "finish_to_start";
   let dependencyLagMinutes = "0";
   let selectedDependencyId = "";
@@ -417,7 +524,8 @@
   let recurrenceEstimatedMinutes = "";
   let recurrenceFrequency = "weekly";
   let recurrenceIntervalCount = "1";
-  let recurrenceNextRunDate = currentLocalIsoDate();
+  let recurrenceDefaultDate = currentCalendarDate();
+  let recurrenceNextRunDate = recurrenceDefaultDate;
   let recurrenceStartOffsetDays = "0";
   let recurrenceDueOffsetDays = "";
 
@@ -433,12 +541,22 @@
   let reportCsvOutputPath = "";
   let backupOutputPath = "";
   let backupReceiptBytes: number | null = null;
+  let backupReceiptPath = "";
+  let outputStamps = freshOutputStamps();
+  type OutputKind = keyof typeof outputStamps;
+  let savedOutputPaths: Partial<Record<OutputKind, string>> = {};
+  type OutputFeedback = {
+    path: string;
+    failure?: LocalMessage;
+  };
+  let outputFeedback: Partial<Record<OutputKind, OutputFeedback>> = {};
   let backupReceiptGeneration = 0;
   let backupRecordingFailed = false;
   let backupInput: HTMLInputElement;
   let recoveryPanel: BackupRecovery;
   let reminderNow = Date.now();
   $: reminder = backupReminder(appSettings, reminderNow);
+  $: calendarToday = currentCalendarDate(new Date(reminderNow));
   $: reminderText = BACKUP_REMINDERS[currentLocale];
   $: lastBackupText = reminder.last
     ? `${reminderText.last} · ${formatDateTime(reminder.last, currentLocale)}`
@@ -449,8 +567,17 @@
     null;
   let bundleOutputPath = "";
   let bundleInputPath = "";
+  let importedBundlePath = "";
   let importReviewHandoffOutputPath = "";
   let lastImportResult: ImportProjectBundleResult | null = null;
+  let importRefreshFailed = false;
+  $: completedImport =
+    lastImportResult?.conflicts.length === 0 ? lastImportResult : null;
+  $: canOpenImportedProject =
+    completedImport &&
+    !importRefreshFailed &&
+    completedImport.project_id !== selectedProjectId &&
+    projects.some(({ id }) => id === completedImport?.project_id);
   let importResolutionSelections: ImportResolutionSelections = {};
   let importConflictVisibilityMode: ImportConflictVisibilityMode = "unresolved";
   let importConflictEntityTypeFilter = "all";
@@ -488,11 +615,25 @@
   // Legacy Svelte tracks template dependencies at the call site. Rebind
   // translations and formatters on a language change without remounting forms.
   $: t = translate.bind(null, currentLocale);
+  $: setup = bindCatalog(ONBOARDING, currentLocale);
+  $: completion = bindCatalog(COMPLETION, currentLocale);
   $: sharedText = bindCatalog(SHARED, currentLocale);
   $: projectText = bindCatalog(PROJECTS, currentLocale);
   $: taskText = bindCatalog(TASKS, currentLocale);
+  $: timerText = bindCatalog(TIMER, currentLocale);
+  $: scheduling = bindCatalog(SCHEDULING, currentLocale);
   $: planText = bindCatalog(PLANNING, currentLocale);
+  $: deletionText = bindCatalog(DELETION, currentLocale);
   $: reportText = bindCatalog(REPORTS, currentLocale);
+  $: sharingText = bindCatalog(SHARING, currentLocale);
+  $: deletionConfirmLabels = {
+    project: projectText("delete"),
+    task: taskText("delete"),
+    attachment: reportText("deleteAttachment"),
+    record: projectText("delete"),
+    capacity: planText("removeCapacityOverride"),
+    orphanFiles: reportText("pruneOrphanAttachmentBlobs"),
+  };
   $: formatLocalizedNumber = withLocale(formatNumber, currentLocale);
   $: formatLocalizedDate = withLocale(formatDate, currentLocale);
   $: formatLocalizedDateTime = withLocale(formatDateTime, currentLocale);
@@ -522,6 +663,7 @@
     return (value: T) => format(value, locale);
   }
   let calendarMonthAnchor = currentCalendarMonthAnchor();
+  let calendarMonthHeading: HTMLHeadingElement | undefined;
   let appLockEnabled = false;
   let appLockPin = "";
   let currentAppLockPin = "";
@@ -530,6 +672,8 @@
     taskId: string;
     mode: GanttDragMode;
     originX: number;
+    unitWidth: number;
+    zoom: GanttZoom;
   } | null = null;
   let ganttDragUnits = 0;
   let boardPointerDragEnabled = true;
@@ -575,16 +719,13 @@
     currentLocale,
   );
   let currentProjectSchedule: ProjectScheduleSummary | null = null;
-  function currentCalendarWorkCalendar() {
-    return currentProjectSchedule ? currentProjectSchedule.work_calendar : null;
-  }
   let calendarModel = buildCalendarMonth(
     [],
     [],
     [],
     taskFilters,
     calendarMonthAnchor,
-    currentCalendarWorkCalendar(),
+    null,
     currentLocale,
   );
   let calendarWeekdayLabels = buildCalendarWeekdayLabels(currentLocale);
@@ -601,6 +742,8 @@
   $: selectedProject =
     projects.find((project) => project.id === selectedProjectId) ?? null;
   $: currentProjectSchedule = projectReportSummary?.schedule ?? null;
+  $: projectCompleted = selectedProject?.status === "completed";
+  $: blockTaskChanges = loading || projectCompleted || !!setupRefresh;
   $: taskLookup = new Map(tasks.map((task) => [task.id, task]));
   $: selectedTask = selectedTaskId
     ? (taskLookup.get(selectedTaskId) ?? null)
@@ -611,14 +754,14 @@
     (!dependencySuccessorId ||
       !tasks.some((task) => task.id === dependencySuccessorId))
   ) {
+    // The suggestion can outlive the task selection that filled it.
+    suggestedDependencySuccessorId = selectedTaskId;
     dependencySuccessorId = selectedTaskId;
   }
   $: taskFilters = {
     assigneeId: assigneeFilter,
     status: statusFilter,
-    searchIds: activeSearchQuery
-      ? new Set(searchResults.map((task) => task.id))
-      : null,
+    searchIds: activeSearchQuery ? searchIds : null,
   };
   $: taskStatusOptions = TASK_STATUS_ORDER.map((status) => ({
     value: status,
@@ -647,6 +790,7 @@
   $: dependencyFormTasks = sortTasksByPosition(tasks);
   $: matchingTaskCount = filteredTasks.length;
   $: boardPointerDragEnabled =
+    !blockTaskChanges &&
     taskFilters.assigneeId === "all" &&
     taskFilters.status === "all" &&
     taskFilters.searchIds === null;
@@ -660,7 +804,7 @@
               task,
               ganttDragState.mode,
               ganttDragUnits,
-              ganttZoom,
+              ganttDragState.zoom,
             )
           : task,
       )
@@ -692,37 +836,11 @@
     teamMembers,
     taskFilters,
     calendarMonthAnchor,
-    currentCalendarWorkCalendar(),
+    currentProjectSchedule?.work_calendar,
     currentLocale,
+    calendarToday,
   );
   $: calendarWeekdayLabels = buildCalendarWeekdayLabels(currentLocale);
-  $: if (
-    currentProjectSchedule &&
-    currentProjectSchedule.project_id === selectedProjectId
-  ) {
-    const calendar = currentProjectSchedule.work_calendar;
-    calendarNameEdit = calendar.is_default ? null : calendar.name;
-    projectWorkCalendarCapacityMinutes = String(
-      currentProjectSchedule.work_calendar.default_daily_capacity_minutes,
-    );
-    projectWorkCalendarHolidayText = serializeHolidayDates(
-      currentProjectSchedule.work_calendar.holiday_dates,
-    );
-    projectWorkCalendarWeekdays = [
-      ...currentProjectSchedule.work_calendar.working_weekdays,
-    ];
-
-    const nextCapacityMinutes: Record<string, string> = {};
-    const nextCapacityNotes: Record<string, string> = {};
-    for (const profile of currentProjectSchedule.capacity_profiles) {
-      nextCapacityMinutes[profile.member_id] = String(
-        profile.daily_capacity_minutes,
-      );
-      nextCapacityNotes[profile.member_id] = profile.notes ?? "";
-    }
-    projectCapacityMinutesByMember = nextCapacityMinutes;
-    projectCapacityNotesByMember = nextCapacityNotes;
-  }
   // An untouched default follows the interface. An explicit edit, including
   // clearing the field, belongs to the user.
   $: projectWorkCalendarName = calendarNameEdit ?? sharedText("workWeek");
@@ -743,7 +861,7 @@
   );
   $: upcomingReportEvents = upcomingCalendarEvents(
     projectReportSummary?.calendar_events ?? [],
-    currentLocalIsoDate(),
+    calendarToday,
     14,
   );
   $: latestBurndownRemaining =
@@ -863,11 +981,14 @@
       importReviewHandoffExportFeedbackKey =
         nextImportReviewHandoffExportFeedbackKey;
       lastImportReviewHandoffExport = null;
+      clearOutputFeedback("handoff");
     }
   }
-  $: if (!selectedTemplateId && projectTemplates.length > 0) {
-    selectedTemplateId = projectTemplates[0].id;
+  function defaultTemplate(templates: ProjectTemplateSummary[]) {
+    return templates.find((template) => template.id === "blank")?.id ?? "";
   }
+
+  $: previewTemplate = projectTemplates.find(({ id }) => id === selectedTemplateId);
   $: if (
     attachmentTaskId &&
     !tasks.some((task) => task.id === attachmentTaskId)
@@ -933,17 +1054,26 @@
     budgetExpenseCategoryId = projectBudgetSummary.categories[0]?.id ?? "";
   }
   $: if (selectedProject && status?.workspace_path) {
-    const nextPdfOutputPath = buildPdfOutputPath(
-      status.workspace_path,
-      selectedProject.name,
+    const nextPdfOutputPath = datedOutputPath(
+      buildPdfOutputPath(
+        status.workspace_path,
+        selectedProject.name,
+      ),
+      outputStamps.pdf,
     );
-    const nextReportCsvOutputPath = buildReportCsvOutputPath(
-      status.workspace_path,
-      selectedProject.name,
+    const nextReportCsvOutputPath = datedOutputPath(
+      buildReportCsvOutputPath(
+        status.workspace_path,
+        selectedProject.name,
+      ),
+      outputStamps.csv,
     );
-    const nextBundleOutputPath = buildBundleOutputPath(
-      status.workspace_path,
-      selectedProject.name,
+    const nextBundleOutputPath = datedOutputPath(
+      buildBundleOutputPath(
+        status.workspace_path,
+        selectedProject.name,
+      ),
+      outputStamps.bundle,
     );
     pdfOutputPath = applySuggestedPath(
       pdfOutputPath,
@@ -965,9 +1095,15 @@
     suggestedBundleOutputPath = nextBundleOutputPath;
   }
   $: if (status?.workspace_path) {
-    const nextBackupOutputPath = buildBackupOutputPath(status.workspace_path);
-    const nextSupportBundleOutputPath = buildSupportBundleOutputPath(
-      status.workspace_path,
+    const nextBackupOutputPath = datedOutputPath(
+      buildBackupOutputPath(status.workspace_path),
+      outputStamps.backup,
+    );
+    const nextSupportBundleOutputPath = datedOutputPath(
+      buildSupportBundleOutputPath(
+        status.workspace_path,
+      ),
+      outputStamps.support,
     );
     backupOutputPath = applySuggestedPath(
       backupOutputPath,
@@ -983,11 +1119,13 @@
     suggestedSupportBundleOutputPath = nextSupportBundleOutputPath;
   }
   $: if (status?.workspace_path && lastImportResult) {
-    const nextImportReviewHandoffOutputPath =
+    const nextImportReviewHandoffOutputPath = datedOutputPath(
       buildImportReviewHandoffOutputPath(
-        status.workspace_path,
-        lastImportResult.project_name,
-      );
+          status.workspace_path,
+          lastImportResult.project_name,
+        ),
+      outputStamps.handoff,
+    );
     importReviewHandoffOutputPath = applySuggestedPath(
       importReviewHandoffOutputPath,
       suggestedImportReviewHandoffOutputPath,
@@ -998,6 +1136,51 @@
   $: if (typeof document !== "undefined") {
     document.documentElement.lang = currentLocale;
     document.documentElement.dir = localeDirection(currentLocale);
+  }
+  $: if (
+    pendingDeletion &&
+    (loading ||
+      !status?.is_open ||
+      appLockStatus.locked ||
+      pendingDeletion.generation !== workspaceGeneration ||
+      pendingDeletion.projectId !== selectedProjectId)
+  ) {
+    pendingDeletion = null;
+  }
+
+  function requestDeletion(event: MouseEvent, request: DeletionRequest) {
+    if (pendingDeletion || draftConfirmation || loading || !status?.is_open || appLockStatus.locked) {
+      return;
+    }
+    pendingDeletion = {
+      ...request,
+      trigger:
+        event.currentTarget instanceof HTMLElement
+          ? event.currentTarget
+          : undefined,
+      generation: workspaceGeneration,
+      projectId: selectedProjectId,
+    };
+  }
+
+  function cancelDeletion() {
+    pendingDeletion = null;
+  }
+
+  async function confirmDeletion() {
+    const request = pendingDeletion;
+    cancelDeletion();
+    if (
+      !request ||
+      loading ||
+      !status?.is_open ||
+      appLockStatus.locked ||
+      request.generation !== workspaceGeneration ||
+      request.projectId !== selectedProjectId
+    ) {
+      return;
+    }
+    await runContextTransition(request.execute);
   }
 
   async function run(action: () => Promise<void>, isCurrent = () => true) {
@@ -1026,8 +1209,8 @@
     loading = busy || pendingActions > 0;
   }
 
-  async function runWorkspaceTransition(action: () => Promise<void>) {
-    clearBackupReceipt();
+  async function runContextTransition(action: () => Promise<void>) {
+    if (loading) return;
     await run(async () => {
       workspaceTransitionPending = true;
       try {
@@ -1036,6 +1219,36 @@
         workspaceTransitionPending = false;
       }
     });
+  }
+
+  async function runDraftSave(editor: DraftEditor, action: () => Promise<void>) {
+    if (loading) return;
+    await run(async () => {
+      savingDraft = editor;
+      try {
+        await action();
+      } finally {
+        savingDraft = null;
+      }
+    });
+  }
+
+  function confirmDiscardDrafts(scope: "project" | "workspace") {
+    if (loading || draftConfirmation) return Promise.resolve(false);
+    const hasDrafts =
+      activeProjectHasDrafts() || (scope === "workspace" && workspaceHasDrafts());
+    if (!hasDrafts) {
+      return Promise.resolve(true);
+    }
+    return new Promise<boolean>((resolve) => {
+      draftConfirmation = { scope, resolve };
+    });
+  }
+
+  function finishDraftConfirmation(confirmed: boolean) {
+    const confirmation = draftConfirmation;
+    draftConfirmation = null;
+    confirmation?.resolve(confirmed);
   }
 
   async function browse(
@@ -1053,6 +1266,17 @@
         error = localizedError(cause);
       }
     }
+  }
+
+  async function browseForProject(
+    action: (isCurrentProject: () => boolean) => Promise<void>,
+  ) {
+    const generation = projectGeneration;
+    const isCurrentProject = () => generation === projectGeneration;
+    await browse(
+      (isCurrentWorkspace) => action(() => isCurrentWorkspace() && isCurrentProject()),
+      isCurrentProject,
+    );
   }
 
   function resetAttachmentPreviewState() {
@@ -1074,37 +1298,303 @@
   function clearBackupReceipt() {
     backupReceiptGeneration++;
     backupReceiptBytes = null;
+    backupReceiptPath = "";
+    clearOutputFeedback("backup");
     backupRecordingFailed = false;
   }
 
-  function resetWorkspaceData() {
-    clearBackupReceipt();
-    workspaceGeneration++;
-    localeLoaded = false;
-    createPassphrase = "";
-    openPassphrase = "";
-    appLockPin = "";
-    currentAppLockPin = "";
-    unlockPin = "";
-    clearImportReport();
-    bundleInputPath = "";
-    bundleOutputPath = "";
-    suggestedBundleOutputPath = "";
-    pdfOutputPath = "";
-    suggestedPdfOutputPath = "";
-    reportCsvOutputPath = "";
-    suggestedReportCsvOutputPath = "";
-    backupOutputPath = "";
-    suggestedBackupOutputPath = "";
-    supportBundleOutputPath = "";
-    suggestedSupportBundleOutputPath = "";
-    overview = null;
-    workspaceIntegrityReport = null;
-    lastWorkspaceIntegrityRepair = null;
-    projects = [];
-    projectTemplates = [];
-    selectedTemplateId = "";
-    appSettings = [];
+  function hasNewPath(path: string, suggested: string, saved?: string) {
+    const trimmed = path.trim();
+    return trimmed !== "" && trimmed !== suggested.trim() && trimmed !== saved;
+  }
+
+  function workspaceHasDrafts() {
+    return [
+      timerDescription,
+      projectName,
+      projectDescription,
+      projectBudgetAmount?.text,
+      projectBudgetCurrency !== "KES",
+      selectedTemplateId !== defaultTemplate(projectTemplates),
+      teamMemberName,
+      teamMemberEmail,
+      teamMemberRole !== "member",
+      teamMemberColor !== "#2aa7b5",
+      appLockEnabled !== appLockStatus.enabled,
+      appLockPin,
+      currentAppLockPin,
+      pendingImportResolutions.length,
+      hasNewPath(
+        backupOutputPath, suggestedBackupOutputPath, savedOutputPaths.backup,
+      ),
+      hasNewPath(
+        supportBundleOutputPath, suggestedSupportBundleOutputPath, savedOutputPaths.support,
+      ),
+      hasNewPath(
+        importReviewHandoffOutputPath,
+        suggestedImportReviewHandoffOutputPath,
+        savedOutputPaths.handoff,
+      ),
+      hasNewPath(bundleInputPath, "", importedBundlePath),
+    ].some(Boolean);
+  }
+
+  function activeProjectHasDrafts() {
+    const categoryId = projectBudgetSummary?.categories[0]?.id ?? "";
+    const dependency = taskDependencies.find(
+      ({ id }) => id === selectedDependencyId,
+    );
+    const savedCalendar = calendarDraftValues(projectReportSummary?.schedule);
+    const savedCapacity = capacityDraftValues(projectReportSummary?.schedule);
+
+    return [
+      taskTitle,
+      taskDescription,
+      taskStartDate,
+      taskDueDate,
+      taskParentId,
+      taskAssigneeId,
+      taskEstimatedMinutes,
+      taskStatus !== "backlog",
+      taskPriority !== "medium",
+      labelName,
+      labelColor !== "#7ecfbe",
+      milestoneTitle,
+      milestoneDueDate,
+      milestoneStatus !== "pending",
+      dependencyPredecessorId !== (dependency?.predecessor_id ?? ""),
+      dependencySuccessorId !==
+        (dependency?.successor_id ?? suggestedDependencySuccessorId),
+      dependencyType !== (dependency?.dependency_type ?? "finish_to_start"),
+      dependencyLagMinutes !== String(dependency?.lag_minutes ?? 0),
+      recurrenceTitle,
+      recurrenceDescription,
+      recurrenceAssigneeId,
+      recurrenceEstimatedMinutes,
+      recurrenceDueOffsetDays,
+      recurrenceStatus !== "backlog",
+      recurrencePriority !== "medium",
+      recurrenceFrequency !== "weekly",
+      recurrenceIntervalCount !== "1",
+      recurrenceNextRunDate !== recurrenceDefaultDate,
+      recurrenceStartOffsetDays !== "0",
+      projectBudgetEditAmount !== null,
+      projectBudgetEditCurrency !== (selectedProject?.budget_currency ?? ""),
+      currencyConfirmed,
+      budgetCategoryName,
+      budgetCategoryAmount?.text,
+      budgetCategoryNotes,
+      budgetAllocationDonorName,
+      budgetAllocationAmount?.text,
+      budgetAllocationNotes,
+      budgetAllocationCategoryId && budgetAllocationCategoryId !== categoryId,
+      budgetExpenseDonorName,
+      budgetExpenseDescription,
+      budgetExpenseAmount?.text,
+      budgetExpenseNotes,
+      budgetExpenseSpentOn !== budgetExpenseDefaultDate,
+      budgetExpenseCategoryId && budgetExpenseCategoryId !== categoryId,
+      calendarNameEdit !== savedCalendar.nameEdit,
+      projectWorkCalendarCapacityMinutes !== savedCalendar.minutes,
+      projectWorkCalendarHolidayText !== savedCalendar.holidays,
+      !sameWeekdays(projectWorkCalendarWeekdays, savedCalendar.weekdays),
+      Object.entries(projectCapacityMinutesByMember).some(
+        ([id, value]) => value !== (savedCapacity.minutes[id] ?? ""),
+      ),
+      Object.entries(projectCapacityNotesByMember).some(
+        ([id, value]) => value !== (savedCapacity.notes[id] ?? ""),
+      ),
+      attachmentSourcePath,
+      attachmentFileName,
+      attachmentTaskId,
+      Object.values(attachmentScopeSelections).some(Boolean),
+      hasNewPath(pdfOutputPath, suggestedPdfOutputPath, savedOutputPaths.pdf),
+      hasNewPath(reportCsvOutputPath, suggestedReportCsvOutputPath, savedOutputPaths.csv),
+      hasNewPath(bundleOutputPath, suggestedBundleOutputPath, savedOutputPaths.bundle),
+    ].some(Boolean);
+  }
+
+  function calendarDraftValues(schedule?: ProjectScheduleSummary) {
+    const calendar = schedule?.work_calendar;
+    return {
+      nameEdit: calendar && !calendar.is_default ? calendar.name : null,
+      minutes: String(calendar?.default_daily_capacity_minutes ?? 480),
+      holidays: serializeHolidayDates(calendar?.holiday_dates ?? []),
+      weekdays: calendar?.working_weekdays ?? [0, 1, 2, 3, 4],
+    };
+  }
+
+  function capacityDraftValues(schedule?: ProjectScheduleSummary) {
+    const minutes: Record<string, string> = {};
+    const notes: Record<string, string> = {};
+    for (const profile of schedule?.capacity_profiles ?? []) {
+      minutes[profile.member_id] = String(profile.daily_capacity_minutes);
+      notes[profile.member_id] = profile.notes ?? "";
+    }
+    return { minutes, notes };
+  }
+
+  function sameWeekdays(left: number[], right: number[]) {
+    return (
+      left.length === right.length && left.every((day) => right.includes(day))
+    );
+  }
+
+  function mergeCapacityDraft(
+    draft: Record<string, string>,
+    previous: Record<string, string>,
+    next: Record<string, string>,
+  ) {
+    const merged = { ...next };
+    for (const [id, value] of Object.entries(draft)) {
+      if (value !== (previous[id] ?? "")) merged[id] = value;
+    }
+    return merged;
+  }
+
+  function refreshScheduleDrafts(schedule: ProjectScheduleSummary) {
+    const previous = projectReportSummary?.schedule;
+    const oldCalendar = calendarDraftValues(previous);
+    const calendar = calendarDraftValues(schedule);
+    if (calendarNameEdit === oldCalendar.nameEdit) {
+      calendarNameEdit = calendar.nameEdit;
+    }
+    if (projectWorkCalendarCapacityMinutes === oldCalendar.minutes) {
+      projectWorkCalendarCapacityMinutes = calendar.minutes;
+    }
+    if (projectWorkCalendarHolidayText === oldCalendar.holidays) {
+      projectWorkCalendarHolidayText = calendar.holidays;
+    }
+    if (sameWeekdays(projectWorkCalendarWeekdays, oldCalendar.weekdays)) {
+      projectWorkCalendarWeekdays = [...calendar.weekdays];
+    }
+    const oldCapacity = capacityDraftValues(previous);
+    const capacity = capacityDraftValues(schedule);
+    projectCapacityMinutesByMember = mergeCapacityDraft(
+      projectCapacityMinutesByMember,
+      oldCapacity.minutes,
+      capacity.minutes,
+    );
+    projectCapacityNotesByMember = mergeCapacityDraft(
+      projectCapacityNotesByMember,
+      oldCapacity.notes,
+      capacity.notes,
+    );
+  }
+
+  function applySavedSchedule(schedule: ProjectScheduleSummary) {
+    refreshScheduleDrafts(schedule);
+    if (projectReportSummary) {
+      projectReportSummary = { ...projectReportSummary, schedule };
+    }
+  }
+
+  function resetCalendarDraft(schedule?: ProjectScheduleSummary) {
+    const calendar = calendarDraftValues(schedule);
+    calendarNameEdit = calendar.nameEdit;
+    projectWorkCalendarCapacityMinutes = calendar.minutes;
+    projectWorkCalendarHolidayText = calendar.holidays;
+    projectWorkCalendarWeekdays = [...calendar.weekdays];
+  }
+
+  function resetTaskDraft() {
+    taskTitle = "";
+    taskDescription = "";
+    taskStatus = "backlog";
+    taskPriority = "medium";
+    taskStartDate = "";
+    taskDueDate = "";
+    taskParentId = "";
+    taskAssigneeId = "";
+    taskEstimatedMinutes = "";
+  }
+
+  function resetRecurrenceDraft() {
+    recurrenceTitle = "";
+    recurrenceDescription = "";
+    recurrenceStatus = "backlog";
+    recurrencePriority = "medium";
+    recurrenceAssigneeId = "";
+    recurrenceEstimatedMinutes = "";
+    recurrenceFrequency = "weekly";
+    recurrenceIntervalCount = "1";
+    recurrenceDefaultDate = currentCalendarDate();
+    recurrenceNextRunDate = recurrenceDefaultDate;
+    recurrenceStartOffsetDays = "0";
+    recurrenceDueOffsetDays = "";
+  }
+
+  function resetBudgetExpenseDraft() {
+    budgetExpenseDonorName = "";
+    budgetExpenseDescription = "";
+    budgetExpenseAmount = null;
+    budgetExpenseDefaultDate = currentCalendarDate();
+    budgetExpenseSpentOn = budgetExpenseDefaultDate;
+    budgetExpenseNotes = "";
+  }
+
+  function resetDependencyDraft() {
+    dependencyPredecessorId = "";
+    dependencySuccessorId = "";
+    suggestedDependencySuccessorId = "";
+    dependencyType = "finish_to_start";
+    dependencyLagMinutes = "0";
+    selectedDependencyId = "";
+  }
+
+  function resetProjectCreationDraft() {
+    projectName = "";
+    projectDescription = "";
+    projectBudgetAmount = null;
+    projectBudgetCurrency = "KES";
+    selectedTemplateId = defaultTemplate(projectTemplates);
+  }
+
+  function resetTeamMemberDraft() {
+    teamMemberName = "";
+    teamMemberEmail = "";
+    teamMemberRole = "member";
+    teamMemberColor = "#2aa7b5";
+  }
+
+  function resetActiveProjectData() {
+    editingTask = null;
+    progressReceipt = null;
+    setupReceipt = null;
+    if (setupIssue?.field.startsWith("task-") || setupIssue?.field === "milestone-due") setupIssue = null;
+    projectGeneration++;
+    delete savedOutputPaths.pdf;
+    delete savedOutputPaths.csv;
+    delete savedOutputPaths.bundle;
+    clearOutputFeedback("pdf", "csv", "bundle");
+    const stamp = nextOutputStamp();
+    outputStamps = { ...outputStamps, pdf: stamp, csv: stamp, bundle: stamp };
+    selectedProjectId = "";
+    selectedTaskId = "";
+    resetTaskDraft();
+    resetRecurrenceDraft();
+    resetDependencyDraft();
+    resetBudgetExpenseDraft();
+    resetCalendarDraft();
+    projectCapacityMinutesByMember = {};
+    projectCapacityNotesByMember = {};
+    projectBudgetEditProjectId = "";
+    projectBudgetEditAmount = null;
+    projectBudgetEditCurrency = "";
+    currencyConfirmed = false;
+    budgetCategoryName = "";
+    budgetCategoryAmount = null;
+    budgetCategoryNotes = "";
+    budgetAllocationCategoryId = "";
+    budgetAllocationDonorName = "";
+    budgetAllocationAmount = null;
+    budgetAllocationNotes = "";
+    budgetExpenseCategoryId = "";
+    labelName = "";
+    labelColor = "#7ecfbe";
+    milestoneTitle = "";
+    milestoneDueDate = "";
+    milestoneStatus = "pending";
     resetAttachmentPreviewState();
     attachments = [];
     attachmentTaskId = "";
@@ -1114,21 +1604,67 @@
     tasks = [];
     taskDependencies = [];
     taskTreeRows = [];
-    clearSearch();
-    teamMembers = [];
-    labels = [];
-    milestones = [];
+    resetTaskFilters();
+    hoveredDependencyId = "";
+    calendarMonthAnchor = currentCalendarMonthAnchor();
     recentTimeEntries = [];
     projectDashboardSummary = null;
     projectReportSummary = null;
     projectBudgetSummary = null;
     recurringTaskRules = [];
-    workspaceTimer = null;
-    selectedProjectId = "";
-    selectedTaskId = "";
-    projectBudgetEditProjectId = "";
-    projectBudgetAmount = null;
+    bundleOutputPath = "";
+    suggestedBundleOutputPath = "";
+    pdfOutputPath = "";
+    suggestedPdfOutputPath = "";
+    reportCsvOutputPath = "";
+    suggestedReportCsvOutputPath = "";
     cancelPointerInteractions();
+  }
+
+  function resetWorkspaceData() {
+    workspaceReady = false;
+    if (appLockStatus.locked) {
+      openPath = "";
+      createPath = "";
+      filesExpanded = false;
+    }
+    setupRefresh = null;
+    setupIssue = null;
+    locationError = null;
+    clearBackupReceipt();
+    cancelDeletion();
+    workspaceGeneration++;
+    outputStamps = freshOutputStamps();
+    localeLoaded = false;
+    createPassphrase = "";
+    openPassphrase = "";
+    appLockPin = "";
+    currentAppLockPin = "";
+    unlockPin = "";
+    clearImportReport();
+    bundleInputPath = "";
+    importedBundlePath = "";
+    savedOutputPaths = {};
+    outputFeedback = {};
+    backupOutputPath = "";
+    suggestedBackupOutputPath = "";
+    supportBundleOutputPath = "";
+    suggestedSupportBundleOutputPath = "";
+    overview = null;
+    workspaceIntegrityReport = null;
+    lastWorkspaceIntegrityRepair = null;
+    projects = [];
+    projectTemplates = [];
+    resetProjectCreationDraft();
+    resetTeamMemberDraft();
+    appSettings = [];
+    teamMembers = [];
+    labels = [];
+    milestones = [];
+    workspaceTimer = null;
+    timerDescription = "";
+    timerReceipt = null;
+    resetActiveProjectData();
   }
 
   function importConflictDisplayName(
@@ -1336,7 +1872,7 @@
     }
   }
 
-  async function refreshWorkspaceData() {
+  async function refreshWorkspaceData(preferredProjectId = selectedProjectId) {
     await refreshStatus();
     const generation = workspaceGeneration;
     const nextAppLockStatus = await getAppLockStatus();
@@ -1347,6 +1883,11 @@
       resetWorkspaceData();
     }
     appLockStatus = nextAppLockStatus;
+    if (appLockStatus.locked) {
+      openPath = "";
+      createPath = "";
+      filesExpanded = false;
+    }
     appLockEnabled = nextAppLockStatus.enabled;
     await refreshUpdaterStatus();
     if (
@@ -1357,6 +1898,7 @@
       return;
     }
 
+    const timerReadRevision = timerRevision;
     const [
       nextOverview,
       nextProjects,
@@ -1383,6 +1925,9 @@
     overview = nextOverview;
     projects = nextProjects;
     projectTemplates = nextTemplates;
+    if (!projectTemplates.some(({ id }) => id === selectedTemplateId)) {
+      selectedTemplateId = defaultTemplate(projectTemplates);
+    }
     appSettings = nextAppSettings;
     reminderNow = Date.now();
     if (!localeLoaded) {
@@ -1392,43 +1937,36 @@
       );
       localeLoaded = true;
     }
-    workspaceTimer = nextTimer;
+    if (timerReadRevision === timerRevision) displayWorkspaceTimer(nextTimer);
     teamMembers = nextTeamMembers;
+    if (
+      assigneeFilter !== "all" &&
+      assigneeFilter !== "unassigned" &&
+      !teamMembers.some((member) => member.id === assigneeFilter)
+    ) assigneeFilter = "all";
     labels = nextLabels;
     milestones = nextMilestones;
 
     if (
       selectedProjectId &&
-      projects.some((project) => project.id === selectedProjectId)
+      !projects.some(({ id }) => id === selectedProjectId)
     ) {
-      await refreshProjectData(selectedProjectId);
-    } else if (projects[0]) {
-      selectedProjectId = projects[0].id;
-      await refreshProjectData(selectedProjectId);
-    } else {
-      selectedProjectId = "";
-      selectedTaskId = "";
-      resetAttachmentPreviewState();
-      tasks = [];
-      taskDependencies = [];
-      taskTreeRows = [];
-      searchResults = [];
-      recentTimeEntries = [];
-      attachments = [];
-      projectDashboardSummary = null;
-      projectReportSummary = null;
-      projectBudgetSummary = null;
-      recurringTaskRules = [];
+      resetActiveProjectData();
+    }
+    const nextProject =
+      projects.find(({ id }) => id === preferredProjectId) ?? projects[0];
+    if (nextProject) await refreshProjectData(nextProject.id);
+    if (generation === workspaceGeneration) setupRefresh = null;
+    if (generation === workspaceGeneration && !workspaceReady) {
+      workspaceReady = true;
+      filesExpanded = false;
     }
   }
 
   async function refreshProjectData(projectId: string) {
-    if (selectedProjectId !== projectId) {
-      attachments = [];
-      resetAttachmentPreviewState();
-    }
-    selectedProjectId = projectId;
     const generation = workspaceGeneration;
+    const previousProjectGeneration = projectGeneration;
+    const timerReadRevision = timerRevision;
     const previewLocale = currentLocale;
     const [
       nextTasks,
@@ -1455,8 +1993,18 @@
       timerState(),
       listAttachments(projectId),
     ]);
-    if (generation !== workspaceGeneration || selectedProjectId !== projectId) {
+    if (
+      generation !== workspaceGeneration ||
+      previousProjectGeneration !== projectGeneration
+    ) {
       return;
+    }
+
+    // Keep the current forms available until the destination project loads.
+    if (selectedProjectId !== projectId) {
+      setupRefresh = null;
+      resetActiveProjectData();
+      selectedProjectId = projectId;
     }
 
     tasks = nextTasks;
@@ -1465,54 +2013,196 @@
     milestones = nextMilestones;
     projectDashboardSummary = nextDashboard;
     reportLocale = previewLocale;
+    refreshScheduleDrafts(nextReport.schedule);
     projectReportSummary = nextReport;
     projectBudgetSummary = nextBudget;
     recurringTaskRules = nextRecurringRules;
     recentTimeEntries = nextTimeEntries;
-    workspaceTimer = nextTimer;
+    if (timerReadRevision === timerRevision) displayWorkspaceTimer(nextTimer);
+    if (timerReceipt?.projectId === projectId && timerReceipt.reportRefreshFailed) {
+      timerReceipt = { ...timerReceipt, reportRefreshFailed: false };
+    }
     attachments = nextAttachments;
     resetAttachmentPreviewState();
-
-    if (activeSearchQuery) {
-      const query = activeSearchQuery;
-      const results = await searchTasks({
-        query,
-        project_id: projectId,
-      });
-      if (
-        generation !== workspaceGeneration ||
-        selectedProjectId !== projectId
-      ) {
-        return;
-      }
-      if (query === activeSearchQuery) {
-        searchResults = results;
-      }
-    } else {
-      searchResults = [];
-    }
 
     if (!tasks.some((task) => task.id === selectedTaskId)) {
       selectedTaskId = "";
     }
+    if (activeSearchQuery) await applySearch(projectId, activeSearchQuery);
+  }
+
+  // Wait for Svelte to mount the next form and remove the transition's inert state.
+  async function focusStep(id: string) {
+    await tick();
+    const control = document.getElementById(id);
+    if (!control || control.closest("[inert]") || control.matches(":disabled"))
+      return;
+    const disclosure = control.closest("details");
+    if (disclosure) disclosure.open = true;
+    control.focus({ preventScroll: true });
+    const panel = control.closest<HTMLElement>(".setup-form");
+    const anchor =
+      panel && panel.offsetHeight < window.innerHeight - 130 ? panel : control;
+    if (control.matches("[tabindex='-1']")) {
+      control.scrollIntoView?.({ block: "start", inline: "nearest" });
+    } else if (anchor === panel && panel.closest(".start-work")) {
+      const location = document.querySelector<HTMLElement>(".file-location");
+      const nav = document.getElementById("workspace-actions");
+      const available = window.innerHeight - (nav?.offsetHeight ?? 0) - 40;
+      if (
+        location &&
+        panel.getBoundingClientRect().bottom -
+          location.getBoundingClientRect().top <=
+          available
+      ) {
+        location.scrollIntoView?.({ block: "start" });
+      } else {
+        panel.scrollIntoView?.({ block: "center" });
+      }
+    } else {
+      anchor.scrollIntoView?.({ block: "center", inline: "nearest" });
+    }
+  }
+
+  function fieldState(
+    field: SetupField,
+    issue: SetupIssue | null,
+    receipt = false,
+  ) {
+    const invalid = issue?.field === field;
+    return {
+      id: field,
+      "aria-invalid": invalid || undefined,
+      "aria-describedby": invalid
+        ? field + "-error"
+        : receipt
+          ? "setup-result"
+          : undefined,
+    };
+  }
+
+  function clearEditedIssue(event: Event) {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement)) return;
+    if (setupIssue?.field === input.id ||
+      (input.id === "task-start" && setupIssue?.field === "task-due"))
+      setupIssue = null;
+    if (input.id === "task-title") setupReceipt = null;
+  }
+
+  function rejectField(field: SetupField, message: LocalMessage) {
+    error = "";
+    setupIssue = { field, message };
+    return focusStep(field);
+  }
+
+  // A published change and the subsequent reads are separate operations.
+  // Refresh only reads the workspace, never repeating the original command.
+  async function readAfterSetup(
+    message: "workspaceLoadFailed" | "refreshFailed",
+    projectId = selectedProjectId,
+  ) {
+    setupRefresh = null;
+    try {
+      await refreshWorkspaceData(projectId);
+    } catch {
+      setupRefresh = { message, projectId };
+    }
+  }
+
+  async function retrySetupRead() {
+    const retry = setupRefresh;
+    if (!retry || loading) return;
+    if (
+      retry.projectId !== selectedProjectId &&
+      !(await confirmDiscardDrafts("project"))
+    )
+      return;
+    await runContextTransition(() =>
+      readAfterSetup(retry.message, retry.projectId),
+    );
+    await focusStep(setupRefresh ? "setup-retry" : workspaceNextStep());
+  }
+
+  async function submitSetup(
+    field: SetupField,
+    action: () => Promise<void>,
+    next: () => string,
+  ) {
+    if (loading) return;
+    setupIssue = null;
+    setupReceipt = null;
+    let invalidField: SetupField | undefined;
+    const guarded = async () => {
+      try {
+        await action();
+      } catch (cause) {
+        const target =
+          field === "open-path" &&
+          openEncrypted &&
+          (cause as { message?: string })?.message === "workspace_unreadable"
+            ? "open-passphrase"
+            : field;
+        invalidField = target;
+        setupIssue = { field: target, message: localizedError(cause) };
+      }
+    };
+    if (field === "task-title") await runDraftSave("task", guarded);
+    else await runContextTransition(guarded);
+    await focusStep(invalidField ?? (setupRefresh ? "setup-retry" : next()));
+  }
+
+  function workspaceNextStep() {
+    if (appLockStatus.locked) return "unlock-pin";
+    if (!selectedProjectId) return "project-name";
+    return tasks.length || projectCompleted ? "workspace-actions" : "task-title";
+  }
+
+  function missingWorkspaceInput(mode: "create" | "open") {
+    const creating = mode === "create";
+    if (!(creating ? createPath : openPath).trim()) {
+      return rejectField(
+        creating ? "create-path" : "open-path",
+        localizedError({ message: "workspace_path_required" }),
+      );
+    }
+    if (
+      creating
+        ? createEncrypted && !createPassphrase
+        : openEncrypted && !openPassphrase
+    ) {
+      return rejectField(
+        creating ? "create-passphrase" : "open-passphrase",
+        localizedError({ message: "passphrase_required" }),
+      );
+    }
   }
 
   async function handleCreateWorkspace() {
-    await runWorkspaceTransition(async () => {
-      const request = {
-        workspace_path: createPath,
-        encrypted: createEncrypted,
-        passphrase: createEncrypted ? createPassphrase : null,
-      };
-      createPassphrase = "";
-      openPassphrase = "";
-      const nextStatus = await createWorkspace(request);
-      resetWorkspaceData();
-      status = nextStatus;
-      openPath = request.workspace_path;
-      openEncrypted = request.encrypted;
-      await refreshWorkspaceData();
-    });
+    const invalid = missingWorkspaceInput("create");
+    if (invalid) return invalid;
+    if (!(await confirmDiscardDrafts("workspace"))) return;
+    await submitSetup(
+      "create-path",
+      async () => {
+        const request = {
+          workspace_path: createPath,
+          encrypted: createEncrypted,
+          passphrase: createEncrypted ? createPassphrase : null,
+        };
+        createPassphrase = "";
+        openPassphrase = "";
+        const nextStatus = await createWorkspace(request);
+        resetWorkspaceData();
+        status = nextStatus;
+        createPath = "";
+        createEncrypted = false;
+        openPath = nextStatus.workspace_path ?? request.workspace_path;
+        openEncrypted = request.encrypted;
+        await readAfterSetup("workspaceLoadFailed");
+      },
+      workspaceNextStep,
+    );
   }
 
   async function openSelectedWorkspace(
@@ -1529,14 +2219,21 @@
     });
     resetWorkspaceData();
     status = nextStatus;
-    openPath = path;
+    createPath = "";
+    createEncrypted = false;
+    openPath = nextStatus.workspace_path ?? path;
     openEncrypted = encrypted;
-    await refreshWorkspaceData();
+    await readAfterSetup("workspaceLoadFailed");
   }
 
   async function handleOpenWorkspace() {
-    await runWorkspaceTransition(() =>
-      openSelectedWorkspace(openPath, openEncrypted, openPassphrase),
+    const invalid = missingWorkspaceInput("open");
+    if (invalid) return invalid;
+    if (!(await confirmDiscardDrafts("workspace"))) return;
+    await submitSetup(
+      "open-path",
+      () => openSelectedWorkspace(openPath, openEncrypted, openPassphrase),
+      workspaceNextStep,
     );
   }
 
@@ -1556,21 +2253,41 @@
       setRecoveryBusy(false);
       workspaceTransitionPending = false;
     }
+    await focusStep(setupRefresh ? "setup-retry" : workspaceNextStep());
+  }
+
+  async function showWorkspaceFile() {
+    locationError = null;
+    const generation = workspaceGeneration;
+    try {
+      await revealWorkspace();
+    } catch (cause) {
+      if (generation === workspaceGeneration)
+        locationError = localizedError(cause);
+    }
   }
 
   async function handleBrowseCreateWorkspace() {
-    await browse(async (isCurrentWorkspace) => {
-      const path = await pickSavePath({
-        title: t("dialog.workspaceCreate"),
-        defaultPath: createPath || "900project.sqlite",
-        filters: dialogFilters("workspace", currentLocale),
+    if (choosingCreatePath) return;
+    choosingCreatePath = true;
+    try {
+      await browse(async (isCurrentWorkspace) => {
+        const defaultPath = createPath || (await suggestedWorkspacePath());
+        if (!isCurrentWorkspace()) return;
+        const path = await pickSavePath({
+          title: t("dialog.workspaceCreate"),
+          defaultPath,
+          filters: dialogFilters("workspace", currentLocale),
+        });
+        if (path && path !== createPath && isCurrentWorkspace()) {
+          createPath = path;
+          createPassphrase = "";
+          setupIssue = null;
+        }
       });
-
-      if (path && path !== createPath && isCurrentWorkspace()) {
-        createPath = path;
-        createPassphrase = "";
-      }
-    });
+    } finally {
+      choosingCreatePath = false;
+    }
   }
 
   async function handleBrowseOpenWorkspace() {
@@ -1581,13 +2298,17 @@
         const path = await pickOpenPath({
           title: t("dialog.workspaceOpen"),
           defaultPath:
-            openPath || createPath || status?.workspace_path || undefined,
+            openPath ||
+            createPath ||
+            (workspaceReady && status?.workspace_path) ||
+            undefined,
           filters: dialogFilters("workspace", currentLocale),
         });
 
         if (path && path !== openPath && isCurrentWorkspace()) {
           openPath = path;
           openPassphrase = "";
+          setupIssue = null;
         }
       });
     } finally {
@@ -1635,33 +2356,47 @@
   }
 
   async function handleCreateProject() {
+    if (!workspaceReady || loading) return;
     if (!projectName.trim()) {
-      error = (locale) => validation(locale, "projectNameRequired");
-      return;
+      return rejectField("project-name", (locale) =>
+        validation(locale, "projectNameRequired"),
+      );
     }
-
-    await run(async () => {
-      const budgetAmount = readBudgetAmount(
+    let budgetAmount: number | null;
+    try {
+      budgetAmount = readBudgetAmount(
         projectBudgetAmount,
         projectBudgetCurrency,
       );
-      const project = await createProject(
-        {
-          name: projectName,
-          description: projectDescription || null,
-          template_id: selectedTemplateId || null,
-          budget_amount: budgetAmount,
-          budget_currency:
-            budgetAmount === null ? null : projectBudgetCurrency.trim() || null,
-        },
-        currentLocale,
-      );
-      projectName = "";
-      projectDescription = "";
-      projectBudgetAmount = null;
-      selectedProjectId = project.id;
-      await refreshWorkspaceData();
-    });
+    } catch (cause) {
+      return rejectField("project-budget", localizedError(cause));
+    }
+
+    if (!(await confirmDiscardDrafts("project"))) return;
+    await submitSetup(
+      "project-name",
+      async () => {
+        const project = await createProject(
+          {
+            name: projectName,
+            description: projectDescription || null,
+            template_id: selectedTemplateId || null,
+            budget_amount: budgetAmount,
+            budget_currency:
+              budgetAmount === null
+                ? null
+                : projectBudgetCurrency.trim() || null,
+          },
+          currentLocale,
+        );
+        resetProjectCreationDraft();
+        await readAfterSetup("refreshFailed", project.id);
+        if (selectedProjectId === project.id) {
+          setupReceipt = { kind: "projectCreated", name: project.name };
+        }
+      },
+      () => "task-title",
+    );
   }
 
   async function handleSaveProjectBudget() {
@@ -1670,7 +2405,7 @@
       return;
     }
 
-    await run(async () => {
+    await runDraftSave("budget", async () => {
       if (confirmCurrencyChange && !currencyConfirmed) {
         throw new InputError((locale) => CURRENCY_CONFIRMATION[locale]);
       }
@@ -1692,6 +2427,8 @@
       });
       projects = await listProjects();
       projectBudgetEditAmount = null;
+      projectBudgetEditCurrency =
+        projects.find(({ id }) => id === selectedProjectId)?.budget_currency ?? "";
       currencyConfirmed = false;
       await refreshProjectData(selectedProject.id);
     });
@@ -1707,7 +2444,7 @@
       return;
     }
 
-    await run(async () => {
+    await runDraftSave("budget", async () => {
       await createBudgetCategory({
         project_id: selectedProjectId,
         name: budgetCategoryName,
@@ -1722,14 +2459,23 @@
     });
   }
 
-  async function handleDeleteBudgetCategory(categoryId: string) {
-    if (!selectedProjectId) {
+  function handleDeleteBudgetCategory(
+    event: MouseEvent,
+    category: BudgetCategorySummary,
+  ) {
+    if (category.project_id !== selectedProjectId) {
       return;
     }
 
-    await run(async () => {
-      await deleteBudgetCategory(categoryId);
-      await refreshProjectData(selectedProjectId);
+    requestDeletion(event, {
+      title: "record",
+      target: category.name,
+      detail: selectedProject?.name,
+      impact: "categoryImpact",
+      execute: async () => {
+        await deleteBudgetCategory(category.id);
+        await refreshProjectData(category.project_id);
+      },
     });
   }
 
@@ -1747,7 +2493,7 @@
       return;
     }
 
-    await run(async () => {
+    await runDraftSave("budget", async () => {
       await createBudgetAllocation({
         project_id: selectedProjectId,
         category_id: budgetAllocationCategoryId,
@@ -1759,18 +2505,27 @@
       budgetAllocationDonorName = "";
       budgetAllocationAmount = null;
       budgetAllocationNotes = "";
+      budgetAllocationCategoryId = projectBudgetSummary?.categories[0]?.id ?? "";
       await refreshProjectData(selectedProjectId);
     });
   }
 
-  async function handleDeleteBudgetAllocation(allocationId: string) {
-    if (!selectedProjectId) {
+  function handleDeleteBudgetAllocation(
+    event: MouseEvent,
+    allocation: BudgetAllocationSummary,
+  ) {
+    if (allocation.project_id !== selectedProjectId) {
       return;
     }
 
-    await run(async () => {
-      await deleteBudgetAllocation(allocationId);
-      await refreshProjectData(selectedProjectId);
+    requestDeletion(event, {
+      title: "record",
+      target: allocation.donor_name,
+      detail: allocation.category_name,
+      execute: async () => {
+        await deleteBudgetAllocation(allocation.id);
+        await refreshProjectData(allocation.project_id);
+      },
     });
   }
 
@@ -1792,7 +2547,7 @@
       return;
     }
 
-    await run(async () => {
+    await runDraftSave("budget", async () => {
       await createBudgetExpenseEntry({
         project_id: selectedProjectId,
         category_id: budgetExpenseCategoryId,
@@ -1803,23 +2558,28 @@
         spent_on: budgetExpenseSpentOn,
         notes: budgetExpenseNotes || null,
       });
-      budgetExpenseDonorName = "";
-      budgetExpenseDescription = "";
-      budgetExpenseAmount = null;
-      budgetExpenseSpentOn = currentLocalIsoDate();
-      budgetExpenseNotes = "";
+      resetBudgetExpenseDraft();
+      budgetExpenseCategoryId = projectBudgetSummary?.categories[0]?.id ?? "";
       await refreshProjectData(selectedProjectId);
     });
   }
 
-  async function handleDeleteBudgetExpenseEntry(expenseId: string) {
-    if (!selectedProjectId) {
+  function handleDeleteBudgetExpenseEntry(
+    event: MouseEvent,
+    expense: BudgetExpenseEntrySummary,
+  ) {
+    if (expense.project_id !== selectedProjectId) {
       return;
     }
 
-    await run(async () => {
-      await deleteBudgetExpenseEntry(expenseId);
-      await refreshProjectData(selectedProjectId);
+    requestDeletion(event, {
+      title: "record",
+      target: expense.description,
+      detail: expense.category_name,
+      execute: async () => {
+        await deleteBudgetExpenseEntry(expense.id);
+        await refreshProjectData(expense.project_id);
+      },
     });
   }
 
@@ -1854,8 +2614,8 @@
       return;
     }
 
-    await run(async () => {
-      await upsertProjectWorkCalendar({
+    await runDraftSave("calendar", async () => {
+      const schedule = await upsertProjectWorkCalendar({
         project_id: selectedProjectId,
         name: projectWorkCalendarName,
         working_weekdays: projectWorkCalendarWeekdays,
@@ -1863,6 +2623,8 @@
         default_daily_capacity_minutes:
           readOptionalInteger(projectWorkCalendarCapacityMinutes, 0) ?? 0,
       });
+      applySavedSchedule(schedule);
+      resetCalendarDraft(schedule);
       await refreshProjectData(selectedProjectId);
     });
   }
@@ -1879,28 +2641,41 @@
       return;
     }
 
-    await run(async () => {
-      await upsertProjectCapacityProfile({
+    await runDraftSave("calendar", async () => {
+      const schedule = await upsertProjectCapacityProfile({
         project_id: selectedProjectId,
         member_id: memberId,
         daily_capacity_minutes: readOptionalInteger(rawMinutes, 0) ?? 0,
         notes: projectCapacityNotesByMember[memberId]?.trim() || null,
       });
+      applySavedSchedule(schedule);
+      const { minutes, notes } = capacityDraftValues(schedule);
+      projectCapacityMinutesByMember[memberId] = minutes[memberId] ?? "";
+      projectCapacityNotesByMember[memberId] = notes[memberId] ?? "";
       await refreshProjectData(selectedProjectId);
     });
   }
 
-  async function handleDeleteProjectCapacityOverride(memberId: string) {
-    if (!selectedProjectId) {
+  function handleDeleteProjectCapacityOverride(
+    event: MouseEvent,
+    member: TeamMemberSummary,
+  ) {
+    const projectId = selectedProjectId;
+    if (!projectId || !projectCapacityProfileFor(member.id)) {
       return;
     }
 
-    await run(async () => {
-      await deleteProjectCapacityProfile({
-        project_id: selectedProjectId,
-        member_id: memberId,
-      });
-      await refreshProjectData(selectedProjectId);
+    requestDeletion(event, {
+      title: "capacity",
+      target: member.name,
+      detail: selectedProject?.name,
+      execute: async () => {
+        await deleteProjectCapacityProfile({
+          project_id: projectId,
+          member_id: member.id,
+        });
+        await refreshProjectData(projectId);
+      },
     });
   }
 
@@ -1914,7 +2689,7 @@
       return;
     }
 
-    await run(async () => {
+    await runDraftSave("recurrence", async () => {
       await createRecurringTaskRule({
         project_id: selectedProjectId,
         title: recurrenceTitle,
@@ -1930,26 +2705,28 @@
           readOptionalInteger(recurrenceStartOffsetDays) ?? 0,
         due_date_offset_days: readOptionalInteger(recurrenceDueOffsetDays),
       });
-      recurrenceTitle = "";
-      recurrenceDescription = "";
-      recurrenceAssigneeId = "";
-      recurrenceEstimatedMinutes = "";
-      recurrenceIntervalCount = "1";
-      recurrenceNextRunDate = currentLocalIsoDate();
-      recurrenceStartOffsetDays = "0";
-      recurrenceDueOffsetDays = "";
+      resetRecurrenceDraft();
       await refreshProjectData(selectedProjectId);
     });
   }
 
-  async function handleDeleteRecurringRule(ruleId: string) {
-    if (!selectedProjectId) {
+  function handleDeleteRecurringRule(
+    event: MouseEvent,
+    rule: RecurringTaskRuleSummary,
+  ) {
+    if (rule.project_id !== selectedProjectId) {
       return;
     }
 
-    await run(async () => {
-      await deleteRecurringTaskRule(ruleId);
-      await refreshProjectData(selectedProjectId);
+    requestDeletion(event, {
+      title: "record",
+      target: rule.title,
+      detail: selectedProject?.name,
+      impact: "recurrenceImpact",
+      execute: async () => {
+        await deleteRecurringTaskRule(rule.id);
+        await refreshProjectData(rule.project_id);
+      },
     });
   }
 
@@ -1960,30 +2737,97 @@
     });
   }
 
-  async function handleDeleteProject(projectId: string) {
-    await run(async () => {
-      await deleteProject(projectId);
-      await refreshWorkspaceData();
+  function handleDeleteProject(event: MouseEvent, project: ProjectSummary) {
+    requestDeletion(event, {
+      title: "project",
+      target: project.name,
+      impact: "projectImpact",
+      discardsProjectDrafts:
+        project.id === selectedProjectId && activeProjectHasDrafts(),
+      execute: async () => {
+        await deleteProject(project.id);
+        await refreshWorkspaceData();
+      },
     });
   }
 
-  async function handleUpdateProject(project: ProjectSummary) {
-    await run(async () => {
-      await updateProject({
-        id: project.id,
-        name: project.name,
-        description: project.description,
-        status: project.status,
-        budget_amount: project.budget_amount,
-        budget_currency: project.budget_currency,
-      });
-      await refreshWorkspaceData();
+  async function changeProjectCompletion(completed: boolean) {
+    const projectId = selectedProjectId;
+    await runContextTransition(async () => {
+      progressReceipt = null;
+      const saved = await setProjectCompleted(projectId, completed);
+      // Apply the committed status even when a subsequent report read fails.
+      projects = projects.map((project) => project.id === saved.id ? saved : project);
+      await readAfterSetup("refreshFailed", projectId);
+      if (projectId === selectedProjectId)
+        progressReceipt = {
+          kind: completed ? "projectDone" : "projectReopened",
+          name: saved.name,
+        };
     });
+    if (setupRefresh) await focusStep("setup-retry");
   }
 
-  async function handleSelectProject(projectId: string) {
-    await run(async () => {
-      await refreshProjectData(projectId);
+  async function changeMilestoneCompletion(milestone: MilestoneSummary) {
+    if (blockTaskChanges || milestone.project_id !== selectedProjectId) return;
+    const completed = milestone.status !== "done";
+    const trigger = document.activeElement;
+    await runContextTransition(async () => {
+      progressReceipt = null;
+      const saved = await setMilestoneCompleted(milestone.project_id, milestone.id, completed);
+      milestones = milestones.map((item) => item.id === saved.id ? saved : item);
+      await readAfterSetup("refreshFailed", milestone.project_id);
+      if (selectedProjectId === milestone.project_id)
+        progressReceipt = {
+          kind: completed ? "milestoneDone" : "milestoneReopened",
+          name: saved.title,
+        };
+    });
+    if (setupRefresh) await focusStep("setup-retry");
+    else if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
+  }
+
+  async function saveTaskEdit(request: TaskUpdateRequest) {
+    if (
+      blockTaskChanges ||
+      !editingTask ||
+      request.id !== editingTask.task.id ||
+      request.project_id !== selectedProjectId
+    )
+      throw new Error("project_transition");
+    // Keep the editor open for rejected writes, but close it after a successful
+    // update. Retrying a failed read must never submit the edit a second time.
+    const editor = editingTask;
+    const saved = await updateTask(request);
+    if (editingTask !== editor) return;
+    // Keep every copy that can populate an edit or board move current even
+    // when an unrelated report read fails. The refresh rebuilds tree order.
+    tasks = tasks.map((task) => task.id === saved.id ? saved : task);
+    taskTreeRows = taskTreeRows.map((row) =>
+      row.id === saved.id ? { ...row, ...saved } : row,
+    );
+    selectedTaskId = saved.id;
+    setupReceipt = null;
+    progressReceipt = null;
+    await runContextTransition(() => readAfterSetup("refreshFailed", saved.project_id));
+    if (editingTask !== editor) return;
+    editingTask = null;
+    progressReceipt = { kind: "taskSaved", name: saved.title };
+    await tick();
+    if (setupRefresh) return focusStep("setup-retry");
+    const button = Array.from(document.querySelectorAll<HTMLElement>("[data-edit-task]"))
+      .find((element) => element.dataset.editTask === saved.id);
+    if (button) button.focus();
+    else await focusStep("task-board");
+  }
+
+  async function handleSelectProject(projectId: string, isCurrent = () => true) {
+    if (
+      projectId !== selectedProjectId &&
+      !(await confirmDiscardDrafts("project"))
+    ) return;
+    await runContextTransition(async () => {
+      if (isCurrent()) await refreshProjectData(projectId);
     });
   }
 
@@ -1994,33 +2838,57 @@
     }
 
     if (!taskTitle.trim()) {
-      error = (locale) => validation(locale, "taskTitleRequired");
-      return;
+      return rejectField("task-title", (locale) =>
+        validation(locale, "taskTitleRequired"),
+      );
+    }
+    if (invalidDateField("task-start", taskStartDate)) {
+      return rejectField("task-start", localizedError("invalid_date"));
+    }
+    const issue = invalidDateField("task-due", taskDueDate)
+      ? "invalid_date"
+      : dateIssue(taskStartDate, taskDueDate);
+    if (issue) return rejectField("task-due", localizedError(issue));
+    let estimatedMinutes: number | null;
+    try {
+      estimatedMinutes = readOptionalInteger(taskEstimatedMinutes, 0);
+    } catch (cause) {
+      return rejectField("task-estimate", localizedError(cause));
     }
 
-    await run(async () => {
-      const task = await createTask({
-        project_id: selectedProjectId,
-        parent_id: taskParentId || null,
-        title: taskTitle,
-        description: taskDescription || null,
-        status: taskStatus,
-        priority: taskPriority,
-        assignee_id: taskAssigneeId || null,
-        start_date: taskStartDate || null,
-        due_date: taskDueDate || null,
-        estimated_minutes: readOptionalInteger(taskEstimatedMinutes),
-      });
-      taskTitle = "";
-      taskDescription = "";
-      taskStartDate = "";
-      taskDueDate = "";
-      taskEstimatedMinutes = "";
-      taskParentId = "";
-      selectedTaskId = task.id;
-      await refreshProjectData(selectedProjectId);
-      await refreshStatus();
-    });
+    await submitSetup(
+      "task-title",
+      async () => {
+        const task = await createTask({
+          project_id: selectedProjectId,
+          parent_id: taskParentId || null,
+          title: taskTitle,
+          description: taskDescription || null,
+          status: taskStatus,
+          priority: taskPriority,
+          assignee_id: taskAssigneeId || null,
+          start_date: taskStartDate || null,
+          due_date: taskDueDate || null,
+          estimated_minutes: estimatedMinutes,
+        });
+        resetTaskDraft();
+        selectedTaskId = task.id;
+        try {
+          await refreshProjectData(selectedProjectId);
+          await refreshStatus();
+          setupRefresh = null;
+        } catch {
+          setupRefresh = {
+            message: "refreshFailed",
+            projectId: selectedProjectId,
+          };
+        }
+        if (task.project_id === selectedProjectId) {
+          setupReceipt = { kind: "taskCreated", name: task.title };
+        }
+      },
+      () => "task-title",
+    );
   }
 
   async function handleTaskMove(taskId: string, direction: TaskMoveDirection) {
@@ -2028,15 +2896,22 @@
     await applyTaskMovePatches(patches);
   }
 
-  async function handleDeleteTask(taskId: string) {
-    if (!selectedProjectId) {
+  function handleDeleteTask(event: MouseEvent, task: TaskSummary) {
+    if (task.project_id !== selectedProjectId) {
       return;
     }
 
-    await run(async () => {
-      await deleteTask(taskId);
-      await refreshProjectData(selectedProjectId);
-      await refreshStatus();
+    requestDeletion(event, {
+      title: "task",
+      target: task.title,
+      detail: selectedProject?.name,
+      impact: "taskImpact",
+      execute: async () => {
+        await deleteTask(task.id);
+        setupReceipt = null;
+        await refreshProjectData(task.project_id);
+        await refreshStatus();
+      },
     });
   }
 
@@ -2046,39 +2921,47 @@
       return;
     }
 
-    await run(async () => {
+    await runDraftSave("dependency", async () => {
       await createTaskDependency({
         predecessor_id: dependencyPredecessorId,
         successor_id: dependencySuccessorId,
         dependency_type: dependencyType,
         lag_minutes: readOptionalInteger(dependencyLagMinutes) ?? 0,
       });
-      dependencyType = "finish_to_start";
-      dependencyLagMinutes = "0";
+      resetDependencyDraft();
       if (selectedProjectId) {
         await refreshProjectData(selectedProjectId);
       }
     });
   }
 
-  async function handleDeleteDependency(dependencyId: string) {
-    if (!selectedProjectId) {
+  function handleDeleteDependency(
+    event: MouseEvent,
+    dependency: TaskDependencySummary,
+  ) {
+    const projectId = selectedProjectId;
+    if (!projectId) {
       return;
     }
 
-    await run(async () => {
-      await deleteTaskDependency(dependencyId);
-      if (selectedDependencyId === dependencyId) {
-        selectedDependencyId = "";
-      }
-      await refreshProjectData(selectedProjectId);
+    requestDeletion(event, {
+      title: "record",
+      target: `${dependency.predecessor_title} → ${dependency.successor_title}`,
+      detail: selectedProject?.name,
+      execute: async () => {
+        await deleteTaskDependency(dependency.id);
+        if (selectedDependencyId === dependency.id) {
+          selectedDependencyId = "";
+        }
+        await refreshProjectData(projectId);
+      },
     });
   }
 
   async function applyTaskMovePatches(
     patches: Array<{ id: string; status: string; position: number }>,
   ) {
-    if (!selectedProjectId || patches.length === 0) {
+    if (blockTaskChanges || !selectedProjectId || patches.length === 0) {
       return;
     }
 
@@ -2111,26 +2994,52 @@
     });
   }
 
-  async function handleSearch() {
-    if (!selectedProjectId) {
-      return;
+  async function applySearch(projectId: string, query: string) {
+    // Reset and project changes must also cancel results already in flight.
+    const generation = ++searchGeneration;
+    searchFailed = false;
+    try {
+      const ids = await searchTaskIds(projectId, query);
+      if (generation !== searchGeneration) return;
+      searchIds = new Set(ids);
+      activeSearchQuery = query;
+    } catch {
+      if (generation !== searchGeneration) return;
+      // Preserve the draft for retry without showing stale matches.
+      activeSearchQuery = "";
+      searchIds = new Set();
+      searchFailed = true;
     }
+  }
 
-    await run(async () => {
-      activeSearchQuery = searchQuery.trim();
-      searchResults = activeSearchQuery
-        ? await searchTasks({
-            query: activeSearchQuery,
-            project_id: selectedProjectId,
-          })
-        : [];
-    });
+  async function handleSearch() {
+    const query = searchQuery.trim();
+    if (selectedProjectId && query && !loading) {
+      await run(() => applySearch(selectedProjectId, query));
+    }
   }
 
   function clearSearch() {
+    searchGeneration++;
+    searchFailed = false;
     activeSearchQuery = "";
     searchQuery = "";
-    searchResults = [];
+    searchIds = new Set();
+  }
+
+  function resetTaskFilters() {
+    clearSearch();
+    statusFilter = "all";
+    assigneeFilter = "all";
+  }
+
+  function showProjectWork(id: string) {
+    if (id === "task-board") {
+      resetTaskFilters();
+      statusFilter = "unfinished";
+      taskViewMode = "list";
+    }
+    void focusStep(id);
   }
 
   async function handleCreateTeamMember() {
@@ -2139,23 +3048,27 @@
       return;
     }
 
-    await run(async () => {
+    await runDraftSave("team", async () => {
       await createTeamMember({
         name: teamMemberName,
         email: teamMemberEmail || null,
         role: teamMemberRole,
         avatar_color: teamMemberColor || null,
       });
-      teamMemberName = "";
-      teamMemberEmail = "";
+      resetTeamMemberDraft();
       await refreshWorkspaceData();
     });
   }
 
-  async function handleDeleteTeamMember(memberId: string) {
-    await run(async () => {
-      await deleteTeamMember(memberId);
-      await refreshWorkspaceData();
+  function handleDeleteTeamMember(event: MouseEvent, member: TeamMemberSummary) {
+    requestDeletion(event, {
+      title: "record",
+      target: member.name,
+      detail: member.email ?? undefined,
+      execute: async () => {
+        await deleteTeamMember(member.id);
+        await refreshWorkspaceData();
+      },
     });
   }
 
@@ -2165,22 +3078,33 @@
       return;
     }
 
-    await run(async () => {
+    await runDraftSave("label", async () => {
       await createLabel({
         name: labelName,
         color: labelColor,
         project_id: selectedProjectId || null,
       });
       labelName = "";
+      labelColor = "#7ecfbe";
       await refreshWorkspaceData();
     });
   }
 
-  async function handleDeleteLabel(labelId: string) {
-    await run(async () => {
-      await deleteLabel(labelId);
-      await refreshWorkspaceData();
+  function handleDeleteLabel(event: MouseEvent, label: LabelSummary) {
+    requestDeletion(event, {
+      title: "record",
+      target: label.name,
+      detail: label.project_id ? selectedProject?.name : undefined,
+      execute: async () => {
+        await deleteLabel(label.id);
+        await refreshWorkspaceData();
+      },
     });
+  }
+
+  function invalidDateField(id: SetupField, value: string) {
+    const input = document.getElementById(id) as HTMLInputElement | null;
+    return input?.validity.badInput || !!dateIssue(value, "");
   }
 
   async function handleCreateMilestone() {
@@ -2194,7 +3118,9 @@
       return;
     }
 
-    await run(async () => {
+    if (invalidDateField("milestone-due", milestoneDueDate))
+      return rejectField("milestone-due", localizedError("invalid_date"));
+    await runDraftSave("milestone", async () => {
       await createMilestone({
         project_id: selectedProjectId,
         title: milestoneTitle,
@@ -2203,14 +3129,20 @@
       });
       milestoneTitle = "";
       milestoneDueDate = "";
+      milestoneStatus = "pending";
       await refreshWorkspaceData();
     });
   }
 
-  async function handleDeleteMilestone(milestoneId: string) {
-    await run(async () => {
-      await deleteMilestone(milestoneId);
-      await refreshWorkspaceData();
+  function handleDeleteMilestone(event: MouseEvent, milestone: MilestoneSummary) {
+    requestDeletion(event, {
+      title: "record",
+      target: milestone.title,
+      detail: selectedProject?.name,
+      execute: async () => {
+        await deleteMilestone(milestone.id);
+        await refreshWorkspaceData();
+      },
     });
   }
 
@@ -2225,7 +3157,7 @@
       return;
     }
 
-    await run(async () => {
+    await runDraftSave("attachment", async () => {
       await createAttachment({
         project_id: selectedProjectId,
         task_id: attachmentTaskId || null,
@@ -2234,16 +3166,28 @@
       });
       attachmentSourcePath = "";
       attachmentFileName = "";
+      attachmentTaskId = "";
       await refreshProjectData(selectedProjectId);
     });
   }
 
-  async function handleDeleteAttachment(attachmentId: string) {
-    await run(async () => {
-      await deleteAttachment(attachmentId);
-      if (selectedProjectId) {
-        await refreshProjectData(selectedProjectId);
-      }
+  function handleDeleteAttachment(
+    event: MouseEvent,
+    attachment: AttachmentSummary,
+  ) {
+    if (attachment.project_id !== selectedProjectId) {
+      return;
+    }
+
+    requestDeletion(event, {
+      title: "attachment",
+      target: attachment.file_name,
+      detail: attachment.task_title ?? selectedProject?.name,
+      impact: "attachmentImpact",
+      execute: async () => {
+        await deleteAttachment(attachment.id);
+        await refreshProjectData(attachment.project_id);
+      },
     });
   }
 
@@ -2312,58 +3256,111 @@
   }
 
   async function handleBrowseAttachmentSource() {
-    await browse(async (isCurrentWorkspace) => {
-      const projectId = selectedProjectId;
+    await browseForProject(async (isCurrentProject) => {
       const path = await pickOpenPath({
         title: t("dialog.attachmentOpen"),
         defaultPath:
           attachmentSourcePath || status?.workspace_path || undefined,
       });
 
-      if (path && isCurrentWorkspace() && projectId === selectedProjectId) {
+      if (path && isCurrentProject()) {
         attachmentSourcePath = path;
       }
     });
   }
 
+  function displayWorkspaceTimer(next: TimerStateSummary | null) {
+    if (next?.task_id !== workspaceTimer?.task_id || next?.started_at !== workspaceTimer?.started_at) {
+      timerDescription = "";
+      if (next) timerReceipt = null;
+    }
+    workspaceTimer = next;
+  }
+
   async function handleStartTimer() {
-    if (!selectedTask) {
+    if (loading || projectCompleted || setupRefresh || workspaceTimer) return;
+    const task = selectedTask;
+    if (!task) {
       error = (locale) => validation(locale, "selectTaskForTimer");
       return;
     }
 
+    const generation = workspaceGeneration;
+    const isCurrent = () => generation === workspaceGeneration;
     await run(async () => {
-      workspaceTimer = await startTimer({
-        task_id: selectedTask.id,
-        member_id: selectedTask.assignee_id,
+      const next = await startTimer({
+        task_id: task.id,
+        member_id: teamMembers.some(({ id }) => id === task.assignee_id)
+          ? task.assignee_id
+          : null,
       });
-      if (selectedProjectId) {
-        await refreshProjectData(selectedProjectId);
-      }
-    });
+      if (!isCurrent()) return;
+      timerRevision++;
+      displayWorkspaceTimer(next);
+      await focusStep("task-timer");
+    }, isCurrent);
   }
 
-  async function handlePauseTimer() {
+  async function handleTimerState(action: "pause" | "resume") {
+    if (loading || workspaceTimer?.state !== (action === "pause" ? "running" : "paused")) return;
+    const generation = workspaceGeneration;
+    const isCurrent = () => generation === workspaceGeneration;
     await run(async () => {
-      workspaceTimer = await pauseTimer();
-    });
-  }
-
-  async function handleResumeTimer() {
-    await run(async () => {
-      workspaceTimer = await resumeTimer();
-    });
+      const next = await (action === "pause" ? pauseTimer() : resumeTimer());
+      if (!isCurrent()) return;
+      timerRevision++;
+      displayWorkspaceTimer(next);
+    }, isCurrent);
   }
 
   async function handleStopTimer() {
+    const timer = workspaceTimer;
+    if (loading || !timer) return;
+    const generation = workspaceGeneration;
+    const isCurrent = () => generation === workspaceGeneration;
     await run(async () => {
-      await stopTimer({ description: timerDescription || null });
-      timerDescription = "";
-      workspaceTimer = await timerState();
-      if (selectedProjectId) {
-        await refreshProjectData(selectedProjectId);
+      const entry = await stopTimer({ description: timerDescription || null });
+      if (!isCurrent()) return;
+
+      timerRevision++;
+      displayWorkspaceTimer(null);
+      timerReceipt = {
+        projectId: timer.project_id,
+        projectName: projects.find(({ id }) => id === timer.project_id)?.name,
+        taskTitle: entry.task_title,
+        elapsedSeconds: Math.floor(entry.duration_ms / 1000),
+        reportRefreshFailed: false,
+      };
+
+      const ownerIsSelected = timer.project_id === selectedProjectId;
+      if (ownerIsSelected) {
+        recentTimeEntries = [entry, ...recentTimeEntries].sort((a, b) => b.started_at - a.started_at);
+        if (projectDashboardSummary) {
+          projectDashboardSummary = {
+            ...projectDashboardSummary,
+            tracked_duration_ms: projectDashboardSummary.tracked_duration_ms + entry.duration_ms,
+          };
+        }
       }
-    });
+
+      await focusStep("timer-stop-receipt");
+      if (!ownerIsSelected || !isCurrent()) return;
+
+      const locale = currentLocale;
+      try {
+        const nextReport = await projectReportSnapshot(timer.project_id, locale);
+        // Keep the updated metrics even if the user changed languages mid-read.
+        // sharePreview will request a translation for the new language.
+        if (isCurrent() && timer.project_id === selectedProjectId) {
+          projectReportSummary = nextReport;
+          reportLocale = locale;
+        }
+      } catch {
+        if (isCurrent() && timerReceipt) {
+          timerReceipt = { ...timerReceipt, reportRefreshFailed: true };
+        }
+      }
+    }, isCurrent);
   }
 
   async function handleSaveLocale() {
@@ -2407,20 +3404,26 @@
 
   async function handleUnlockWorkspace() {
     if (!unlockPin.trim()) {
-      error = (locale) => validation(locale, "workspacePinRequired");
-      return;
+      return rejectField("unlock-pin", (locale) =>
+        validation(locale, "workspacePinRequired"),
+      );
     }
 
-    await runWorkspaceTransition(async () => {
-      const pin = unlockPin.trim();
-      unlockPin = "";
-      appLockStatus = await unlockAppLock({ pin });
-      await refreshWorkspaceData();
-    });
+    await submitSetup(
+      "unlock-pin",
+      async () => {
+        const pin = unlockPin.trim();
+        unlockPin = "";
+        appLockStatus = await unlockAppLock({ pin });
+        await readAfterSetup("workspaceLoadFailed");
+      },
+      workspaceNextStep,
+    );
   }
 
   async function handleLockWorkspace() {
-    await runWorkspaceTransition(async () => {
+    if (!(await confirmDiscardDrafts("workspace"))) return;
+    await runContextTransition(async () => {
       appLockStatus = await lockAppLock();
       resetWorkspaceData();
       await refreshWorkspaceData();
@@ -2469,6 +3472,51 @@
     });
   }
 
+  function clearOutputFeedback(...kinds: OutputKind[]) {
+    const remaining = { ...outputFeedback };
+    for (const kind of kinds) delete remaining[kind];
+    outputFeedback = remaining;
+  }
+
+  // Only suggested paths rotate. The receipt shows the actual saved destination.
+  async function saveOutput(
+    kind: OutputKind,
+    path: string,
+    save: () => Promise<ExportArtifact | void>,
+    isCurrentRequest = () => true,
+  ) {
+    if (loading || !status?.is_open || appLockStatus.locked) return;
+    const workspace = workspaceGeneration;
+    const project = projectGeneration;
+    const projectScoped = kind === "pdf" || kind === "csv" || kind === "bundle";
+    const isCurrent = () =>
+      workspace === workspaceGeneration &&
+      (!projectScoped || project === projectGeneration) &&
+      isCurrentRequest();
+    clearOutputFeedback(kind);
+    await run(async () => {
+      try {
+        const artifact = await save();
+        if (!isCurrent()) return;
+        savedOutputPaths[kind] = path;
+        outputStamps[kind] = nextOutputStamp();
+        if (kind !== "backup" && kind !== "handoff") {
+          outputFeedback = {
+            ...outputFeedback,
+            [kind]: { path: artifact?.path || path },
+          };
+        }
+      } catch (cause) {
+        if (isCurrent()) {
+          outputFeedback = {
+            ...outputFeedback,
+            [kind]: { path, failure: localizedError(cause) },
+          };
+        }
+      }
+    }, isCurrent);
+  }
+
   async function handleExportPdf() {
     if (!selectedProjectId) {
       error = (locale) => translate(locale, "exports.pdfProjectRequired");
@@ -2480,23 +3528,22 @@
       return;
     }
 
-    await run(async () => {
-      await exportProjectPdf({
-        project_id: selectedProjectId,
-        output_path: pdfOutputPath.trim(),
-      });
-    });
+    const output_path = pdfOutputPath.trim();
+    const project_id = selectedProjectId;
+    await saveOutput("pdf", output_path, () =>
+      exportProjectPdf({ project_id, output_path }),
+    );
   }
 
   async function handleBrowsePdfOutputPath() {
-    await browse(async (isCurrentWorkspace) => {
+    await browseForProject(async (isCurrentProject) => {
       const path = await pickSavePath({
         title: t("dialog.pdfSave"),
         defaultPath: pdfOutputPath || suggestedPdfOutputPath || undefined,
         filters: dialogFilters("pdf", currentLocale),
       });
 
-      if (path && isCurrentWorkspace()) {
+      if (path && isCurrentProject()) {
         pdfOutputPath = path;
       }
     });
@@ -2513,16 +3560,15 @@
       return;
     }
 
-    await run(async () => {
-      await exportProjectReportCsv({
-        project_id: selectedProjectId,
-        output_path: reportCsvOutputPath.trim(),
-      });
-    });
+    const output_path = reportCsvOutputPath.trim();
+    const project_id = selectedProjectId;
+    await saveOutput("csv", output_path, () =>
+      exportProjectReportCsv({ project_id, output_path }),
+    );
   }
 
   async function handleBrowseReportCsvOutputPath() {
-    await browse(async (isCurrentWorkspace) => {
+    await browseForProject(async (isCurrentProject) => {
       const path = await pickSavePath({
         title: t("dialog.reportCsvSave"),
         defaultPath:
@@ -2530,7 +3576,7 @@
         filters: dialogFilters("csv", currentLocale),
       });
 
-      if (path && isCurrentWorkspace()) {
+      if (path && isCurrentProject()) {
         reportCsvOutputPath = path;
       }
     });
@@ -2569,12 +3615,13 @@
     const workspace = workspaceGeneration;
     const isCurrent = () => generation === backupReceiptGeneration;
     const outputPath = backupOutputPath.trim();
-    await run(async () => {
+    await saveOutput("backup", outputPath, async () => {
       const artifact = await backupWorkspace({ output_path: outputPath });
       if (workspace === workspaceGeneration && artifact.recorded_at != null) {
         updateLocalSetting(LAST_BACKUP, String(artifact.recorded_at));
       }
       if (isCurrent()) {
+        backupReceiptPath = outputPath;
         backupReceiptBytes = artifact.bytes_written;
         backupRecordingFailed = artifact.recorded_at === null;
       }
@@ -2590,11 +3637,8 @@
       return;
     }
 
-    await run(async () => {
-      await exportSupportBundle({
-        output_path: supportBundleOutputPath.trim(),
-      });
-    });
+    const output_path = supportBundleOutputPath.trim();
+    await saveOutput("support", output_path, () => exportSupportBundle({ output_path }));
   }
 
   async function handleRunWorkspaceIntegrityAudit() {
@@ -2603,17 +3647,22 @@
     });
   }
 
-  async function handleRepairOrphanAttachmentBlobs() {
+  function handleRepairOrphanAttachmentBlobs(event: MouseEvent) {
     if (!canRepairOrphanAttachmentBlobs(workspaceIntegrityReport)) {
       error = (locale) => validation(locale, "integrityRepairUnavailable");
       return;
     }
 
-    await run(async () => {
-      lastWorkspaceIntegrityRepair = await repairWorkspaceIntegrity({
-        action: "prune_orphan_attachment_blobs",
-      });
-      workspaceIntegrityReport = await workspaceIntegrityAudit();
+    requestDeletion(event, {
+      title: "orphanFiles",
+      target: status?.workspace_name ?? undefined,
+      impact: "orphanFilesImpact",
+      execute: async () => {
+        lastWorkspaceIntegrityRepair = await repairWorkspaceIntegrity({
+          action: "prune_orphan_attachment_blobs",
+        });
+        workspaceIntegrityReport = await workspaceIntegrityAudit();
+      },
     });
   }
 
@@ -2660,23 +3709,22 @@
       return;
     }
 
-    await run(async () => {
-      await exportProjectBundle({
-        project_id: selectedProjectId,
-        output_path: bundleOutputPath.trim(),
-      });
-    });
+    const output_path = bundleOutputPath.trim();
+    const project_id = selectedProjectId;
+    await saveOutput("bundle", output_path, () =>
+      exportProjectBundle({ project_id, output_path }),
+    );
   }
 
   async function handleBrowseBundleOutputPath() {
-    await browse(async (isCurrentWorkspace) => {
+    await browseForProject(async (isCurrentProject) => {
       const path = await pickSavePath({
         title: t("dialog.bundleExport"),
         defaultPath: bundleOutputPath || suggestedBundleOutputPath || undefined,
         filters: dialogFilters("bundle", currentLocale),
       });
 
-      if (path && isCurrentWorkspace()) {
+      if (path && isCurrentProject()) {
         bundleOutputPath = path;
       }
     });
@@ -2699,7 +3747,8 @@
       generation === importReviewGeneration &&
       feedbackKey === importReviewHandoffExportFeedbackKey;
     const artifact = importReviewHandoffArtifact;
-    await run(async () => {
+    lastImportReviewHandoffExport = null;
+    await saveOutput("handoff", importReviewHandoffOutputPath.trim(), async () => {
       const result = await exportImportReviewHandoff({
         output_path: importReviewHandoffOutputPath.trim(),
         artifact,
@@ -2755,6 +3804,7 @@
   }
 
   async function handleImportBundle() {
+    if (loading || importRefreshFailed) return;
     if (!bundleInputPath.trim()) {
       error = (locale) => validation(locale, "bundleInputPathRequired");
       return;
@@ -2763,19 +3813,22 @@
     clearImportReport();
     const generation = importReviewGeneration;
     const isCurrent = () => generation === importReviewGeneration;
+    const inputPath = bundleInputPath.trim();
     await run(async () => {
       const result = await importProjectBundle({
-        input_path: bundleInputPath.trim(),
+        input_path: inputPath,
         resolutions: [],
       });
       if (isCurrent()) {
+        importedBundlePath = inputPath;
         lastImportResult = result;
       }
-      await refreshWorkspaceData();
+      await refreshAfterImport(isCurrent);
     }, isCurrent);
   }
 
   async function handleApplyImportResolutions() {
+    if (loading) return;
     if (!bundleInputPath.trim()) {
       error = (locale) => validation(locale, "bundleInputPathRequired");
       return;
@@ -2807,8 +3860,49 @@
           selections,
         );
       }
-      await refreshWorkspaceData();
+      await refreshAfterImport(isCurrent);
     }, isCurrent);
+  }
+
+  async function refreshAfterImport(isCurrent: () => boolean) {
+    try {
+      await refreshWorkspaceData();
+      if (isCurrent()) importRefreshFailed = false;
+    } catch (cause) {
+      if (!isCurrent()) return;
+      if (lastImportResult?.conflicts.length === 0) {
+        // The bundle has already been applied. Retrying only reloads the workspace.
+        importRefreshFailed = true;
+      } else {
+        throw cause;
+      }
+    }
+  }
+
+  async function retryImportRefresh() {
+    if (loading || !importRefreshFailed) return;
+    const generation = importReviewGeneration;
+    const isCurrent = () => generation === importReviewGeneration;
+    await run(() => refreshAfterImport(isCurrent), isCurrent);
+    if (!isCurrent()) return;
+    await focusStep(
+      importRefreshFailed
+        ? "retry-import-refresh"
+        : canOpenImportedProject
+          ? "open-imported-project"
+          : "apply-project-import",
+    );
+  }
+
+  async function handleOpenImportedProject() {
+    if (!completedImport || !canOpenImportedProject) return;
+    const projectId = completedImport.project_id;
+    const generation = importReviewGeneration;
+    const isCurrent = () =>
+      generation === importReviewGeneration &&
+      projects.some(({ id }) => id === projectId);
+    await handleSelectProject(projectId, isCurrent);
+    if (isCurrent() && projectId === selectedProjectId) await focusStep("project-roster");
   }
 
   function handleSelectImportResolution(
@@ -2990,8 +4084,12 @@
       return;
     }
 
+    if (
+      conflict.project_id !== selectedProjectId &&
+      !(await confirmDiscardDrafts("project"))
+    ) return;
     const generation = importReviewGeneration;
-    await run(async () => {
+    await runContextTransition(async () => {
       await refreshProjectData(conflict.project_id!);
       if (
         generation === importReviewGeneration &&
@@ -3000,11 +4098,7 @@
       ) {
         selectedTaskId = conflict.related_task_id;
         taskViewMode = "list";
-        searchQuery = "";
-        activeSearchQuery = "";
-        searchResults = [];
-        statusFilter = "all";
-        assigneeFilter = "all";
+        resetTaskFilters();
       }
     });
   }
@@ -3251,10 +4345,14 @@
     importReviewGeneration++;
     importReviewFocusRequestId++;
     lastImportResult = null;
+    importRefreshFailed = false;
     importResolutionSelections = {};
     importConflictVisibilityMode = "unresolved";
     importReviewHandoffOutputPath = "";
     suggestedImportReviewHandoffOutputPath = "";
+    delete savedOutputPaths.handoff;
+    outputStamps.handoff = nextOutputStamp();
+    clearOutputFeedback("handoff");
     importReviewHandoffSummaryCopied = false;
     importReviewHandoffCopyFeedbackKey = "";
     lastImportReviewHandoffExport = null;
@@ -3296,7 +4394,14 @@
     }
 
     selectedTaskId = taskId;
-    ganttDragState = { taskId, mode, originX: event.clientX };
+    if (blockTaskChanges || ganttModel.isCompressed) return;
+    ganttDragState = {
+      taskId,
+      mode,
+      originX: event.clientX,
+      unitWidth: ganttModel.unitWidth,
+      zoom: ganttZoom,
+    };
     ganttDragUnits = 0;
   }
 
@@ -3360,7 +4465,7 @@
       return;
     }
 
-    const { taskId, mode } = ganttDragState;
+    const { taskId, mode, zoom } = ganttDragState;
     const deltaUnits = ganttDragUnits;
     ganttDragState = null;
     ganttDragUnits = 0;
@@ -3374,7 +4479,8 @@
       return;
     }
 
-    const updatedTask = applyTaskDateDelta(task, mode, deltaUnits, ganttZoom);
+    const updatedTask = applyTaskDateDelta(task, mode, deltaUnits, zoom);
+    if (updatedTask === task || blockTaskChanges) return;
     await run(async () => {
       await updateTask({
         id: updatedTask.id,
@@ -3411,7 +4517,13 @@
   }
 
   function zoomToFitGantt() {
-    ganttZoom = chooseZoomToFit(filteredTasks);
+    ganttZoom = chooseZoomToFit(filteredTasks, visibleMilestones);
+  }
+
+  async function jumpToScheduledMonth(month: string) {
+    calendarMonthAnchor = month;
+    await tick();
+    calendarMonthHeading?.focus();
   }
 
   function assigneeLabel(locale: SupportedLocale, assigneeId: string | null) {
@@ -3552,12 +4664,6 @@
   function buildBundleOutputPath(workspacePath: string, projectName: string) {
     const slug = slugifyProjectFileSegment(projectName);
     return `${workspacePath}.${slug || "project"}.900proj`;
-  }
-
-  function currentLocalIsoDate() {
-    const now = new Date();
-    const offsetMs = now.getTimezoneOffset() * 60000;
-    return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
   }
 
   function buildImportReviewHandoffSummary(
@@ -3828,7 +4934,7 @@
         updateBoardPointerTarget(event);
       } else {
         ganttDragUnits = Math.round(
-          (event.clientX - ganttDragState.originX) / ganttModel.unitWidth,
+          (event.clientX - ganttDragState.originX) / ganttDragState.unitWidth,
         );
       }
     };
@@ -3845,9 +4951,17 @@
     window.addEventListener("pointermove", handlePointerMove);
     window.addEventListener("pointerup", handlePointerUp);
     window.addEventListener("pointercancel", handlePointerCancel);
-    void run(refreshWorkspaceData);
+    void run(async () => {
+      try {
+        await refreshWorkspaceData();
+      } catch (cause) {
+        if (!status?.is_open) throw cause;
+        setupRefresh = { message: "workspaceLoadFailed", projectId: "" };
+      }
+    });
 
     return () => {
+      finishDraftConfirmation(false);
       window.clearInterval(reminderClock);
       window.removeEventListener("focus", refreshReminder);
       window.removeEventListener("pointermove", handlePointerMove);
@@ -3862,7 +4976,94 @@
   <meta name="description" content={t("sidebar.lede")} />
 </svelte:head>
 
-<div class="shell" dir={localeDirection(currentLocale)}>
+{#if editingTask}
+  <TaskEditor
+    task={editingTask.task}
+    trigger={editingTask.trigger}
+    {tasks}
+    {teamMembers}
+    {currentLocale}
+    onSave={saveTaskEdit}
+    onCancel={() => (editingTask = null)}
+  />
+{/if}
+
+{#snippet editButton(task: TaskSummary)}
+  {#if !projectCompleted}
+    <button
+      disabled={loading || !!setupRefresh}
+      data-edit-task={task.id}
+      on:click={(event) => {
+        editingTask = { task, trigger: event.currentTarget };
+      }}
+    >{completion("editTask")}</button>
+  {/if}
+{/snippet}
+
+{#if draftConfirmation}
+  {@const copy = DRAFT_SAFETY_COPY[currentLocale]}
+  <ConfirmAction
+    title={copy.title}
+    description={draftConfirmation.scope === "project" ? copy.projectDescription : copy.workspaceDescription}
+    cancelLabel={copy.cancel}
+    confirmLabel={copy.discard}
+    onCancel={() => finishDraftConfirmation(false)}
+    onConfirm={() => finishDraftConfirmation(true)}
+    destructive
+  />
+{/if}
+
+{#if pendingDeletion}
+  <ConfirmAction
+    title={deletionText(pendingDeletion.title)}
+    description={pendingDeletion.impact
+      ? deletionText(pendingDeletion.impact)
+      : deletionText("irreversible")}
+    warning={[
+      pendingDeletion.impact ? deletionText("irreversible") : "",
+      pendingDeletion.discardsProjectDrafts ? DRAFT_SAFETY_COPY[currentLocale].projectDescription : "",
+    ].filter(Boolean).join(" ")}
+    target={pendingDeletion.target}
+    detail={pendingDeletion.detail}
+    trigger={pendingDeletion.trigger}
+    cancelLabel={deletionText("cancel")}
+    confirmLabel={deletionConfirmLabels[pendingDeletion.title]}
+    destructive
+    onCancel={cancelDeletion}
+    onConfirm={confirmDeletion}
+  />
+{/if}
+
+{#snippet updates()}
+  <UpdaterPanel
+    {availableUpdate}
+    {currentLocale}
+    {loading}
+    {updaterChecked}
+    {updaterPhase}
+    {updaterStatusSummary}
+    on:check={handleCheckForUpdates}
+    on:install={handleInstallUpdate}
+    on:restart={handleRestartForUpdate}
+  />
+{/snippet}
+
+{#snippet fieldError(field: SetupField)}
+  {#if setupIssue?.field === field}
+    <div class="danger field-error">
+      <p role="alert" id={field + "-error"}>
+        {setupIssue.message(currentLocale)}
+      </p>
+    </div>
+  {/if}
+{/snippet}
+
+<div
+  class="shell"
+  class:starting={!status?.is_open}
+  dir={localeDirection(currentLocale)}
+  on:input={clearEditedIssue}
+>
   <aside class="sidebar">
     <div>
       <div class="section-header brand-header">
@@ -3875,10 +5076,10 @@
         </small>
       </div>
       <h1>900Project</h1>
-      <p class="lede">{t("sidebar.lede")}</p>
+      <p class="lede">{status?.is_open ? t("sidebar.lede") : setup("intro")}</p>
     </div>
 
-    {#if !status?.is_open || appLockStatus.locked}
+    {#if !workspaceReady || appLockStatus.locked}
       <label>
         {t("settings.language")}
         <select id="interface-language" bind:value={currentLocale}>
@@ -3896,114 +5097,166 @@
           {currentLocale}
           {loading}
           onBusy={setRecoveryBusy}
+          confirmOpen={() => confirmDiscardDrafts("workspace")}
           onOpen={openRestoredWorkspace}
         />
       {/key}
     {/if}
 
-    <section class="panel">
-      <h2>{t("workspace.create")}</h2>
-      <label>
-        {t("workspace.sqlitePath")}
-        <div class="path-picker">
-          <input
-            dir="ltr"
-            bind:value={createPath}
-            on:input={() => (createPassphrase = "")}
-            disabled={loading}
-            placeholder="900Project.sqlite"
-          />
-          <button
-            class="secondary-button"
-            disabled={loading}
-            on:click={handleBrowseCreateWorkspace}
-          >
-            {t("common.browse")}
-          </button>
-        </div>
-      </label>
-      <p class="panel-note">{t("workspace.fileDialogHint")}</p>
-      <label class="checkbox">
-        <input
-          bind:checked={createEncrypted}
-          type="checkbox"
-          disabled={loading}
-          on:change={(event) => {
-            if (!event.currentTarget.checked) createPassphrase = "";
-          }}
-        />
-        {t("workspace.encrypt")}
-      </label>
-      {#if createEncrypted}
-        <p class="panel-note">
-          {translate(currentLocale, "workspace.encryptionScope")}
-        </p>
-        <label>
-          {t("workspace.passphrase")}
-          <input
-            bind:value={createPassphrase}
-            type="password"
-            disabled={loading}
-          />
-        </label>
-      {/if}
-      <button disabled={loading} on:click={handleCreateWorkspace}
-        >{t("common.create")}</button
+    <details class="file-panels" bind:open={filesExpanded}>
+      <summary id="workspace-files" hidden={!status?.is_open}
+        >{setup("workspaceFiles")}</summary
       >
-    </section>
+      <div class="workspace-files">
+        <section class="panel setup-form">
+          <h2>{t("workspace.create")}</h2>
+          <label>
+            {t("workspace.sqlitePath")}
+            <div class="path-picker">
+              <input
+                dir="ltr"
+                {...fieldState("create-path", setupIssue)}
+                bind:value={createPath}
+                aria-required="true"
+                on:keydown={(event) => {
+                  if (event.key === "Enter" && !event.isComposing)
+                    void handleCreateWorkspace();
+                }}
+                on:input={() => {
+                  createPassphrase = "";
+                  if (setupIssue?.field === "create-passphrase")
+                    setupIssue = null;
+                }}
+                disabled={loading}
+                placeholder="900Project.sqlite"
+              />
+              <button
+                class="secondary-button"
+                aria-busy={choosingCreatePath}
+                disabled={loading || choosingCreatePath}
+                on:click={handleBrowseCreateWorkspace}
+              >
+                {t("common.browse")}
+              </button>
+            </div>
+          </label>
+          {@render fieldError("create-path")}
+          <p class="panel-note">{t("workspace.fileDialogHint")}</p>
+          <label class="checkbox">
+            <input
+              bind:checked={createEncrypted}
+              type="checkbox"
+              disabled={loading}
+              on:change={(event) => {
+                if (!event.currentTarget.checked) createPassphrase = "";
+                if (setupIssue?.field === "create-passphrase")
+                  setupIssue = null;
+              }}
+            />
+            {t("workspace.encrypt")}
+          </label>
+          {#if createEncrypted}
+            <p class="panel-note">
+              {translate(currentLocale, "workspace.encryptionScope")}
+            </p>
+            <label>
+              {t("workspace.passphrase")}
+              <input
+                {...fieldState("create-passphrase", setupIssue)}
+                bind:value={createPassphrase}
+                type="password"
+                aria-required="true"
+                on:keydown={(event) => {
+                  if (event.key === "Enter" && !event.isComposing)
+                    void handleCreateWorkspace();
+                }}
+                disabled={loading}
+              />
+            </label>
+            {@render fieldError("create-passphrase")}
+            <small>{setup("passphraseHint")}</small>
+          {/if}
+          <button disabled={loading} on:click={handleCreateWorkspace}
+            >{t("common.create")}</button
+          >
+        </section>
 
-    <section class="panel">
-      <h2>{t("workspace.open")}</h2>
-      <label>
-        {t("workspace.sqlitePath")}
-        <div class="path-picker">
-          <input
-            dir="ltr"
-            bind:value={openPath}
-            on:input={() => (openPassphrase = "")}
-            disabled={loading}
-            placeholder="900Project.sqlite"
-          />
-          <button
-            class="secondary-button"
-            aria-busy={choosingOpenPath}
-            disabled={loading || choosingOpenPath}
-            on:click={handleBrowseOpenWorkspace}
+        <section class="panel setup-form">
+          <h2>{t("workspace.open")}</h2>
+          <label>
+            {t("workspace.sqlitePath")}
+            <div class="path-picker">
+              <input
+                dir="ltr"
+                {...fieldState("open-path", setupIssue)}
+                bind:value={openPath}
+                aria-required="true"
+                on:keydown={(event) => {
+                  if (event.key === "Enter" && !event.isComposing)
+                    void handleOpenWorkspace();
+                }}
+                on:input={() => {
+                  openPassphrase = "";
+                  if (setupIssue?.field === "open-passphrase")
+                    setupIssue = null;
+                }}
+                disabled={loading}
+                placeholder="900Project.sqlite"
+              />
+              <button
+                class="secondary-button"
+                aria-busy={choosingOpenPath}
+                disabled={loading || choosingOpenPath}
+                on:click={handleBrowseOpenWorkspace}
+              >
+                {t("common.browse")}
+              </button>
+            </div>
+          </label>
+          {@render fieldError("open-path")}
+          <p class="panel-note">{t("workspace.fileDialogHint")}</p>
+          <label class="checkbox">
+            <input
+              bind:checked={openEncrypted}
+              type="checkbox"
+              disabled={loading}
+              on:change={(event) => {
+                if (!event.currentTarget.checked) openPassphrase = "";
+                if (setupIssue?.field === "open-passphrase") setupIssue = null;
+              }}
+            />
+            {t("workspace.isEncrypted")}
+          </label>
+          {#if openEncrypted}
+            <p class="panel-note">
+              {translate(currentLocale, "workspace.encryptionScope")}
+            </p>
+            <p class="panel-note" role="note">
+              {t("workspace.upgradeWarning")}
+            </p>
+            <label>
+              {t("workspace.passphrase")}
+              <input
+                {...fieldState("open-passphrase", setupIssue)}
+                bind:value={openPassphrase}
+                type="password"
+                aria-required="true"
+                on:keydown={(event) => {
+                  if (event.key === "Enter" && !event.isComposing)
+                    void handleOpenWorkspace();
+                }}
+                disabled={loading}
+              />
+            </label>
+            {@render fieldError("open-passphrase")}
+            <small>{setup("passphraseHint")}</small>
+          {/if}
+          <button disabled={loading} on:click={handleOpenWorkspace}
+            >{t("common.open")}</button
           >
-            {t("common.browse")}
-          </button>
-        </div>
-      </label>
-      <p class="panel-note">{t("workspace.fileDialogHint")}</p>
-      <label class="checkbox">
-        <input
-          bind:checked={openEncrypted}
-          type="checkbox"
-          disabled={loading}
-          on:change={(event) => {
-            if (!event.currentTarget.checked) openPassphrase = "";
-          }}
-        />
-        {t("workspace.isEncrypted")}
-      </label>
-      {#if openEncrypted}
-        <p class="panel-note">
-          {translate(currentLocale, "workspace.encryptionScope")}
-        </p>
-        <p class="panel-note" role="note">{t("workspace.upgradeWarning")}</p>
-        <label>
-          {t("workspace.passphrase")}
-          <input
-            bind:value={openPassphrase}
-            type="password"
-            disabled={loading}
-          />
-        </label>
-      {/if}
-      <button disabled={loading} on:click={handleOpenWorkspace}
-        >{t("common.open")}</button
-      >
-    </section>
+        </section>
+      </div>
+    </details>
 
     {#if error}
       <section class="panel danger">
@@ -4015,8 +5268,127 @@
     {/if}
   </aside>
 
-  <main class="content">
-    <WorkspaceHero {status} {appLockStatus} {currentLocale} />
+  <main class="content" inert={workspaceTransitionPending}>
+    {#if !status?.is_open}
+      <section class="start-guide">
+        <h2>{setup("welcome")}</h2>
+        <ol>
+          <li>
+            <strong>{setup("workspaceStep")}</strong>
+            <p>{setup("keepTogether")}</p>
+          </li>
+          <li>
+            <strong>{setup("projectStep")}</strong>
+            <p>{setup("projectHint")}</p>
+          </li>
+          <li>
+            <strong>{setup("taskStep")}</strong>
+            <p>{setup("taskHint")}</p>
+          </li>
+        </ol>
+        <details class="form-options">
+          <summary>{t("updater.title")}</summary>
+          {@render updates()}
+        </details>
+      </section>
+    {:else if workspaceReady && !appLockStatus.locked}
+      <nav
+        class="workspace-actions"
+        id="workspace-actions"
+        tabindex="-1"
+        aria-label={setup("jump")}
+      >
+        {#if selectedProject}
+          {#if !projectCompleted}
+            <button on:click={() => focusStep("task-title")}
+              >{setup("newTask")}</button
+            >
+          {/if}
+          <button
+            class="secondary-button"
+            on:click={() => focusStep("task-board")}
+            >{setup("taskBoard")}</button
+          >
+        {/if}
+        {#if workspaceTimer}
+          <button class="secondary-button" on:click={() => focusStep("task-timer")}>
+            {taskText("timer")}
+          </button>
+        {/if}
+        <button
+          class="secondary-button"
+          on:click={() => focusStep("project-name")}
+          >{setup("newProject")}</button
+        >
+        <button
+          class="secondary-button"
+          on:click={() => focusStep("import-project")}
+          >{setup("importProject")}</button
+        >
+        <select
+          aria-label={setup("tools")}
+          on:change={(event) => {
+            const destination = event.currentTarget.value;
+            event.currentTarget.selectedIndex = 0;
+            if (destination) void focusStep(destination);
+          }}
+        >
+          <option value="">{setup("tools")}</option>
+          {#if selectedProject}
+            <option value="project-roster"
+              >{projectText("projectRoster")}</option
+            >
+            {#if !workspaceTimer}
+              <option value="task-timer">{taskText("timer")}</option>
+            {/if}
+            <option value="project-recurrence">{planText("recurringTasks")}</option>
+            <option value="project-budget-tools">{planText("budgets")}</option>
+            <option value="project-calendar">{planText("workCalendar")}</option>
+            <option value="project-reports">{reportText("title")}</option>
+            <option value="project-pdf">{t("exports.pdfTitle")}</option>
+            <option value="project-attachments">{t("attachments.title")}</option
+            >
+            <option value="project-milestones"
+              >{projectText("milestones")}</option
+            >
+          {/if}
+          <option value="workspace-team">{projectText("teamMembers")}</option>
+          <option value="workspace-transfer">{t("transfer.title")}</option>
+          <option value="workspace-settings">{t("settings.title")}</option>
+          <option value="workspace-files">{setup("workspaceFiles")}</option>
+        </select>
+      </nav>
+      <section class="file-location">
+        <div>
+          <p class="eyebrow">{setup("savedAt")}</p>
+          <bdi dir="ltr">{status.workspace_path}</bdi>
+        </div>
+        <button
+          class="secondary-button"
+          on:click={showWorkspaceFile}
+          disabled={loading}>{setup("showFile")}</button
+        >
+        {#if locationError}<p class="field-error" role="alert">
+            {locationError(currentLocale)}
+          </p>{/if}
+      </section>
+    {:else}
+      <WorkspaceHero {status} {appLockStatus} {currentLocale} />
+    {/if}
+
+    {#if setupRefresh}
+      <section class="panel setup-retry">
+        <p role="alert" id="setup-refresh-error">
+          {setup(setupRefresh.message)}
+        </p>
+        <button
+          id="setup-retry"
+          aria-describedby="setup-refresh-error"
+          disabled={loading}
+          on:click={retrySetupRead}>{projectText("refresh")}</button
+        >
+      </section>
+    {/if}
 
     {#if status?.is_open && !appLockStatus.locked && overview && overview.total_projects > 0 && reminder.due}
       <section class="backup-reminder">
@@ -4032,18 +5404,26 @@
       </section>
     {/if}
 
-    <OverviewCards {status} {overview} {currentLocale} />
-
     {#if appLockStatus.locked}
       <section class="workspace-panel">
-        <article class="panel lock-panel">
+        <article class="panel lock-panel setup-form">
           <p class="eyebrow">{t("common.locked")}</p>
           <h2>{t("lock.title")}</h2>
           <p class="panel-note">{t("lock.body")}</p>
           <label>
             {t("lock.pin")}
-            <input bind:value={unlockPin} type="password" />
+            <input
+              {...fieldState("unlock-pin", setupIssue)}
+              bind:value={unlockPin}
+              type="password"
+              on:keydown={(event) => {
+                if (event.key === "Enter" && !event.isComposing)
+                  void handleUnlockWorkspace();
+              }}
+            />
           </label>
+          {@render fieldError("unlock-pin")}
+          <small>{setup("passphraseHint")}</small>
           <div class="row-actions">
             <button
               disabled={loading || !status?.is_open}
@@ -4054,112 +5434,280 @@
           </div>
         </article>
 
-        <UpdaterPanel
-          {availableUpdate}
-          {currentLocale}
-          {loading}
-          {updaterChecked}
-          {updaterPhase}
-          {updaterStatusSummary}
-          on:check={handleCheckForUpdates}
-          on:install={handleInstallUpdate}
-          on:restart={handleRestartForUpdate}
-        />
+        {@render updates()}
       </section>
-    {:else}
-      <section class="workspace-panel">
-        <article class="panel data-panel">
-          <div class="section-header">
-            <div>
-              <p class="eyebrow">{t("overview.projects")}</p>
-              <h2>{projectText("projectRoster")}</h2>
-            </div>
-            <div class="project-meta">
-              <strong
-                >{selectedProject?.name ??
-                  projectText("noProjectSelected")}</strong
-              >
-              <small
-                >{selectedProject?.description ??
-                  projectText("selectProject")}</small
-              >
-            </div>
-          </div>
-
-          <div class="project-tabs">
-            {#each projects as project}
-              <button
-                class:selected={project.id === selectedProjectId}
-                on:click={() => handleSelectProject(project.id)}
-              >
-                {project.name}
-              </button>
-            {/each}
-          </div>
-
-          <div class="task-list">
-            {#each projects as project}
-              <div class="task-row">
-                <div>
-                  <strong><bdi>{project.name}</bdi></strong>
-                  <p>
-                    <bdi
-                      >{enumLabel(
-                        currentLocale,
-                        "projectStatus",
-                        project.status,
-                      )}</bdi
-                    >
-                    ·
-                    <bdi>{templateName(currentLocale, project.template_id)}</bdi
-                    >
-                    ·
-                    {project.id === selectedProjectId
-                      ? projectText("tasksLoaded", {
-                          count: formatLocalizedNumber(tasks.length),
-                        })
-                      : projectText("selectToLoad")}
-                  </p>
-                  <p>
-                    {projectText("updatedAt", {
-                      date: formatLocalizedDateTime(project.updated_at),
-                    })}
-                  </p>
-                </div>
-                <div class="row-actions">
-                  <button on:click={() => handleArchiveProject(project.id)}
-                    >{projectText("archive")}</button
-                  >
-                  <button on:click={() => handleUpdateProject(project)}
-                    >{projectText("refresh")}</button
-                  >
-                  <button on:click={() => handleDeleteProject(project.id)}
-                    >{projectText("delete")}</button
-                  >
-                </div>
+    {:else if status?.is_open && workspaceReady}
+      {#if workspaceTimer}
+        <ActiveTimer
+          timer={workspaceTimer}
+          projectName={workspaceTimer.project_id !== selectedProjectId
+            ? projects.find(({ id }) => id === workspaceTimer?.project_id)?.name
+            : undefined}
+          bind:note={timerDescription}
+          {currentLocale}
+          busy={loading}
+          onPause={() => handleTimerState("pause")}
+          onResume={() => handleTimerState("resume")}
+          onStop={handleStopTimer}
+        />
+      {:else if timerReceipt}
+        <section class="panel" role="status" id="timer-stop-receipt" tabindex="-1" data-timer-receipt>
+          <strong>{timerText("saved")}</strong>
+          <p>
+            <bdi>{timerReceipt.taskTitle}</bdi> ·
+            {#if timerReceipt.projectName}
+              <bdi>{timerReceipt.projectName}</bdi> ·
+            {/if}
+            <bdi dir="ltr">{formatTimerClock(timerReceipt.elapsedSeconds, currentLocale)}</bdi>
+          </p>
+          {#if timerReceipt.reportRefreshFailed}
+            <p class="panel-note">{timerText("reportRefreshFailed")}</p>
+          {/if}
+        </section>
+      {/if}
+      <section
+        class="workspace-panel start-work"
+        class:first-project={!selectedProject}
+      >
+        {#if selectedProject}
+          <article class="panel data-panel">
+            <div class="section-header">
+              <div>
+                <p class="eyebrow">{t("overview.projects")}</p>
+                <h2 class="jump-target" id="project-roster" tabindex="-1">
+                  {projectText("projectRoster")}
+                </h2>
               </div>
-            {/each}
-          </div>
-        </article>
+              {#if selectedProject.description}
+                <div class="project-meta">
+                  <small><bdi>{selectedProject.description}</bdi></small>
+                </div>
+              {/if}
+            </div>
 
-        <div class="stack">
-          <article class="panel">
-            <p class="eyebrow">{projectText("createProject")}</p>
+            <div class="project-tabs">
+              {#each projects as project}
+                <button
+                  class:selected={project.id === selectedProjectId}
+                  aria-pressed={project.id === selectedProjectId}
+                  disabled={loading}
+                  on:click={() => handleSelectProject(project.id)}
+                >
+                  {project.name}
+                </button>
+              {/each}
+            </div>
+
+            {#key selectedProject.id}
+              <ProjectCompletion
+                project={selectedProject}
+                {currentLocale}
+                taskTotal={tasks.length}
+                milestoneTotal={visibleMilestones.length}
+                unfinished={tasks.filter((task) => task.status !== "done").length}
+                pending={visibleMilestones.filter((item) => item.status !== "done").length}
+                timerTitle={workspaceTimer?.project_id === selectedProjectId
+                  ? workspaceTimer.task_title
+                  : undefined}
+                recurring={recurringTaskRules.some((rule) => rule.active)}
+                busy={loading || !!setupRefresh}
+                onChange={changeProjectCompletion}
+                onJump={showProjectWork}
+              />
+            {/key}
+            <div class="task-list">
+              {#each projects as project}
+                <div class="task-row">
+                  <div>
+                    <strong><bdi>{project.name}</bdi></strong>
+                    <p>
+                      <bdi
+                        >{enumLabel(
+                          currentLocale,
+                          "projectStatus",
+                          project.status,
+                        )}</bdi
+                      >
+                      ·
+                      <bdi
+                        >{templateName(currentLocale, project.template_id)}</bdi
+                      >
+                      ·
+                      {project.id === selectedProjectId
+                        ? projectText("tasksLoaded", {
+                            count: formatLocalizedNumber(tasks.length),
+                          })
+                        : projectText("selectToLoad")}
+                    </p>
+                    <p>
+                      {projectText("updatedAt", {
+                        date: formatLocalizedDateTime(project.updated_at),
+                      })}
+                    </p>
+                  </div>
+                  <div class="row-actions">
+                    {#if project.status !== "completed"}
+                      <button class="secondary-button" disabled={loading} on:click={() => handleArchiveProject(project.id)}
+                        >{projectText("archive")}</button
+                      >
+                    {/if}
+                    <button class="secondary-button" disabled={loading} on:click={() => runContextTransition(() => refreshWorkspaceData())}
+                      >{projectText("refresh")}</button
+                    >
+                    <button
+                      class="secondary-button"
+                      disabled={loading}
+                      on:click={(event) => handleDeleteProject(event, project)}
+                      >{projectText("delete")}</button
+                    >
+                  </div>
+                </div>
+              {/each}
+            </div>
+          </article>
+        {/if}
+
+        <div class="stack creation-stack">
+          {#if selectedProject && !projectCompleted}
+            <article
+              class="panel setup-form task-creator"
+              inert={savingDraft === "task"}
+            >
+              <h2>{taskText("createTask")}</h2>
+              {#if setupReceipt}
+                <p class="setup-receipt" role="status" id="setup-result">
+                  {setup(setupReceipt.kind)} · <bdi>{setupReceipt.name}</bdi>
+                </p>
+              {/if}
+              {#if !tasks.length}<p class="panel-note">
+                  {setup("taskHint")}
+                </p>{/if}
+              <label>
+                {taskText("title")}
+                <input
+                  dir="auto"
+                  {...fieldState("task-title", setupIssue, !!setupReceipt)}
+                  aria-required="true"
+                  on:keydown={(event) => {
+                    if (event.key === "Enter" && !event.isComposing)
+                      void handleCreateTask();
+                  }}
+                  bind:value={taskTitle}
+                  placeholder={taskText("taskTitleExample")}
+                />
+              </label>
+              {@render fieldError("task-title")}
+              <details class="form-options">
+                <summary>{setup("moreOptions")}</summary>
+                <label>
+                  {taskText("description")}
+                  <textarea dir="auto" bind:value={taskDescription}></textarea>
+                </label>
+                <div class="two-up">
+                  <label>
+                    {taskText("status")}
+                    <select bind:value={taskStatus}>
+                      {#each taskStatusOptions as option}
+                        <option value={option.value}>{option.label}</option>
+                      {/each}
+                    </select>
+                  </label>
+                  <label>
+                    {taskText("priority")}
+                    <select bind:value={taskPriority}>
+                      <option value="low"
+                        >{enumLabel(currentLocale, "priority", "low")}</option
+                      >
+                      <option value="medium"
+                        >{enumLabel(
+                          currentLocale,
+                          "priority",
+                          "medium",
+                        )}</option
+                      >
+                      <option value="high"
+                        >{enumLabel(currentLocale, "priority", "high")}</option
+                      >
+                    </select>
+                  </label>
+                </div>
+                <div class="two-up">
+                  <label>
+                    {taskText("parentTask")}
+                    <select bind:value={taskParentId}>
+                      <option value="">{taskText("none")}</option>
+                      {#each tasks as task}
+                        <option value={task.id}>{task.title}</option>
+                      {/each}
+                    </select>
+                  </label>
+                  <label>
+                    {taskText("assignee")}
+                    <select bind:value={taskAssigneeId}>
+                      <option value="">{taskText("unassigned")}</option>
+                      {#each teamMembers as member}
+                        <option value={member.id}>{member.name}</option>
+                      {/each}
+                    </select>
+                  </label>
+                </div>
+                <div class="two-up">
+                  <label>
+                    {taskText("startDate")}
+                    <input {...fieldState("task-start", setupIssue)} bind:value={taskStartDate} type="date" />
+                  </label>
+                  <label>
+                    {taskText("dueDate")}
+                    <input {...fieldState("task-due", setupIssue)} bind:value={taskDueDate} type="date" />
+                  </label>
+                  <label>
+                    {taskText("estimatedMinutes")}
+                    <input
+                      {...fieldState("task-estimate", setupIssue)}
+                      bind:value={taskEstimatedMinutes}
+                      inputmode="numeric"
+                    />
+                  </label>
+                </div>
+                {@render fieldError("task-start")}
+                {@render fieldError("task-due")}
+                {@render fieldError("task-estimate")}
+              </details>
+              <button
+                disabled={loading || !selectedProjectId}
+                on:click={handleCreateTask}>{taskText("addTask")}</button
+              >
+            </article>
+          {/if}
+          <article class="panel setup-form project-creator">
+            {#if !selectedProject}<p class="eyebrow">
+                {setup("workspaceReady")}
+              </p>{/if}
+            <h2>{projectText("createProject")}</h2>
+            {#if !selectedProject}<p class="panel-note">
+                {setup("projectHint")}
+              </p>{/if}
             <label>
               {projectText("projectName")}
               <input
                 dir="auto"
+                {...fieldState("project-name", setupIssue)}
+                aria-required="true"
+                on:keydown={(event) => {
+                  if (event.key === "Enter" && !event.isComposing)
+                    void handleCreateProject();
+                }}
                 bind:value={projectName}
                 placeholder={projectText("projectExample")}
               />
             </label>
-            <label>
-              {projectText("description")}
-              <textarea dir="auto" bind:value={projectDescription}></textarea>
-            </label>
+            {@render fieldError("project-name")}
             <label>
               {projectText("template")}
               <select bind:value={selectedTemplateId}>
+                {#if !defaultTemplate(projectTemplates)}
+                  <option value="">{t("template.custom")}</option>
+                {/if}
                 {#each projectTemplates as template}
                   <option value={template.id}>
                     {localizeTemplateName(
@@ -4171,118 +5719,178 @@
                 {/each}
               </select>
             </label>
-            <div class="two-up">
-              <label>
-                {projectText("budgetAmount")}
-                <input
-                  dir="ltr"
-                  inputmode="decimal"
-                  value={moneyFieldValue(
-                    projectBudgetAmount,
-                    projectBudgetCurrency,
-                    currentLocale,
-                  )}
-                  on:input={(event) =>
-                    (projectBudgetAmount = {
-                      text: event.currentTarget.value,
-                      locale: currentLocale,
-                    })}
-                />
-                <small
-                  >{moneyInputHint(projectBudgetCurrency, currentLocale)}</small
-                >
-              </label>
-              <label>
-                {projectText("currency")}
-                <input dir="ltr" bind:value={projectBudgetCurrency} />
-              </label>
+            <div class="template-preview" aria-live="polite">
+              {#if !previewTemplate || (previewTemplate.id === "blank" && !previewTemplate.starter_task_count && !previewTemplate.starter_milestone_count)}
+                <p>{setup("blankPreview")}</p>
+              {:else}
+                <strong>{setup("templatePreview")}</strong>
+                <p>
+                  {templateDescription(currentLocale, previewTemplate) ?? ""}
+                </p>
+              {/if}
+              {#if previewTemplate?.starter_task_count != null && previewTemplate.starter_milestone_count != null && previewTemplate.starter_label_count != null}
+                <ul>
+                  <li>
+                    {setup("taskCount")}
+                    <strong
+                      >{formatLocalizedNumber(
+                        previewTemplate.starter_task_count,
+                      )}</strong
+                    >
+                  </li>
+                  <li>
+                    {setup("milestoneCount")}
+                    <strong
+                      >{formatLocalizedNumber(
+                        previewTemplate.starter_milestone_count,
+                      )}</strong
+                    >
+                  </li>
+                  <li>
+                    {setup("labelCount")}
+                    <strong
+                      >{formatLocalizedNumber(
+                        previewTemplate.starter_label_count,
+                      )}</strong
+                    >
+                  </li>
+                </ul>
+              {/if}
             </div>
-            <button disabled={loading} on:click={handleCreateProject}
-              >{projectText("addProject")}</button
+            <details class="form-options">
+              <summary>{setup("moreOptions")}</summary>
+              <label>
+                {projectText("description")}
+                <textarea dir="auto" bind:value={projectDescription}></textarea>
+              </label>
+              <div class="two-up">
+                <label>
+                  {projectText("budgetAmount")}
+                  <input
+                    dir="ltr"
+                    inputmode="decimal"
+                    {...fieldState("project-budget", setupIssue)}
+                    value={moneyFieldValue(
+                      projectBudgetAmount,
+                      projectBudgetCurrency,
+                      currentLocale,
+                    )}
+                    on:input={(event) =>
+                      (projectBudgetAmount = {
+                        text: event.currentTarget.value,
+                        locale: currentLocale,
+                      })}
+                  />
+                  <small
+                    >{moneyInputHint(
+                      projectBudgetCurrency,
+                      currentLocale,
+                    )}</small
+                  >
+                </label>
+                <label>
+                  {projectText("currency")}
+                  <input dir="ltr" bind:value={projectBudgetCurrency} />
+                </label>
+              </div>
+              {@render fieldError("project-budget")}
+            </details>
+            <button
+              disabled={loading || !workspaceReady}
+              on:click={handleCreateProject}>{projectText("addProject")}</button
             >
           </article>
 
-          <article class="panel">
-            <p class="eyebrow">{projectText("projectDashboard")}</p>
-            <div class="metric-grid">
-              <div class="metric-tile">
-                <span>{projectText("template")}</span>
-                <strong
-                  >{selectedProject
-                    ? templateName(currentLocale, selectedProject.template_id)
-                    : t("template.noneSelected")}</strong
-                >
+          {#if selectedProject}
+            <article class="panel">
+              <div class="section-header">
+                <p class="eyebrow">{projectText("projectDashboard")}</p>
+                <span class="status-pill">{enumLabel(currentLocale, "projectStatus", selectedProject.status)}</span>
               </div>
-              <div class="metric-tile">
-                <span>{projectText("totalTasks")}</span>
-                <strong
-                  >{formatLocalizedNumber(
-                    projectDashboardSummary?.total_tasks ?? 0,
-                  )}</strong
-                >
+              <div class="metric-grid">
+                <div class="metric-tile">
+                  <span>{projectText("template")}</span>
+                  <strong
+                    >{selectedProject
+                      ? templateName(currentLocale, selectedProject.template_id)
+                      : t("template.noneSelected")}</strong
+                  >
+                </div>
+                <div class="metric-tile">
+                  <span>{projectText("totalTasks")}</span>
+                  <strong
+                    >{formatLocalizedNumber(
+                      projectDashboardSummary?.total_tasks ?? 0,
+                    )}</strong
+                  >
+                </div>
+                <div class="metric-tile">
+                  <span>{projectText("doneTasks")}</span>
+                  <strong
+                    >{formatLocalizedNumber(
+                      projectDashboardSummary?.completed_tasks ?? 0,
+                    )}</strong
+                  >
+                </div>
+                <div class="metric-tile">
+                  <span>{projectText("inProgressTasks")}</span>
+                  <strong
+                    >{formatLocalizedNumber(
+                      projectDashboardSummary?.in_progress_tasks ?? 0,
+                    )}</strong
+                  >
+                </div>
+                <div class="metric-tile">
+                  <span>{projectText("overdueTasks")}</span>
+                  <strong
+                    >{formatLocalizedNumber(
+                      projectDashboardSummary?.overdue_tasks ?? 0,
+                    )}</strong
+                  >
+                </div>
+                <div class="metric-tile">
+                  <span>{projectText("trackedTime")}</span>
+                  <strong
+                    >{formatDuration(
+                      projectDashboardSummary?.tracked_duration_ms ?? 0,
+                      currentLocale,
+                    )}</strong
+                  >
+                </div>
               </div>
-              <div class="metric-tile">
-                <span>{projectText("doneTasks")}</span>
-                <strong
-                  >{formatLocalizedNumber(
-                    projectDashboardSummary?.completed_tasks ?? 0,
-                  )}</strong
-                >
+              <div class="detail-grid">
+                <div>
+                  <span>{projectText("milestones")}</span>
+                  <strong
+                    >{formatLocalizedNumber(
+                      projectDashboardSummary?.milestone_count ??
+                        visibleMilestones.length,
+                    )}</strong
+                  >
+                </div>
+                <div>
+                  <span>{projectText("budget")}</span>
+                  <strong>
+                    {selectedProject?.budget_amount != null
+                      ? formatBudgetMinor(
+                          selectedProject.budget_amount,
+                          selectedProject.budget_currency,
+                        )
+                      : projectText("budgetNotSet")}
+                  </strong>
+                </div>
               </div>
-              <div class="metric-tile">
-                <span>{projectText("inProgressTasks")}</span>
-                <strong
-                  >{formatLocalizedNumber(
-                    projectDashboardSummary?.in_progress_tasks ?? 0,
-                  )}</strong
-                >
-              </div>
-              <div class="metric-tile">
-                <span>{projectText("overdueTasks")}</span>
-                <strong
-                  >{formatLocalizedNumber(
-                    projectDashboardSummary?.overdue_tasks ?? 0,
-                  )}</strong
-                >
-              </div>
-              <div class="metric-tile">
-                <span>{projectText("trackedTime")}</span>
-                <strong
-                  >{formatDuration(
-                    projectDashboardSummary?.tracked_duration_ms ?? 0,
-                    currentLocale,
-                  )}</strong
-                >
-              </div>
-            </div>
-            <div class="detail-grid">
-              <div>
-                <span>{projectText("milestones")}</span>
-                <strong
-                  >{formatLocalizedNumber(
-                    projectDashboardSummary?.milestone_count ??
-                      visibleMilestones.length,
-                  )}</strong
-                >
-              </div>
-              <div>
-                <span>{projectText("budget")}</span>
-                <strong>
-                  {selectedProject?.budget_amount != null
-                    ? formatBudgetMinor(
-                        selectedProject.budget_amount,
-                        selectedProject.budget_currency,
-                      )
-                    : projectText("budgetNotSet")}
-                </strong>
-              </div>
-            </div>
-          </article>
+            </article>
+          {/if}
         </div>
       </section>
 
+      <OverviewCards {status} {overview} {currentLocale} />
+      {#if selectedProject}
       <section class="workspace-panel">
         <article
+          id="task-board"
+          tabindex="-1"
           class="panel data-panel"
           class:planning-view={taskViewMode === "gantt" ||
             taskViewMode === "calendar"}
@@ -4324,59 +5932,23 @@
             </div>
           </div>
 
-          <div class="toolbar-grid">
-            <label class="toolbar-search">
-              {taskText("searchTasks")}
-              <input
-                bind:value={searchQuery}
-                dir="auto"
-                placeholder={taskText("searchExample")}
-              />
-            </label>
-            <div class="toolbar-actions">
-              <button
-                disabled={loading || !selectedProjectId}
-                on:click={handleSearch}>{taskText("search")}</button
-              >
-              <button
-                class="secondary-button"
-                disabled={!activeSearchQuery}
-                on:click={clearSearch}
-              >
-                {taskText("clear")}
-              </button>
-            </div>
-            <label>
-              {taskText("statusFilter")}
-              <select bind:value={statusFilter}>
-                <option value="all">{taskText("allStatuses")}</option>
-                {#each taskStatusOptions as option}
-                  <option value={option.value}>{option.label}</option>
-                {/each}
-              </select>
-            </label>
-            <label>
-              {taskText("assigneeFilter")}
-              <select bind:value={assigneeFilter}>
-                <option value="all">{taskText("anyone")}</option>
-                <option value="unassigned">{taskText("unassigned")}</option>
-                {#each teamMembers as member}
-                  <option value={member.id}>{member.name}</option>
-                {/each}
-              </select>
-            </label>
-          </div>
-
-          <p class="panel-note">
-            {#if activeSearchQuery}
-              {taskText("searchResults", {
-                query: activeSearchQuery,
-                count: taskCount(currentLocale, searchResults.length),
-              })}
-            {:else}
-              {taskText("sharedFilters")}
-            {/if}
-          </p>
+          <TaskFilterBar
+            {currentLocale}
+            statusOptions={taskStatusOptions}
+            {teamMembers}
+            bind:query={searchQuery}
+            bind:status={statusFilter}
+            bind:assignee={assigneeFilter}
+            activeQuery={activeSearchQuery}
+            searchCount={searchIds.size}
+            matchingCount={matchingTaskCount}
+            total={tasks.length}
+            busy={loading || !selectedProjectId}
+            failed={searchFailed}
+            onSearch={handleSearch}
+            onClearSearch={clearSearch}
+            onReset={resetTaskFilters}
+          />
 
           {#if taskViewMode === "gantt"}
             <div class="zoom-toolbar">
@@ -4385,6 +5957,7 @@
                 <div class="segmented">
                   {#each GANTT_ZOOM_LEVELS as level}
                     <button
+                      aria-pressed={ganttZoom === level}
                       class:selected={ganttZoom === level}
                       on:click={() => (ganttZoom = level)}
                     >
@@ -4398,80 +5971,42 @@
                     </button>
                   {/each}
                 </div>
-                <button class="secondary-button" on:click={zoomToFitGantt}
+                <button
+                  class="secondary-button"
+                  disabled={ganttModel.rows.length === 0 && ganttModel.milestones.length === 0}
+                  on:click={zoomToFitGantt}
                   >{taskText("fit")}</button
                 >
-              </div>
-            </div>
-          {:else if taskViewMode === "calendar"}
-            <div class="zoom-toolbar">
-              <p class="eyebrow">{taskText("month")}</p>
-              <div class="row-actions">
-                <button
-                  class="secondary-button"
-                  on:click={() =>
-                    (calendarMonthAnchor = shiftCalendarMonth(
-                      calendarMonthAnchor,
-                      -1,
-                    ))}
-                >
-                  {taskText("previous")}
-                </button>
-                <button
-                  class="secondary-button"
-                  on:click={() =>
-                    (calendarMonthAnchor = currentCalendarMonthAnchor())}
-                >
-                  {taskText("today")}
-                </button>
-                <button
-                  class="secondary-button"
-                  on:click={() =>
-                    (calendarMonthAnchor = shiftCalendarMonth(
-                      calendarMonthAnchor,
-                      1,
-                    ))}
-                >
-                  {taskText("next")}
-                </button>
               </div>
             </div>
           {/if}
 
           {#if !selectedProjectId}
             <p class="empty">{taskText("projectForTasks")}</p>
-          {:else if tasks.length === 0}
-            <p class="empty">{taskText("firstTask")}</p>
-          {:else if matchingTaskCount === 0}
-            <p class="empty">
-              {taskText("noMatchingTasks")}
-            </p>
           {:else if taskViewMode === "gantt"}
-            {#if ganttModel.rows.length === 0 && ganttModel.milestones.length === 0}
-              <p class="empty">
-                {taskText("ganttEmpty")}
-              </p>
-            {:else}
-              <div class="gantt-frame">
-                <div class="gantt-summary">
-                  <strong
-                    >{taskText("scheduledTasks", {
-                      count: formatLocalizedNumber(ganttModel.rows.length),
-                    })}</strong
-                  >
-                  <small>
-                    {ganttModel.unscheduledCount > 0
-                      ? taskText("unscheduledTasks", {
-                          count: formatLocalizedNumber(
-                            ganttModel.unscheduledCount,
-                          ),
-                        })
-                      : taskText("allScheduled")}
-                  </small>
-                </div>
-                <p class="panel-note">
-                  {taskText("ganttHint")}
+            <div class="gantt-frame">
+              <div class="gantt-summary">
+                <strong>{taskText("scheduledTasks", {
+                  count: formatLocalizedNumber(ganttModel.rows.length),
+                })}</strong>
+                {#if ganttModel.unscheduledCount > 0}
+                  <small>{taskText("unscheduledTasks", {
+                    count: formatLocalizedNumber(ganttModel.unscheduledCount),
+                  })}</small>
+                {:else if matchingTaskCount > 0}
+                  <small>{taskText("allScheduled")}</small>
+                {/if}
+              </div>
+              {#if ganttModel.rows.length === 0 && ganttModel.milestones.length === 0}
+                <p class="empty">
+                  {tasks.length && !matchingTaskCount ? taskText("noMatchingTasks") : taskText("ganttEmpty")}
                 </p>
+              {:else}
+                {#if ganttModel.isCompressed && ganttModel.rows.length > 0 && !projectCompleted}
+                  <p class="panel-note">{scheduling("compressedTimeline")}</p>
+                {:else if ganttModel.rows.length > 0 && !projectCompleted}
+                  <p class="panel-note">{taskText("ganttHint")}</p>
+                {/if}
 
                 <div class="gantt-shell">
                   <div
@@ -4507,9 +6042,15 @@
                   </div>
 
                   <!-- SVG date coordinates and horizontal drag deltas run from earlier to later. -->
-                  <div class="gantt-canvas" dir="ltr">
+                  <!-- svelte-ignore a11y_no_noninteractive_tabindex (Allow keyboard scrolling of the timeline.) -->
+                  <div
+                    class="gantt-canvas"
+                    dir="ltr"
+                    role="region"
+                    aria-label={taskText("projectTimeline")}
+                    tabindex="0"
+                  >
                     <svg
-                      aria-label={taskText("projectTimeline")}
                       height={ganttModel.height}
                       viewBox={`0 0 ${ganttModel.width} ${ganttModel.height}`}
                       width={ganttModel.width}
@@ -4554,18 +6095,21 @@
                           x="0"
                           y={ganttModel.headerHeight}
                         />
-                        {#each ganttModel.milestones as milestone}
-                          <polygon
-                            fill="#f4c76c"
-                            points={`${milestone.x},${milestone.y - 8} ${milestone.x + 8},${milestone.y} ${milestone.x},${milestone.y + 8} ${milestone.x - 8},${milestone.y}`}
-                          />
-                          <text
-                            class="gantt-milestone-label"
-                            x={milestone.x + 12}
-                            y={milestone.y + 4}
-                          >
-                            {milestone.title}
-                          </text>
+                        {#each ganttModel.milestones as milestone (milestone.id)}
+                          <g>
+                            <title>{milestone.title} · {milestone.dateLabel}</title>
+                            <polygon
+                              fill="#f4c76c"
+                              points={`${milestone.x},${milestone.y - 8} ${milestone.x + 8},${milestone.y} ${milestone.x},${milestone.y + 8} ${milestone.x - 8},${milestone.y}`}
+                            />
+                            <text
+                              class="gantt-milestone-label"
+                              x={milestone.x + 12}
+                              y={milestone.y + 4}
+                            >
+                              {milestone.title}
+                            </text>
+                          </g>
                         {/each}
                       {/if}
 
@@ -4679,30 +6223,32 @@
                             >{row.title} · {row.startLabel} – {row.endLabel}</title
                           >
                         </rect>
-                        <!-- svelte-ignore a11y_no_static_element_interactions -->
-                        <rect
-                          class="gantt-handle"
-                          height="20"
-                          rx="4"
-                          ry="4"
-                          width="8"
-                          x={row.x - 4}
-                          y={row.y + 4}
-                          on:pointerdown={(event) =>
-                            startGanttDrag(row.id, "resize-start", event)}
-                        />
-                        <!-- svelte-ignore a11y_no_static_element_interactions -->
-                        <rect
-                          class="gantt-handle"
-                          height="20"
-                          rx="4"
-                          ry="4"
-                          width="8"
-                          x={row.x + row.width - 4}
-                          y={row.y + 4}
-                          on:pointerdown={(event) =>
-                            startGanttDrag(row.id, "resize-end", event)}
-                        />
+                        {#if !ganttModel.isCompressed && !projectCompleted}
+                          <!-- svelte-ignore a11y_no_static_element_interactions -->
+                          <rect
+                            class="gantt-handle"
+                            height="20"
+                            rx="4"
+                            ry="4"
+                            width="8"
+                            x={row.x - 4}
+                            y={row.y + 4}
+                            on:pointerdown={(event) =>
+                              startGanttDrag(row.id, "resize-start", event)}
+                          />
+                          <!-- svelte-ignore a11y_no_static_element_interactions -->
+                          <rect
+                            class="gantt-handle"
+                            height="20"
+                            rx="4"
+                            ry="4"
+                            width="8"
+                            x={row.x + row.width - 4}
+                            y={row.y + 4}
+                            on:pointerdown={(event) =>
+                              startGanttDrag(row.id, "resize-end", event)}
+                          />
+                        {/if}
                         <!-- Short bars keep their date range in the tooltip and accessible task label. -->
                         {#if row.width >= 196}
                           <text
@@ -4751,23 +6297,72 @@
                     </svg>
                   </div>
                 </div>
-              </div>
-            {/if}
+              {/if}
+            </div>
           {:else if taskViewMode === "calendar"}
-            {#if !calendarModel.weeks.some( (week) => week.some((day) => day.events.length > 0), )}
-              <p class="empty">
-                {taskText("calendarEmpty")}
-              </p>
-            {:else}
-              <div class="calendar-frame">
-                <div class="calendar-header">
-                  <strong>{calendarModel.monthLabel}</strong>
-                  <small
-                    >{taskText("calendarFilteredTasks", {
-                      count: formatLocalizedNumber(matchingTaskCount),
-                    })}</small
-                  >
+            {@const previousScheduledMonth = calendarModel.previousScheduledMonth}
+            {@const nextScheduledMonth = calendarModel.nextScheduledMonth}
+            {#snippet calendarEventContent(event: CalendarEventSummary)}
+              <strong><bdi>{event.title}</bdi></strong>
+              <small>
+                {calendarEventLabel(event.source_type)}
+                {#if event.assignee_name}· <bdi>{event.assignee_name}</bdi>{/if}
+              </small>
+            {/snippet}
+            <div class="calendar-frame">
+              <div class="calendar-header">
+                <h3 id="calendar-month" tabindex="-1" aria-live="polite" bind:this={calendarMonthHeading}>
+                  {calendarModel.monthLabel}
+                </h3>
+              </div>
+              <div class="row-actions">
+                <button
+                  class="secondary-button"
+                  disabled={calendarModel.anchorMonth === "0001-01"}
+                  on:click={() => (calendarMonthAnchor = shiftCalendarMonth(calendarMonthAnchor, -1))}
+                >
+                  {taskText("previous")}
+                </button>
+                <button
+                  class="secondary-button"
+                  on:click={() => {
+                    reminderNow = Date.now();
+                    calendarMonthAnchor = currentCalendarMonthAnchor();
+                  }}
+                >
+                  {taskText("today")}
+                </button>
+                <button
+                  class="secondary-button"
+                  disabled={calendarModel.anchorMonth === "9999-12"}
+                  on:click={() => (calendarMonthAnchor = shiftCalendarMonth(calendarMonthAnchor, 1))}
+                >
+                  {taskText("next")}
+                </button>
+              </div>
+              {#if !calendarModel.hasEventsInMonth}
+                <p class="panel-note">
+                  {previousScheduledMonth || nextScheduledMonth
+                    ? scheduling("emptyMonth")
+                    : taskText("calendarEmpty")}
+                </p>
+              {/if}
+              {#if previousScheduledMonth || nextScheduledMonth}
+                <div class="row-actions">
+                  {#if previousScheduledMonth}
+                    <button class="secondary-button" on:click={() => jumpToScheduledMonth(previousScheduledMonth)}>
+                      {scheduling("previousScheduledMonth")}
+                    </button>
+                  {/if}
+                  {#if nextScheduledMonth}
+                    <button class="secondary-button" on:click={() => jumpToScheduledMonth(nextScheduledMonth)}>
+                      {scheduling("nextScheduledMonth")}
+                    </button>
+                  {/if}
                 </div>
+              {/if}
+              <!-- svelte-ignore a11y_no_noninteractive_tabindex (Allow keyboard scrolling of the calendar.) -->
+              <div class="calendar-scroll" role="region" aria-labelledby="calendar-month" tabindex="0">
                 <div class="calendar-weekdays">
                   {#each calendarWeekdayLabels as label}
                     <div>{label}</div>
@@ -4793,25 +6388,21 @@
                           {/if}
                         </div>
                         <div class="calendar-events">
-                          {#each day.events as event}
-                            <button
-                              class="calendar-event"
-                              class:milestone={event.source_type ===
-                                "milestone"}
-                              class:start={event.source_type === "task_start"}
-                              class:due={event.source_type === "task_due"}
-                              on:click={() =>
-                                event.source_type !== "milestone" &&
-                                (selectedTaskId = event.source_id)}
-                            >
-                              <strong><bdi>{event.title}</bdi></strong>
-                              <small>
-                                {calendarEventLabel(event.source_type)}
-                                {#if event.assignee_name}
-                                  · {event.assignee_name}
-                                {/if}
-                              </small>
-                            </button>
+                          {#each day.events as event (event.id)}
+                            {#if event.source_type === "milestone"}
+                              <div class="calendar-event milestone">
+                                {@render calendarEventContent(event)}
+                              </div>
+                            {:else}
+                              <button
+                                class="calendar-event"
+                                class:start={event.source_type === "task_start"}
+                                class:due={event.source_type === "task_due"}
+                                on:click={() => (selectedTaskId = event.source_id)}
+                              >
+                                {@render calendarEventContent(event)}
+                              </button>
+                            {/if}
                           {/each}
                         </div>
                       </article>
@@ -4819,7 +6410,11 @@
                   {/each}
                 </div>
               </div>
-            {/if}
+            </div>
+          {:else if tasks.length === 0}
+            <p class="empty">{projectCompleted ? completion("reopenHint") : taskText("firstTask")}</p>
+          {:else if matchingTaskCount === 0}
+            <p class="empty">{taskText("noMatchingTasks")}</p>
           {:else if taskViewMode === "list"}
             <div class="task-scroll">
               <div class="task-list">
@@ -4835,6 +6430,9 @@
                     >
                       <strong><bdi>{row.title}</bdi></strong>
                       <div class="task-meta">
+                        {#if task && !matchesTaskFilters(task, taskFilters)}
+                          <span class="task-chip">{bindCatalog(FILTERS, currentLocale)("parentContext")}</span>
+                        {/if}
                         <span class="task-chip"
                           >{getTaskStatusLabel(row.status, currentLocale)}</span
                         >
@@ -4867,8 +6465,9 @@
                         <button on:click={() => (selectedTaskId = task.id)}
                           >{taskText("select")}</button
                         >
+                        {@render editButton(task)}
                         <button
-                          disabled={!previousStatus}
+                          disabled={blockTaskChanges || !previousStatus}
                           aria-label={previousStatus
                             ? taskText("moveTaskToStatus", {
                                 task: task.title,
@@ -4884,7 +6483,7 @@
                             : taskText("previousStatus")}
                         </button>
                         <button
-                          disabled={!nextStatus}
+                          disabled={blockTaskChanges || !nextStatus}
                           aria-label={nextStatus
                             ? taskText("moveTaskToStatus", {
                                 task: task.title,
@@ -4897,7 +6496,7 @@
                             ? taskText("moveToStatus", { status: nextStatus })
                             : taskText("nextStatus")}
                         </button>
-                        <button on:click={() => handleDeleteTask(task.id)}
+                        <button disabled={blockTaskChanges} on:click={(event) => handleDeleteTask(event, task)}
                           >{taskText("delete")}</button
                         >
                       </div>
@@ -4909,7 +6508,9 @@
           {:else}
             <div class="task-scroll">
               <p class="kanban-hint">
-                {#if boardPointerDragEnabled}
+                {#if projectCompleted}
+                  {completion("reopenHint")}
+                {:else if boardPointerDragEnabled}
                   {taskText("dragEnabled")}
                 {:else}
                   {taskText("dragDisabled")}
@@ -5009,8 +6610,9 @@
                               >
                             </div>
                             <div class="row-actions board-actions">
+                              {@render editButton(task)}
                               <button
-                                disabled={!canMoveTask(task, "up")}
+                                disabled={blockTaskChanges || !canMoveTask(task, "up")}
                                 aria-label={taskText("moveUp", {
                                   task: task.title,
                                 })}
@@ -5019,7 +6621,7 @@
                                 {taskText("up")}
                               </button>
                               <button
-                                disabled={!canMoveTask(task, "down")}
+                                disabled={blockTaskChanges || !canMoveTask(task, "down")}
                                 aria-label={taskText("moveDown", {
                                   task: task.title,
                                 })}
@@ -5028,7 +6630,7 @@
                                 {taskText("down")}
                               </button>
                               <button
-                                disabled={!previousStatus}
+                                disabled={blockTaskChanges || !previousStatus}
                                 aria-label={previousStatus
                                   ? taskText("moveTaskToStatus", {
                                       task: task.title,
@@ -5044,7 +6646,7 @@
                                   : taskText("previousStatus")}
                               </button>
                               <button
-                                disabled={!nextStatus}
+                                disabled={blockTaskChanges || !nextStatus}
                                 aria-label={nextStatus
                                   ? taskText("moveTaskToStatus", {
                                       task: task.title,
@@ -5074,101 +6676,16 @@
 
         <div class="stack">
           <article class="panel">
-            <p class="eyebrow">{taskText("createTask")}</p>
-            <label>
-              {taskText("title")}
-              <input
-                dir="auto"
-                bind:value={taskTitle}
-                placeholder={taskText("taskTitleExample")}
-              />
-            </label>
-            <label>
-              {taskText("description")}
-              <textarea dir="auto" bind:value={taskDescription}></textarea>
-            </label>
-            <div class="two-up">
-              <label>
-                {taskText("status")}
-                <select bind:value={taskStatus}>
-                  {#each taskStatusOptions as option}
-                    <option value={option.value}>{option.label}</option>
-                  {/each}
-                </select>
-              </label>
-              <label>
-                {taskText("priority")}
-                <select bind:value={taskPriority}>
-                  <option value="low"
-                    >{enumLabel(currentLocale, "priority", "low")}</option
-                  >
-                  <option value="medium"
-                    >{enumLabel(currentLocale, "priority", "medium")}</option
-                  >
-                  <option value="high"
-                    >{enumLabel(currentLocale, "priority", "high")}</option
-                  >
-                </select>
-              </label>
-            </div>
-            <div class="two-up">
-              <label>
-                {taskText("parentTask")}
-                <select bind:value={taskParentId}>
-                  <option value="">{taskText("none")}</option>
-                  {#each tasks as task}
-                    <option value={task.id}>{task.title}</option>
-                  {/each}
-                </select>
-              </label>
-              <label>
-                {taskText("assignee")}
-                <select bind:value={taskAssigneeId}>
-                  <option value="">{taskText("unassigned")}</option>
-                  {#each teamMembers as member}
-                    <option value={member.id}>{member.name}</option>
-                  {/each}
-                </select>
-              </label>
-            </div>
-            <div class="two-up">
-              <label>
-                {taskText("startDate")}
-                <input bind:value={taskStartDate} type="date" />
-              </label>
-              <label>
-                {taskText("dueDate")}
-                <input bind:value={taskDueDate} type="date" />
-              </label>
-              <label>
-                {taskText("estimatedMinutes")}
-                <input bind:value={taskEstimatedMinutes} inputmode="numeric" />
-              </label>
-            </div>
-            <button
-              disabled={loading || !selectedProjectId}
-              on:click={handleCreateTask}>{taskText("addTask")}</button
-            >
-          </article>
-
-          <article class="panel">
-            <p class="eyebrow">{taskText("timer")}</p>
             {#if workspaceTimer}
-              <div
-                class="timer-banner"
-                class:paused={workspaceTimer.state === "paused"}
-              >
-                <strong>{workspaceTimer.task_title}</strong>
-                <small>
-                  {workspaceTimer.state === "paused"
-                    ? taskText("paused")
-                    : taskText("running")} ·
-                  {formatDuration(workspaceTimer.accumulated_ms, currentLocale)}
-                </small>
-              </div>
+              <h2 class="eyebrow">{timerText("taskDetails")}</h2>
+            {:else}
+              <h2 class="eyebrow jump-target" id="task-timer" tabindex="-1">{taskText("timer")}</h2>
             {/if}
             {#if selectedTask}
               <h3><bdi>{selectedTask.title}</bdi></h3>
+              {#if taskViewMode === "calendar" || taskViewMode === "gantt"}
+                {@render editButton(selectedTask)}
+              {/if}
               <p class="panel-note">
                 {selectedTask.description ?? taskText("noTaskDescription")}
               </p>
@@ -5214,42 +6731,20 @@
                   </strong>
                 </div>
               </div>
-              <label>
-                {taskText("timeEntryNote")}
-                <input
-                  dir="auto"
-                  bind:value={timerDescription}
-                  placeholder={taskText("timerNoteExample")}
-                />
-              </label>
+            {/if}
+            {#if selectedTask && !workspaceTimer}
               <div class="row-actions">
                 <button
-                  disabled={loading || !!workspaceTimer}
+                  disabled={blockTaskChanges}
                   on:click={handleStartTimer}>{taskText("startTimer")}</button
                 >
-                <button
-                  disabled={loading || workspaceTimer?.state !== "running"}
-                  on:click={handlePauseTimer}
-                >
-                  {taskText("pauseTimer")}
-                </button>
-                <button
-                  disabled={loading || workspaceTimer?.state !== "paused"}
-                  on:click={handleResumeTimer}
-                >
-                  {taskText("resumeTimer")}
-                </button>
-                <button
-                  disabled={loading || !workspaceTimer}
-                  on:click={handleStopTimer}>{taskText("stopTimer")}</button
-                >
               </div>
-            {:else}
+            {:else if !selectedTask}
               <p class="empty">{taskText("selectTaskHint")}</p>
             {/if}
           </article>
 
-          <article class="panel">
+          <article class="panel" inert={savingDraft === "dependency"}>
             <p class="eyebrow">
               {taskViewMode === "gantt"
                 ? taskText("dependencies")
@@ -5381,7 +6876,8 @@
                             : taskText("select")}
                         </button>
                         <button
-                          on:click={() => handleDeleteDependency(dependency.id)}
+                          disabled={loading}
+                          on:click={(event) => handleDeleteDependency(event, dependency)}
                           >{taskText("delete")}</button
                         >
                       </div>
@@ -5415,8 +6911,8 @@
       </section>
 
       <section class="workspace-panel">
-        <article class="panel">
-          <p class="eyebrow">{planText("budgets")}</p>
+        <article class="panel" inert={savingDraft === "budget"}>
+          <h2 class="eyebrow jump-target" id="project-budget-tools" tabindex="-1">{planText("budgets")}</h2>
           {#if !selectedProject}
             <p class="empty">
               {planText("selectBudgetProject")}
@@ -5468,7 +6964,7 @@
               </label>
             {/if}
             <button
-              disabled={loading ||
+              disabled={loading || projectCompleted ||
                 (confirmCurrencyChange && !currencyConfirmed)}
               on:click={handleSaveProjectBudget}
               >{planText("saveProjectBudget")}</button
@@ -5642,7 +7138,8 @@
                       <p>{category.notes ?? planText("noCategoryNotes")}</p>
                     </div>
                     <button
-                      on:click={() => handleDeleteBudgetCategory(category.id)}
+                      disabled={loading}
+                      on:click={(event) => handleDeleteBudgetCategory(event, category)}
                       >{planText("delete")}</button
                     >
                   </div>
@@ -5765,8 +7262,8 @@
                       <p>{allocation.notes ?? planText("noAllocationNotes")}</p>
                     </div>
                     <button
-                      on:click={() =>
-                        handleDeleteBudgetAllocation(allocation.id)}
+                      disabled={loading}
+                      on:click={(event) => handleDeleteBudgetAllocation(event, allocation)}
                       >{planText("delete")}</button
                     >
                   </div>
@@ -5875,8 +7372,8 @@
                       <p>{expense.notes ?? planText("noExpenseNotes")}</p>
                     </div>
                     <button
-                      on:click={() =>
-                        handleDeleteBudgetExpenseEntry(expense.id)}
+                      disabled={loading}
+                      on:click={(event) => handleDeleteBudgetExpenseEntry(event, expense)}
                       >{planText("delete")}</button
                     >
                   </div>
@@ -5886,8 +7383,8 @@
           {/if}
         </article>
 
-        <article class="panel">
-          <p class="eyebrow">{planText("workCalendar")}</p>
+        <article class="panel" inert={savingDraft === "calendar"}>
+          <h2 class="eyebrow jump-target" id="project-calendar" tabindex="-1">{planText("workCalendar")}</h2>
           {#if !selectedProjectId || !currentProjectSchedule}
             <p class="empty">
               {planText("selectScheduleProject")}
@@ -6059,8 +7556,7 @@
                         class="secondary-button"
                         disabled={loading ||
                           !projectCapacityProfileFor(member.id)}
-                        on:click={() =>
-                          handleDeleteProjectCapacityOverride(member.id)}
+                        on:click={(event) => handleDeleteProjectCapacityOverride(event, member)}
                       >
                         {planText("removeCapacityOverride")}
                       </button>
@@ -6072,13 +7568,16 @@
           {/if}
         </article>
 
-        <article class="panel">
-          <p class="eyebrow">{planText("recurringTasks")}</p>
+        <article class="panel" inert={savingDraft === "recurrence"}>
+          <h2 class="eyebrow jump-target" id="project-recurrence" tabindex="-1">{planText("recurringTasks")}</h2>
           {#if !selectedProjectId}
             <p class="empty">
               {planText("selectRecurrenceProject")}
             </p>
           {:else}
+            {#if projectCompleted}
+              <p class="panel-note">{completion("pauseRules")}</p>
+            {:else}
             <label>
               {planText("title")}
               <input
@@ -6185,6 +7684,7 @@
             <p class="panel-note">
               {planText("recurrenceNote")}
             </p>
+            {/if}
             {#if recurringTaskRules.length === 0}
               <p class="empty">
                 {planText("noRecurringRules")}
@@ -6203,7 +7703,7 @@
                         })}
                       </p>
                     </div>
-                    <button on:click={() => handleDeleteRecurringRule(rule.id)}
+                    <button disabled={loading} on:click={(event) => handleDeleteRecurringRule(event, rule)}
                       >{planText("delete")}</button
                     >
                   </div>
@@ -6216,7 +7716,7 @@
 
       <section class="workspace-panel">
         <article class="panel">
-          <p class="eyebrow">{reportText("title")}</p>
+          <h2 class="eyebrow jump-target" id="project-reports" tabindex="-1">{reportText("title")}</h2>
           {#if !selectedProjectId || !projectReportSummary}
             <p class="empty">
               {reportText("selectProject")}
@@ -6464,6 +7964,10 @@
             >
               {t("exports.reportCsvButton")}
             </button>
+            <OutputReceipt
+              locale={currentLocale}
+              feedback={outputFeedback.csv ?? null}
+            />
             <p class="panel-note">{t("exports.reportNote")}</p>
             <div class="task-list compact">
               {#if upcomingReportEvents.length === 0}
@@ -6499,40 +8003,23 @@
                 {/each}
               {/if}
             </div>
-            <label>
-              {reportText("sharePreview")}
-              {#await sharePreview}
-                <textarea readonly placeholder={t("common.loading")}></textarea>
-              {:then text}
-                <textarea
-                  readonly
-                  dir={localeDirection(currentLocale)}
-                  value={text}
-                ></textarea>
-              {:catch cause}
-                <textarea readonly disabled></textarea>
-                <span role="alert">{displayError(cause, currentLocale)}</span>
-              {/await}
-            </label>
+            <ShareSummary
+              locale={currentLocale}
+              projectId={selectedProjectId}
+              preview={sharePreview}
+              disabled={loading}
+            />
           {/if}
         </article>
       </section>
 
+      {/if}
+
       <section class="workspace-panel">
-        <UpdaterPanel
-          {availableUpdate}
-          {currentLocale}
-          {loading}
-          {updaterChecked}
-          {updaterPhase}
-          {updaterStatusSummary}
-          on:check={handleCheckForUpdates}
-          on:install={handleInstallUpdate}
-          on:restart={handleRestartForUpdate}
-        />
+        {@render updates()}
 
         <article class="panel">
-          <p class="eyebrow">{t("settings.title")}</p>
+          <h2 class="eyebrow jump-target" id="workspace-settings" tabindex="-1">{t("settings.title")}</h2>
           <div class="two-up">
             {#if status?.is_open}
               <label>
@@ -6607,7 +8094,7 @@
         </article>
 
         <article class="panel">
-          <p class="eyebrow">{t("exports.pdfTitle")}</p>
+          <h2 class="eyebrow jump-target" id="project-pdf" tabindex="-1">{t("exports.pdfTitle")}</h2>
           <label>
             {t("exports.outputPath")}
             <div class="path-picker">
@@ -6631,11 +8118,15 @@
           >
             {t("exports.pdfButton")}
           </button>
+          <OutputReceipt
+            locale={currentLocale}
+            feedback={outputFeedback.pdf ?? null}
+          />
           <p class="panel-note">{t("exports.pdfNote")}</p>
         </article>
 
         <article class="panel">
-          <p class="eyebrow">{t("transfer.title")}</p>
+          <h2 class="eyebrow jump-target" id="workspace-transfer" tabindex="-1">{t("transfer.title")}</h2>
           {#if status?.is_open}
             <label>
               {reminderText.title}
@@ -6678,11 +8169,16 @@
           >
             {t("transfer.backupButton")}
           </button>
+          <OutputReceipt
+            locale={currentLocale}
+            feedback={outputFeedback.backup ?? null}
+          />
           {#if backupReceiptBytes !== null}
             <p class="panel-note" role="status">
               {reportText("backupReceipt", {
                 bytes: formatLocalizedNumber(backupReceiptBytes),
               })}
+              <bdi dir="ltr">{backupReceiptPath}</bdi>
               {t("transfer.backupReceiptNote")}
               {#if backupRecordingFailed}{reminderText.unrecorded}{/if}
             </p>
@@ -6691,7 +8187,7 @@
               disabled={loading}
               on:click={() =>
                 recoveryPanel.showBackup(
-                  backupOutputPath.trim(),
+                  backupReceiptPath,
                   !!status?.encrypted,
                 )}>{reminderText.verify}</button
             >
@@ -6719,6 +8215,10 @@
           >
             {t("transfer.supportBundleButton")}
           </button>
+          <OutputReceipt
+            locale={currentLocale}
+            feedback={outputFeedback.support ?? null}
+          />
           <button
             class="secondary-button"
             disabled={loading || !status?.is_open}
@@ -6891,11 +8391,16 @@
           >
             {t("transfer.bundleExportButton")}
           </button>
+          <OutputReceipt
+            locale={currentLocale}
+            feedback={outputFeedback.bundle ?? null}
+          />
           <label>
             {t("transfer.bundleImportPath")}
             <div class="path-picker">
               <input
                 dir="ltr"
+                id="import-project"
                 value={bundleInputPath}
                 on:input={(event) =>
                   setBundleInputPath(event.currentTarget.value)}
@@ -6911,18 +8416,46 @@
             </div>
           </label>
           <button
-            disabled={loading || !status?.is_open}
+            id="apply-project-import"
+            disabled={loading || !status?.is_open || importRefreshFailed}
             on:click={handleImportBundle}
           >
             {t("transfer.bundleImportButton")}
           </button>
+          <p class={completedImport ? "panel-note" : "visually-hidden"} role="status">
+            {#if completedImport}
+              {sharingText("projectImported")} <bdi>{completedImport.project_name}</bdi>
+            {/if}
+          </p>
+          {#if importRefreshFailed}
+            <p class="panel-note" role="alert">{sharingText("importRefreshFailed")}</p>
+            <button
+              id="retry-import-refresh"
+              type="button"
+              class="secondary-button"
+              disabled={loading}
+              on:click={retryImportRefresh}
+            >
+              {sharingText("refreshWorkspace")}
+            </button>
+          {:else if canOpenImportedProject}
+            <button
+              id="open-imported-project"
+              type="button"
+              class="secondary-button"
+              disabled={loading}
+              on:click={handleOpenImportedProject}
+            >
+              {sharingText("openImportedProject")}
+            </button>
+          {/if}
           <p class="panel-note">{t("transfer.supportBundleNote")}</p>
           <p class="panel-note">{t("transfer.note")}</p>
           <p class="panel-note">{t("attachments.bundleNote")}</p>
         </article>
 
-        <article class="panel">
-          <p class="eyebrow">{t("attachments.title")}</p>
+        <article class="panel" inert={savingDraft === "attachment"}>
+          <h2 class="eyebrow jump-target" id="project-attachments" tabindex="-1">{t("attachments.title")}</h2>
           <p class="panel-note">{t("attachments.externalNote")}</p>
           {#if status?.encrypted}
             <p class="panel-note">
@@ -7055,7 +8588,8 @@
                       </button>
                       <button
                         class="secondary-button"
-                        on:click={() => handleDeleteAttachment(attachment.id)}
+                        disabled={loading}
+                        on:click={(event) => handleDeleteAttachment(event, attachment)}
                       >
                         {reportText("deleteAttachment")}
                       </button>
@@ -7233,6 +8767,10 @@
                     >
                       {t("transfer.exportHandoffJson")}
                     </button>
+                    <OutputReceipt
+                      locale={currentLocale}
+                      feedback={outputFeedback.handoff ?? null}
+                    />
                   </div>
                 </div>
                 <div class="path-picker">
@@ -8432,8 +9970,8 @@
       </section>
 
       <section class="workspace-panel">
-        <article class="panel">
-          <p class="eyebrow">{projectText("teamMembers")}</p>
+        <article class="panel" inert={savingDraft === "team"}>
+          <h2 class="eyebrow jump-target" id="workspace-team" tabindex="-1">{projectText("teamMembers")}</h2>
           <div class="two-up">
             <label>
               {projectText("name")}
@@ -8480,7 +10018,7 @@
                     <bdi>{member.email ?? projectText("noEmail")}</bdi>
                   </p>
                 </div>
-                <button on:click={() => handleDeleteTeamMember(member.id)}
+                <button disabled={loading} on:click={(event) => handleDeleteTeamMember(event, member)}
                   >{projectText("delete")}</button
                 >
               </div>
@@ -8488,7 +10026,7 @@
           </div>
         </article>
 
-        <article class="panel">
+        <article class="panel" inert={savingDraft === "label"}>
           <p class="eyebrow">{projectText("labels")}</p>
           <div class="two-up">
             <label>
@@ -8515,7 +10053,7 @@
                     )}
                   </p>
                 </div>
-                <button on:click={() => handleDeleteLabel(label.id)}
+                <button disabled={loading} on:click={(event) => handleDeleteLabel(event, label)}
                   >{projectText("delete")}</button
                 >
               </div>
@@ -8523,8 +10061,11 @@
           </div>
         </article>
 
-        <article class="panel">
-          <p class="eyebrow">{projectText("milestones")}</p>
+        <article class="panel" inert={savingDraft === "milestone"}>
+          <h2 class="eyebrow jump-target" id="project-milestones" tabindex="-1">{projectText("milestones")}</h2>
+          {#if projectCompleted}
+            <p class="panel-note">{completion("reopenHint")}</p>
+          {:else}
           <label>
             {projectText("title")}
             <input dir="auto" bind:value={milestoneTitle} />
@@ -8532,7 +10073,7 @@
           <div class="two-up">
             <label>
               {projectText("dueDate")}
-              <input bind:value={milestoneDueDate} type="date" />
+              <input {...fieldState("milestone-due", setupIssue)} bind:value={milestoneDueDate} type="date" />
             </label>
             <label>
               {projectText("status")}
@@ -8550,14 +10091,16 @@
               </select>
             </label>
           </div>
+          {@render fieldError("milestone-due")}
           <button
             disabled={loading || !selectedProjectId}
             on:click={handleCreateMilestone}
           >
             {projectText("addMilestone")}
           </button>
+          {/if}
           <div class="task-list compact">
-            {#each visibleMilestones as milestone}
+            {#each visibleMilestones as milestone (milestone.id)}
               <div class="task-row">
                 <div>
                   <strong><bdi>{milestone.title}</bdi></strong>
@@ -8569,9 +10112,17 @@
                     )} · {formatDueDate(milestone.due_date, currentLocale)}
                   </p>
                 </div>
-                <button on:click={() => handleDeleteMilestone(milestone.id)}
-                  >{projectText("delete")}</button
-                >
+                {#if !projectCompleted}
+                  <div class="row-actions">
+                    <button
+                      disabled={loading || !!setupRefresh}
+                      on:click={() => changeMilestoneCompletion(milestone)}
+                    >{completion(milestone.status === "done" ? "reopenMilestone" : "completeMilestone")}</button>
+                    <button class="secondary-button" disabled={loading} on:click={(event) => handleDeleteMilestone(event, milestone)}
+                      >{projectText("delete")}</button
+                    >
+                  </div>
+                {/if}
               </div>
             {/each}
           </div>
@@ -8579,4 +10130,9 @@
       </section>
     {/if}
   </main>
+  <div class="visually-hidden" role="status" aria-atomic="true">
+    {#if progressReceipt}
+      {completion(progressReceipt.kind)} · <bdi>{progressReceipt.name}</bdi>
+    {/if}
+  </div>
 </div>

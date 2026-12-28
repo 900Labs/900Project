@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { LOCALE_OPTIONS } from "./types";
+import { COMPLETION } from "./completion";
 import { formatImportConflictFieldValue } from "./conflict-values";
 import {
   IMPORT_CONFLICT_ENTITY_LABELS,
   IMPORT_CONFLICT_FIELD_LABELS,
 } from "./conflicts";
+import { ONBOARDING } from "./onboarding";
 import { PLANNING } from "./planning";
 import { PROJECTS } from "./projects";
 import { REPORTS } from "./reports";
@@ -15,15 +17,25 @@ import {
   taskCount,
   visibleConflictCount,
 } from "./shared";
+import { FILTERS } from "./filters";
+import { SCHEDULING } from "./scheduling";
+import { SHARING } from "./sharing";
+import { TIMER } from "./timer";
 import { TASKS } from "./tasks";
 import { VALIDATION } from "./validation";
 import { bindCatalog, type Catalog } from "./ui";
 
 const catalogs: Record<string, Catalog> = {
+  COMPLETION,
+  ONBOARDING,
   PLANNING,
   PROJECTS,
   REPORTS,
   SHARED,
+  FILTERS,
+  SCHEDULING,
+  SHARING,
+  TIMER,
   TASKS,
   VALIDATION,
   ...ENUM_LABELS,

@@ -54,6 +54,20 @@ function makeTreeRow(
 }
 
 describe("buildBoardColumns", () => {
+  it("combines unfinished work with search and assignee across open lanes", () => {
+    const tasks = ["backlog", "todo", "in_progress", "review", "done"].map((status) =>
+      makeTask({ id: status, status, assignee_id: status === "todo" ? null : "member" })
+    );
+    const columns = buildBoardColumns(tasks, {
+      status: "unfinished",
+      assigneeId: "member",
+      searchIds: new Set(["todo", "in_progress", "review", "done"])
+    });
+    expect(columns.flatMap((column) => column.tasks.map((task) => task.id))).toEqual([
+      "in_progress", "review"
+    ]);
+  });
+
   it("keeps the default status columns and filters tasks into them", () => {
     const tasks = [
       makeTask({ id: "t-1", status: "todo", position: 2000 }),

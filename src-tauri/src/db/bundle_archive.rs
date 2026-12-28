@@ -33,17 +33,18 @@ pub(super) fn write_bundle_archive(
     manifest_bytes: &[u8],
     bundle_files: &BTreeMap<String, Vec<u8>>,
 ) -> Result<(), AppError> {
-    let file = fs::File::create(output_path)?;
-    let mut archive = ZipWriter::new(file);
-    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-    archive.start_file("manifest.json", options)?;
-    archive.write_all(manifest_bytes)?;
-    for (path, bytes) in bundle_files {
-        archive.start_file(path, options)?;
-        archive.write_all(bytes)?;
-    }
-    archive.finish()?;
-    Ok(())
+    crate::safe_output::publish_new(output_path, |file| {
+        let mut archive = ZipWriter::new(file);
+        let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        archive.start_file("manifest.json", options)?;
+        archive.write_all(manifest_bytes)?;
+        for (path, bytes) in bundle_files {
+            archive.start_file(path, options)?;
+            archive.write_all(bytes)?;
+        }
+        archive.finish()?;
+        Ok(())
+    })
 }
 
 pub(super) fn validate_bundle_entry_path(path: &str) -> Result<(), AppError> {

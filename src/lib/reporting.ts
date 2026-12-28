@@ -48,7 +48,7 @@ export function upcomingCalendarEvents(
 
   return events.filter((event) => {
     const eventTime = Date.parse(`${event.date}T00:00:00Z`);
-    return eventTime >= today && eventTime <= horizon;
+    return event.status !== "done" && eventTime >= today && eventTime <= horizon;
   });
 }
 

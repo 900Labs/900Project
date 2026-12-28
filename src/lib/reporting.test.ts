@@ -6,6 +6,7 @@ import {
   peakVelocity,
   upcomingCalendarEvents
 } from "./reporting";
+import type { CalendarEventSummary } from "./types";
 
 describe("reporting helpers", () => {
   it("builds a stable svg path for trend charts", () => {
@@ -59,6 +60,52 @@ describe("reporting helpers", () => {
 
     expect(events).toHaveLength(1);
     expect(events[0]?.title).toBe("Soon");
+  });
+
+  it("only shows unfinished work in upcoming calendar events", () => {
+    const pendingMilestone: CalendarEventSummary = {
+      id: "m2:milestone",
+      source_type: "milestone",
+      source_id: "m2",
+      title: "Pending milestone",
+      date: "2026-06-24",
+      status: "pending",
+      assignee_name: null,
+      priority: null
+    };
+    const finishedMilestone = {
+      ...pendingMilestone,
+      id: "m1:milestone",
+      source_id: "m1",
+      title: "Finished milestone",
+      status: "done"
+    };
+    const finishedTaskStart = {
+      ...finishedMilestone,
+      id: "t1:start",
+      source_type: "task_start",
+      source_id: "t1",
+      title: "Finished task"
+    };
+    const finishedTaskDue = {
+      ...finishedTaskStart,
+      id: "t1:due",
+      source_type: "task_due"
+    };
+    const finishedEvents = [
+      finishedMilestone,
+      finishedTaskStart,
+      finishedTaskDue
+    ];
+
+    expect(
+      upcomingCalendarEvents(
+        [...finishedEvents, pendingMilestone],
+        "2026-06-20",
+        14
+      )
+    ).toEqual([pendingMilestone]);
+    expect(upcomingCalendarEvents(finishedEvents, "2026-06-20", 14)).toEqual([]);
   });
 
   it("finds the peak weekly velocity", () => {

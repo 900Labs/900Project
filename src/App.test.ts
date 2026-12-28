@@ -4,6 +4,9 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import App from "./App.svelte";
+import { COMPLETION } from "./lib/i18n/completion";
+import { DRAFT_SAFETY_COPY } from "./lib/i18n/draft-safety";
+import { DELETION } from "./lib/i18n/deletion";
 import { displayError } from "./lib/i18n/native-errors";
 import { PROJECTS } from "./lib/i18n/projects";
 import { REPORTS } from "./lib/i18n/reports";
@@ -352,8 +355,8 @@ function installScenario(scenario: Scenario) {
           return scenario.attachments;
         case "attachment_preview":
           return scenario.attachmentPreview;
-        case "task_search":
-          return scenario.searchResults.map((task) => ({ ...task }));
+        case "task_search_ids":
+          return scenario.searchResults.map((task) => task.id);
         case "task_update": {
           const request = payload?.request as {
             id: string;
@@ -420,7 +423,7 @@ function findField<TField extends HTMLElement>(
   return field as TField;
 }
 
-function inputText(field: HTMLInputElement, value: string) {
+function inputText(field: HTMLInputElement | HTMLTextAreaElement, value: string) {
   field.value = value;
   field.dispatchEvent(new Event("input", { bubbles: true }));
 }
@@ -454,6 +457,20 @@ describe("App sprint 65 wiring", () => {
     mocks.dialogOpen.mockReset();
     mocks.dialogSave.mockReset();
     document.body.innerHTML = "";
+
+    // jsdom has a dialog element, but does not implement its modal methods.
+    if (!HTMLDialogElement.prototype.showModal) {
+      Object.defineProperties(HTMLDialogElement.prototype, {
+        showModal: {
+          configurable: true,
+          value(this: HTMLDialogElement) { this.setAttribute("open", ""); },
+        },
+        close: {
+          configurable: true,
+          value(this: HTMLDialogElement) { this.removeAttribute("open"); },
+        },
+      });
+    }
 
     if (!("PointerEvent" in window)) {
       Object.defineProperty(window, "PointerEvent", {
@@ -513,6 +530,442 @@ describe("App sprint 65 wiring", () => {
     expect(document.documentElement.dir).toBe(code === "ar" ? "rtl" : "ltr");
     expect(target.querySelector(".sidebar h2")?.textContent).toBe(translate(code, "workspace.create"));
   }
+
+  it("keeps locked paths out of the view and native picker, then focuses the PIN", async () => {
+    const { target, scenario } = await renderWithScenario({ locked: true });
+    expect(target.textContent).not.toContain(scenario.workspaceStatus.workspace_path!);
+    expect(target.querySelector(".project-creator, .task-creator, .file-location")).toBeNull();
+    const files = target.querySelector<HTMLDetailsElement>(".file-panels")!;
+    files.open = true;
+    const open = files.querySelectorAll<HTMLElement>(".panel")[1];
+    mocks.dialogOpen.mockResolvedValue(null);
+    findButton(open, "Browse").click();
+    await settle();
+    expect(mocks.dialogOpen).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultPath: undefined }),
+    );
+    const unlock = vi.fn();
+    overrideInvoke("app_lock_unlock", unlock);
+    findButton(target, translate("en", "lock.unlock")).click();
+    await settle();
+    expect(document.activeElement?.id).toBe("unlock-pin");
+    expect(unlock).not.toHaveBeenCalled();
+  });
+
+  it("keeps the active view and focuses the right input when native opening fails", async () => {
+    const { target, scenario } = await renderWithScenario();
+    const panel = target.querySelectorAll<HTMLElement>(".sidebar .panel")[1];
+    const path = panel.querySelector<HTMLInputElement>("#open-path")!;
+    const open = vi.fn().mockRejectedValueOnce({ message: "workspace_foreign" })
+      .mockRejectedValueOnce({ message: "workspace_unreadable" });
+    overrideInvoke("workspace_open", open);
+    inputText(path, "inventory.sqlite");
+    findButton(panel, "Open").click();
+    await settle();
+    expect(document.activeElement).toBe(path);
+    expect(path.getAttribute("aria-describedby")).toBe("open-path-error");
+    expect(panel.querySelector("[role=alert]")?.textContent).toContain("900Project workspace");
+    expect(target.textContent).toContain(scenario.project.name);
+    inputText(path, "second.sqlite");
+    panel.querySelector<HTMLInputElement>("input[type=checkbox]")!.click();
+    await settle();
+    const passphrase = panel.querySelector<HTMLInputElement>("#open-passphrase")!;
+    inputText(passphrase, "synthetic");
+    findButton(panel, "Open").click();
+    await settle();
+    expect(document.activeElement).toBe(passphrase);
+    expect(passphrase.value).toBe("");
+    expect(open).toHaveBeenCalledTimes(2);
+  });
+
+  it("reveals only the current workspace and localizes failures in place", async () => {
+    const { target } = await renderWithScenario();
+    const reveal = vi.fn().mockRejectedValue({ message: "file_missing" });
+    overrideInvoke("workspace_reveal", reveal);
+    findButton(target, "Show in folder").click();
+    await settle();
+    expect(reveal).toHaveBeenCalledWith(undefined);
+    await switchLanguage(target, "sw");
+    expect(target.querySelector(".file-location [role=alert]")?.textContent)
+      .toBe(displayError({ message: "file_missing" }, "sw"));
+    expect(reveal).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries reading a newly opened workspace without submitting Open twice", async () => {
+    const { target, scenario } = await renderWithScenario({ workspaceOpen: false });
+    const panel = target.querySelectorAll<HTMLElement>(".sidebar .panel")[1];
+    const open = vi.fn(() => {
+      Object.assign(scenario.workspaceStatus, {
+        is_open: true, workspace_path: "garden.sqlite", workspace_name: "Garden",
+      });
+      return scenario.workspaceStatus;
+    });
+    overrideInvoke("workspace_open", open);
+    overrideInvoke("project_list", vi.fn().mockRejectedValueOnce(new Error())
+      .mockResolvedValue([scenario.project]));
+    inputText(panel.querySelector<HTMLInputElement>("#open-path")!, "garden.sqlite");
+    findButton(panel, "Open").click();
+    await settle();
+    expect(document.activeElement?.id).toBe("setup-retry");
+    expect(target.querySelector(".setup-retry")?.textContent).toContain("workspace opened");
+    expect(target.querySelector(".task-creator")).toBeNull();
+    findButton(target, "Refresh").click();
+    await settle();
+    expect(target.querySelector(".setup-retry")).toBeNull();
+    expect(target.textContent).toContain(scenario.project.name);
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it("distinguishes a saved task from a failed refresh without duplicating it", async () => {
+    const { target, scenario } = await renderWithScenario();
+    const task = makeTask({ id: "new", title: "Check supplies", status: "backlog" });
+    const save = vi.fn(() => task);
+    overrideInvoke("task_create", save);
+    overrideInvoke("task_list", vi.fn().mockRejectedValueOnce(new Error())
+      .mockResolvedValue([...scenario.tasks, task]));
+    inputText(target.querySelector<HTMLInputElement>("#task-title")!, task.title);
+    findButton(target, "Add task").click();
+    await settle();
+    expect(document.activeElement?.id).toBe("setup-retry");
+    expect(target.querySelector(".setup-retry")?.textContent).toContain("change was saved");
+    target.querySelector<HTMLButtonElement>("#setup-retry")!.click();
+    await settle();
+    expect(target.querySelector(".setup-retry")).toBeNull();
+    expect(target.querySelector("#task-board")?.textContent).toContain(task.title);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("refreshes the roster without rewriting projects or changing drafts", async () => {
+    const { target, scenario } = await renderWithScenario();
+    const draft = target.querySelector<HTMLInputElement>("#task-title")!;
+    inputText(draft, "Next visit");
+    const read = vi.fn(() => [{ ...scenario.project, name: "Revised plan" }]);
+    overrideInvoke("project_list", read);
+    mocks.invoke.mockClear();
+    findButton(target, "Refresh").click();
+    await settle();
+    expect(read).toHaveBeenCalledOnce();
+    expect(target.querySelector(".project-tabs")?.textContent).toContain("Revised plan");
+    expect(draft.value).toBe("Next visit");
+    expect(mocks.invoke.mock.calls.map(([command]) => command)).not.toContain("project_update");
+  });
+
+  it("keeps a saved edit when a read fails and blocks stale board updates until retry", async () => {
+    const { target, scenario } = await renderWithScenario();
+    const draft = target.querySelector<HTMLInputElement>("#task-title")!;
+    inputText(draft, "Separate draft");
+    const card = () => target.querySelector<HTMLElement>('[data-board-task-id="backlog-1"]')!;
+    findButton(card(), "Edit task").click();
+    await settle();
+    const editor = target.querySelector<HTMLElement>("dialog[open]")!;
+    inputText(findField<HTMLInputElement>(editor, "Title", "input"), "Revised intake");
+    overrideInvoke("report_project_snapshot", vi.fn().mockRejectedValueOnce(new Error())
+      .mockResolvedValue(scenario.report));
+    findButton(editor, "Save changes").click();
+    await settle();
+    expect(document.activeElement?.id).toBe("setup-retry");
+    expect(card().textContent).toContain("Revised intake");
+    expect(card().querySelector<HTMLButtonElement>(".drag-handle")!.disabled).toBe(true);
+    expect(findButton(card(), "Move to Todo").disabled).toBe(true);
+    expect(findButton(card(), "Edit task").disabled).toBe(true);
+    target.querySelector<HTMLButtonElement>("#setup-retry")!.click();
+    await settle();
+    expect(scenario.updateRequests).toHaveLength(1);
+    expect(draft.value).toBe("Separate draft");
+    findButton(card(), "Move to Todo").click();
+    await settle();
+    expect(scenario.tasks.find(({ id }) => id === "backlog-1")).toMatchObject({
+      title: "Revised intake", status: "todo",
+    });
+  });
+
+  it("counts matching tasks apart from their parents and reveals unfinished work across filters", async () => {
+    const parent = makeTask({ id: "p", title: "Container", status: "done" });
+    const child = makeTask({ id: "c", title: "Plant", parent_id: "p", status: "todo" });
+    const { target } = await renderWithScenario({ tasks: [parent, child], searchResults: [child] });
+    overrideInvoke("milestone_list", () => [{
+      id: "gate", project_id: child.project_id, title: "Review", due_date: null, status: "pending",
+    }]);
+    findButton(target, "Refresh").click();
+    await settle();
+    const board = target.querySelector<HTMLElement>("#task-board")!;
+    findButton(board, "List").click();
+    const query = findField<HTMLInputElement>(board, "Search tasks", "input");
+    inputText(query, "Plant");
+    await settle();
+    findButton(board, "Search").click();
+    await settle();
+    expect(board.querySelectorAll(".task-tree-row")).toHaveLength(2);
+    expect(board.textContent).toContain("Parent shown for context");
+    const counts = board.querySelector(".filter-summary")!;
+    expect(counts.textContent).toMatch(/Matching tasks\s*1 \/ 2/);
+    const status = findField<HTMLSelectElement>(board, "Status filter", "select");
+    status.value = "done";
+    status.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+    expect(counts.textContent).toMatch(/Matching tasks\s*0 \/ 2/);
+    const progress = target.querySelector<HTMLElement>('[aria-label="Project progress"]')!;
+    const meters = Array.from(progress.querySelectorAll("progress"));
+    expect(meters.map(({ value, max }) => [value, max])).toEqual([[1, 2], [0, 1]]);
+    expect(progress.textContent).toContain("50%");
+    findButton(progress, "Unfinished tasks · 1").click();
+    await settle();
+    expect(status.value).toBe("unfinished");
+    expect(query.value).toBe("");
+    expect(board.querySelectorAll(".task-tree-row")).toHaveLength(2);
+    expect(counts.textContent).toMatch(/Matching tasks\s*1 \/ 2/);
+    await switchLanguage(target, "ar");
+    expect(counts.textContent).toMatch(/١ \/ ٢/);
+    expect(progress.textContent).toContain("٥٠");
+    counts.querySelector("button")!.click();
+    await settle();
+    expect(document.activeElement).toBe(status);
+    expect(status.value).toBe("all");
+  });
+
+  it("ignores late searches after reset and keeps failed queries available to retry", async () => {
+    const { target, scenario } = await renderWithScenario();
+    const board = target.querySelector<HTMLElement>("#task-board")!;
+    const field = findField<HTMLInputElement>(board, "Search tasks", "input");
+    let finish!: (ids: string[]) => void;
+    const search = vi.fn().mockImplementationOnce(() => new Promise<string[]>((resolve) => {
+      finish = resolve;
+    })).mockRejectedValueOnce(new Error()).mockResolvedValueOnce(["todo-1"]);
+    overrideInvoke("task_search_ids", search);
+    inputText(field, "  signoff ");
+    await settle();
+    findButton(board, "Search").click();
+    await settle();
+    expect(search).toHaveBeenCalledWith({ projectId: scenario.project.id, query: "signoff" });
+    findButton(board, "Reset all").click();
+    finish([]);
+    await settle();
+    expect(board.querySelectorAll(".kanban-card")).toHaveLength(scenario.tasks.length);
+    expect(board.textContent).not.toContain("Search matches");
+    inputText(field, "signoff");
+    await settle();
+    findButton(board, "Search").click();
+    await settle();
+    expect(board.querySelector('[role="alert"]')?.textContent).toContain("Search failed");
+    expect(field.value).toBe("signoff");
+    findButton(board, "Search").click();
+    await settle();
+    expect(board.querySelectorAll(".kanban-card")).toHaveLength(1);
+    expect(board.querySelector('[role="alert"]')).toBeNull();
+    inputText(field, "");
+    await settle();
+    expect(board.querySelectorAll(".kanban-card")).toHaveLength(scenario.tasks.length);
+  });
+
+  it("keeps a timer note with its owner on a project switch and resets project filters", async () => {
+    const { target, scenario } = await renderWithScenario();
+    const other = { ...scenario.project, id: "other", name: "Annex" };
+    const task = scenario.tasks[0];
+    overrideInvoke("project_list", () => [scenario.project, other]);
+    overrideInvoke("time_timer_state", () => ({
+      task_id: task.id, task_title: task.title, project_id: task.project_id, member_id: null,
+      state: "paused", accumulated_ms: 65000, paused_at: 65001, running_since: null, started_at: 1,
+    }));
+    findButton(target, "Refresh").click();
+    await settle();
+    const timer = target.querySelector<HTMLElement>("[data-active-timer]")!;
+    inputText(timer.querySelector("input")!, "Inspect the gate");
+    const status = findField<HTMLSelectElement>(target, "Status filter", "select");
+    status.value = "done";
+    status.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+    findButton(target.querySelector(".project-tabs")!, other.name).click();
+    await settle();
+    expect(target.querySelector(".project-tabs .selected")?.textContent).toContain(other.name);
+    expect(status.value).toBe("all");
+    expect(timer.textContent).toContain(scenario.project.name);
+    expect(timer.textContent).toContain("00:01:05");
+    expect(timer.querySelector("input")!.value).toBe("Inspect the gate");
+    const stop = vi.fn().mockResolvedValue({
+      id: "entry", task_id: task.id, task_title: task.title, member_id: null, member_name: null,
+      started_at: 1, ended_at: 67001, duration_ms: 65000, description: "Inspect the gate",
+    });
+    overrideInvoke("time_stop", stop);
+    const report = vi.fn();
+    overrideInvoke("report_project_snapshot", report);
+    findButton(timer, "Stop").click();
+    await settle();
+    expect(stop).toHaveBeenCalledWith({ request: { description: "Inspect the gate" } });
+    expect(report).not.toHaveBeenCalled();
+    expect(target.textContent).not.toContain("Inspect the gate");
+    expect(target.querySelector("[data-timer-receipt]")?.textContent).toContain(scenario.project.name);
+  });
+
+  it("retains refreshed report data after switching language during a timer stop", async () => {
+    const { target, scenario } = await renderWithScenario();
+    const task = scenario.tasks[0];
+    overrideInvoke("time_timer_state", () => ({
+      task_id: task.id, task_title: task.title, project_id: task.project_id, member_id: null,
+      state: "paused", accumulated_ms: 60000, paused_at: 60001, running_since: null, started_at: 1,
+    }));
+    findButton(target, "Refresh").click();
+    await settle();
+    overrideInvoke("time_stop", () => ({
+      id: "entry", task_id: task.id, task_title: task.title, member_id: null, member_name: null,
+      started_at: 1, ended_at: 60001, duration_ms: 60000, description: null,
+    }));
+    let finish!: (report: ProjectReportSnapshot) => void;
+    overrideInvoke("report_project_snapshot", (payload) =>
+      payload?.previewLocale === "en"
+        ? new Promise<ProjectReportSnapshot>((resolve) => { finish = resolve; })
+        : { ...scenario.report, whatsapp_share_text: "Après" });
+    findButton(target, "Stop").click();
+    await settle();
+    await switchLanguage(target, "fr");
+    finish({ ...scenario.report, whatsapp_share_text: "After stop" });
+    await settle();
+    expect(findField<HTMLTextAreaElement>(target, "WhatsApp", "textarea").value).toBe("Après");
+    await switchLanguage(target, "en");
+    expect(findField<HTMLTextAreaElement>(target, "WhatsApp", "textarea").value).toBe("After stop");
+  });
+
+  it("retries a saved import by reading only and protects drafts before opening its project", async () => {
+    const { target, scenario } = await renderWithScenario();
+    const imported = { ...scenario.project, id: "second", name: "School garden" };
+    const apply = vi.fn().mockResolvedValue({
+      ...importResult, project_id: imported.id, project_name: imported.name,
+    });
+    overrideInvoke("import_project_bundle", apply);
+    overrideInvoke("project_list", vi.fn().mockRejectedValueOnce(new Error())
+      .mockResolvedValue([scenario.project, imported]));
+    inputText(findField<HTMLInputElement>(target, "import path", "input"), "sample.900proj");
+    const submit = findButton(target, "Import project bundle");
+    submit.click();
+    await settle();
+    expect(submit.disabled).toBe(true);
+    expect(submit.closest("article")!.textContent).toContain("Project imported.");
+    expect(target.querySelector("#open-imported-project")).toBeNull();
+    findButton(target, "Refresh workspace").click();
+    await settle();
+    expect(apply).toHaveBeenCalledTimes(1);
+    const open = findButton(target, "Open imported project");
+    expect(document.activeElement).toBe(open);
+    const title = target.querySelector<HTMLInputElement>("#task-title")!;
+    inputText(title, "Current work");
+    open.click();
+    await settle();
+    findButton(target, DRAFT_SAFETY_COPY.en.cancel).click();
+    await settle();
+    expect(title.value).toBe("Current work");
+    open.click();
+    await settle();
+    findButton(target, DRAFT_SAFETY_COPY.en.discard).click();
+    await settle();
+    expect(target.querySelector(".project-tabs .selected")?.textContent).toContain(imported.name);
+    expect(target.querySelector("#open-imported-project")).toBeNull();
+    expect(document.activeElement?.id).toBe("project-roster");
+    expect(apply).toHaveBeenCalledTimes(1);
+  });
+
+  it("allows stopping a paused project timer before completion without selecting a task", async () => {
+    const task = makeTask({ id: "survey", title: "Survey", status: "done" });
+    const { target } = await renderWithScenario({ tasks: [task] });
+    let stopped = false;
+    overrideInvoke("time_timer_state", () => stopped ? null : {
+      task_id: task.id, task_title: task.title, state: "paused", accumulated_ms: 1000,
+      started_at: 1, paused_at: 1001, running_since: null, project_id: task.project_id, member_id: null,
+    });
+    overrideInvoke("time_stop", () => {
+      stopped = true;
+      return {
+        id: "entry", task_id: task.id, task_title: task.title, member_id: null, member_name: null,
+        started_at: 1, ended_at: 3001, duration_ms: 1000, description: null,
+      };
+    });
+    findButton(target, "Refresh").click();
+    await settle();
+    expect(findButton(target, "Complete project").disabled).toBe(true);
+    expect(target.textContent).toContain(COMPLETION.timerBlock[0]);
+    overrideInvoke("report_project_snapshot", vi.fn().mockRejectedValue(new Error()));
+    findButton(target, "Stop").click();
+    await settle();
+    expect(stopped).toBe(true);
+    const receipt = target.querySelector("[data-timer-receipt]")!;
+    expect(receipt.textContent).toContain("Time entry saved");
+    expect(receipt.textContent).toContain("Refresh the project");
+    expect(receipt.textContent).toContain("00:00:01");
+    expect(target.querySelector("[data-active-timer]")).toBeNull();
+    expect(findButton(target, "Complete project").disabled).toBe(false);
+  });
+
+  it("preserves drafts and committed status when a completion read needs a retry", async () => {
+    const task = makeTask({ id: "visit", title: "Visit", status: "done" });
+    const { target, scenario } = await renderWithScenario({ tasks: [task] });
+    inputText(target.querySelector<HTMLInputElement>("#task-title")!, "Return visit");
+    const transition = vi.fn((payload?: Record<string, unknown>) => {
+      const updated = { ...scenario.project, status: payload?.completed ? "completed" : "active" };
+      scenario.project = updated;
+      return updated;
+    });
+    overrideInvoke("project_set_completed", transition);
+    const confirm = async (label: string) => {
+      findButton(target, label).click();
+      await settle();
+      const dialog = target.querySelector<HTMLElement>("dialog[open]")!;
+      expect(document.activeElement).toBe(findButton(dialog, "Cancel"));
+      findButton(dialog, label).click();
+      await settle();
+    };
+    overrideInvoke("project_list", vi.fn().mockRejectedValueOnce(new Error())
+      .mockImplementation(() => [scenario.project]));
+    await confirm("Complete project");
+    expect(target.querySelector("#task-title, [data-edit-task]")).toBeNull();
+    expect(findButton(target, "Reopen project").disabled).toBe(true);
+    target.querySelector<HTMLButtonElement>("#setup-retry")!.click();
+    await settle();
+    expect(transition).toHaveBeenCalledExactlyOnceWith({ projectId: task.project_id, completed: true });
+    await confirm("Reopen project");
+    expect(target.querySelector<HTMLInputElement>("#task-title")!.value).toBe("Return visit");
+    expect(transition).toHaveBeenLastCalledWith({ projectId: task.project_id, completed: false });
+    expect(scenario.updateRequests).toEqual([]);
+  });
+
+  it("keeps the completion controls and the task editor localized after live switches", async () => {
+    const { target } = await renderWithScenario();
+    for (const { value: locale } of LOCALE_OPTIONS) {
+      await switchLanguage(target, locale);
+      const copy = bindCatalog(COMPLETION, locale);
+      expect(findButton(target, copy("completeProject")).disabled).toBe(true);
+      expect(target.textContent).toContain(copy("tasksRemaining"));
+      findButton(target, copy("editTask")).click();
+      await settle();
+      const editor = target.querySelector<HTMLDialogElement>("dialog[open]")!;
+      expect(editor.lang).toBe(locale);
+      expect(editor.dir).toBe(locale === "ar" ? "rtl" : "ltr");
+      expect(findButton(editor, copy("saveTask")).disabled).toBe(false);
+      findButton(editor, copy("cancel")).click();
+      await settle();
+    }
+  });
+
+  it("opens optional fields and focuses the invalid estimate or budget without writing", async () => {
+    const { target } = await renderWithScenario();
+    const project = vi.fn();
+    const task = vi.fn();
+    overrideInvoke("task_create", task);
+    overrideInvoke("project_create", project);
+    for (const [main, optional, action] of [
+      ["project-name", "project-budget", "Add project"],
+      ["task-title", "task-estimate", "Add task"],
+    ]) {
+      const field = target.querySelector<HTMLInputElement>("#" + optional)!;
+      inputText(target.querySelector<HTMLInputElement>("#" + main)!, "School garden");
+      inputText(field, "abc");
+      findButton(target, action).click();
+      await settle();
+      expect(field.closest("details")?.open).toBe(true);
+      expect(document.activeElement).toBe(field);
+      expect(field.getAttribute("aria-describedby")).toBe(optional + "-error");
+      expect(target.querySelector("#" + optional + "-error")?.textContent).toBeTruthy();
+    }
+    expect(project).not.toHaveBeenCalled();
+    expect(task).not.toHaveBeenCalled();
+  });
 
   it("waits for the localized native picker to finish before accepting another request", async () => {
     const { target } = await renderWithScenario({ workspaceOpen: false });
@@ -595,7 +1048,9 @@ describe("App sprint 65 wiring", () => {
     findButton(target, "Add project").click();
     await settle();
     const draft = "Plan $& {name} · خطة";
-    inputText(name, draft);
+    const description = findField<HTMLTextAreaElement>(name.closest("article")!, "Description", "textarea");
+    inputText(description, draft);
+    expect(document.activeElement).toBe(name);
 
     for (const { value: locale } of LOCALE_OPTIONS) {
       await switchLanguage(target, locale);
@@ -603,7 +1058,8 @@ describe("App sprint 65 wiring", () => {
         .toBe(validation(locale, "projectNameRequired"));
       const create = bindCatalog(PROJECTS, locale);
       expect(findField(target, create("projectName"), "input")).toBe(name);
-      expect(name.value).toBe(draft);
+      expect(description.value).toBe(draft);
+      expect(name.getAttribute("aria-invalid")).toBe("true");
       expect(calendar.value).toBe(bindCatalog(SHARED, locale)("workWeek"));
       expect(target.textContent).toContain(bindCatalog(TASKS, locale)("list"));
       expect(target.textContent).toContain(bindCatalog(PLANNING, locale)("calendarName"));
@@ -611,13 +1067,18 @@ describe("App sprint 65 wiring", () => {
       expect(target.textContent).toContain(scenario.project.name);
     }
 
+    inputText(name, draft);
     inputText(calendar, "");
     await switchLanguage(target, "fr");
+    expect(target.querySelector(".project-creator [role=alert]")).toBeNull();
+    expect(name.hasAttribute("aria-invalid")).toBe(false);
     expect(calendar.value).toBe("");
     expect(scenario.appSettings[0].value).toBe("en");
     const create = vi.fn(() => scenario.project);
     overrideInvoke("project_create", create);
     findButton(target, bindCatalog(PROJECTS, "fr")("addProject")).click();
+    await settle();
+    findButton(target, DRAFT_SAFETY_COPY.fr.discard).click();
     await settle();
     expect(create).toHaveBeenCalledWith({
       previewLocale: "fr", request: expect.objectContaining({ name: draft }),
@@ -757,6 +1218,8 @@ describe("App sprint 65 wiring", () => {
     inputText(findField<HTMLInputElement>(target, "import path", "input"), "review.900proj");
     findButton(target, "Import project bundle").click();
     await settle();
+    expect(target.querySelector("#open-imported-project")).toBeNull();
+    expect(target.textContent).not.toContain("Project imported.");
     const details = target.querySelector<HTMLDetailsElement>(".conflict-details")!;
     details.open = true;
     const filter = target.querySelector<HTMLSelectElement>("#import-review-focus-entity")!;
@@ -922,9 +1385,92 @@ describe("App sprint 65 wiring", () => {
       request: expect.objectContaining({ passphrase: "correct" }),
     });
     expect(openPassphrase.value).toBe("");
-    expect(bundlePath.value).toBe("");
+    expect(findField<HTMLInputElement>(target, "import path", "input").value).toBe("");
     expect(target.textContent).not.toContain("Imported project");
     expect(target.querySelector('[aria-label="Read-only handoff summary"]')).toBeNull();
+  });
+
+  it("uses a different name for the next backup while verifying the completed one", async () => {
+    const { target } = await renderWithScenario();
+    const path = findField<HTMLInputElement>(target, "Workspace backup path", "input");
+    const first = path.value;
+    const backup = vi.fn().mockResolvedValue({ bytes_written: 8192, recorded_at: 10 });
+    overrideInvoke("workspace_backup", backup);
+    findButton(target, "Back up workspace").click();
+    await settle();
+    const second = path.value;
+    expect(first).toMatch(/\.backup-.*\.sqlite$/);
+    expect(second).not.toBe(first);
+    expect(backup).toHaveBeenCalledWith({ request: { output_path: first } });
+    expect(path.closest("article")!.querySelector('.panel-note[role="status"]')?.textContent).toContain(first);
+    findButton(target, "Check this backup").click();
+    await settle();
+    expect(findField<HTMLInputElement>(target, "Backup database", "input").value).toBe(first);
+  });
+
+  it("suggests distinct export names even when case or punctuation normalizes away", async () => {
+    const { target, scenario } = await renderWithScenario();
+    const others = [
+      scenario.project.name.toUpperCase(),
+      "Community / rollout",
+      "مدرسة جديدة",
+      "مدرسة، جديدة",
+    ].map((name, index) => ({ ...scenario.project, id: `project-${index + 2}`, name }));
+    overrideInvoke("project_list", () => [scenario.project, ...others]);
+    const tabs = target.querySelector<HTMLElement>(".project-tabs")!;
+    findButton(tabs.closest("article")!, "Refresh").click();
+    await settle();
+    const destinations = () =>
+      ["PDF pack path", "Report CSV path", translate("en", "transfer.bundleExportPath")].map(
+        (label) => findField<HTMLInputElement>(target, label, "input").value.toLowerCase(),
+      );
+    const used = new Set(destinations());
+    for (const other of others) {
+      findButton(tabs, other.name).click();
+      await settle();
+      expect(tabs.querySelector(".selected")?.textContent?.trim()).toBe(other.name);
+      for (const path of destinations()) {
+        expect(path).toBeTruthy();
+        expect(used.has(path)).toBe(false);
+        used.add(path);
+      }
+    }
+  });
+
+  it.each([
+    ["PDF pack path", "Export project PDF pack", "export_project_pdf", ".pdf"],
+    ["Report CSV path", "Export report CSV", "report_project_csv_export", ".csv"],
+    ["export path", "Export project bundle", "export_project_bundle", ".900proj"],
+    ["Support bundle path", "Export support bundle", "export_support_bundle", ".json"],
+  ])("rotates only the suggested %s and keeps errors next to that action", async (label, action, command, suffix) => {
+    const { target } = await renderWithScenario();
+    const input = findField<HTMLInputElement>(target, label, "input");
+    const original = input.value;
+    const destination = "exports/saved" + suffix;
+    const save = vi.fn().mockResolvedValueOnce({ path: destination, bytes_written: 1 })
+      .mockRejectedValueOnce({ message: "file_exists" });
+    overrideInvoke(command, save);
+    const button = findButton(target, action);
+    const panel = button.closest("article")!;
+    button.click();
+    await settle();
+    expect(save).toHaveBeenCalledWith({
+      request: expect.objectContaining({ output_path: original }),
+    });
+    const receipt = panel.querySelector('.panel-note[role="status"]')!;
+    expect(receipt.textContent).toContain("File saved");
+    expect(receipt.textContent).toContain(destination);
+    expect(input.value).not.toBe(original);
+    expect(input.value.endsWith(suffix)).toBe(true);
+    inputText(input, "chosen" + suffix);
+    button.click();
+    await settle();
+    expect(input.value).toBe("chosen" + suffix);
+    expect(receipt.textContent?.trim()).toBe("");
+    expect(panel.querySelector('[role="alert"]')?.textContent).toContain("Choose a new name");
+    await switchLanguage(target, "fr");
+    expect(panel.querySelector('[role="alert"]')?.textContent).toContain("nouveau nom");
+    expect(save).toHaveBeenCalledTimes(2);
   });
 
   it("keeps backup reminders local to the workspace and links a saved backup to verification", async () => {
@@ -987,6 +1533,8 @@ describe("App sprint 65 wiring", () => {
 
   it("verifies before restoring and leaves the current workspace open until the user chooses the copy", async () => {
     const { target, scenario } = await renderWithScenario();
+    const draft = findField<HTMLInputElement>(target, "Project name", "input");
+    inputText(draft, "Unsubmitted project");
     const summary = {
       encrypted: true, project_count: 2, task_count: 9, attachment_count: 3,
       attachment_bytes: 4096, fingerprint: "synthetic-snapshot",
@@ -1035,23 +1583,37 @@ describe("App sprint 65 wiring", () => {
     });
     expect(open).not.toHaveBeenCalled();
     expect(target.textContent).toContain("Backup restored");
+    expect(draft.value).toBe("Unsubmitted project");
     expect(findField<HTMLInputElement>(target, "Restored workspace passphrase", "input").value).toBe("");
     enter("Restored workspace passphrase", "incorrect");
     await settle();
     await click("Open restored workspace");
+    await click(DRAFT_SAFETY_COPY.en.cancel);
+    expect(open).not.toHaveBeenCalled();
+    expect(draft.value).toBe("Unsubmitted project");
+    expect(findField<HTMLInputElement>(target, "Restored workspace passphrase", "input").value).toBe("incorrect");
+    await click("Open restored workspace");
+    await click(DRAFT_SAFETY_COPY.en.discard);
     expect(target.textContent).not.toContain("private diagnostic");
     expect(target.textContent).toContain("could not be opened");
+    expect(draft.value).toBe("Unsubmitted project");
     expect(restore).toHaveBeenCalledTimes(1);
     overrideInvoke("app_lock_status", () => ({ enabled: true, locked: true }));
     enter("Restored workspace passphrase", sample);
     await settle();
     await click("Open restored workspace");
+    await click(DRAFT_SAFETY_COPY.en.discard);
     expect(open).toHaveBeenLastCalledWith({
       request: { workspace_path: "restored.sqlite", encrypted: true, passphrase: sample },
     });
     expect(target.querySelector(".lock-panel")).not.toBeNull();
     expect(target.querySelector(".recovery")).toBeNull();
     expect(target.querySelector(".backup-reminder")).toBeNull();
+    overrideInvoke("app_lock_status", () => ({ enabled: true, locked: false }));
+    overrideInvoke("app_lock_unlock", () => ({ enabled: true, locked: false }));
+    enter("Workspace PIN", "1234");
+    await click("Unlock workspace");
+    expect(findField<HTMLInputElement>(target, "Project name", "input").value).toBe("");
   });
 
   it("requires a fresh check for changed backups and never displays native diagnostics", async () => {
@@ -1430,6 +1992,63 @@ describe("App sprint 65 wiring", () => {
     );
   });
 
+  async function renderWithSuggestedDependencySuccessor() {
+    const { target, scenario } = await renderWithScenario();
+    const other = { ...scenario.project, id: "project-2", name: "Second project" };
+    overrideInvoke("project_list", () => [scenario.project, other]);
+    const tabs = target.querySelector<HTMLElement>(".project-tabs")!;
+    findButton(tabs.closest("article")!, "Refresh").click();
+    await settle();
+
+    const firstCard = target.querySelector<HTMLElement>('[data-board-task-id="backlog-1"]')!;
+    const secondCard = target.querySelector<HTMLElement>('[data-board-task-id="backlog-2"]')!;
+    findButton(firstCard, "Select").click();
+    await settle();
+    findButton(secondCard, "Select").click();
+    await settle();
+    expect(secondCard.classList.contains("selected")).toBe(true);
+
+    findButton(target, "Gantt").click();
+    await settle();
+    const successor = findField<HTMLSelectElement>(target, "Successor", "select");
+    expect(successor.value).toBe("backlog-1");
+
+    return { target, tabs, activeProject: scenario.project, other, successor };
+  }
+
+  it("switches projects without warning after a dependency successor is suggested", async () => {
+    const { target, tabs, other } = await renderWithSuggestedDependencySuccessor();
+    const otherTab = findButton(tabs, other.name);
+    otherTab.click();
+    await settle();
+
+    expect(target.querySelector("dialog[open]")).toBeNull();
+    expect(otherTab.classList.contains("selected")).toBe(true);
+  });
+
+  it.each(["backlog-2", "todo-1"])(
+    "warns about a manually selected dependency successor (%s) and keeps it on Cancel",
+    async (successorId) => {
+      const { target, tabs, activeProject, other, successor } =
+        await renderWithSuggestedDependencySuccessor();
+      successor.value = successorId;
+      successor.dispatchEvent(new Event("change", { bubbles: true }));
+      await settle();
+
+      findButton(tabs, other.name).click();
+      await settle();
+      expect(target.querySelector("dialog[open]")?.textContent)
+        .toContain(DRAFT_SAFETY_COPY.en.projectDescription);
+      findButton(target, DRAFT_SAFETY_COPY.en.cancel).click();
+      await settle();
+
+      expect(target.querySelector("dialog[open]")).toBeNull();
+      expect(findButton(tabs, activeProject.name).classList.contains("selected")).toBe(true);
+      expect(successor.value).toBe(successorId);
+      expect(mocks.invoke).not.toHaveBeenCalledWith("task_list", { projectId: other.id });
+    },
+  );
+
   it("renders PDF attachment previews in a fully sandboxed iframe", async () => {
     const { target } = await renderWithScenario({
       attachments: [
@@ -1525,6 +2144,320 @@ describe("App sprint 65 wiring", () => {
     expect(target.querySelector(".attachment-preview-text")?.textContent).toBe("Current preview");
   });
 
+  it.each([
+    ["Create", "workspace_create", 0],
+    ["Open", "workspace_open", 1],
+  ] as const)("guards dirty forms before %s and clears them only after a successful switch", async (action, command, panelIndex) => {
+    const { scenario, target } = await renderWithScenario();
+    const originalWorkspace = scenario.workspaceStatus.workspace_path!;
+    const nextWorkspace = "other-workspace.sqlite";
+    const panel = target.querySelectorAll<HTMLElement>(".sidebar .panel")[panelIndex];
+    const button = findButton(panel, action);
+    inputText(findField<HTMLInputElement>(panel, "SQLite path", "input"), nextWorkspace);
+    const taskPanel = findButton(target, "Add task").closest("article")!;
+    const drafts = [
+      findField<HTMLInputElement>(target, "Project name", "input"),
+      findField<HTMLTextAreaElement>(taskPanel, "Description", "textarea"),
+      findField<HTMLInputElement>(target, "Email", "input"),
+      findField<HTMLInputElement>(target, "Source file path", "input"),
+    ];
+    drafts.forEach((field, index) => inputText(field, `Private draft ${index}`));
+    const switchWorkspace = vi.fn()
+      .mockRejectedValueOnce(new Error("Cannot switch"))
+      .mockImplementationOnce(() => {
+        scenario.workspaceStatus.workspace_path = nextWorkspace;
+        return scenario.workspaceStatus;
+      });
+    overrideInvoke(command, switchWorkspace);
+
+    button.focus();
+    button.click();
+    await settle();
+    const dialog = target.querySelector<HTMLDialogElement>("dialog[open]")!;
+    expect(dialog.textContent).toContain(DRAFT_SAFETY_COPY.en.workspaceDescription);
+    expect(dialog.textContent).not.toContain("Private draft");
+    expect(switchWorkspace).not.toHaveBeenCalled();
+    dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
+    await settle();
+    expect(document.activeElement).toBe(button);
+    expect(switchWorkspace).not.toHaveBeenCalled();
+    drafts.forEach((field, index) => expect(field.value).toBe(`Private draft ${index}`));
+
+    button.click();
+    await settle();
+    findButton(target, DRAFT_SAFETY_COPY.en.discard).click();
+    await settle();
+    expect(switchWorkspace).toHaveBeenCalledTimes(1);
+    expect(target.textContent).toContain(originalWorkspace);
+    drafts.forEach((field, index) => expect(field.value).toBe(`Private draft ${index}`));
+
+    button.click();
+    await settle();
+    findButton(target, DRAFT_SAFETY_COPY.en.discard).click();
+    await settle();
+    expect(switchWorkspace).toHaveBeenCalledTimes(2);
+    expect(target.textContent).toContain(nextWorkspace);
+    const activeEditor = findButton(target, "Add task").closest("article")!;
+    expect(findField<HTMLInputElement>(target, "Project name", "input").value).toBe("");
+    expect(findField<HTMLTextAreaElement>(activeEditor, "Description", "textarea").value).toBe("");
+    expect(findField<HTMLInputElement>(target, "Email", "input").value).toBe("");
+    expect(findField<HTMLInputElement>(target, "Source file path", "input").value).toBe("");
+  });
+
+  it("keeps the active project and its drafts through cancelled and failed selection", async () => {
+    const { target, scenario } = await renderWithScenario();
+    const other = { ...scenario.project, id: "project-2", name: "Second project" };
+    overrideInvoke("project_list", () => [scenario.project, other]);
+    const roster = target.querySelector(".project-tabs")!.closest("article")!;
+    findButton(roster, "Refresh").click();
+    await settle();
+    const taskPanel = findButton(target, "Add task").closest("article")!;
+    const title = findField<HTMLInputElement>(taskPanel, "Title", "input");
+    const calendar = findField<HTMLInputElement>(target, "Calendar name", "input");
+    const projectName = findField<HTMLInputElement>(target, "Project name", "input");
+    const teamEmail = findField<HTMLInputElement>(target, "Email", "input");
+    inputText(title, "Unsubmitted task");
+    inputText(calendar, "Private calendar draft");
+    inputText(projectName, "Unsubmitted project");
+    inputText(teamEmail, "team@example.invalid");
+
+    const tabs = target.querySelector<HTMLElement>(".project-tabs")!;
+    const currentTab = findButton(tabs, scenario.project.name);
+    const otherTab = findButton(tabs, other.name);
+    currentTab.click();
+    await settle();
+    expect(target.querySelector("dialog[open]")).toBeNull();
+    expect(calendar.value).toBe("Private calendar draft");
+
+    let rejectLoad!: (error: Error) => void;
+    const loadTasks = vi.fn()
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => {
+        rejectLoad = reject;
+      }))
+      .mockReturnValue([]);
+    overrideInvoke("task_list", (payload) =>
+      payload?.projectId === other.id ? loadTasks() : scenario.tasks,
+    );
+    overrideInvoke("report_project_snapshot", (payload) => payload?.projectId === other.id
+      ? {
+          ...scenario.report,
+          project_id: other.id,
+          schedule: {
+            ...scenario.report.schedule, project_id: other.id,
+            work_calendar: {
+              ...scenario.report.schedule.work_calendar, project_id: other.id,
+              name: "Saved second calendar", is_default: false,
+            },
+          },
+        }
+      : scenario.report,
+    );
+
+    otherTab.click();
+    await settle();
+    expect(target.querySelector("dialog[open]")?.textContent)
+      .toContain(DRAFT_SAFETY_COPY.en.projectDescription);
+    findButton(target, DRAFT_SAFETY_COPY.en.cancel).click();
+    await settle();
+    expect(loadTasks).not.toHaveBeenCalled();
+    expect(currentTab.classList.contains("selected")).toBe(true);
+
+    otherTab.click();
+    await settle();
+    findButton(target, DRAFT_SAFETY_COPY.en.discard).click();
+    await settle();
+    expect(currentTab.classList.contains("selected")).toBe(true);
+    expect(loadTasks).toHaveBeenCalledTimes(1);
+    expect(currentTab.disabled).toBe(true);
+    rejectLoad(new Error("Project unavailable"));
+    await settle();
+    expect(currentTab.classList.contains("selected")).toBe(true);
+    expect(title.value).toBe("Unsubmitted task");
+    expect(calendar.value).toBe("Private calendar draft");
+
+    otherTab.click();
+    await settle();
+    findButton(target, DRAFT_SAFETY_COPY.en.discard).click();
+    await settle();
+    expect(otherTab.classList.contains("selected")).toBe(true);
+    expect(title.value).toBe("");
+    expect(calendar.value).toBe("Saved second calendar");
+    expect(projectName.value).toBe("Unsubmitted project");
+    expect(teamEmail.value).toBe("team@example.invalid");
+
+    currentTab.click();
+    await settle();
+    expect(target.querySelector("dialog[open]")).toBeNull();
+    expect(currentTab.classList.contains("selected")).toBe(true);
+    expect(title.value).toBe("");
+  });
+
+  it.each(LOCALE_OPTIONS)("uses $value for the dirty workspace prompt", async ({ value: locale }) => {
+    const { target } = await renderWithScenario({ locale });
+    const copy = DRAFT_SAFETY_COPY[locale];
+    const projectName = bindCatalog(PROJECTS, locale)("projectName");
+    inputText(findField<HTMLInputElement>(target, projectName, "input"), "Draft");
+    const openPanel = target.querySelectorAll<HTMLElement>(".sidebar .panel")[1];
+    inputText(openPanel.querySelector<HTMLInputElement>(".path-picker input")!, "other.sqlite");
+    findButton(openPanel, translate(locale, "common.open")).click();
+    await settle();
+    const dialog = target.querySelector<HTMLElement>("dialog[open]")!;
+    expect(dialog.textContent).toContain(copy.title);
+    expect(dialog.textContent).toContain(copy.workspaceDescription);
+    expect(document.activeElement).toBe(findButton(dialog, copy.cancel));
+    expect(findButton(dialog, copy.discard)).toBeTruthy();
+  });
+
+  it("preserves the new-project and task forms until project creation succeeds", async () => {
+    const { target, scenario } = await renderWithScenario();
+    const other = { ...scenario.project, id: "project-2", name: "Second project" };
+    const create = vi.fn()
+      .mockRejectedValueOnce(new Error("Cannot create project"))
+      .mockImplementationOnce(() => {
+        overrideInvoke("project_list", () => [scenario.project, other]);
+        return other;
+      });
+    overrideInvoke("project_create", create);
+    const taskPanel = findButton(target, "Add task").closest("article")!;
+    const taskTitle = findField<HTMLInputElement>(taskPanel, "Title", "input");
+    const projectName = findField<HTMLInputElement>(target, "Project name", "input");
+    inputText(taskTitle, "Private task");
+    inputText(projectName, other.name);
+    const addProject = findButton(target, "Add project");
+
+    addProject.click();
+    await settle();
+    findButton(target, DRAFT_SAFETY_COPY.en.cancel).click();
+    await settle();
+    expect(create).not.toHaveBeenCalled();
+    expect(taskTitle.value).toBe("Private task");
+    expect(projectName.value).toBe(other.name);
+
+    addProject.click();
+    await settle();
+    findButton(target, DRAFT_SAFETY_COPY.en.discard).click();
+    await settle();
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(taskTitle.value).toBe("Private task");
+    expect(projectName.value).toBe(other.name);
+
+    addProject.click();
+    await settle();
+    findButton(target, DRAFT_SAFETY_COPY.en.discard).click();
+    await settle();
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(target.querySelector(".project-tabs .selected")?.textContent?.trim()).toBe(other.name);
+    expect(taskTitle.value).toBe("");
+    expect(projectName.value).toBe("");
+  });
+
+  it("ignores project file picker results after leaving and returning to a project", async () => {
+    const { target, scenario } = await renderWithScenario();
+    const other = { ...scenario.project, id: "project-2", name: "Second project" };
+    overrideInvoke("project_list", () => [scenario.project, other]);
+    const tabs = target.querySelector<HTMLElement>(".project-tabs")!;
+    findButton(tabs.closest("article")!, "Refresh").click();
+    await settle();
+    const fields = [
+      findField<HTMLInputElement>(target, "PDF pack path", "input"),
+      findField<HTMLInputElement>(target, "Report CSV path", "input"),
+      findField<HTMLInputElement>(target, translate("en", "transfer.bundleExportPath"), "input"),
+      findField<HTMLInputElement>(target, "Source file path", "input"),
+    ];
+    inputText(fields[0], "custom-first-project.pdf");
+    const finishes: Array<(path: string) => void> = [];
+    for (const [index, field] of fields.entries()) {
+      const dialogMock = index === 3 ? mocks.dialogOpen : mocks.dialogSave;
+      dialogMock.mockImplementationOnce(() => new Promise((resolve) => {
+        finishes.push(resolve);
+      }));
+      findButton(field.closest("label")!, translate("en", "common.browse")).click();
+    }
+    expect(finishes).toHaveLength(4);
+    findButton(tabs, other.name).click();
+    await settle();
+    findButton(target, DRAFT_SAFETY_COPY.en.discard).click();
+    await settle();
+    expect(tabs.querySelector(".selected")?.textContent?.trim()).toBe(other.name);
+    expect(fields[0].value).not.toContain("custom-first-project");
+    findButton(tabs, scenario.project.name).click();
+    await settle();
+    expect(tabs.querySelector(".selected")?.textContent?.trim()).toBe(scenario.project.name);
+    const defaults = fields.map((field) => field.value);
+    finishes.forEach((finish) => finish("previous-project-path"));
+    await settle();
+    expect(fields.map((field) => field.value)).toEqual(defaults);
+  });
+
+  it.each([
+    ["Add task", "Title", "task_create"],
+    ["Add member", "Name", "team_member_create"],
+    ["Add recurring rule", "Title", "task_recurrence_create"],
+  ])("holds the form steady while awaiting %s", async (action, label, command) => {
+    const { target } = await renderWithScenario();
+    const button = findButton(target, action);
+    const editor = button.closest("article")!;
+    const input = findField<HTMLInputElement>(editor, label, "input");
+    inputText(input, "Submitted draft");
+    let finish!: (value: TaskSummary) => void;
+    const save = vi.fn(() => new Promise<TaskSummary>((resolve) => {
+      finish = resolve;
+    }));
+    overrideInvoke(command, save);
+
+    button.click();
+    await settle();
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(editor.inert || editor.hasAttribute("inert")).toBe(true);
+    expect(input.value).toBe("Submitted draft");
+    finish(makeTask({ id: "created-task", title: "Submitted draft", status: "backlog" }));
+    await settle();
+    expect(Boolean(editor.inert || editor.hasAttribute("inert"))).toBe(false);
+    expect(input.value).toBe("");
+  });
+
+  it.each([
+    ["PDF pack path", "Export project PDF pack", "export_project_pdf", "chosen.pdf"],
+    ["Report CSV path", "Export report CSV", "report_project_csv_export", "chosen.csv"],
+    ["export path", "Export project bundle", "export_project_bundle", "chosen.900proj"],
+    ["Workspace backup path", "Back up workspace", "workspace_backup", "chosen.sqlite"],
+    ["Support bundle path", "Export support bundle", "export_support_bundle", "chosen.json"],
+    ["import path", "Import project bundle", "import_project_bundle", "chosen.900proj"],
+  ])("guards a new %s until the associated action succeeds", async (label, action, command, path) => {
+    const { target, scenario } = await renderWithScenario();
+    const input = findField<HTMLInputElement>(target, label, "input");
+    const panel = target.querySelectorAll<HTMLElement>(".sidebar .panel")[1];
+    const openButton = findButton(panel, "Open");
+    inputText(findField<HTMLInputElement>(panel, "SQLite path", "input"), "next-workspace.sqlite");
+    inputText(input, path);
+    const open = vi.fn(() => {
+      scenario.workspaceStatus.workspace_path = "next-workspace.sqlite";
+      return scenario.workspaceStatus;
+    });
+    overrideInvoke("workspace_open", open);
+    const save = vi.fn(() => command === "import_project_bundle"
+      ? importResult
+      : { path, bytes_written: 1, recorded_at: 1 });
+    overrideInvoke(command, save);
+
+    openButton.click();
+    await settle();
+    expect(open).not.toHaveBeenCalled();
+    findButton(target, DRAFT_SAFETY_COPY.en.cancel).click();
+    await settle();
+    expect(input.value).toBe(path);
+    findButton(target, action).click();
+    await settle();
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(input.value).toBe(path);
+
+    openButton.click();
+    await settle();
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(target.querySelector("dialog[open]")).toBeNull();
+    expect(findField<HTMLInputElement>(target, label, "input").value).not.toBe(path);
+  });
+
   it("keeps every declared attachment iframe sink fully sandboxed", () => {
     const source = readFileSync(
       resolve(process.cwd(), "src/App.svelte"),
@@ -1545,5 +2478,201 @@ describe("App sprint 65 wiring", () => {
     expect(
       previewComponents.map((tag) => tag.match(/marker="([^"]+)"/)?.[1]),
     ).toEqual(expectedSinks);
+  });
+
+  it.each(LOCALE_OPTIONS)("confirms only the named project in $label", async ({ value: locale }) => {
+    const { scenario, target } = await renderWithScenario({ locale });
+    const copy = bindCatalog(DELETION, locale);
+    const projectText = bindCatalog(PROJECTS, locale);
+    const projectRow = Array.from(target.querySelectorAll<HTMLElement>(".task-row"))
+      .find((row) => row.querySelector("strong")?.textContent === scenario.project.name)!;
+    const trigger = findButton(projectRow, projectText("delete"));
+    const deleteProject = vi.fn();
+    overrideInvoke("project_delete", deleteProject);
+    overrideInvoke("project_list", () => deleteProject.mock.calls.length ? [] : [scenario.project]);
+
+    trigger.click();
+    await settle();
+    let dialog = target.querySelector<HTMLDialogElement>("dialog[open]")!;
+    expect(dialog.getAttribute("role")).toBe("alertdialog");
+    expect(document.getElementById(dialog.getAttribute("aria-labelledby")!)?.textContent)
+      .toBe(copy("project"));
+    const description = document.getElementById(dialog.getAttribute("aria-describedby")!);
+    expect(description?.querySelector("bdi")?.textContent).toBe(scenario.project.name);
+    expect(description?.textContent).toContain(copy("projectImpact"));
+    expect(description?.textContent).toContain(copy("irreversible"));
+    expect(deleteProject).not.toHaveBeenCalled();
+    const cancel = findButton(dialog, copy("cancel"));
+    expect(document.activeElement).toBe(cancel);
+    cancel.click();
+    await settle();
+    expect(document.activeElement).toBe(trigger);
+    expect(target.querySelector("dialog[open]")).toBeNull();
+    expect(deleteProject).not.toHaveBeenCalled();
+
+    trigger.click();
+    await settle();
+    dialog = target.querySelector<HTMLDialogElement>("dialog[open]")!;
+    const confirm = findButton(dialog, projectText("delete"));
+    confirm.click();
+    confirm.click();
+    await settle();
+    expect(deleteProject).toHaveBeenCalledExactlyOnceWith({ projectId: scenario.project.id });
+    expect(target.querySelector("dialog[open]")).toBeNull();
+    expect(projectRow.isConnected).toBe(false);
+  });
+
+  it("preserves a task subtree on Escape and deletes only the confirmed target", async () => {
+    const parent = makeTask({ id: "parent", status: "backlog", title: "Parent task" });
+    const child = makeTask({ id: "child", status: "backlog", title: "Child task", parent_id: parent.id });
+    const grandchild = makeTask({ id: "grandchild", status: "backlog", title: "Nested task", parent_id: child.id });
+    const other = makeTask({ id: "other", status: "backlog", title: "Other task" });
+    const { scenario, target } = await renderWithScenario({ tasks: [parent, child, grandchild, other] });
+    const deleteTask = vi.fn(() => {
+      scenario.tasks = [other];
+      scenario.taskTree = [makeTreeRow(other)];
+    });
+    overrideInvoke("task_delete", deleteTask);
+    findButton(target, "List").click();
+    await settle();
+    const rows = () => [...target.querySelectorAll<HTMLElement>(".task-tree-row")];
+    const trigger = findButton(rows().find((row) => row.querySelector("bdi")?.textContent === parent.title)!, "Delete");
+
+    trigger.click();
+    await settle();
+    let dialog = target.querySelector<HTMLDialogElement>("dialog[open]")!;
+    expect(dialog.textContent).toContain(parent.title);
+    expect(dialog.textContent).toContain(scenario.project.name);
+    expect(dialog.textContent).toContain("all subtasks at every level");
+    expect(dialog.textContent).toContain("dependencies, attachments, and time entries");
+    const escape = new Event("cancel", { cancelable: true });
+    dialog.dispatchEvent(escape);
+    await settle();
+    expect(escape.defaultPrevented).toBe(true);
+    expect(target.querySelector("dialog[open]")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(rows()).toHaveLength(4);
+    expect(deleteTask).not.toHaveBeenCalled();
+
+    trigger.click();
+    await settle();
+    dialog = target.querySelector<HTMLDialogElement>("dialog[open]")!;
+    findButton(dialog, "Delete").click();
+    await settle();
+    expect(deleteTask).toHaveBeenCalledExactlyOnceWith({ taskId: parent.id });
+    expect(rows().map((row) => row.querySelector("bdi")?.textContent)).toEqual([other.title]);
+  });
+
+  it("invalidates an unconfirmed deletion when the workspace changes", async () => {
+    const { scenario, target } = await renderWithScenario();
+    const projectRow = Array.from(target.querySelectorAll<HTMLElement>(".task-row"))
+      .find((row) => row.querySelector("strong")?.textContent === scenario.project.name)!;
+    const deleteProject = vi.fn();
+    overrideInvoke("project_delete", deleteProject);
+    overrideInvoke("workspace_open", () => {
+      scenario.workspaceStatus.workspace_path = "reopened.sqlite";
+      return { ...scenario.workspaceStatus };
+    });
+    const openPanel = target.querySelectorAll<HTMLElement>(".sidebar .panel")[1];
+    inputText(findField<HTMLInputElement>(openPanel, "SQLite path", "input"), "reopened.sqlite");
+    findButton(projectRow, "Delete").click();
+    await settle();
+    const dialog = target.querySelector<HTMLDialogElement>("dialog[open]")!;
+    const staleConfirm = findButton(dialog, "Delete");
+    findButton(openPanel, "Open").click();
+    await settle();
+    expect(target.querySelector("dialog[open]")).toBeNull();
+    staleConfirm.click();
+    expect(deleteProject).not.toHaveBeenCalled();
+  });
+
+  it("confirms attachment removal separately from task and project deletion", async () => {
+    const attachment: AttachmentSummary = {
+      id: "file-1", project_id: "project-1", task_id: null, task_title: null,
+      file_name: "Field notes.txt", media_type: "text/plain", byte_size: 12,
+      sha256: "a".repeat(64), storage_path: "fixtures/synthetic-attachment.txt",
+      created_at: 1, updated_at: 1,
+    };
+    const { scenario, target } = await renderWithScenario({ attachments: [attachment] });
+    const removeAttachment = vi.fn(() => { scenario.attachments = []; });
+    overrideInvoke("attachment_delete", removeAttachment);
+    const trigger = findButton(target.querySelector<HTMLElement>(".attachment-item")!, "Delete");
+    trigger.click();
+    await settle();
+    let dialog = target.querySelector<HTMLDialogElement>("dialog[open]")!;
+    expect(dialog.textContent).toContain("Delete this attachment?");
+    expect(dialog.textContent).toContain(attachment.file_name);
+    expect(dialog.textContent).toContain("copy stored in the workspace");
+    findButton(dialog, "Cancel").click();
+    await settle();
+    expect(removeAttachment).not.toHaveBeenCalled();
+    expect(target.querySelector(".attachment-item")?.textContent).toContain(attachment.file_name);
+
+    trigger.click();
+    await settle();
+    dialog = target.querySelector<HTMLDialogElement>("dialog[open]")!;
+    findButton(dialog, "Delete").click();
+    await settle();
+    expect(removeAttachment).toHaveBeenCalledExactlyOnceWith({ attachmentId: attachment.id });
+    expect(target.querySelector(".attachment-item")).toBeNull();
+  });
+
+  it("warns about the current project draft in the same delete dialog", async () => {
+    const { scenario, target } = await renderWithScenario();
+    const taskForm = findButton(target, "Add task").closest("article")!;
+    const taskTitle = findField<HTMLInputElement>(taskForm, "Title", "input");
+    inputText(taskTitle, "Private draft");
+    const projectRow = Array.from(target.querySelectorAll<HTMLElement>(".task-row"))
+      .find((row) => row.querySelector("strong")?.textContent === scenario.project.name)!;
+    findButton(projectRow, "Delete").click();
+    await settle();
+    expect(target.querySelectorAll("dialog[open]")).toHaveLength(1);
+    const dialog = target.querySelector<HTMLDialogElement>("dialog[open]")!;
+    expect(dialog.textContent).toContain("Unsaved changes for this project will be discarded.");
+    findButton(dialog, "Cancel").click();
+    await settle();
+    expect(taskTitle.value).toBe("Private draft");
+  });
+
+  it("requires confirmation before removing unlinked attachment files", async () => {
+    const { scenario, target } = await renderWithScenario();
+    const repairAction = "prune_orphan_attachment_blobs";
+    const repair = vi.fn(() => ({ action: repairAction, repaired_count: 1 }));
+    const finding = {
+      code: "orphaned_attachment_blob", level: "warning", blocking: false,
+      repairable: true, repair_action: repairAction, message: "Unlinked attachment file", evidence: [],
+    };
+    const audit = vi.fn(() => {
+      const healthy = repair.mock.calls.length > 0;
+      return {
+        format_version: 1, generated_at: 1, healthy,
+        total_findings: healthy ? 0 : 1, blocking_finding_count: 0,
+        repairable_finding_count: healthy ? 0 : 1, findings: healthy ? [] : [finding],
+      };
+    });
+    overrideInvoke("workspace_integrity_audit", audit);
+    overrideInvoke("workspace_integrity_repair", repair);
+    findButton(target, "Run integrity audit").click();
+    await settle();
+
+    const removeLabel = "Remove attachment files without active records";
+    const trigger = findButton(target, removeLabel);
+    trigger.click();
+    await settle();
+    let dialog = target.querySelector<HTMLDialogElement>("dialog[open]")!;
+    expect(dialog.textContent).toContain(scenario.workspaceStatus.workspace_name);
+    expect(dialog.textContent).toContain("permanently removes stored files with no active attachment record");
+    findButton(dialog, "Cancel").click();
+    await settle();
+    expect(repair).not.toHaveBeenCalled();
+
+    trigger.click();
+    await settle();
+    dialog = target.querySelector<HTMLDialogElement>("dialog[open]")!;
+    findButton(dialog, removeLabel).click();
+    await settle();
+    expect(repair).toHaveBeenCalledExactlyOnceWith({ request: { action: repairAction } });
+    expect(audit).toHaveBeenCalledTimes(2);
+    expect(trigger.isConnected).toBe(false);
   });
 });

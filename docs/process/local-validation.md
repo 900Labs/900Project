@@ -16,7 +16,51 @@ Sprint 77 also makes the browser-shell smoke a CI-owned gate. Run it locally wit
 pnpm run test:e2e
 ```
 
-Playwright starts and stops Vite through `webServer`; no separately running dev server is required. The smoke deliberately asserts that native Tauri IPC is absent, so it proves only the limited browser shell. Native workspace, asset-protocol, CSP enforcement, and PDF-preview behavior require a desktop smoke.
+Playwright starts and stops Vite through `webServer`. The start-screen smoke runs without Tauri. The onboarding, deletion and recovery tests simulate native command responses. Use the desktop build to verify real workspace files, file dialogs, asset handling, CSP enforcement and PDF previews.
+
+## Installed Windows checks
+
+The **Installed Windows onboarding (six languages)** job builds the standard x64 installer from the code under test on a fresh Windows runner. It checks the registered app version and bundled licenses, then launches that installation in WebView2. Look for an individual pass for English, French, Spanish, Arabic, Swahili and Hindi, followed by the plain and encrypted workspace results.
+
+Each language gets a separate set of synthetic files. The test drives the native Open dialog, creates a workspace and project, edits tasks, checks filters and scheduling, records time, completes and reopens the project, and checks sharing, backup, restore and import. The job reports status and hashes. It keeps workspace files, exports and browser diagnostics on the disposable runner.
+
+The separate installer replay tests previously published packages. Release verification still covers the other installer variants and in-place upgrades.
+
+## First workspace and task
+
+Run `pnpm exec playwright test tests/e2e/onboarding.spec.ts` to check the first two tasks at 1040 × 720 and 1440 × 920, plus keyboard setup in all six languages. The synthetic templates deliberately use distinct counts. Rust tests compare the real preview counts with the records added to a new project.
+
+On each supported desktop platform, use disposable files in an ordinary local folder.
+
+1. Check that Create, Open, Restore and language selection are available at launch. Submit a blank path. Verify that focus and the error stay together.
+2. Browse to a fresh name, create the workspace and use **Show in folder** to confirm the displayed location. Also try a relative filename in a disposable working directory.
+3. Check that **Blank** is selected, preview a populated template, then choose Blank again. Add a project and verify that the task title receives focus.
+4. Submit an empty title, then add two tasks. Check the visible error, success message, board and workspace total without reopening. Use **Project tools** to reach settings and **New task** to return.
+5. Open an encrypted workspace with a PIN. Confirm the file location and project details stay hidden while locked. Verify the saved language and tasks after unlocking.
+
+## Edit and complete a project
+
+The onboarding suite also covers keyboard editing and project completion in all six languages. The English journey tests cancellation, invalid dates, milestone changes and reopening. The Rust tests in `src-tauri/src/db/task_dates_tests.rs`, `completion_tests.rs` and `completion_roundtrip.rs` exercise real databases, backups and project bundles.
+
+On Windows and Linux, repeat these steps with disposable data.
+
+1. Make a Blank project with a task, a subtask, a dependency and a pending milestone. Assign work, attach a small file and record time. Leave a separate task title in the creation form.
+2. Open **Edit task** from Kanban, change the title, then press Escape. Check that the task and separate draft are intact. Reopen from List. Try a reversed date range, then save a same-day range and a new title. Verify the attachment, time, assignment, parent and dependency after reopening the workspace.
+3. Set both tasks directly to Done. Confirm that the pending milestone still blocks **Complete project**. Complete the milestone, start a timer, pause it and verify that the project remains blocked. Stop the timer.
+4. Check the named completion prompt. Cancel once, then confirm. Compare the roster and dashboard with the PDF, CSV summary and WhatsApp preview. Finished work should remain in the calendar and disappear from Upcoming.
+5. Verify the completed state in a restored backup and a fresh project import. Reopen the project. Verify that finished tasks and milestones stay done, then reopen a milestone. Check that a due recurring rule resumes once without duplicating tasks.
+
+## Everyday project work
+
+In the v0.1.6 development build, run `pnpm exec playwright test tests/e2e/onboarding.spec.ts -g "Everyday workflows"` with a dedicated local test server. These tests use synthetic workspace commands and a controlled clock. Repeat the checks below on installed Windows and Linux builds with disposable data.
+
+1. Search for text shared by several tasks. Combine status and assignee filters until only one task matches. Compare the counts across List, Kanban, Calendar and Gantt. Keep a parent visible for context in List. Remove one filter, then use **Reset all**. Ensure another project opens without the previous filters.
+2. Start a timer, add a note and switch projects. Pause for a minute, resume, then stop. Confirm the original project received a single entry with the note and only the active time. Restart the app with another timer running and verify that Stop works before selecting a task.
+3. Put one task in each lane. The dashboard, both PDFs, CSV and WhatsApp should count one task in progress. A Done task with a past deadline should never be overdue. Check task and milestone progress with a filter that hides all tasks.
+4. In a project with no tasks, add a dated milestone. Verify it in Gantt and Calendar at 1040 by 720. Visit an empty month and jump back to the milestone. Check that Today follows the local date. On a long grouped timeline, use **Edit task** to change dates.
+5. Export PDF, CSV and a project bundle. Compare each receipt with the actual saved file. Try a used destination and check the error next to the correct action. Verify **Copy summary** against the visible text in a local editor. If the clipboard is unavailable, the preview must remain selectable.
+6. Import into a workspace with another project selected. Verify the success message, start a draft and cancel **Open imported project** once before accepting. A conflict should open review. A failed refresh after a successful import should offer **Refresh workspace** without applying the bundle again.
+7. Select two tasks in turn, then switch projects without editing anything. The suggested **Successor** in the dependency form should allow the switch without a discard warning. Return and change only **Successor**, then try to switch again. Choose **Keep editing** and verify your choice remains. Restore the original suggestion and check that switching works without a prompt.
 
 ## Six-language regression checks
 

@@ -332,7 +332,6 @@ small,
 .project-tabs,
 .row-actions,
 .segmented,
-.toolbar-actions,
 .task-meta,
 .zoom-toolbar {
   display: flex;
@@ -343,7 +342,6 @@ small,
 
 .two-up,
 .detail-grid,
-.toolbar-grid,
 .metric-grid {
   display: grid;
   gap: 0.8rem;
@@ -358,18 +356,9 @@ small,
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.toolbar-grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  align-items: end;
-}
-
 .zoom-toolbar {
   align-items: center;
   justify-content: space-between;
-}
-
-.toolbar-search {
-  min-width: 0;
 }
 
 .project-tabs button,
@@ -414,7 +403,7 @@ small,
 }
 
 .task-scroll::-webkit-scrollbar,
-.calendar-frame::-webkit-scrollbar,
+.calendar-scroll::-webkit-scrollbar,
 .gantt-canvas::-webkit-scrollbar,
 .attachment-preview-text::-webkit-scrollbar {
   height: 0.7rem;
@@ -422,7 +411,7 @@ small,
 }
 
 .task-scroll::-webkit-scrollbar-thumb,
-.calendar-frame::-webkit-scrollbar-thumb,
+.calendar-scroll::-webkit-scrollbar-thumb,
 .gantt-canvas::-webkit-scrollbar-thumb,
 .attachment-preview-text::-webkit-scrollbar-thumb {
   background: rgba(126, 207, 190, 0.34);
@@ -1059,11 +1048,19 @@ small,
   gap: 0.9rem;
 }
 
-.calendar-frame {
+.calendar-scroll {
+  display: grid;
+  gap: 0.65rem;
   overflow-x: auto;
   min-width: 0;
   overscroll-behavior: contain;
   padding-bottom: 0.1rem;
+}
+
+.calendar-scroll:focus-visible,
+.gantt-canvas:focus-visible {
+  outline: 2px solid #7ecfbe;
+  outline-offset: -2px;
 }
 
 .calendar-header,
@@ -1140,9 +1137,11 @@ small,
   color: #dbe9eb;
   align-items: start;
   justify-content: start;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
-.calendar-event:hover:enabled {
+button.calendar-event:hover:enabled {
   transform: none;
 }
 
@@ -1238,10 +1237,6 @@ small,
     grid-template-columns: minmax(16rem, 23rem) minmax(0, 1fr);
   }
 
-  .toolbar-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .metric-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1264,7 +1259,6 @@ small,
   .shell[dir="rtl"],
   .workspace-panel,
   .overview,
-  .toolbar-grid,
   .metric-grid,
   .detail-grid,
   .two-up {
@@ -1307,8 +1301,9 @@ small,
     grid-template-columns: 1fr;
   }
 
+  /* Keep each name beside its bar. Only the time axis scrolls. */
   .gantt-shell {
-    grid-template-columns: 1fr;
+    grid-template-columns: clamp(7rem, 27%, 14rem) minmax(0, 1fr);
   }
 
   .gantt-summary,
@@ -1365,14 +1360,12 @@ small,
   }
 
   .row-actions,
-  .toolbar-actions,
   .card-top-actions,
   .conflict-details-actions {
     justify-content: flex-start;
   }
 
   .row-actions button,
-  .toolbar-actions button,
   .card-top-actions button,
   .conflict-details-actions button {
     flex: 1 1 8.5rem;
@@ -1433,7 +1426,6 @@ small,
   }
 
   .row-actions button,
-  .toolbar-actions button,
   .card-top-actions button,
   .conflict-details-actions button {
     flex-basis: 100%;
@@ -1447,5 +1439,283 @@ small,
 
   .attachment-preview-frame {
     min-height: 17rem;
+  }
+}
+
+/* Workspace setup and shortcuts to the active editors. */
+.content {
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.file-panels,
+.workspace-files,
+.setup-form label,
+.setup-form input,
+.setup-form select,
+.setup-form details,
+.creation-stack,
+.workspace-actions,
+.file-location > div {
+  min-width: 0;
+}
+
+.file-panels summary,
+.form-options summary {
+  color: var(--accent);
+  font-weight: 600;
+  padding-block: 0.45rem;
+  cursor: pointer;
+}
+
+.file-panels summary:focus-visible,
+.form-options summary:focus-visible,
+.workspace-actions:focus-visible,
+.jump-target:focus-visible,
+#task-board:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.workspace-files {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.starting .sidebar {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.starting .lede,
+.setup-form .panel-note,
+.setup-receipt,
+.field-error p,
+.template-preview p {
+  margin-bottom: 0;
+}
+
+.start-guide {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  max-width: 30rem;
+  align-self: center;
+  margin-inline: auto;
+  padding-block: 1.5rem;
+}
+
+.start-guide h2 {
+  font-size: clamp(1.45rem, 2.4vw, 2rem);
+  line-height: 1.2;
+}
+
+.start-guide ol {
+  margin: 2rem 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.start-guide li {
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  column-gap: 1rem;
+  position: relative;
+  padding-block-end: 1.25rem;
+}
+
+.start-guide li::before {
+  content: counter(step);
+  grid-row: span 2;
+  border-radius: 50%;
+  border: 1px solid var(--surface-border);
+  background: var(--surface-muted);
+  color: var(--accent);
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  height: 2.25rem;
+}
+
+.start-guide li:first-child::before {
+  background: var(--accent);
+  color: #071216;
+}
+
+.start-guide p {
+  color: var(--text-muted);
+  margin: 0.2rem 0 0;
+}
+
+.setup-form {
+  align-content: start;
+  gap: 0.8rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.setup-form [aria-invalid="true"] {
+  border-color: #fc9b90;
+}
+
+.field-error {
+  color: #ffb4a9;
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+
+.setup-receipt {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.form-options > :not(summary) {
+  margin-top: 0.65rem;
+}
+
+.template-preview {
+  background: var(--surface-strong);
+  border-inline-start: 3px solid var(--accent);
+  border-radius: var(--control-radius);
+  padding: 0.8rem;
+  font-size: 0.93rem;
+}
+
+.template-preview ul {
+  padding: 0;
+  margin: 0.4rem 0 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  color: var(--text-muted);
+}
+
+.template-preview li strong {
+  color: var(--accent);
+}
+
+.file-location,
+.workspace-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.file-location {
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+
+.file-location p {
+  margin-bottom: 0.1rem;
+}
+
+.workspace-actions {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  padding-block: 0.55rem;
+  background: #0a161c;
+  box-shadow: 0 -0.5rem 0 #0a161c;
+}
+
+.workspace-actions select {
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  color: var(--accent);
+  background: #10212a;
+  cursor: pointer;
+}
+
+.workspace-actions button,
+.workspace-actions select {
+  min-height: var(--compact-control-min-height);
+  padding: 0.55rem 0.85rem;
+  font-size: 0.95rem;
+}
+
+.start-work {
+  align-items: start;
+}
+
+.start-work.first-project {
+  grid-template-columns: minmax(0, 42rem);
+}
+
+/* Allow two rows of sticky actions plus space for the focus outline. */
+#task-board,
+.jump-target {
+  scroll-margin-block-start: 8rem;
+}
+
+.file-location,
+.content :is(input, button, summary, select, textarea) {
+  scroll-margin-block-start: 7rem;
+}
+
+@media (min-width: 1081px) {
+  .shell.starting {
+    grid-template-columns: minmax(0, 2fr) minmax(21rem, 1fr);
+    max-width: 90rem;
+    margin-inline: auto;
+  }
+
+  .starting .sidebar {
+    padding: clamp(1.75rem, 3vw, 3rem);
+  }
+}
+
+@media (min-width: 721px) {
+  .starting .workspace-files {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .starting .sidebar {
+    grid-template-columns: minmax(0, 1fr) minmax(10rem, 14rem);
+  }
+
+  .starting .file-panels,
+  .starting .recovery,
+  .starting .danger {
+    grid-column: 1 / -1;
+  }
+
+  .starting .content {
+    align-content: center;
+  }
+}
+
+@media (max-width: 1080px) {
+  .start-work .creation-stack {
+    grid-row: 1;
+  }
+
+  .start-work,
+  .shell .content {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .shell:not(.starting) .sidebar {
+    padding-block: 0.8rem;
+    gap: 0.65rem;
+  }
+
+  .shell:not(.starting) .sidebar .lede {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .workspace-actions {
+    position: static;
+  }
+
+  .content :is(input, button, summary, select, textarea) {
+    scroll-margin-block-start: 1rem;
   }
 }

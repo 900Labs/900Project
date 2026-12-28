@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { applyTaskDateDelta, buildGanttModel, chooseZoomToFit, formatDependencyType, formatLagLabel } from "./gantt";
+import { applyTaskDateDelta, buildGanttModel, chooseZoomToFit, formatDependencyType, formatLagLabel, GANTT_ZOOM_LEVELS } from "./gantt";
 import type { MilestoneSummary, TaskDependencySummary, TaskSummary } from "./types";
 
 const filters = {
@@ -89,6 +89,83 @@ describe("buildGanttModel", () => {
     expect(model.unscheduledCount).toBe(1);
   });
 
+  it("keeps dated milestones with no tasks or when filters exclude every task", () => {
+    const milestones = [
+      makeMilestone({ id: "kickoff", project_id: "project-1", title: "Kickoff", due_date: "2026-03-07" }),
+      makeMilestone({ id: "review", project_id: "project-1", title: "Review", due_date: "2026-09-10" }),
+    ];
+    const activeFilters = { assigneeId: "unassigned", status: "done", searchIds: new Set<string>() };
+    const excludedTask = makeTask({ id: "task-1", title: "Hidden task", status: "todo", due_date: "2026-12-31" });
+    const model = buildGanttModel([excludedTask], milestones, [], activeFilters, "month");
+
+    expect(model.rows).toHaveLength(0);
+    expect(model.unscheduledCount).toBe(0);
+    expect(model.milestones.map((marker) => marker.dateLabel)).toEqual(["2026-03-07", "2026-09-10"]);
+    expect(model).toEqual(buildGanttModel([], milestones, [], filters, "month"));
+    expect(chooseZoomToFit([], milestones)).toBe("month");
+    expect(chooseZoomToFit([], milestones.slice(0, 1))).toBe("day");
+  });
+
+  it.each(GANTT_ZOOM_LEVELS)("bounds the %s timeline across supported years and retains each scheduled item", (zoom) => {
+    const first = makeTask({ id: "first", title: "First", status: "todo", due_date: "0001-01-01" });
+    const last = makeTask({ id: "last", title: "Last", status: "todo", due_date: "9999-12-31" });
+    const milestones = [makeMilestone({ id: "middle", project_id: "project-1", title: "Middle", due_date: "0099-12-31" })];
+    const model = buildGanttModel([first, last], milestones, [], filters, zoom);
+
+    expect(model.isCompressed).toBe(true);
+    expect(model.headers.length).toBeLessThanOrEqual(120);
+    expect(model.width).toBeLessThan(14_000);
+    expect(model.rows.map((row) => row.endLabel)).toEqual(["0001-01-01", "9999-12-31"]);
+    expect(model.milestones[0].dateLabel).toBe("0099-12-31");
+    expect(model.milestones[0].x).toBeGreaterThan(model.rows[0].x);
+    expect(model.milestones[0].x).toBeLessThan(model.rows[1].x);
+    expect(model.rows[1].x + model.rows[1].width).toBeLessThanOrEqual(model.width);
+  });
+
+  it("moves dates around year 0100 and leaves unsupported drag dates unchanged", () => {
+    const year99 = makeTask({ id: "year-99", title: "Early date", status: "todo", due_date: "0099-12-31" });
+    const first = makeTask({ id: "first", title: "First date", status: "todo", due_date: "0001-01-01" });
+    const last = makeTask({ id: "last", title: "Last date", status: "todo", due_date: "9999-12-31" });
+
+    expect(applyTaskDateDelta(year99, "move", 1, "month").due_date).toBe("0100-01-31");
+    expect(applyTaskDateDelta(first, "resize-start", -1, "day")).toBe(first);
+    expect(applyTaskDateDelta(last, "move", 1, "week")).toBe(last);
+  });
+
+  it("can open a legacy schedule with malformed tasks and milestones", () => {
+    const partiallyDated = makeTask({
+      id: "partial",
+      title: "Work with a valid due date",
+      status: "todo",
+      start_date: "legacy date",
+      due_date: "2028-02-29"
+    });
+    const invalid = makeTask({
+      id: "invalid",
+      title: "Work with an invalid due date",
+      status: "todo",
+      due_date: "2028-04-31"
+    });
+    const milestone = makeMilestone({
+      id: "milestone",
+      project_id: "project-1",
+      title: "Legacy date",
+      due_date: "2028-2-29"
+    });
+    const model = buildGanttModel([partiallyDated, invalid], [milestone], [], filters, "day");
+
+    expect(model.rows).toHaveLength(1);
+    expect(model.rows[0]).toMatchObject({
+      id: "partial",
+      startLabel: "2028-02-29",
+      endLabel: "2028-02-29"
+    });
+    expect(model.milestones).toEqual([]);
+    expect(model.unscheduledCount).toBe(1);
+    expect(applyTaskDateDelta(partiallyDated, "move", 1, "day")).toBe(partiallyDated);
+    expect(applyTaskDateDelta(invalid, "resize-end", 1, "day")).toBe(invalid);
+  });
+
   it("normalizes week and month zoom ranges", () => {
     const task = makeTask({
       id: "task-1",
@@ -165,6 +242,7 @@ describe("buildGanttModel", () => {
 
     expect(model.milestones).toHaveLength(1);
     expect(model.milestones[0].dateLabel).toBe("2026-03-15");
+    expect(model.width - model.milestones[0].x).toBeGreaterThanOrEqual(200);
     expect(model.milestoneHeight).toBeGreaterThan(0);
   });
 

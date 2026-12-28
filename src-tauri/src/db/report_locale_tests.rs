@@ -18,6 +18,7 @@ struct LocaleCase {
     task_header: &'static str,
     planned: &'static str,
     update: &'static str,
+    progress: &'static str,
     budget: &'static str,
     upcoming: &'static str,
     empty: &'static str,
@@ -31,9 +32,10 @@ const LOCALES: &[LocaleCase] = &[
         task_header: "Task",
         planned: "123,456.78 USD",
         update: "900Project update:",
+        progress: "Progress: 7/35 tasks done, 7 in progress, 1 overdue",
         budget: "Budget:",
         upcoming: "Upcoming:",
-        empty: "no dated tasks or milestones in the next 14 days.",
+        empty: "no unfinished tasks or milestones have dates in the next 14 days.",
     },
     LocaleCase {
         code: "fr",
@@ -42,9 +44,10 @@ const LOCALES: &[LocaleCase] = &[
         task_header: "Tâche",
         planned: "123\u{202f}456,78 USD",
         update: "Point sur le projet",
+        progress: "Tâches terminées : 7/35 · En cours : 7 · En retard : 1",
         budget: "Budget :",
         upcoming: "À venir :",
-        empty: "aucune tâche ni aucun jalon daté dans les 14 prochains jours.",
+        empty: "aucune tâche ni aucun jalon en attente dans les 14 prochains jours.",
     },
     LocaleCase {
         code: "es",
@@ -53,9 +56,10 @@ const LOCALES: &[LocaleCase] = &[
         task_header: "Tarea",
         planned: "123.456,78 USD",
         update: "Actualización de 900Project:",
+        progress: "Tareas completadas: 7/35 · En progreso: 7 · Vencidas: 1",
         budget: "Presupuesto:",
         upcoming: "Próximamente:",
-        empty: "no hay tareas ni hitos con fecha en los próximos 14 días.",
+        empty: "no hay tareas ni hitos pendientes con fecha en los próximos 14 días.",
     },
     LocaleCase {
         code: "ar",
@@ -64,9 +68,10 @@ const LOCALES: &[LocaleCase] = &[
         task_header: "المهمة",
         planned: "١٢٣٬٤٥٦٫٧٨ USD",
         update: "تحديث المشروع في 900Project:",
+        progress: "تقدّم المهام: المكتمل ٧ من ٣٥، قيد التنفيذ ٧، والمتأخر ١",
         budget: "الميزانية:",
         upcoming: "القادم:",
-        empty: "لا توجد مهام أو معالم بتاريخ محدد خلال الأيام الـ١٤ القادمة.",
+        empty: "لا توجد مهام أو معالم غير مكتملة لها مواعيد خلال الأيام الـ١٤ القادمة.",
     },
     LocaleCase {
         code: "sw",
@@ -75,9 +80,12 @@ const LOCALES: &[LocaleCase] = &[
         task_header: "Kazi",
         planned: "123,456.78 USD",
         update: "Taarifa ya mradi katika 900Project:",
+        progress:
+            "Maendeleo ya kazi: zilizokamilika 7 kati ya 35, zinazoendelea 7, zilizochelewa 1",
         budget: "Bajeti:",
         upcoming: "Matukio yajayo:",
-        empty: "hakuna kazi au hatua muhimu zenye tarehe katika siku 14 zijazo.",
+        empty:
+            "hakuna kazi au hatua muhimu ambazo hazijakamilika zenye tarehe katika siku 14 zijazo.",
     },
     LocaleCase {
         code: "hi",
@@ -86,9 +94,10 @@ const LOCALES: &[LocaleCase] = &[
         task_header: "कार्य",
         planned: "1,23,456.78 USD",
         update: "900Project में प्रोजेक्ट की जानकारी:",
+        progress: "प्रगति: 35 में से 7 कार्य पूरे, 7 प्रगति में, 1 की समय सीमा पार",
         budget: "बजट:",
         upcoming: "आगामी:",
-        empty: "अगले 14 दिनों में किसी कार्य या मुख्य पड़ाव की तारीख नहीं है।",
+        empty: "अगले 14 दिनों में किसी भी अधूरे कार्य या लंबित मुख्य पड़ाव की तारीख नहीं है।",
     },
 ];
 
@@ -384,7 +393,7 @@ fn assert_summary(locale: &LocaleCase, snapshot: &ProjectReportSnapshot, empty: 
     assert_eq!(snapshot.project_name, PROJECT_TITLE);
     assert_eq!(snapshot.dashboard.total_tasks, TASK_COUNT);
     assert_eq!(snapshot.dashboard.completed_tasks, TASK_COUNT / 5);
-    assert_eq!(snapshot.dashboard.in_progress_tasks, 3 * TASK_COUNT / 5);
+    assert_eq!(snapshot.dashboard.in_progress_tasks, TASK_COUNT / 5);
     assert_eq!(snapshot.dashboard.overdue_tasks, 1);
     assert_eq!(snapshot.budget_amount, Some(PLANNED_MINOR));
     assert_eq!(snapshot.funded_minor, FUNDED_MINOR);
@@ -396,9 +405,8 @@ fn assert_summary(locale: &LocaleCase, snapshot: &ProjectReportSnapshot, empty: 
     assert_eq!(snapshot.budget.unlinked_actual_total_minor, UNLINKED_MINOR);
 
     let share = without_direction_marks(&snapshot.whatsapp_share_text);
+    assert_eq!(share.lines().nth(2), Some(locale.progress));
     let updated_copy = match locale.code {
-        "fr" => Some("Tâches terminées : 7/35 · En cours : 21 · En retard : 1"),
-        "es" => Some("Tareas completadas: 7/35 · En curso: 21 · Vencidas: 1"),
         "ar" => Some("التزامات المانحين"),
         "hi" => Some("दानदाताओं की प्रतिबद्ध राशि"),
         _ => None,
@@ -442,6 +450,140 @@ fn assert_summary(locale: &LocaleCase, snapshot: &ProjectReportSnapshot, empty: 
         locale.code
     );
     assert!(!empty_text.contains(locale.budget));
+}
+
+#[test]
+fn progress_counts_only_live_tasks_in_their_exact_lanes() {
+    let temp = tempfile::tempdir().expect("create synthetic workspace directory");
+    let db = WorkspaceDatabase::create(&temp.path().join("workspace.db"), false, None)
+        .expect("create synthetic workspace");
+    let project = create_project(&db, "Project progress", false);
+    let other_project = create_project(&db, "Other project", false);
+    let deleted_project = create_project(&db, "Deleted project", false);
+    let yesterday = format_iso_date(Local::now().date_naive().pred_opt().unwrap());
+    let create_task = |project: &ProjectSummary, title: &str, status: &str, past_due: bool| {
+        db.create_task(
+            TaskCreateRequest {
+                project_id: project.id.clone(),
+                parent_id: None,
+                title: title.into(),
+                description: None,
+                status: Some(status.into()),
+                priority: None,
+                start_date: None,
+                due_date: past_due.then(|| yesterday.clone()),
+                estimated_minutes: None,
+                assignee_id: None,
+            },
+            DEVICE,
+        )
+        .expect("create synthetic task")
+    };
+    for (status, past_due) in [
+        ("backlog", false),
+        ("todo", true),
+        ("in_progress", false),
+        ("review", false),
+        ("done", true),
+    ] {
+        create_task(&project, status, status, past_due);
+    }
+    let deleted = create_task(&project, "Deleted task", "in_progress", true);
+    db.delete_task(&deleted.id, DEVICE).expect("delete task");
+    create_task(&other_project, "Other task", "in_progress", true);
+    create_task(
+        &deleted_project,
+        "Deleted project task",
+        "in_progress",
+        true,
+    );
+    db.delete_project(&deleted_project.id, DEVICE)
+        .expect("delete project with an overdue task");
+    save_locale(&db, "en");
+
+    let dashboard = db
+        .project_dashboard(&project.id)
+        .expect("project dashboard");
+    assert_eq!(dashboard.total_tasks, 5);
+    assert_eq!(dashboard.completed_tasks, 1);
+    assert_eq!(dashboard.in_progress_tasks, 1);
+    assert_eq!(dashboard.overdue_tasks, 1);
+    assert!(db.project_dashboard(&deleted_project.id).is_err());
+
+    let overview = db.overview().expect("workspace overview");
+    assert_eq!(overview.total_projects, 2);
+    assert_eq!(overview.total_tasks, 6);
+    assert_eq!(overview.overdue_tasks, 2);
+
+    let snapshot = db.project_report_snapshot(&project.id).unwrap();
+    assert_eq!(
+        snapshot.dashboard.in_progress_tasks,
+        dashboard.in_progress_tasks
+    );
+    assert_eq!(snapshot.dashboard.overdue_tasks, dashboard.overdue_tasks);
+    assert!(
+        !snapshot.whatsapp_share_text.contains("- "),
+        "the only dated tasks are done or past their local deadline"
+    );
+    assert_eq!(
+        without_direction_marks(&snapshot.whatsapp_share_text)
+            .lines()
+            .nth(2),
+        Some("Progress: 1/5 tasks done, 1 in progress, 1 overdue")
+    );
+
+    let artifact = db
+        .export_project_report_csv(ExportProjectReportCsvRequest {
+            project_id: project.id,
+            output_path: temp.path().join("progress.csv").display().to_string(),
+        })
+        .expect("export progress CSV");
+    let csv = fs::read_to_string(artifact.path).expect("read progress CSV");
+    assert!(csv.lines().any(|line| line == "in_progress_tasks,1"));
+    assert!(csv.lines().any(|line| line == "overdue_tasks,1"));
+}
+
+#[test]
+fn overdue_counts_change_at_local_midnight() {
+    let temp = tempfile::tempdir().expect("create synthetic workspace directory");
+    let db = WorkspaceDatabase::create(&temp.path().join("workspace.db"), false, None)
+        .expect("create synthetic workspace");
+    let project = create_project(&db, "Local calendar", false);
+    db.create_task(
+        TaskCreateRequest {
+            project_id: project.id.clone(),
+            parent_id: None,
+            title: "Due on June 14".into(),
+            description: None,
+            status: Some("todo".into()),
+            priority: None,
+            start_date: None,
+            due_date: Some("2026-06-14".into()),
+            estimated_minutes: None,
+            assignee_id: None,
+        },
+        DEVICE,
+    )
+    .expect("create task with a local due date");
+
+    for (before, midnight) in [
+        ("2026-06-14T23:59:59+02:00", "2026-06-15T00:00:00+02:00"),
+        ("2026-06-14T23:59:59-05:00", "2026-06-15T00:00:00-05:00"),
+    ] {
+        let before = chrono::DateTime::parse_from_rfc3339(before).unwrap();
+        let midnight = chrono::DateTime::parse_from_rfc3339(midnight).unwrap();
+        assert_eq!(before.naive_utc().date(), midnight.naive_utc().date());
+        for (now, overdue) in [(before, 0), (midnight, 1)] {
+            let today = now.date_naive();
+            assert_eq!(db.overview_on(today).unwrap().overdue_tasks, overdue);
+            assert_eq!(
+                db.project_dashboard_on(&project.id, today)
+                    .unwrap()
+                    .overdue_tasks,
+                overdue
+            );
+        }
+    }
 }
 
 #[test]

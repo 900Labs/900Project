@@ -350,7 +350,6 @@ mod tests {
         let (old, blobs) = legacy_fixture(&path);
         drop(old);
         let source = WorkspaceDatabase::open(&path, true, Some(PASSPHRASE.clone())).unwrap();
-        source.prune_orphan_attachment_blobs().unwrap();
         source.delete_attachment("attachment-0", "test").unwrap();
         assert!(source.attachment_store().read(&blobs[0].0).is_err());
         assert_eq!(
@@ -365,7 +364,10 @@ mod tests {
             output_path: path.to_str().unwrap().into(),
         };
         let error = source.workspace_backup(request(&old_path)).unwrap_err();
-        assert!(error.to_string().contains("choose a new backup path"));
+        assert_eq!(
+            crate::error::ErrorPayload::from(error).message,
+            "file_exists"
+        );
         assert_eq!(fs::read(&old_path).unwrap(), old_database);
         for (sha256, bytes) in &blobs {
             assert_eq!(
@@ -378,16 +380,21 @@ mod tests {
         let other = WorkspaceDatabase::create(&other_path, true, Some(PASSPHRASE.clone())).unwrap();
         drop(other);
         let error = source.workspace_backup(request(&other_path)).unwrap_err();
-        assert!(error.to_string().contains("choose a new backup path"));
+        assert_eq!(
+            crate::error::ErrorPayload::from(error).message,
+            "file_exists"
+        );
 
         let backup_path = directory.path().join("backup.sqlite");
-        for _ in 0..2 {
-            let backup = source.workspace_backup(request(&backup_path)).unwrap();
-            assert_eq!(
-                backup.bytes_written as u64,
-                fs::metadata(&backup_path).unwrap().len()
-            );
-        }
+        let backup = source.workspace_backup(request(&backup_path)).unwrap();
+        let bytes = fs::read(&backup_path).unwrap();
+        assert_eq!(backup.bytes_written, bytes.len());
+        let error = source.workspace_backup(request(&backup_path)).unwrap_err();
+        assert_eq!(
+            crate::error::ErrorPayload::from(error).message,
+            "file_exists"
+        );
+        assert_eq!(fs::read(&backup_path).unwrap(), bytes);
         drop(source);
         let offline = directory.path().join("offline");
         fs::create_dir(&offline).unwrap();

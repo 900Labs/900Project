@@ -1,4 +1,5 @@
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
+import { documentDir, join } from "@tauri-apps/api/path";
 import type {
   AppLockConfigureRequest,
   AppLockStatus,
@@ -106,6 +107,20 @@ export async function workspaceStatus(): Promise<WorkspaceStatus> {
   return invoke("workspace_status");
 }
 
+export async function revealWorkspace(): Promise<void> {
+  return invoke("workspace_reveal");
+}
+
+export async function suggestedWorkspacePath(): Promise<string> {
+  const filename = "900project.sqlite";
+  try {
+    const documents = await documentDir();
+    return documents ? await join(documents, filename) : filename;
+  } catch {
+    return filename;
+  }
+}
+
 export async function createWorkspace(
   request: WorkspaceCreateRequest,
 ): Promise<WorkspaceStatus> {
@@ -171,6 +186,13 @@ export async function updateProject(
   request: ProjectUpdateRequest,
 ): Promise<ProjectSummary> {
   return invoke("project_update", { request });
+}
+
+export async function setProjectCompleted(
+  projectId: string,
+  completed: boolean,
+): Promise<ProjectSummary> {
+  return invoke("project_set_completed", { projectId, completed });
 }
 
 export async function archiveProject(
@@ -274,6 +296,13 @@ export async function searchTasks(
   return invoke("task_search", { request });
 }
 
+export async function searchTaskIds(
+  projectId: string,
+  query: string,
+): Promise<string[]> {
+  return invoke("task_search_ids", { projectId, query });
+}
+
 export async function createTask(
   request: TaskCreateRequest,
 ): Promise<TaskSummary> {
@@ -354,6 +383,14 @@ export async function deleteLabel(labelId: string): Promise<void> {
 
 export async function listMilestones(): Promise<MilestoneSummary[]> {
   return invoke("milestone_list");
+}
+
+export async function setMilestoneCompleted(
+  projectId: string,
+  milestoneId: string,
+  completed: boolean,
+): Promise<MilestoneSummary> {
+  return invoke("milestone_set_completed", { projectId, milestoneId, completed });
 }
 
 export async function createMilestone(

@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { buildCalendarMonth, buildCalendarWeekdayLabels, shiftCalendarMonth } from "./calendar";
+import { buildCalendarMonth, buildCalendarWeekdayLabels, currentCalendarMonthAnchor, shiftCalendarMonth } from "./calendar";
 import type {
   MilestoneSummary,
   ProjectWorkCalendarSummary,
@@ -102,6 +102,101 @@ describe("calendar helpers", () => {
   it("shifts month anchors across year boundaries", () => {
     expect(shiftCalendarMonth("2026-01", -1)).toBe("2025-12");
     expect(shiftCalendarMonth("2026-12", 1)).toBe("2027-01");
+  });
+
+  it.each([
+    ["Europe/Stockholm", "2026-02-28T23:30:00Z", "2026-03-01"],
+    ["America/Los_Angeles", "2026-03-01T07:30:00Z", "2026-02-28"],
+  ])("uses the local date for Today and the current month in %s", (timeZone, instant, localDate) => {
+    vi.stubEnv("TZ", timeZone);
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(instant));
+
+    try {
+      const month = currentCalendarMonthAnchor();
+      expect(month).toBe(localDate.slice(0, 7));
+
+      const model = buildCalendarMonth([], [], members, filters, month);
+      expect(model.weeks.flat().filter((day) => day.isToday)).toMatchObject([
+        { date: localDate, inMonth: true },
+      ]);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("keeps an empty month grid and can jump to a milestone without any tasks", () => {
+    const datedMilestone = milestone({ due_date: "2027-03-16" });
+    const activeFilters = { assigneeId: "unassigned", status: "done", searchIds: new Set<string>() };
+    const february = buildCalendarMonth([], [datedMilestone], [], activeFilters, "2027-02", null, "en");
+    expect(february.monthLabel).toBe("February 2027");
+    expect(february.weeks.flat().filter((day) => day.inMonth)).toHaveLength(28);
+    expect(february.hasEventsInMonth).toBe(false);
+    expect(february.previousScheduledMonth).toBeNull();
+    expect(february.nextScheduledMonth).toBe("2027-03");
+
+    const march = buildCalendarMonth([], [datedMilestone], [], activeFilters, "2027-03");
+    expect(march.hasEventsInMonth).toBe(true);
+    expect(march.weeks.flat().find((day) => day.date === "2027-03-16")?.events)
+      .toMatchObject([{ source_type: "milestone", title: "Board review" }]);
+  });
+
+  it("uses valid dates from matching tasks and project milestones for both jumps", () => {
+    const tasks = [
+      task({ id: "visible", start_date: "2026-10-19", due_date: "2027-04-04" }),
+      task({ id: "visible-spillover", due_date: "2027-02-01" }),
+      task({ id: "wrong-status", status: "review", due_date: "2027-01-15" }),
+      task({ id: "wrong-assignee", assignee_id: null, due_date: "2026-12-19" }),
+      task({ id: "excluded-by-search", due_date: "2026-12-29" }),
+    ];
+    const milestones = [
+      milestone({ due_date: "2026-11-18" }),
+      milestone({ id: "invalid", due_date: "2026-12-99" }),
+    ];
+    const model = buildCalendarMonth(tasks, milestones, members, {
+      assigneeId: "member-1",
+      status: "todo",
+      searchIds: new Set(["visible", "visible-spillover", "wrong-status", "wrong-assignee"]),
+    }, "2027-01");
+
+    expect(model.hasEventsInMonth).toBe(false);
+    expect(model.previousScheduledMonth).toBe("2026-11");
+    expect(model.nextScheduledMonth).toBe("2027-02");
+    expect(model.weeks.flat().flatMap((day) => day.events)).toHaveLength(0);
+
+    const august = buildCalendarMonth(
+      [task({ due_date: "2026-09-01" })], [], members, filters, "2026-08"
+    );
+    expect(august.hasEventsInMonth).toBe(false);
+    expect(august.nextScheduledMonth).toBe("2026-09");
+    expect(august.weeks.flat().find((day) => day.date === "2026-09-01")).toMatchObject({
+      inMonth: false,
+      events: [{ source_type: "task_due" }],
+    });
+  });
+
+  it("navigates months in years 0001 through 9999", () => {
+    expect(shiftCalendarMonth("0001-01", -1)).toBe("0001-01");
+    expect(shiftCalendarMonth("0099-12", 1)).toBe("0100-01");
+    expect(shiftCalendarMonth("9999-12", 1)).toBe("9999-12");
+
+    const milestones = [
+      milestone({ id: "first", due_date: "0001-01-01" }),
+      milestone({ id: "last", due_date: "9999-12-31" }),
+    ];
+    for (const [month, date, otherMonth] of [
+      ["0001-01", "0001-01-01", "9999-12"],
+      ["9999-12", "9999-12-31", "0001-01"],
+    ]) {
+      const model = buildCalendarMonth([], milestones, [], filters, month);
+      expect(model.hasEventsInMonth).toBe(true);
+      expect(model.nextScheduledMonth ?? model.previousScheduledMonth).toBe(otherMonth);
+      expect(model.weeks.flat().find((day) => day.date === date)).toMatchObject({
+        inMonth: true,
+        events: [{ source_type: "milestone", date }],
+      });
+    }
   });
 
   it.each([

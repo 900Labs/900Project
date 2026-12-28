@@ -56,6 +56,11 @@ mod attachments;
 #[cfg(test)]
 mod backup_tests;
 mod bundle_archive;
+mod completion;
+#[cfg(test)]
+mod completion_roundtrip;
+#[cfg(test)]
+mod completion_tests;
 mod external_attachment_copy;
 mod merge;
 mod records;
@@ -65,8 +70,13 @@ mod report_locale_tests;
 mod report_text;
 mod shell;
 mod starter_copy;
+#[cfg(test)]
+mod task_dates_tests;
+#[cfg(test)]
+mod task_search_tests;
 use report_text::{format_project_whatsapp_share, render_project_report_lines};
 mod validation;
+mod workspace_identity;
 
 #[cfg(test)]
 use app_lock::hex_encode;
@@ -97,6 +107,10 @@ use bundle_archive::{
 use bundle_archive::{
     MAX_BUNDLE_ARCHIVE_BYTES, MAX_BUNDLE_CENTRAL_DIRECTORY_BYTES,
     MAX_BUNDLE_CENTRAL_DIRECTORY_OFFSET,
+};
+use completion::{
+    ensure_project_child_editable, ensure_project_editable, fetch_milestone_summary,
+    fetch_project_summary,
 };
 pub(crate) use external_attachment_copy::ExternalAttachmentCopy;
 use merge::{
@@ -180,19 +194,35 @@ impl WorkspaceDatabase {
             return Err(AppError::MissingPassphrase);
         }
 
-        if let Some(parent) = path.parent() {
+        crate::safe_output::check_new_destination(path)?;
+        if let Some(parent) = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+        {
             fs::create_dir_all(parent)?;
         }
 
-        let mut connection = open_connection(path, encrypted, passphrase.as_deref(), false)?;
+        crate::safe_output::check_new_destination(path)?;
+        let workspace_path = std::path::absolute(path)?;
+        let database_path = crate::safe_output::known_platform_alias(&workspace_path);
+        fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&database_path)?;
+        let mut connection = open_connection_with_flags(
+            &database_path,
+            encrypted,
+            passphrase.as_deref(),
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )?;
         apply_pragmas(&connection)?;
         run_migrations(&mut connection)?;
         let encrypted_attachments = encrypted
-            .then(|| unlock_encrypted_store(path, &mut connection, true))
+            .then(|| unlock_encrypted_store(&workspace_path, &mut connection, true))
             .transpose()?;
 
         Ok(Self {
-            path: path.to_path_buf(),
+            path: workspace_path,
             encrypted,
             passphrase,
             encrypted_attachments,
@@ -216,27 +246,41 @@ impl WorkspaceDatabase {
             return Err(AppError::MissingPassphrase);
         }
 
-        let mut connection = open_connection(path, encrypted, passphrase.as_deref(), false)?;
+        let workspace_path = std::path::absolute(path)?;
+        let database_path =
+            workspace_identity::verify_file(path, encrypted, passphrase.as_deref())?;
+        let mut connection = workspace_identity::open_writer(
+            &database_path,
+            encrypted,
+            passphrase.as_deref(),
+            false,
+        )?;
         let exclusive_upgrade = encrypted && encrypted_workspace_requires_upgrade(&connection)?;
         if exclusive_upgrade {
             connection.close().map_err(|(_, error)| error)?;
-            connection = open_connection(path, encrypted, passphrase.as_deref(), false)?;
-            lock_database_exclusively(
-                &connection,
-                "close other sessions before upgrading this encrypted workspace",
+            connection = workspace_identity::open_writer(
+                &database_path,
+                encrypted,
+                passphrase.as_deref(),
+                true,
             )?;
         }
         apply_pragmas(&connection)?;
         run_migrations(&mut connection)?;
         repair_legacy_workspace_deletions(&mut connection)?;
         let mut encrypted_attachments = encrypted
-            .then(|| unlock_encrypted_store(path, &mut connection, exclusive_upgrade))
+            .then(|| unlock_encrypted_store(&workspace_path, &mut connection, exclusive_upgrade))
             .transpose()?;
         if exclusive_upgrade {
             connection.close().map_err(|(_, error)| error)?;
-            connection = open_connection(path, encrypted, passphrase.as_deref(), false)?;
+            connection = workspace_identity::open_writer(
+                &database_path,
+                encrypted,
+                passphrase.as_deref(),
+                false,
+            )?;
             apply_pragmas(&connection)?;
-            let reopened = unlock_encrypted_store(path, &mut connection, false)?;
+            let reopened = unlock_encrypted_store(&workspace_path, &mut connection, false)?;
             if encrypted_attachments
                 .as_ref()
                 .is_some_and(|store| !store.same_generation(&reopened))
@@ -249,7 +293,7 @@ impl WorkspaceDatabase {
         }
 
         Ok(Self {
-            path: path.to_path_buf(),
+            path: workspace_path,
             encrypted,
             passphrase,
             encrypted_attachments,
@@ -288,6 +332,10 @@ impl WorkspaceDatabase {
     }
 
     pub fn overview(&self) -> Result<AppOverview, AppError> {
+        self.overview_on(Local::now().date_naive())
+    }
+
+    fn overview_on(&self, today: NaiveDate) -> Result<AppOverview, AppError> {
         let connection = self.open_read_connection()?;
         let total_projects: i64 = connection.query_row(
             "SELECT COUNT(*) FROM projects WHERE deleted_at IS NULL",
@@ -310,9 +358,10 @@ impl WorkspaceDatabase {
             "SELECT COUNT(*) FROM tasks
              WHERE deleted_at IS NULL
              AND due_date IS NOT NULL
-             AND due_date < date('now')
+             AND due_date < ?1
+             AND status != 'done'
              AND project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL)",
-            [],
+            [format_iso_date(today)],
             |row| row.get(0),
         )?;
 
@@ -419,6 +468,12 @@ impl WorkspaceDatabase {
                 .lock()
                 .map_err(|_| AppError::State("database mutex poisoned".into()))?;
             let transaction = connection.transaction()?;
+            ensure_project_editable(&transaction, &request.id)?;
+            if request.status == "completed" {
+                return Err(AppError::InvalidInput(
+                    "use the project completion command to complete this project".into(),
+                ));
+            }
             let version = checked_increment_version(
                 current_version(&transaction, "projects", &request.id)?,
                 "project",
@@ -673,6 +728,27 @@ impl WorkspaceDatabase {
         Ok(tasks)
     }
 
+    pub fn search_task_ids(&self, project_id: &str, query: &str) -> Result<Vec<String>, AppError> {
+        let query = query.trim();
+        if query.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let connection = self.open_read_connection()?;
+        ensure_project_exists(&connection, project_id)?;
+        let mut statement = connection.prepare(
+            "SELECT t.id
+             FROM tasks_fts
+             INNER JOIN tasks t ON t.rowid = tasks_fts.rowid
+             WHERE tasks_fts MATCH ?1
+               AND t.deleted_at IS NULL
+               AND t.project_id = ?2",
+        )?;
+        let rows =
+            statement.query_map(params![to_fts_query(query), project_id], |row| row.get(0))?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+    }
+
     pub fn create_task(
         &self,
         request: TaskCreateRequest,
@@ -681,6 +757,7 @@ impl WorkspaceDatabase {
         if request.title.trim().is_empty() {
             return Err(AppError::InvalidInput("task title is required".into()));
         }
+        validate_task_dates(request.start_date.as_deref(), request.due_date.as_deref())?;
 
         let id = Uuid::new_v4().to_string();
         let now = now_ms();
@@ -693,7 +770,7 @@ impl WorkspaceDatabase {
                 .lock()
                 .map_err(|_| AppError::State("database mutex poisoned".into()))?;
             let transaction = connection.transaction()?;
-            ensure_project_exists(&transaction, &request.project_id)?;
+            ensure_project_editable(&transaction, &request.project_id)?;
             if let Some(parent_id) = request.parent_id.as_deref() {
                 let parent = self.fetch_task_in_transaction(&transaction, parent_id)?;
                 if parent.project_id != request.project_id {
@@ -779,6 +856,26 @@ impl WorkspaceDatabase {
                     "task update project_id does not match the existing task".into(),
                 ));
             }
+            ensure_project_editable(&transaction, &existing.project_id)?;
+
+            // A board move can reposition another task with dates that need repair.
+            let board_move = (request.position != existing.position
+                || request.status != existing.status)
+                && request.parent_id == existing.parent_id
+                && request.title == existing.title
+                && request.description == existing.description
+                && request.priority == existing.priority
+                && request.assignee_id == existing.assignee_id
+                && request.start_date == existing.start_date
+                && request.due_date == existing.due_date
+                && request.estimated_minutes == existing.estimated_minutes;
+            let title = if board_move {
+                request.title.as_str()
+            } else {
+                validate_task_dates(request.start_date.as_deref(), request.due_date.as_deref())?;
+                request.title.trim()
+            };
+
             if let Some(parent_id) = request.parent_id.as_deref() {
                 if parent_id == request.id {
                     return Err(AppError::InvalidInput("task cannot parent itself".into()));
@@ -791,8 +888,10 @@ impl WorkspaceDatabase {
                 }
                 ensure_task_parent_update_is_acyclic(&transaction, &request.id, parent_id)?;
             }
-            if let Some(assignee_id) = request.assignee_id.as_deref() {
-                ensure_team_member_exists(&transaction, assignee_id)?;
+            if request.assignee_id != existing.assignee_id {
+                if let Some(assignee_id) = request.assignee_id.as_deref() {
+                    ensure_team_member_exists(&transaction, assignee_id)?;
+                }
             }
 
             let version = checked_increment_version(
@@ -819,7 +918,7 @@ impl WorkspaceDatabase {
                      WHERE id = ?14 AND deleted_at IS NULL",
                     params![
                         request.parent_id.as_deref(),
-                        request.title.trim(),
+                        title,
                         request.description.as_deref(),
                         request.status.as_str(),
                         request.priority.as_str(),
@@ -845,7 +944,7 @@ impl WorkspaceDatabase {
                 Some(&serde_json::json!({
                     "project_id": existing.project_id,
                     "parent_id": request.parent_id,
-                    "title": request.title.trim(),
+                    "title": title,
                     "description": request.description,
                     "status": request.status,
                     "priority": request.priority,
@@ -870,6 +969,7 @@ impl WorkspaceDatabase {
             .lock()
             .map_err(|_| AppError::State("database mutex poisoned".into()))?;
         let transaction = connection.transaction()?;
+        ensure_project_child_editable(&transaction, "tasks", task_id)?;
         ensure_no_active_timer_for_task(&transaction, task_id)?;
         let child_task_ids = collect_live_child_task_ids(&transaction, task_id)?;
         for child_task_id in &child_task_ids {
@@ -1364,6 +1464,9 @@ impl WorkspaceDatabase {
         if request.title.trim().is_empty() {
             return Err(AppError::InvalidInput("milestone title is required".into()));
         }
+        if let Some(due_date) = request.due_date.as_deref() {
+            parse_schedule_date(due_date)?;
+        }
 
         let id = Uuid::new_v4().to_string();
         let now = now_ms();
@@ -1374,7 +1477,7 @@ impl WorkspaceDatabase {
                 .lock()
                 .map_err(|_| AppError::State("database mutex poisoned".into()))?;
             let transaction = connection.transaction()?;
-            ensure_project_exists(&transaction, &request.project_id)?;
+            ensure_project_editable(&transaction, &request.project_id)?;
             transaction.execute(
                 "INSERT INTO milestones (
                     id, project_id, title, due_date, status, device_id,
@@ -1416,6 +1519,7 @@ impl WorkspaceDatabase {
             .lock()
             .map_err(|_| AppError::State("database mutex poisoned".into()))?;
         let transaction = connection.transaction()?;
+        ensure_project_child_editable(&transaction, "milestones", milestone_id)?;
         let version = checked_increment_version(
             current_version(&transaction, "milestones", milestone_id)?,
             "milestone",
@@ -1773,21 +1877,13 @@ impl WorkspaceDatabase {
         reveal_path_in_file_manager(&path)
     }
 
-    pub fn prune_orphan_attachment_blobs(&self) -> Result<(), AppError> {
-        // Migrated orphans remain available for recovery until explicit pruning.
-        if self.encrypted {
-            return Ok(());
-        }
-        self.prune_orphan_attachment_blobs_with_count().map(|_| ())
-    }
-
     pub fn prune_orphan_attachment_blobs_with_count(&self) -> Result<usize, AppError> {
         self.prune_attachment_blobs(None)
     }
 
     fn prune_after_attachment_deletion(&self, hashes: &HashSet<String>) -> Result<(), AppError> {
-        if !self.encrypted || !hashes.is_empty() {
-            self.prune_attachment_blobs(self.encrypted.then_some(hashes))?;
+        if !hashes.is_empty() {
+            self.prune_attachment_blobs(Some(hashes))?;
         }
         Ok(())
     }
@@ -1824,6 +1920,14 @@ impl WorkspaceDatabase {
     }
 
     pub fn project_dashboard(&self, project_id: &str) -> Result<ProjectDashboard, AppError> {
+        self.project_dashboard_on(project_id, Local::now().date_naive())
+    }
+
+    fn project_dashboard_on(
+        &self,
+        project_id: &str,
+        today: NaiveDate,
+    ) -> Result<ProjectDashboard, AppError> {
         let connection = self.open_read_connection()?;
         ensure_project_exists(&connection, project_id)?;
 
@@ -1840,7 +1944,7 @@ impl WorkspaceDatabase {
         )?;
         let in_progress_tasks: i64 = connection.query_row(
             "SELECT COUNT(*) FROM tasks
-             WHERE project_id = ?1 AND deleted_at IS NULL AND status IN ('todo', 'in_progress', 'review')",
+             WHERE project_id = ?1 AND deleted_at IS NULL AND status = 'in_progress'",
             [project_id],
             |row| row.get(0),
         )?;
@@ -1849,9 +1953,9 @@ impl WorkspaceDatabase {
              WHERE project_id = ?1
                AND deleted_at IS NULL
                AND due_date IS NOT NULL
-               AND due_date < date('now')
+               AND due_date < ?2
                AND status != 'done'",
-            [project_id],
+            params![project_id, format_iso_date(today)],
             |row| row.get(0),
         )?;
         let milestone_count: i64 = connection.query_row(
@@ -2701,7 +2805,8 @@ impl WorkspaceDatabase {
     ) -> Result<ProjectReportSnapshot, AppError> {
         ensure_project_exists(connection, project_id)?;
         let project = fetch_project_record(connection, project_id)?;
-        let dashboard = self.project_dashboard(project_id)?;
+        let today = Local::now().date_naive();
+        let dashboard = self.project_dashboard_on(project_id, today)?;
         let budget = self.project_budget_snapshot(project_id)?;
         let tasks = list_task_records(connection, project_id)?;
         let member_lookup = list_live_team_member_records(connection)?
@@ -2726,6 +2831,7 @@ impl WorkspaceDatabase {
         let calendar_events = build_project_calendar_events(&tasks, &milestones, &member_lookup);
         let whatsapp_share_text = format_project_whatsapp_share(
             locale,
+            today,
             &project,
             &dashboard,
             &budget,
@@ -2894,7 +3000,7 @@ impl WorkspaceDatabase {
         }
 
         let interval_count = normalized_interval_count(request.interval_count)?;
-        let next_run_date = parse_iso_date(&request.next_run_date)?;
+        let next_run_date = parse_schedule_date(&request.next_run_date)?;
         let start_date_offset_days = request.start_date_offset_days.unwrap_or(0);
         let due_date_offset_days = request.due_date_offset_days;
         validate_recurrence_offsets(start_date_offset_days, due_date_offset_days)?;
@@ -2911,7 +3017,7 @@ impl WorkspaceDatabase {
                 .lock()
                 .map_err(|_| AppError::State("database mutex poisoned".into()))?;
             let transaction = connection.transaction()?;
-            ensure_project_exists(&transaction, &request.project_id)?;
+            ensure_project_editable(&transaction, &request.project_id)?;
             if let Some(assignee_id) = request.assignee_id.as_deref() {
                 ensure_team_member_exists(&transaction, assignee_id)?;
             }
@@ -2955,7 +3061,7 @@ impl WorkspaceDatabase {
                 device_id,
                 1,
             )?;
-            Self::materialize_due_recurring_tasks(&transaction, device_id)?;
+            Self::materialize_due_recurring_tasks(&transaction, device_id, None)?;
             transaction.commit()?;
         }
 
@@ -2972,6 +3078,8 @@ impl WorkspaceDatabase {
             .lock()
             .map_err(|_| AppError::State("database mutex poisoned".into()))?;
         let transaction = connection.transaction()?;
+        // A paused rule may have an invalid legacy schedule. Allow it to be
+        // retired before reopening without changing any existing tasks.
         let now = now_ms();
         let version = checked_increment_version(
             current_version(&transaction, "recurring_task_rules", rule_id)?,
@@ -3010,7 +3118,7 @@ impl WorkspaceDatabase {
             .lock()
             .map_err(|_| AppError::State("database mutex poisoned".into()))?;
         let transaction = connection.transaction()?;
-        let created_count = Self::materialize_due_recurring_tasks(&transaction, device_id)?;
+        let created_count = Self::materialize_due_recurring_tasks(&transaction, device_id, None)?;
         transaction.commit()?;
         Ok(created_count)
     }
@@ -3018,12 +3126,13 @@ impl WorkspaceDatabase {
     fn materialize_due_recurring_tasks(
         transaction: &Transaction<'_>,
         device_id: &str,
+        project_id: Option<&str>,
     ) -> Result<usize, AppError> {
         let today = Local::now().date_naive();
         let today_iso = format_iso_date(today);
         let now = now_ms();
         let mut created_count = 0_usize;
-        let rules = list_due_recurring_rules(transaction, &today_iso)?;
+        let rules = list_due_recurring_rules(transaction, &today_iso, project_id)?;
 
         for rule in rules {
             let interval_count = normalized_interval_count(Some(rule.interval_count))?;
@@ -3166,18 +3275,25 @@ impl WorkspaceDatabase {
     pub fn list_project_templates(&self) -> Result<Vec<ProjectTemplateSummary>, AppError> {
         let connection = self.open_read_connection()?;
         let mut statement = connection.prepare(
-            "SELECT id, name, description, sector, columns_json, default_labels_json
+            "SELECT id, name, description, sector, columns_json, default_labels_json, metadata
              FROM project_templates
              ORDER BY name ASC",
         )?;
         let rows = statement.query_map([], |row| {
+            let default_labels_json: Option<String> = row.get(5)?;
+            let metadata: String = row.get(6)?;
+            let starters =
+                ProjectTemplateStarters::from_json(default_labels_json.as_deref(), &metadata);
             Ok(ProjectTemplateSummary {
                 id: row.get(0)?,
                 name: row.get(1)?,
                 description: row.get(2)?,
                 sector: row.get(3)?,
                 columns_json: row.get(4)?,
-                default_labels_json: row.get(5)?,
+                default_labels_json,
+                starter_task_count: starters.tasks().map_or(0, <[_]>::len),
+                starter_milestone_count: starters.milestones().map_or(0, <[_]>::len),
+                starter_label_count: starters.labels.as_ref().map_or(0, Vec::len),
             })
         })?;
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
@@ -3361,13 +3477,13 @@ impl WorkspaceDatabase {
         request: TimerStartRequest,
         _device_id: &str,
     ) -> Result<TimerStateSummary, AppError> {
-        let now = now_ms();
         let mut connection = self
             .writer
             .lock()
             .map_err(|_| AppError::State("database mutex poisoned".into()))?;
         let transaction = connection.transaction()?;
         let task = self.fetch_task_in_transaction(&transaction, &request.task_id)?;
+        ensure_project_editable(&transaction, &task.project_id)?;
         if let Some(member_id) = request.member_id.as_deref() {
             ensure_team_member_exists(&transaction, member_id)?;
         }
@@ -3379,15 +3495,15 @@ impl WorkspaceDatabase {
         transaction.execute(
             "INSERT INTO timer_state (id, task_id, member_id, state, started_at, paused_at, accumulated_ms)
              VALUES ('workspace-active', ?1, ?2, 'running', ?3, NULL, 0)",
-            params![task.id, request.member_id.as_deref(), now],
+            params![task.id, request.member_id.as_deref(), now_ms()],
         )?;
+        let timer = fetch_timer_state(&transaction)?
+            .ok_or_else(|| AppError::State("timer state should exist after start".into()))?;
         transaction.commit()?;
-        self.timer_state()?
-            .ok_or_else(|| AppError::State("timer state should exist after start".into()))
+        Ok(timer)
     }
 
     pub fn pause_timer(&self) -> Result<TimerStateSummary, AppError> {
-        let now = now_ms();
         let mut connection = self
             .writer
             .lock()
@@ -3398,27 +3514,27 @@ impl WorkspaceDatabase {
         if current.state != "running" {
             return Err(AppError::InvalidInput("timer is not running".into()));
         }
-        let segment_started_at = current.paused_at.unwrap_or(current.started_at);
-        let accumulated_ms = current.accumulated_ms + (now - segment_started_at);
+        let now = now_ms();
+        let accumulated_ms = current.elapsed_at(now);
         transaction.execute(
             "UPDATE timer_state
              SET state = 'paused', paused_at = ?1, accumulated_ms = ?2
              WHERE id = 'workspace-active'",
             params![now, accumulated_ms],
         )?;
+        let timer = fetch_timer_state(&transaction)?
+            .ok_or_else(|| AppError::State("timer state should exist after pause".into()))?;
         transaction.commit()?;
-        self.timer_state()?
-            .ok_or_else(|| AppError::State("timer state should exist after pause".into()))
+        Ok(timer)
     }
 
     pub fn resume_timer(&self) -> Result<TimerStateSummary, AppError> {
-        let now = now_ms();
         let mut connection = self
             .writer
             .lock()
             .map_err(|_| AppError::State("database mutex poisoned".into()))?;
         let transaction = connection.transaction()?;
-        let current = fetch_timer_state(&transaction)?
+        let current = fetch_active_timer_record(&transaction)?
             .ok_or_else(|| AppError::InvalidInput("no active timer to resume".into()))?;
         if current.state != "paused" {
             return Err(AppError::InvalidInput("timer is not paused".into()));
@@ -3427,11 +3543,12 @@ impl WorkspaceDatabase {
             "UPDATE timer_state
              SET state = 'running', paused_at = ?1
              WHERE id = 'workspace-active'",
-            [now],
+            [now_ms()],
         )?;
+        let timer = fetch_timer_state(&transaction)?
+            .ok_or_else(|| AppError::State("timer state should exist after resume".into()))?;
         transaction.commit()?;
-        self.timer_state()?
-            .ok_or_else(|| AppError::State("timer state should exist after resume".into()))
+        Ok(timer)
     }
 
     pub fn stop_timer(
@@ -3439,59 +3556,54 @@ impl WorkspaceDatabase {
         request: TimerStopRequest,
         device_id: &str,
     ) -> Result<TimeEntrySummary, AppError> {
+        let mut connection = self
+            .writer
+            .lock()
+            .map_err(|_| AppError::State("database mutex poisoned".into()))?;
+        let transaction = connection.transaction()?;
+        let current = fetch_active_timer_record(&transaction)?
+            .ok_or_else(|| AppError::InvalidInput("no active timer to stop".into()))?;
         let now = now_ms();
         let entry_id = Uuid::new_v4().to_string();
-        {
-            let mut connection = self
-                .writer
-                .lock()
-                .map_err(|_| AppError::State("database mutex poisoned".into()))?;
-            let transaction = connection.transaction()?;
-            let current = fetch_active_timer_record(&transaction)?
-                .ok_or_else(|| AppError::InvalidInput("no active timer to stop".into()))?;
-            let active_duration = if current.state == "running" {
-                now - current.paused_at.unwrap_or(current.started_at)
-            } else {
-                0
-            };
-            let duration_ms = current.accumulated_ms + active_duration;
-            let started_at = current.started_at;
-            transaction.execute(
-                "INSERT INTO time_entries (
-                    id, task_id, member_id, started_at, ended_at, duration_ms, description,
-                    metadata, device_id, version, deleted_at, created_by, updated_by
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, '{}', ?8, 1, NULL, NULL, NULL)",
-                params![
-                    entry_id,
-                    current.task_id,
-                    current.member_id,
-                    started_at,
-                    now,
-                    duration_ms,
-                    request.description.as_deref(),
-                    device_id
-                ],
-            )?;
-            append_change_log(
-                &transaction,
-                "time_entries",
-                &entry_id,
-                "insert",
-                Some(&serde_json::json!({
-                    "task_id": current.task_id,
-                    "member_id": current.member_id,
-                    "started_at": started_at,
-                    "ended_at": now,
-                    "duration_ms": duration_ms,
-                    "description": request.description,
-                })),
-                device_id,
-                1,
-            )?;
-            transaction.execute("DELETE FROM timer_state WHERE id = 'workspace-active'", [])?;
-            transaction.commit()?;
-        }
-        self.fetch_time_entry(&entry_id)
+        let started_at = current.started_at;
+        let ended_at = now.max(started_at);
+        let duration_ms = current.elapsed_at(now);
+        transaction.execute(
+            "INSERT INTO time_entries (
+                id, task_id, member_id, started_at, ended_at, duration_ms, description,
+                metadata, device_id, version, deleted_at, created_by, updated_by
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, '{}', ?8, 1, NULL, NULL, NULL)",
+            params![
+                entry_id,
+                current.task_id,
+                current.member_id,
+                started_at,
+                ended_at,
+                duration_ms,
+                request.description.as_deref(),
+                device_id
+            ],
+        )?;
+        append_change_log(
+            &transaction,
+            "time_entries",
+            &entry_id,
+            "insert",
+            Some(&serde_json::json!({
+                "task_id": current.task_id,
+                "member_id": current.member_id,
+                "started_at": started_at,
+                "ended_at": ended_at,
+                "duration_ms": duration_ms,
+                "description": request.description,
+            })),
+            device_id,
+            1,
+        )?;
+        transaction.execute("DELETE FROM timer_state WHERE id = 'workspace-active'", [])?;
+        let entry = Self::fetch_time_entry(&transaction, &entry_id)?;
+        transaction.commit()?;
+        Ok(entry)
     }
 
     pub fn export_project_pdf(
@@ -3517,9 +3629,6 @@ impl WorkspaceDatabase {
             .collect::<Vec<_>>();
         let team_members = self.list_team_members()?;
         let output_path = PathBuf::from(&request.output_path);
-        if let Some(parent) = output_path.parent() {
-            fs::create_dir_all(parent)?;
-        }
         let bytes = render_print_ready_pdf(
             mode,
             ProjectPdfRenderData {
@@ -3532,10 +3641,12 @@ impl WorkspaceDatabase {
                 team_members: &team_members,
             },
         )?;
-        fs::write(&output_path, &bytes)?;
+        crate::safe_output::write_new(&output_path, &bytes)?;
 
+        // A receipt lookup must not turn a completed write into a failed export.
+        let receipt_path = std::path::absolute(&output_path).unwrap_or(output_path);
         Ok(ExportArtifact {
-            path: output_path.display().to_string(),
+            path: receipt_path.display().to_string(),
             bytes_written: bytes.len(),
         })
     }
@@ -3547,13 +3658,11 @@ impl WorkspaceDatabase {
         let snapshot = self.project_report_snapshot(&request.project_id)?;
         let bytes = render_project_report_csv(&snapshot).into_bytes();
         let output_path = PathBuf::from(&request.output_path);
-        if let Some(parent) = output_path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        fs::write(&output_path, &bytes)?;
+        crate::safe_output::write_new(&output_path, &bytes)?;
 
+        let receipt_path = std::path::absolute(&output_path).unwrap_or(output_path);
         Ok(ExportArtifact {
-            path: output_path.display().to_string(),
+            path: receipt_path.display().to_string(),
             bytes_written: bytes.len(),
         })
     }
@@ -3575,88 +3684,44 @@ impl WorkspaceDatabase {
                 "backup output path must be different from the open workspace".into(),
             ));
         }
-        let mut source = self
-            .writer
-            .lock()
-            .map_err(|_| AppError::State("database mutex poisoned".into()))?;
-        let snapshot = source.transaction()?;
-        let live_hashes = live_hashes(&snapshot)?;
+        let bytes_written = recovery::write_backup(&output_path, |staged_path| {
+            let mut source = self
+                .writer
+                .lock()
+                .map_err(|_| AppError::State("database mutex poisoned".into()))?;
+            let snapshot = source.transaction()?;
+            let live_hashes = live_hashes(&snapshot)?;
+            AttachmentBackup::prepare(self.attachment_store(), staged_path, &live_hashes)?
+                .copy()?;
 
-        let existing_destination = match fs::symlink_metadata(&output_path) {
-            Ok(metadata) if metadata.is_file() && !metadata.file_type().is_symlink() => {
-                Some(self.open_backup_destination(&output_path)?)
+            let mut destination = open_connection_with_flags(
+                staged_path,
+                self.encrypted,
+                self.passphrase.as_deref(),
+                OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+            )?;
+            apply_pragmas(&destination)?;
+            destination.pragma_update(None, "synchronous", "FULL")?;
+            {
+                let backup = Backup::new(&snapshot, &mut destination)?;
+                backup.run_to_completion(25, Duration::from_millis(20), None)?;
             }
-            Ok(_) => {
-                return Err(AppError::InvalidInput(
-                    "backup output must be a regular file".into(),
+            // A portable backup must contain the last committed pages in its
+            // main file before it can be published or measured.
+            let busy: i64 =
+                destination.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))?;
+            if busy != 0 {
+                return Err(AppError::Database(
+                    "could not finish the backup while its destination was in use".into(),
                 ));
             }
-            Err(error) if error.kind() == ErrorKind::NotFound => None,
-            Err(error) => return Err(error.into()),
-        };
-        let attachments =
-            AttachmentBackup::prepare(self.attachment_store(), &output_path, &live_hashes)?;
-        if let Some(parent) = output_path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        // Verify and copy attachments before replacing an existing backup database.
-        // A partial copy can only add or restore verified content-addressed blobs.
-        attachments.copy()?;
-        let mut destination = match existing_destination {
-            Some(destination) => destination,
-            None => self.open_backup_destination(&output_path)?,
-        };
-        apply_pragmas(&destination)?;
-        destination.pragma_update(None, "synchronous", "FULL")?;
-        {
-            let backup = Backup::new(&snapshot, &mut destination)?;
-            backup.run_to_completion(25, Duration::from_millis(20), None)?;
-        }
-        // A portable backup must include the last committed pages in the main
-        // file. Report its size only after checkpointing and closing SQLite.
-        let busy: i64 =
-            destination.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))?;
-        if busy != 0 {
-            return Err(AppError::Database(
-                "could not finish the backup while its destination was in use".into(),
-            ));
-        }
-        destination.close().map_err(|(_, error)| error)?;
+            destination.close().map_err(|(_, error)| error.into())
+        })?;
 
         Ok(ExportArtifact {
             path: output_path.display().to_string(),
-            bytes_written: fs::metadata(&output_path)?.len() as usize,
+            bytes_written,
         })
-    }
-
-    fn open_backup_destination(&self, path: &Path) -> Result<Connection, AppError> {
-        let destination = open_connection(path, self.encrypted, self.passphrase.as_deref(), false)?;
-        lock_database_exclusively(
-            &destination,
-            "close other sessions before replacing this backup",
-        )?;
-        let version =
-            destination.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))?;
-        if version > ENCRYPTED_WORKSPACE_SCHEMA_VERSION {
-            return Err(AppError::InvalidInput(
-                "backup destination uses a newer workspace format; choose a new backup path".into(),
-            ));
-        }
-        if let Some(store) = &self.encrypted_attachments {
-            if version == ENCRYPTED_WORKSPACE_SCHEMA_VERSION {
-                let (id, active) = destination.query_row(
-                    "SELECT id, active FROM encrypted_attachment_store WHERE singleton = 1",
-                    [],
-                    |row| Ok((row.get::<_, String>(0)?, row.get::<_, bool>(1)?)),
-                )?;
-                if !active || !store.matches_id(&id) {
-                    return Err(AppError::InvalidInput(
-                        "backup destination uses a different encrypted attachment store; choose a new backup path".into(),
-                    ));
-                }
-            }
-        }
-        Ok(destination)
     }
 
     pub fn workspace_integrity_audit(&self) -> Result<WorkspaceIntegrityAuditReport, AppError> {
@@ -3728,15 +3793,13 @@ impl WorkspaceDatabase {
             .map_err(|error| AppError::State(error.to_string()))?;
 
         let output_path = PathBuf::from(&request.output_path);
-        if let Some(parent) = output_path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-
         write_bundle_archive(&output_path, &manifest_bytes, &bundle_files)?;
 
+        let bytes_written = fs::metadata(&output_path)?.len() as usize;
+        let receipt_path = std::path::absolute(&output_path).unwrap_or(output_path);
         Ok(ExportArtifact {
-            path: output_path.display().to_string(),
-            bytes_written: fs::metadata(&output_path)?.len() as usize,
+            path: receipt_path.display().to_string(),
+            bytes_written,
         })
     }
 
@@ -3932,6 +3995,11 @@ impl WorkspaceDatabase {
             .map_err(|_| AppError::State("database mutex poisoned".into()))?;
         let transaction = connection.transaction()?;
         validate_target_bundle_collisions(&transaction, &payload)?;
+        let merging_existing: bool = transaction.query_row(
+            "SELECT EXISTS(SELECT 1 FROM projects WHERE id = ?1 AND deleted_at IS NULL)",
+            [&payload.project.id],
+            |row| row.get(0),
+        )?;
         let incoming_history = group_change_log_records(&payload.change_log);
         let resolution_map = build_import_resolution_map(&resolutions)?;
         let mut used_resolutions = HashSet::new();
@@ -4213,6 +4281,23 @@ impl WorkspaceDatabase {
         validate_task_parent_graph(&transaction, &payload.project.id)?;
         validate_task_dependency_graph(&transaction, &payload.project.id)?;
 
+        // A project and its children merge independently. Do not silently lock
+        // either device's open work behind a completed status. A standalone
+        // legacy bundle can still be imported into a new workspace for repair.
+        if merging_existing {
+            let merged = fetch_project_record(&transaction, &payload.project.id)?;
+            if merged.deleted_at.is_none() && merged.status == "completed" {
+                completion::ensure_project_can_complete(&transaction, &merged.id).map_err(
+                    |error| match error {
+                        AppError::InvalidInput(_) => AppError::InvalidInput(
+                            "bundle would leave unfinished work in a completed project".into(),
+                        ),
+                        other => other,
+                    },
+                )?;
+            }
+        }
+
         let mut blob_publication = AttachmentBlobPublication::default();
         for attachment in list_attachment_records(&transaction, &payload.project.id)?
             .iter()
@@ -4261,15 +4346,7 @@ impl WorkspaceDatabase {
 
     fn fetch_project(&self, project_id: &str) -> Result<ProjectSummary, AppError> {
         let connection = self.open_read_connection()?;
-        connection
-            .query_row(
-                "SELECT id, name, description, status, template_id, budget_amount, budget_currency, created_at, updated_at
-                 FROM projects
-                 WHERE id = ?1 AND deleted_at IS NULL",
-                [project_id],
-                map_project_summary,
-            )
-            .map_err(|_| AppError::InvalidInput(format!("project does not exist: {project_id}")))
+        fetch_project_summary(&connection, project_id)
     }
 
     fn fetch_task(&self, task_id: &str) -> Result<TaskSummary, AppError> {
@@ -4527,26 +4604,7 @@ impl WorkspaceDatabase {
 
     fn fetch_milestone(&self, milestone_id: &str) -> Result<MilestoneSummary, AppError> {
         let connection = self.open_read_connection()?;
-        connection
-            .query_row(
-                "SELECT id, project_id, title, due_date, status, created_at
-                 FROM milestones
-                 WHERE id = ?1 AND deleted_at IS NULL",
-                [milestone_id],
-                |row| {
-                    Ok(MilestoneSummary {
-                        id: row.get(0)?,
-                        project_id: row.get(1)?,
-                        title: row.get(2)?,
-                        due_date: row.get(3)?,
-                        status: row.get(4)?,
-                        created_at: row.get(5)?,
-                    })
-                },
-            )
-            .map_err(|_| {
-                AppError::InvalidInput(format!("milestone does not exist: {milestone_id}"))
-            })
+        fetch_milestone_summary(&connection, milestone_id)
     }
 
     fn fetch_attachment(&self, attachment_id: &str) -> Result<AttachmentSummary, AppError> {
@@ -4567,8 +4625,10 @@ impl WorkspaceDatabase {
             })
     }
 
-    fn fetch_time_entry(&self, entry_id: &str) -> Result<TimeEntrySummary, AppError> {
-        let connection = self.open_read_connection()?;
+    fn fetch_time_entry(
+        connection: &Connection,
+        entry_id: &str,
+    ) -> Result<TimeEntrySummary, AppError> {
         connection
             .query_row(
                 "SELECT te.id, te.task_id, t.title, te.member_id, tm.name, te.started_at, te.ended_at,
@@ -8067,6 +8127,34 @@ fn seed_project_templates(connection: &Connection) -> Result<(), AppError> {
     Ok(())
 }
 
+struct ProjectTemplateStarters {
+    labels: Option<Vec<serde_json::Value>>,
+    metadata: serde_json::Value,
+}
+
+impl ProjectTemplateStarters {
+    fn from_json(default_labels_json: Option<&str>, metadata: &str) -> Self {
+        Self {
+            labels: default_labels_json.and_then(|labels| serde_json::from_str(labels).ok()),
+            metadata: serde_json::from_str(metadata).unwrap_or_default(),
+        }
+    }
+
+    fn tasks(&self) -> Option<&[serde_json::Value]> {
+        self.metadata
+            .get("starter_tasks")
+            .and_then(serde_json::Value::as_array)
+            .map(Vec::as_slice)
+    }
+
+    fn milestones(&self) -> Option<&[serde_json::Value]> {
+        self.metadata
+            .get("starter_milestones")
+            .and_then(serde_json::Value::as_array)
+            .map(Vec::as_slice)
+    }
+}
+
 fn apply_project_template(
     connection: &Connection,
     project_id: &str,
@@ -8077,7 +8165,7 @@ fn apply_project_template(
 ) -> Result<(), AppError> {
     use starter_copy::{localize, StarterField};
 
-    let template: (Option<String>, String) = connection
+    let (default_labels_json, metadata): (Option<String>, String) = connection
         .query_row(
             "SELECT default_labels_json, metadata FROM project_templates WHERE id = ?1",
             [template_id],
@@ -8085,9 +8173,8 @@ fn apply_project_template(
         )
         .map_err(|_| AppError::InvalidInput(format!("template does not exist: {template_id}")))?;
 
-    if let Some(default_labels_json) = template.0 {
-        let labels: Vec<serde_json::Value> =
-            serde_json::from_str(&default_labels_json).unwrap_or_default();
+    let starters = ProjectTemplateStarters::from_json(default_labels_json.as_deref(), &metadata);
+    if let Some(labels) = &starters.labels {
         for label in labels {
             let label_id = Uuid::new_v4().to_string();
             let name = label
@@ -8122,11 +8209,7 @@ fn apply_project_template(
         }
     }
 
-    let metadata: serde_json::Value = serde_json::from_str(&template.1).unwrap_or_default();
-    if let Some(tasks) = metadata
-        .get("starter_tasks")
-        .and_then(serde_json::Value::as_array)
-    {
+    if let Some(tasks) = starters.tasks() {
         let mut next_position = next_task_position(connection, project_id)?;
         for task in tasks {
             let task_id = Uuid::new_v4().to_string();
@@ -8173,10 +8256,7 @@ fn apply_project_template(
         }
     }
 
-    if let Some(milestones) = metadata
-        .get("starter_milestones")
-        .and_then(serde_json::Value::as_array)
-    {
+    if let Some(milestones) = starters.milestones() {
         for milestone in milestones {
             let milestone_id = Uuid::new_v4().to_string();
             let title = milestone
@@ -8224,6 +8304,18 @@ struct ActiveTimerRecord {
     accumulated_ms: i64,
 }
 
+impl ActiveTimerRecord {
+    fn elapsed_at(&self, now: i64) -> i64 {
+        let active_duration = if self.state == "running" {
+            let segment_start = self.paused_at.unwrap_or(self.started_at);
+            now.saturating_sub(segment_start).max(0)
+        } else {
+            0
+        };
+        self.accumulated_ms.max(0).saturating_add(active_duration)
+    }
+}
+
 fn fetch_active_timer_record(
     connection: &Connection,
 ) -> Result<Option<ActiveTimerRecord>, AppError> {
@@ -8249,10 +8341,13 @@ fn fetch_active_timer_record(
 }
 
 fn fetch_timer_state(connection: &Connection) -> Result<Option<TimerStateSummary>, AppError> {
+    // For a running timer, the stored paused_at holds the last resume time.
     connection
         .query_row(
-            "SELECT ts.task_id, t.title, ts.member_id, ts.state, ts.started_at,
-                    CASE WHEN ts.state = 'paused' THEN ts.paused_at ELSE NULL END, ts.accumulated_ms
+            "SELECT ts.task_id, t.title, t.project_id, ts.member_id, ts.state, ts.started_at,
+                    CASE WHEN ts.state = 'paused' THEN ts.paused_at END,
+                    CASE WHEN ts.state = 'running' THEN COALESCE(ts.paused_at, ts.started_at) END,
+                    ts.accumulated_ms
              FROM timer_state ts
              INNER JOIN tasks t ON t.id = ts.task_id
              WHERE ts.id = 'workspace-active'",
@@ -8261,11 +8356,13 @@ fn fetch_timer_state(connection: &Connection) -> Result<Option<TimerStateSummary
                 Ok(TimerStateSummary {
                     task_id: row.get(0)?,
                     task_title: row.get(1)?,
-                    member_id: row.get(2)?,
-                    state: row.get(3)?,
-                    started_at: row.get(4)?,
-                    paused_at: row.get(5)?,
-                    accumulated_ms: row.get(6)?,
+                    project_id: row.get(2)?,
+                    member_id: row.get(3)?,
+                    state: row.get(4)?,
+                    started_at: row.get(5)?,
+                    paused_at: row.get(6)?,
+                    running_since: row.get(7)?,
+                    accumulated_ms: row.get(8)?,
                 })
             },
         )
@@ -8692,6 +8789,7 @@ fn map_recurring_task_rule_record(row: &Row<'_>) -> rusqlite::Result<RecurringTa
 fn list_due_recurring_rules(
     connection: &Connection,
     today_iso: &str,
+    project_id: Option<&str>,
 ) -> Result<Vec<RecurringTaskRuleSummary>, AppError> {
     let mut statement = connection.prepare(
         "SELECT r.id, r.project_id, r.title, r.description, r.status, r.priority, r.assignee_id,
@@ -8702,10 +8800,15 @@ fn list_due_recurring_rules(
          INNER JOIN projects p ON p.id = r.project_id
          WHERE r.active = 1
            AND r.next_run_date <= ?1
+           AND (?2 IS NULL OR r.project_id = ?2)
            AND p.deleted_at IS NULL
+           AND p.status <> 'completed'
          ORDER BY r.next_run_date ASC, r.created_at ASC",
     )?;
-    let rows = statement.query_map([today_iso], map_recurring_task_rule_summary)?;
+    let rows = statement.query_map(
+        params![today_iso, project_id],
+        map_recurring_task_rule_summary,
+    )?;
     rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
 }
 
@@ -8741,13 +8844,13 @@ fn recurrence_task_exists(
     rule_id: &str,
     recurrence_key: &str,
 ) -> Result<bool, AppError> {
+    // The recurrence key remains reserved after deletion.
     connection
         .query_row(
             "SELECT 1
              FROM tasks
              WHERE recurrence_rule_id = ?1
-               AND recurrence_key = ?2
-               AND deleted_at IS NULL",
+               AND recurrence_key = ?2",
             params![rule_id, recurrence_key],
             |_row| Ok(true),
         )
@@ -8797,6 +8900,31 @@ fn parse_iso_date(value: &str) -> Result<NaiveDate, AppError> {
         .map_err(|_| AppError::InvalidInput(format!("invalid ISO date: {value}")))
 }
 
+fn parse_schedule_date(value: &str) -> Result<NaiveDate, AppError> {
+    let date = parse_iso_date(value)?;
+    if !has_schedule_date_year(&date) || format_iso_date(date) != value {
+        return Err(AppError::InvalidInput(format!("invalid ISO date: {value}")));
+    }
+    Ok(date)
+}
+
+fn has_schedule_date_year(date: &NaiveDate) -> bool {
+    (1..=9999).contains(&date.year())
+}
+
+fn validate_task_dates(start: Option<&str>, due: Option<&str>) -> Result<(), AppError> {
+    let start = start.map(parse_schedule_date).transpose()?;
+    let due = due.map(parse_schedule_date).transpose()?;
+    if let (Some(start), Some(due)) = (start, due) {
+        if due < start {
+            return Err(AppError::InvalidInput(
+                "due date must not be earlier than the start date".into(),
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn format_iso_date(value: NaiveDate) -> String {
     value.format("%Y-%m-%d").to_string()
 }
@@ -8805,10 +8933,12 @@ fn shift_date(value: NaiveDate, offset_days: i64) -> Result<NaiveDate, AppError>
     if offset_days >= 0 {
         value
             .checked_add_days(Days::new(offset_days as u64))
+            .filter(has_schedule_date_year)
             .ok_or_else(|| AppError::State("date overflow while shifting recurrence".into()))
     } else {
         value
             .checked_sub_days(Days::new(offset_days.unsigned_abs()))
+            .filter(has_schedule_date_year)
             .ok_or_else(|| AppError::State("date underflow while shifting recurrence".into()))
     }
 }
@@ -8843,6 +8973,7 @@ fn advance_recurrence_date(
             .checked_add_months(Months::new(u32::try_from(interval_count).map_err(
                 |_| AppError::InvalidInput("monthly recurrence interval is too large".into()),
             )?))
+            .filter(has_schedule_date_year)
             .ok_or_else(|| {
                 AppError::State("date overflow while advancing monthly recurrence".into())
             }),
@@ -9250,6 +9381,7 @@ fn render_project_report_csv(snapshot: &ProjectReportSnapshot) -> String {
     output.push_str("Summary\n");
     push_csv_row(&mut output, &["metric", "value"]);
     push_csv_row(&mut output, &["project_name", &snapshot.project_name]);
+    push_csv_row(&mut output, &["project_status", &snapshot.project_status]);
     push_csv_row(
         &mut output,
         &["generated_at", &snapshot.generated_at.to_string()],
@@ -10431,13 +10563,19 @@ fn open_connection(
     read_only: bool,
 ) -> Result<Connection, AppError> {
     let flags = if read_only {
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI
+        OpenFlags::SQLITE_OPEN_READ_ONLY
     } else {
-        OpenFlags::SQLITE_OPEN_READ_WRITE
-            | OpenFlags::SQLITE_OPEN_CREATE
-            | OpenFlags::SQLITE_OPEN_URI
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE
     };
+    open_connection_with_flags(&std::path::absolute(path)?, encrypted, passphrase, flags)
+}
 
+fn open_connection_with_flags(
+    path: &Path,
+    encrypted: bool,
+    passphrase: Option<&str>,
+    flags: OpenFlags,
+) -> Result<Connection, AppError> {
     let connection = Connection::open_with_flags(path, flags)?;
 
     if encrypted {
@@ -11294,16 +11432,16 @@ mod tests {
     }
 
     #[test]
-    fn attachment_checksum_failure_preserves_previous_workspace_backup() {
+    fn attachment_checksum_failure_leaves_no_new_backup_and_preserves_previous_backup() {
         let (temp_dir, _, payload, _) = semantic_bundle_fixture();
         let workspace = temp_dir.path().join("source.sqlite");
         let backup = temp_dir.path().join("backup.sqlite");
         let db = WorkspaceDatabase::open(&workspace, false, None).expect("open fixture");
-        let request = || WorkspaceBackupRequest {
+        db.workspace_backup(WorkspaceBackupRequest {
             output_path: backup.display().to_string(),
-        };
-        db.workspace_backup(request())
-            .expect("create initial backup");
+        })
+        .expect("create initial backup");
+        let previous_backup_bytes = fs::read(&backup).expect("read previous backup");
         let original_counts = db.counts().expect("count original rows");
         db.create_project(
             ProjectCreateRequest {
@@ -11322,10 +11460,28 @@ mod tests {
                 .expect("valid fixture blob");
         fs::write(original_blob, b"corrupted attachment").expect("damage source test fixture");
 
+        let fresh_backup = temp_dir.path().join("fresh-backup.sqlite");
+        let before = fs::read_dir(temp_dir.path())
+            .expect("read test directory")
+            .count();
         let error = db
-            .workspace_backup(request())
+            .workspace_backup(WorkspaceBackupRequest {
+                output_path: fresh_backup.display().to_string(),
+            })
             .expect_err("reject checksum mismatch");
         assert!(error.to_string().contains("checksum mismatch"));
+        assert!(!fresh_backup.exists());
+        assert!(!super::attachment_storage_root(&fresh_backup).exists());
+        assert_eq!(
+            fs::read_dir(temp_dir.path())
+                .expect("check staging cleanup")
+                .count(),
+            before
+        );
+        assert_eq!(
+            fs::read(&backup).expect("read previous backup"),
+            previous_backup_bytes
+        );
         let previous_backup =
             WorkspaceDatabase::open(&backup, false, None).expect("reopen previous backup");
         assert_eq!(
@@ -11996,7 +12152,8 @@ mod tests {
         let today = Local::now().date_naive();
         let yesterday = today.pred_opt().expect("yesterday");
         let tomorrow = today.succ_opt().expect("tomorrow");
-        let last_valid_offset = chrono::NaiveDate::MAX
+        let last_valid_offset = chrono::NaiveDate::from_ymd_opt(9999, 12, 31)
+            .expect("last supported date")
             .signed_duration_since(yesterday)
             .num_days();
         let largest_browser_integer = 9_007_199_254_740_991;
@@ -13830,8 +13987,9 @@ mod tests {
                 .expect("read bundle");
         manifest.schema_version = 999;
         let manifest_bytes = serde_json::to_vec_pretty(&manifest).expect("manifest json");
+        let bundle_path = bundle_path.with_file_name("newer-schema.900proj");
         super::write_bundle_archive(&bundle_path, &manifest_bytes, &bundle_files)
-            .expect("rewrite bundle");
+            .expect("write mutated bundle");
 
         let error = target
             .import_project_bundle(
@@ -13844,6 +14002,60 @@ mod tests {
             .expect_err("newer schema should be rejected");
 
         assert!(error.to_string().contains("newer than this app supports"));
+    }
+
+    #[test]
+    fn template_preview_counts_match_created_project_starters() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let workspace_path = temp_dir.path().join("workspace.sqlite");
+        let db = WorkspaceDatabase::create(&workspace_path, false, None).expect("create db");
+        let templates = db.list_project_templates().expect("list templates");
+
+        for (template_id, expected_counts) in [("blank", (0, 0, 2)), ("software-sprint", (3, 2, 3))]
+        {
+            let preview = templates
+                .iter()
+                .find(|template| template.id == template_id)
+                .expect("find seeded template");
+            let preview_counts = (
+                preview.starter_task_count,
+                preview.starter_milestone_count,
+                preview.starter_label_count,
+            );
+            assert_eq!(preview_counts, expected_counts, "preview for {template_id}");
+
+            let project = db
+                .create_project(
+                    ProjectCreateRequest {
+                        name: preview.name.clone(),
+                        description: None,
+                        template_id: Some(template_id.into()),
+                        budget_amount: None,
+                        budget_currency: None,
+                    },
+                    "device-test",
+                )
+                .expect("create project from template");
+            let task_count = db.list_tasks(&project.id).expect("list tasks").len();
+            let milestone_count = db
+                .list_milestones()
+                .expect("list milestones")
+                .iter()
+                .filter(|milestone| milestone.project_id == project.id)
+                .count();
+            let label_count = db
+                .list_labels()
+                .expect("list labels")
+                .iter()
+                .filter(|label| label.project_id.as_deref() == Some(project.id.as_str()))
+                .count();
+
+            assert_eq!(
+                (task_count, milestone_count, label_count),
+                preview_counts,
+                "created project for {template_id}"
+            );
+        }
     }
 
     #[test]
@@ -14455,7 +14667,8 @@ mod tests {
             );
             assert!(share.contains(variance), "{share}");
 
-            let csv_path = temp_dir.path().join("report.csv");
+            let outputs = temp_dir.path().join(&project.id);
+            let csv_path = outputs.join("report.csv");
             db.export_project_report_csv(ExportProjectReportCsvRequest {
                 project_id: project.id.clone(),
                 output_path: csv_path.display().to_string(),
@@ -14471,11 +14684,11 @@ mod tests {
                 "translated share row"
             );
 
-            for mode in [
-                super::ProjectPdfMode::ProjectPack,
-                super::ProjectPdfMode::ReportOnly,
+            for (mode, filename) in [
+                (super::ProjectPdfMode::ProjectPack, "pack.pdf"),
+                (super::ProjectPdfMode::ReportOnly, "report.pdf"),
             ] {
-                let pdf_path = temp_dir.path().join("report.pdf");
+                let pdf_path = outputs.join(filename);
                 let request = ExportProjectPdfRequest {
                     project_id: project.id.clone(),
                     output_path: pdf_path.display().to_string(),
@@ -14552,6 +14765,76 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn reports_absolute_receipts_for_relative_project_exports() {
+        let temp_dir = TempDir::new_in(".").expect("temp dir under current directory");
+        let db_path = temp_dir.path().join("workspace.sqlite");
+        let db = WorkspaceDatabase::create(&db_path, false, None).expect("create db");
+        let project = db
+            .create_project(
+                ProjectCreateRequest {
+                    name: "Project exports".into(),
+                    description: None,
+                    template_id: None,
+                    budget_amount: None,
+                    budget_currency: None,
+                },
+                "device-test",
+            )
+            .expect("create project");
+
+        let output_dir = std::path::Path::new(temp_dir.path().file_name().expect("directory name"));
+        let project_pack = output_dir.join("project.pdf");
+        let report_pdf = output_dir.join("report.pdf");
+        let report_csv = output_dir.join("report.csv");
+        let bundle = output_dir.join("project.900proj");
+        let pdf_request = |path: &std::path::Path| ExportProjectPdfRequest {
+            project_id: project.id.clone(),
+            output_path: path.display().to_string(),
+        };
+        let csv_request = |path: &std::path::Path| ExportProjectReportCsvRequest {
+            project_id: project.id.clone(),
+            output_path: path.display().to_string(),
+        };
+        let exports = [
+            (
+                db.export_project_pdf(pdf_request(&project_pack)),
+                &project_pack,
+            ),
+            (
+                db.export_project_report_pdf(pdf_request(&report_pdf)),
+                &report_pdf,
+            ),
+            (
+                db.export_project_report_csv(csv_request(&report_csv)),
+                &report_csv,
+            ),
+            (
+                db.export_project_bundle(ExportProjectBundleRequest {
+                    project_id: project.id.clone(),
+                    output_path: bundle.display().to_string(),
+                }),
+                &bundle,
+            ),
+        ];
+        for (export, requested_path) in exports {
+            let artifact = export.expect("write export");
+            let received_path = std::path::PathBuf::from(&artifact.path);
+            assert_eq!(received_path, std::path::absolute(requested_path).unwrap());
+            assert_eq!(
+                fs::read(received_path).unwrap().len(),
+                artifact.bytes_written
+            );
+        }
+
+        let parent_reference = output_dir.join("nested").join("..").join("rejected.csv");
+        assert!(db
+            .export_project_report_csv(csv_request(&parent_reference))
+            .is_err());
+        assert!(!output_dir.join("rejected.csv").exists());
+        assert!(!output_dir.join("nested").exists());
     }
 
     #[test]
@@ -15370,6 +15653,9 @@ mod tests {
 
         assert_eq!(first.sha256, second.sha256);
         assert!(fs::metadata(&first.storage_path).is_ok());
+        let unrelated = b"unrelated file awaiting recovery";
+        let hash = super::sha256_hex(unrelated);
+        super::write_attachment_blob(&workspace_path, &hash, unrelated).unwrap();
 
         database
             .delete_attachment(&first.id, "device-a")
@@ -15380,6 +15666,10 @@ mod tests {
             .delete_attachment(&second.id, "device-a")
             .expect("delete second attachment");
         assert!(fs::metadata(&first.storage_path).is_err());
+        assert_eq!(
+            super::read_attachment_blob(&workspace_path, &hash).unwrap(),
+            unrelated
+        );
     }
 
     #[test]
@@ -15400,7 +15690,7 @@ mod tests {
         assert!(fs::metadata(&orphan_path).is_ok());
 
         database
-            .prune_orphan_attachment_blobs()
+            .prune_orphan_attachment_blobs_with_count()
             .expect("prune orphan attachment blobs");
 
         assert!(fs::metadata(&orphan_path).is_err());
@@ -18277,6 +18567,11 @@ mod tests {
         assert!(db.fetch_attachment(&project_attachment.id).is_err());
         assert!(db.fetch_attachment(&task_attachment.id).is_err());
         assert!(db.list_tasks(&project.id).is_err());
+        drop(db);
+
+        let reopened = WorkspaceDatabase::open(&workspace_path, false, None).expect("reopen");
+        assert!(reopened.list_projects().expect("projects").is_empty());
+        assert!(reopened.workspace_integrity_audit().expect("audit").healthy);
     }
 
     #[test]
@@ -18437,13 +18732,20 @@ mod tests {
             .expect("count cascaded task deletes");
         assert_eq!(cascade_deletes, 3);
         drop(connection);
+        drop(db);
+
+        let reopened = WorkspaceDatabase::open(&workspace_path, false, None).expect("reopen");
+        let remaining = reopened.list_tasks(&project.id).expect("remaining tasks");
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].id, unrelated.id);
+        assert!(reopened.workspace_integrity_audit().expect("audit").healthy);
     }
 
     #[test]
     fn stop_timer_records_original_start_across_pause_and_resume() {
         let temp_dir = TempDir::new().expect("temp dir");
-        let db = WorkspaceDatabase::create(&temp_dir.path().join("workspace.sqlite"), false, None)
-            .expect("create db");
+        let path = temp_dir.path().join("workspace.sqlite");
+        let db = WorkspaceDatabase::create(&path, false, None).expect("create db");
         let project = db
             .create_project(
                 ProjectCreateRequest {
@@ -18484,27 +18786,46 @@ mod tests {
             )
             .expect("start timer");
         let original_started_at = running.started_at;
+        assert_eq!(running.project_id, task.project_id);
+        assert_eq!(running.running_since, Some(original_started_at));
 
         std::thread::sleep(std::time::Duration::from_millis(5));
         let paused = db.pause_timer().expect("pause timer");
         assert_eq!(paused.started_at, original_started_at);
         assert!(paused.paused_at.is_some());
+        assert_eq!(paused.running_since, None);
         assert!(paused.accumulated_ms > 0);
 
         std::thread::sleep(std::time::Duration::from_millis(5));
         let resumed = db.resume_timer().expect("resume timer");
         assert_eq!(resumed.started_at, original_started_at);
         assert_eq!(resumed.paused_at, None);
+        let resumed_at = resumed.running_since.expect("running segment start");
+        assert!(resumed_at > paused.paused_at.expect("pause instant"));
+        assert_eq!(resumed.accumulated_ms, paused.accumulated_ms);
 
-        std::thread::sleep(std::time::Duration::from_millis(5));
+        drop(db);
+        let db = WorkspaceDatabase::open(&path, false, None).expect("reopen workspace");
+        let reopened_timer = db.timer_state().expect("read timer").expect("active timer");
+        assert_eq!(reopened_timer.running_since, Some(resumed_at));
+        assert_eq!(reopened_timer.accumulated_ms, paused.accumulated_ms);
         let entry = db
-            .stop_timer(TimerStopRequest { description: None }, "device-test")
+            .stop_timer(
+                TimerStopRequest {
+                    description: Some("Saved across restart".into()),
+                },
+                "device-test",
+            )
             .expect("stop timer");
 
         assert_eq!(entry.started_at, original_started_at);
-        assert!(entry.duration_ms >= paused.accumulated_ms);
         let ended_at = entry.ended_at.expect("entry end time");
-        assert!(entry.duration_ms < ended_at - entry.started_at);
+        assert_eq!(
+            entry.duration_ms,
+            paused.accumulated_ms + ended_at - resumed_at
+        );
+        assert_eq!(entry.description.as_deref(), Some("Saved across restart"));
+        assert!(db.timer_state().expect("read timer after stop").is_none());
     }
 }
 

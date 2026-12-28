@@ -9,6 +9,7 @@ mod pdf;
 pub mod performance_harness;
 pub mod recovery_drill;
 mod report_format;
+mod safe_output;
 mod state;
 mod updater;
 
@@ -36,6 +37,7 @@ pub fn run() {
         .manage(AppState::new(device_id, updater_config))
         .invoke_handler(tauri::generate_handler![
             commands::workspace_status,
+            commands::workspace_reveal,
             commands::workspace_create,
             commands::workspace_open,
             commands::workspace_overview,
@@ -56,6 +58,7 @@ pub fn run() {
             commands::project_list,
             commands::project_create,
             commands::project_update,
+            commands::project_set_completed,
             commands::project_archive,
             commands::project_delete,
             commands::project_dashboard,
@@ -74,6 +77,7 @@ pub fn run() {
             commands::task_list,
             commands::task_tree,
             commands::task_search,
+            commands::task_search_ids,
             commands::task_create,
             commands::task_update,
             commands::task_delete,
@@ -91,6 +95,7 @@ pub fn run() {
             commands::label_delete,
             commands::milestone_list,
             commands::milestone_create,
+            commands::milestone_set_completed,
             commands::milestone_delete,
             commands::attachment_list,
             commands::attachment_create,

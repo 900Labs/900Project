@@ -12,6 +12,7 @@ const UPCOMING: [&str; 6] = [
 
 pub(super) fn format_project_whatsapp_share(
     locale: ReportLocale,
+    today: NaiveDate,
     project: &ProjectRecord,
     dashboard: &ProjectDashboard,
     budget: &ProjectBudgetSnapshot,
@@ -40,7 +41,7 @@ pub(super) fn format_project_whatsapp_share(
             [
                 "Progress: {completed}/{total} tasks done, {in_progress} in progress, {overdue} overdue",
                 "Tâches terminées : {completed}/{total} · En cours : {in_progress} · En retard : {overdue}",
-                "Tareas completadas: {completed}/{total} · En curso: {in_progress} · Vencidas: {overdue}",
+                "Tareas completadas: {completed}/{total} · En progreso: {in_progress} · Vencidas: {overdue}",
                 "تقدّم المهام: المكتمل {completed} من {total}، قيد التنفيذ {in_progress}، والمتأخر {overdue}",
                 "Maendeleo ya kazi: zilizokamilika {completed} kati ya {total}, zinazoendelea {in_progress}, zilizochelewa {overdue}",
                 "प्रगति: {total} में से {completed} कार्य पूरे, {in_progress} प्रगति में, {overdue} की समय सीमा पार",
@@ -118,11 +119,7 @@ pub(super) fn format_project_whatsapp_share(
         ));
     }
 
-    lines.extend(upcoming_share_lines(
-        locale,
-        calendar_events,
-        today_utc_date(),
-    ));
+    lines.extend(upcoming_share_lines(locale, calendar_events, today));
     lines.join("\n")
 }
 
@@ -136,6 +133,7 @@ fn upcoming_share_lines(
         .unwrap_or(today);
     let mut rows = calendar_events
         .iter()
+        .filter(|event| event.status != "done")
         .filter_map(|event| {
             parse_iso_date(&event.date)
                 .ok()
@@ -148,12 +146,12 @@ fn upcoming_share_lines(
     if rows.peek().is_none() {
         return vec![locale.phrase(
             [
-                "Upcoming: no dated tasks or milestones in the next {days} days.",
-                "À venir : aucune tâche ni aucun jalon daté dans les {days} prochains jours.",
-                "Próximamente: no hay tareas ni hitos con fecha en los próximos {days} días.",
-                "القادم: لا توجد مهام أو معالم بتاريخ محدد خلال الأيام الـ{days} القادمة.",
-                "Matukio yajayo: hakuna kazi au hatua muhimu zenye tarehe katika siku {days} zijazo.",
-                "आगामी: अगले {days} दिनों में किसी कार्य या मुख्य पड़ाव की तारीख नहीं है।",
+                "Upcoming: no unfinished tasks or milestones have dates in the next {days} days.",
+                "À venir : aucune tâche ni aucun jalon en attente dans les {days} prochains jours.",
+                "Próximamente: no hay tareas ni hitos pendientes con fecha en los próximos {days} días.",
+                "القادم: لا توجد مهام أو معالم غير مكتملة لها مواعيد خلال الأيام الـ{days} القادمة.",
+                "Matukio yajayo: hakuna kazi au hatua muhimu ambazo hazijakamilika zenye tarehe katika siku {days} zijazo.",
+                "आगामी: अगले {days} दिनों में किसी भी अधूरे कार्य या लंबित मुख्य पड़ाव की तारीख नहीं है।",
             ],
             // The Arabic digits in الـ١٤ stay attached to their prefix.
             &[("days", locale.number(UPCOMING_DAYS))],
@@ -214,7 +212,7 @@ pub(super) fn render_project_report_lines(
             [
                 "Tasks: total {total}, completed {completed}, in progress {in_progress}, overdue {overdue}",
                 "Tâches : total {total}, terminées {completed}, en cours {in_progress}, en retard {overdue}",
-                "Tareas: total {total}, completadas {completed}, en curso {in_progress}, vencidas {overdue}",
+                "Tareas: total {total}, completadas {completed}, en progreso {in_progress}, vencidas {overdue}",
                 "المهام: الإجمالي {total}، المكتمل {completed}، قيد التنفيذ {in_progress}، والمتأخر {overdue}",
                 "Kazi: jumla {total}, zilizokamilika {completed}, zinazoendelea {in_progress}, zilizochelewa {overdue}",
                 "कार्य: कुल {total}, पूरे {completed}, प्रगति में {in_progress}, समय सीमा पार {overdue}",
@@ -737,6 +735,48 @@ mod tests {
             assert!(empty[0].starts_with(heading));
             assert!(empty[0].contains(if locale.is_rtl() { "١٤" } else { "14" }));
         }
+    }
+
+    #[test]
+    fn upcoming_share_excludes_finished_work_before_limiting_rows() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 26).expect("fixture date");
+        let finished_events = [
+            CalendarEventSummary {
+                source_type: "milestone".into(),
+                status: "done".into(),
+                ..event("Finished milestone", "2026-12-26")
+            },
+            CalendarEventSummary {
+                source_type: "task_start".into(),
+                status: "done".into(),
+                ..event("Finished task start", "2026-12-27")
+            },
+            CalendarEventSummary {
+                status: "done".into(),
+                ..event("Finished task due", "2026-12-28")
+            },
+        ];
+        let mut events = finished_events.to_vec();
+        events.extend([
+            event("Remaining task 1", "2026-12-29"),
+            event("Remaining task 2", "2026-12-30"),
+            event("Remaining task 3", "2026-12-31"),
+            event("Remaining task 4", "2027-01-01"),
+            CalendarEventSummary {
+                source_type: "milestone".into(),
+                status: "pending".into(),
+                ..event("Pending milestone", "2027-01-02")
+            },
+        ]);
+        let locale = ReportLocale::English;
+        let lines = upcoming_share_lines(locale, &events, today);
+        assert_eq!(lines.len(), 6);
+        assert!(lines.iter().all(|line| !line.contains("Finished")));
+        assert!(lines[5].contains("Pending milestone"));
+        assert_eq!(
+            upcoming_share_lines(locale, &finished_events, today),
+            upcoming_share_lines(locale, &[], today)
+        );
     }
 
     #[test]
