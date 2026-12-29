@@ -78,7 +78,7 @@ This keeps the schedule contract portable through bundle export/import and visib
 - Shared task filters still apply, so the calendar stays aligned with the same visible task subset as the other workflow views.
 - The month grid now also marks non-working days and configured holidays from the persisted project work calendar.
 
-In the v0.1.6 development build, the month heading and grid stay visible even when there are no events. Navigation to the next or previous scheduled month uses dates on matching tasks and all project milestones. Today uses the local calendar day. The same date boundary determines whether unfinished work is overdue or upcoming.
+The month heading and grid stay visible even when there are no events. Navigation to the next or previous scheduled month uses dates on matching tasks and all project milestones. Today uses the local calendar day. The same date boundary determines whether unfinished work is overdue or upcoming.
 
 ## Export Model
 

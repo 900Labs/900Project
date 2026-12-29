@@ -107,7 +107,7 @@ order from left to right. Text alignment follows the page and the direction
 of a standalone name determines which end receives an ellipsis.
 
 The calendar section includes dates from the report window, including past
-events. In the v0.1.6 development build, the WhatsApp summary lists up to
+events. The WhatsApp summary lists up to
 five events for unfinished work from the local calendar day through 14 days
 ahead, with a separate message when no events qualify. The In Progress count
 uses the corresponding board lane across the whole project.

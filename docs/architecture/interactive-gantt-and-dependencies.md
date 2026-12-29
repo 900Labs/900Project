@@ -27,7 +27,7 @@ The backend surface now includes:
 
 ## Scheduling Interaction Model
 
-In the v0.1.6 development build, dated milestones can form a timeline by themselves. Row labels stay beside the bars as the time axis scrolls. A scale requiring more than 120 columns groups consecutive units. Grouped views disable drag and resize to prevent ambiguous date changes. Select a row and use **Edit task** to enter precise dates.
+Dated milestones can form a timeline by themselves. Row labels stay beside the bars as the time axis scrolls. A scale requiring more than 120 columns groups consecutive units. Grouped views disable drag and resize to prevent ambiguous date changes. Select a row and use **Edit task** to enter precise dates.
 
 - If only one task date exists, the Gantt treats the task as a one-day bar until the user resizes it.
 - Dragging the bar body shifts both `start_date` and `due_date`.
