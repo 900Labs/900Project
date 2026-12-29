@@ -28,7 +28,7 @@ These features intentionally share the existing task and project model instead o
 - The active timer is keyed to a fixed workspace-local record (`workspace-active`) to make invariants explicit.
 - `time_entries` are durable records and participate in project dashboard totals.
 - Pause/resume behavior updates `accumulated_ms` locally; stop converts the current timer into a persisted `time_entries` row and clears `timer_state`.
-- In the v0.1.6 development build, `time_timer_state` identifies the task and project. The clock adds the current interval since `running_since` to `accumulated_ms`. Paused timers have no current interval. Focus and visibility changes update elapsed time from the clock without repeated workspace reads.
+- `time_timer_state` identifies the task and project. The clock adds the current interval since `running_since` to `accumulated_ms`. Paused timers have no current interval. Focus and visibility changes update elapsed time from the clock without repeated workspace reads.
 - The active timer stays available across project switches. Its note is a draft until Stop saves the entry. Stop returns the saved entry, so the UI can confirm success even if a subsequent report read fails.
 
 ## Dashboard Model
@@ -41,7 +41,7 @@ These features intentionally share the existing task and project model instead o
   - unfinished tasks with a due date before the local calendar day
   - milestone count
   - tracked duration in milliseconds
-- In the v0.1.6 development build, the roster counts finished tasks and milestones separately across the entire project. Board filters leave those totals unchanged.
+- The roster counts finished tasks and milestones separately across the entire project. Board filters leave those totals unchanged.
 
 ## Settings Model
 

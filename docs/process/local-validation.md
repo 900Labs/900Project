@@ -52,7 +52,7 @@ On Windows and Linux, repeat these steps with disposable data.
 
 ## Everyday project work
 
-In the v0.1.6 development build, run `pnpm exec playwright test tests/e2e/onboarding.spec.ts -g "Everyday workflows"` with a dedicated local test server. These tests use synthetic workspace commands and a controlled clock. Repeat the checks below on installed Windows and Linux builds with disposable data.
+Run `pnpm exec playwright test tests/e2e/onboarding.spec.ts -g "Everyday workflows"` with a dedicated local test server. These tests use synthetic workspace commands and a controlled clock. Repeat the checks below on installed Windows and Linux builds with disposable data.
 
 1. Search for text shared by several tasks. Combine status and assignee filters until only one task matches. Compare the counts across List, Kanban, Calendar and Gantt. Keep a parent visible for context in List. Remove one filter, then use **Reset all**. Ensure another project opens without the previous filters.
 2. Start a timer, add a note and switch projects. Pause for a minute, resume, then stop. Confirm the original project received a single entry with the note and only the active time. Restart the app with another timer running and verify that Stop works before selecting a task.

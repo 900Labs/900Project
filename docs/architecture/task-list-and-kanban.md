@@ -11,7 +11,7 @@ Both views are fed from the same persisted task dataset and the same filter stat
 
 ## Shared View Model
 
-The v0.1.6 development build loads the following data.
+List and Kanban use the same project data.
 
 - `listTasks(projectId)` for the canonical project task records
 - `taskTree(projectId)` for ordered hierarchy rows with `depth` and `path`

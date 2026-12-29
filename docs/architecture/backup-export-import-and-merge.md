@@ -16,14 +16,14 @@ This is the first concrete step from "sync-ready" architecture toward real multi
 - Workspace backup is implemented inside the Rust backend, not by copying the SQLite file from the UI.
 - The workspace runs in WAL mode, so a naive file copy of only the main database file is not a safe backup strategy.
 - The current backup flow uses SQLite's online backup API and preserves the workspace's encryption mode.
-- Keep the backup database and its sibling `.attachments` directory together. v0.1.1 stores attachments in plaintext. In v0.1.2 encrypted backups include the encrypted files and the key protected by the database passphrase. Plain workspaces keep their existing storage format.
+- Keep the backup database and its sibling `.attachments` directory together. v0.1.1 stores attachments in plaintext. Since v0.1.2, backups of encrypted workspaces include the encrypted files and the key protected by the database passphrase. Backups of plain workspaces remain readable.
 - Choose an unused filename for every backup. Keep the previous verified copy until you have checked the new one. Keep older plaintext attachment folders separate.
 
-## File safety in the v0.1.6 development build
+## File safety
 
-The published v0.1.5 build can overwrite a closed file. Use a fresh name even if a save dialog offers to replace an existing file.
+v0.1.6 requires an unused destination for workspace creation, backups and exports. Choose a fresh name even if a save dialog offers to replace an existing file. v0.1.5 can overwrite a closed file.
 
-- **Create and Open.** Create reserves a new file. Open checks the database schema before changing its journal settings or running migrations. If a transaction journal contains data, this check can require temporary space for the database and journal. Open the actual database file so its name matches its attachment directory.
+- **Create and Open.** Create reserves a new file. Open checks the database schema before changing its journal settings or running migrations. If a write-ahead log or rollback journal contains data, the check can require temporary space for a copy of the database and its journal files. Open the actual database file so its name matches its attachment directory.
 - **Destinations.** Typed paths and picker results go through the same native checks. Use an ordinary local folder outside managed attachment directories. Avoid links, parent traversal and network shares. An existing file or folder, SQLite sidecar or matching attachment folder blocks the write.
 - **Backups.** The app stages a verified attachment copy and a database snapshot on the destination drive. It checkpoints and closes the database before measuring it, then publishes the attachment folder before the database. The reported byte count excludes attachments. **Check this backup** targets the completed copy even after a new filename is suggested.
 - **Exports.** PDF, CSV, project bundles, support bundles and review handoffs finish writing a temporary file before publishing to an unused name. Each successful save advances the suggested filename. A manually entered path stays under user control. An existing file is never silently replaced.
@@ -74,9 +74,9 @@ The warning appears in an unlocked workspace with projects when no successful ba
 ### Upgrade and restore
 
 1. Close the workspace in every running copy of 900Project. Keep a separate, protected copy of the closed database and its matching `.attachments` directory. If present, keep the matching SQLite journal files too. A v0.1.0 in-app backup alone omits the attachments.
-2. Allow space for both the original and the converted files. Open the **copy you want to upgrade** with its original passphrase in v0.1.5. Since v0.1.2, conversion is automatic and one-way. To return to an earlier app, restore the untouched pair in a separate location.
-3. If interrupted, leave the database and folder together and reopen the workspace with the version that started the conversion to resume. If a file is missing, damaged or unexpected, preserve the entire pair for recovery. Do not mix databases and folders from different backups or manually remove migration files.
-4. Run the integrity audit and preview representative attachments. Make a fresh backup to a separate destination. Use [guided recovery](#guided-recovery) to verify and restore the backup to a new location. With the original offline, open the restored workspace and repeat these checks.
+2. If the encrypted workspace was last used in v0.1.1 or earlier, allow space for both the original and the converted files. Open the workspace you want to upgrade with its original passphrase in v0.1.6. Conversion is automatic and one-way. To return to an earlier app after conversion, restore the untouched copy in a separate location.
+3. If conversion is interrupted, leave the database and folder together and reopen the workspace with the version that started the conversion to resume it. If a file is missing, damaged or unexpected, preserve the entire pair for recovery. Keep each database with its own attachment folder and leave the migration files in place.
+4. Select **Run integrity audit** and preview representative attachments. Use **Back up workspace** to save a fresh backup to a separate destination. Use [guided recovery](#guided-recovery) to verify and restore the backup to a new location. With the original offline, open the restored workspace and repeat these checks.
 
 Older backups, snapshots and original files can still contain plaintext. Removing managed plaintext files does not guarantee secure erasure on the underlying device.
 
@@ -160,7 +160,7 @@ The archive entry set must exactly match the manifest. Only `payload.json` and c
 - If any conflicts are detected, the current import returns a conflict report and does not commit partial writes.
 - If no conflicts are detected, import upserts the bundle records and inserts any missing `change_log` entries.
 - Before commit, import validates that the resulting task parent graph is acyclic and that the resulting task dependency graph is a project-local DAG.
-- In the v0.1.6 development build, merging into a live project also checks the combined status before publishing attachments. If the result would be a completed project with unfinished tasks, pending milestones or a running or paused timer, the entire merge rolls back. Reopen the completed copy before sharing again, or finish the remaining work and stop its timer before retrying. A first import into a new workspace still permits recovery of a legacy project.
+- Merging into an existing live project checks the resulting status before publishing attachments. If the result would be a completed project with unfinished tasks, pending milestones or a running or paused timer, the entire merge rolls back. Reopen the completed copy before sharing again, or finish the remaining work and stop its timer before retrying. You can still import a legacy project for repair into a workspace that has no live copy of that project.
 - When live attachments are present, import stages their deduplicated content-addressed blobs and coordinates publication/rollback with the database commit.
 - This gives Sprint 6 a safe transfer path and a reviewable merge report without pretending manual resolution is finished.
 
